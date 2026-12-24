@@ -29,19 +29,25 @@ class PromotionEligibilityService
      *
      * @return Collection<int, object>
      */
-    public function forClass(int $classSectionId, int $sessionId): Collection
+    public function forClass(int $classSectionId, int $sessionId, array $statuses = ['active']): Collection
     {
-        $enrollments = StudentEnrollment::where('class_section_id', $classSectionId)
+        $studentIds = StudentEnrollment::where('class_section_id', $classSectionId)
             ->where('academic_session_id', $sessionId)
-            ->where('status', 'active')
-            ->with('student:id,student_id,first_name,last_name')
-            ->get();
+            ->distinct()->pluck('student_id');
 
-        // One enrollment per student per term: collapse to the student, then
-        // assess the year as a whole.
-        return $enrollments
+        // One enrollment per student per term, and moving to the next term
+        // completes the one before: a pupil is where their LATEST enrolment of
+        // the year says, in this class and with one of these statuses. Judging
+        // by any row let a pupil who left in the last term onto the year's
+        // roll through an earlier, completed term (round 4, A7).
+        return StudentEnrollment::whereIn('student_id', $studentIds)
+            ->where('academic_session_id', $sessionId)
+            ->with('student:id,student_id,first_name,last_name')
+            ->get()
             ->groupBy('student_id')
-            ->map(fn (Collection $rows) => $this->assess($rows->sortByDesc('term_id')->first(), $sessionId))
+            ->map(fn (Collection $rows) => $rows->sortByDesc('term_id')->first())
+            ->filter(fn ($latest) => (int) $latest->class_section_id === $classSectionId && in_array($latest->status, $statuses, true))
+            ->map(fn ($latest) => $this->assess($latest, $sessionId))
             ->values();
     }
 
@@ -72,8 +78,11 @@ class PromotionEligibilityService
         $complete = $averages->count() >= $expected;
 
         [$eligible, $recommendation, $reason] = match (true) {
-            $annual === null => [false, 'repeat', __('No results have been generated for this student.')],
-            ! $complete => [false, 'repeat', __('Results are missing for :missing of :total terms.', [
+            // No results, or not all of them: no decision is suggested. Ticking
+            // Repeat for every pupil without results held back a whole nursery
+            // (paxhitestbed round 4, A8).
+            $annual === null => [false, 'skip', __('No results have been generated for this student.')],
+            ! $complete => [false, 'skip', __('Results are missing for :missing of :total terms.', [
                 'missing' => $expected - $averages->count(),
                 'total' => $expected,
             ])],
@@ -107,7 +116,9 @@ class PromotionEligibilityService
      */
     public function recordAnnualResults(int $classSectionId, int $sessionId): int
     {
-        $assessments = $this->forClass($classSectionId, $sessionId)
+        // The whole year's roll, decided or not: ranking only the pupils still
+        // waiting made the third of three "rank 1" once two were promoted (A7).
+        $assessments = $this->forClass($classSectionId, $sessionId, StudentEnrollment::YEAR_ROLL_STATUSES)
             ->filter(fn ($a) => $a->average !== null)
             ->sortByDesc('average')
             ->values();

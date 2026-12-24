@@ -303,7 +303,9 @@ class ExamPublishingController extends Controller implements HasMiddleware
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', __(':subject marks unpublished (reverted to approved).', [
+        // Say what follows (round 4, A2): the cards are out of date, and if the
+        // marks go back to the teacher, corrections in this class wait.
+        return back()->with('success', __(':subject marks unpublished (reverted to approved). The class\'s report cards are now out of date: generate them again before publishing. If these marks are returned to the teacher, mark corrections in this class wait until they are approved again.', [
             'subject' => $submission->subject->name,
         ]));
     }

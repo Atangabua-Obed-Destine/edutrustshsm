@@ -359,9 +359,9 @@ class MarksWorkflowTest extends TestCase
             'sequence_id' => $this->sequence->id, 'marks' => $marks], $extra));
     }
 
-    private function secondPupil(): StudentEnrollment
+    private function pupilNo(int $n): StudentEnrollment
     {
-        $student = Student::create(['branch_id' => $this->branch->id, 'student_id' => 'MAIN0002', 'first_name' => 'Ben', 'last_name' => 'Two',
+        $student = Student::create(['branch_id' => $this->branch->id, 'student_id' => 'MAIN000'.($n + 1), 'first_name' => 'Pupil'.$n, 'last_name' => 'Test',
             'date_of_birth' => '2012-01-01', 'gender' => 'male', 'status' => 'active', 'admission_date' => '2025-09-01']);
         $enrollment = StudentEnrollment::create(['branch_id' => $this->branch->id, 'student_id' => $student->id, 'academic_session_id' => $this->enrollment->academic_session_id,
             'term_id' => $this->term->id, 'class_section_id' => $this->section->id, 'residence_type' => 'day', 'enrollment_date' => '2025-09-01', 'status' => 'active']);
@@ -370,41 +370,135 @@ class MarksWorkflowTest extends TestCase
         return $enrollment;
     }
 
-    /**
-     * Two teachers on one sheet: the colleague's mark, saved after this sheet
-     * was opened, is not overwritten; the rest of the sheet is saved; the
-     * teacher's typed value stays on screen beside the colleague's, and a
-     * second Save still asks (paxhitestbed round 4, U7 and R4).
-     */
-    public function test_a_mark_a_colleague_saved_after_the_sheet_was_opened_is_not_overwritten(): void
+    /** One row as the sheet sends it: the score typed, and the value the box had when drawn. */
+    private function row(StudentEnrollment $e, $score, string $was, bool $absent = false): array
     {
-        $ben = $this->secondPupil();
-        $this->travelTo(now()->setTime(9, 0));
-        $openedAt = now()->timestamp;
+        return array_filter(['enrollment_id' => $e->id, 'score' => $score, 'was' => $was, 'is_absent' => $absent ? '1' : null], fn ($v) => $v !== null) + ['was' => $was];
+    }
 
-        $this->travel(10)->minutes();
-        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 14]]);
+    private function colleague(): User
+    {
+        $b = User::create(['first_name' => 'Head', 'last_name' => 'Teacher', 'email' => 'head@example.test', 'password' => 'password', 'role' => 'super_admin', 'is_active' => true]);
+        $b->branches()->attach($this->branch->id, ['is_default' => true]);
 
-        $this->travel(5)->minutes();
-        $sheetA = [['enrollment_id' => $this->enrollment->id, 'score' => 9], ['enrollment_id' => $ben->id, 'score' => 11]];
-        $this->saveSheet($sheetA, ['opened_at' => $openedAt])
-            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'The other marks are saved'))
-            ->assertSessionHas('mark_conflicts', fn ($c) => $c[$this->enrollment->id]['yours'] === '9' && $c[$this->enrollment->id]['saved'] === '14');
-        $this->assertEquals(14, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'), 'B\'s mark stands');
-        $this->assertEquals(11, Mark::where('student_enrollment_id', $ben->id)->value('score'), 'the rest of the sheet is saved');
+        return $b;
+    }
 
-        $html = $this->get(route('admin.marks.index', ['academic_session_id' => $this->enrollment->academic_session_id, 'form_id' => $this->section->form_id,
+    private function scoreOf(StudentEnrollment $e)
+    {
+        return Mark::where('student_enrollment_id', $e->id)->value('score');
+    }
+
+    /** a) An empty sheet shared by two teachers: boxes I never touched raise no question (paxhitestbed round 4, R4). */
+    public function test_boxes_left_untouched_on_a_shared_sheet_raise_no_question(): void
+    {
+        [$p1, $p2, $p3] = [$this->enrollment, $this->pupilNo(2), $this->pupilNo(3)];
+        $me = $this->admin;
+        $openedAt = now()->subMinutes(5)->timestamp;   // I opened the sheet before the colleague saved (the old page sent this)
+        $this->actingAs($this->colleague());
+        $this->saveSheet([$this->row($p1, 14, ''), $this->row($p2, 13, '')]);   // the colleague does pupils 1 and 2
+
+        $this->actingAs($me);
+        $this->saveSheet([$this->row($p1, '', ''), $this->row($p2, '', ''), $this->row($p3, 11, '')], ['opened_at' => $openedAt])   // drawn empty; I do pupil 3
+            ->assertSessionHas('success')->assertSessionMissing('mark_conflicts');
+        $this->assertEquals([14, 13, 11], [$this->scoreOf($p1), $this->scoreOf($p2), $this->scoreOf($p3)]);
+    }
+
+    /** b) A colleague corrects a box I never touched: no question, and the correction stays (R4). */
+    public function test_a_colleagues_correction_to_a_box_i_did_not_touch_stands(): void
+    {
+        [$p1, $p2] = [$this->enrollment, $this->pupilNo(2)];
+        $this->saveSheet([$this->row($p1, 14, '')]);
+        $me = $this->admin;
+        $this->actingAs($this->colleague());
+        $this->saveSheet([$this->row($p1, 15, '14')]);                       // 14 corrected to 15
+
+        $this->actingAs($me);
+        $this->saveSheet([$this->row($p1, 14, '14'), $this->row($p2, 10, '')])   // my page still shows 14; I do pupil 2
+            ->assertSessionHas('success')->assertSessionMissing('mark_conflicts');
+        $this->assertEquals(15, $this->scoreOf($p1), 'the correction is not undone');
+        $this->assertEquals(10, $this->scoreOf($p2));
+    }
+
+    /** c) After a conflict, correcting a mark I saved myself a moment before is not a conflict with myself (R4). */
+    public function test_correcting_my_own_mark_after_a_conflict_is_not_a_conflict(): void
+    {
+        [$p1, $p2] = [$this->enrollment, $this->pupilNo(2)];
+        $me = $this->admin;
+        $this->actingAs($this->colleague());
+        $this->saveSheet([$this->row($p1, 14, '')]);
+        $this->actingAs($me);
+        $this->saveSheet([$this->row($p1, 9, ''), $this->row($p2, 12, '')])->assertSessionHas('mark_conflicts');
+        $this->assertEquals(12, $this->scoreOf($p2), 'the rest was saved');
+
+        // The redrawn page: pupil 2 drawn as 12 (saved), pupil 1 asked about, drawn as the saved 14.
+        $this->saveSheet([$this->row($p1, 9, '14'), $this->row($p2, 13, '12')], ['asked' => [$p1->id => 1], 'resolve' => [$p1->id => 'saved']])
+            ->assertSessionHas('success')->assertSessionMissing('mark_conflicts');
+        $this->assertEquals(13, $this->scoreOf($p2));
+        $this->assertEquals(14, $this->scoreOf($p1));
+    }
+
+    /** d) "Keep mine" when mine is Absent: the absence is written, and the redraw shows it ticked (R4, data loss). */
+    public function test_keep_mine_writes_an_absence_and_the_redraw_keeps_the_tick(): void
+    {
+        $p1 = $this->enrollment;
+        $me = $this->admin;
+        $this->actingAs($this->colleague());
+        $this->saveSheet([$this->row($p1, 17, '')]);
+        $this->actingAs($me);
+        $this->saveSheet([$this->row($p1, null, '', absent: true)])
+            ->assertSessionHas('mark_conflicts', fn ($c) => $c[$p1->id]['yours'] === 'Absent' && $c[$p1->id]['saved'] === '17');
+
+        $html = $this->get(route('admin.marks.index', ['academic_session_id' => $p1->academic_session_id, 'form_id' => $this->section->form_id,
             'class_section_id' => $this->section->id, 'subject_id' => $this->subject->id, 'term_id' => $this->term->id, 'sequence_id' => $this->sequence->id]))->getContent();
-        $this->assertStringContainsString('data-conflict="'.$this->enrollment->id.'"', $html);
-        $this->assertStringContainsString('name="opened_at" value="'.$openedAt.'"', $html);
+        $this->assertMatchesRegularExpression('/id="absent-'.$p1->id.'"[^>]*checked/s', $html, 'mine (Absent) is redrawn');
+        $this->assertStringContainsString('name="marks['.$p1->id.'][was]" value="17"', $html);
 
-        $this->saveSheet($sheetA, ['opened_at' => $openedAt])->assertSessionHas('mark_conflicts');
-        $this->assertEquals(14, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'), 'a second Save still asks');
+        // Sent again unanswered: asked again, nothing written.
+        $this->saveSheet([$this->row($p1, null, '17', absent: true)], ['asked' => [$p1->id => 1]])->assertSessionHas('mark_conflicts');
+        $this->assertEquals(17, $this->scoreOf($p1));
 
-        $this->saveSheet($sheetA, ['opened_at' => $openedAt, 'resolve' => [$this->enrollment->id => 'saved']])->assertSessionHas('success');
-        $this->assertEquals(14, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'));
-        $this->saveSheet($sheetA, ['opened_at' => $openedAt, 'resolve' => [$this->enrollment->id => 'mine']])->assertSessionHas('success');
-        $this->assertEquals(9, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'));
+        $this->saveSheet([$this->row($p1, null, '17', absent: true)], ['asked' => [$p1->id => 1], 'resolve' => [$p1->id => 'mine']])->assertSessionHas('success');
+        $mark = Mark::where('student_enrollment_id', $p1->id)->firstOrFail();
+        $this->assertTrue((bool) $mark->is_absent);
+        $this->assertNull($mark->score);
+    }
+
+    /** An answer counts only for the value it was given for: saved again since the question, it is asked again (round 4 review, 2). */
+    public function test_keep_mine_does_not_overwrite_a_change_made_after_the_question(): void
+    {
+        $p1 = $this->enrollment;
+        $me = $this->admin;
+        $this->saveSheet([$this->row($p1, 12, '')]);
+        $colleague = $this->colleague();
+        $this->actingAs($colleague);
+        $this->saveSheet([$this->row($p1, 14, '12')]);
+        $this->actingAs($me);
+        $this->saveSheet([$this->row($p1, 13, '12')])->assertSessionHas('mark_conflicts');   // drawn 12, I typed 13: asked, shown 14
+
+        $this->actingAs($colleague);
+        $this->saveSheet([$this->row($p1, 15, '14')]);                                      // the colleague makes it 15 meanwhile
+        $this->actingAs($me);
+        $this->saveSheet([$this->row($p1, 13, '14')], ['asked' => [$p1->id => 1], 'resolve' => [$p1->id => 'mine']])
+            ->assertSessionHas('mark_conflicts', fn ($c) => $c[$p1->id]['saved'] === '15');
+        $this->assertEquals(15, $this->scoreOf($p1), 'the 15 nobody asked me about stands');
+
+        $this->saveSheet([$this->row($p1, 13, '15')], ['asked' => [$p1->id => 1], 'resolve' => [$p1->id => 'mine']])->assertSessionHas('success');
+        $this->assertEquals(13, $this->scoreOf($p1), 'answered for the 15: mine is written');
+    }
+
+    /** "Keep mine" with a blank: the answer is the confirmation, no separate erase tick needed (R4). */
+    public function test_keep_mine_with_a_blank_erases_without_the_erase_tick(): void
+    {
+        $p1 = $this->enrollment;
+        $me = $this->admin;
+        $this->actingAs($this->colleague());
+        $this->saveSheet([$this->row($p1, 17, '')]);
+        $this->actingAs($me);
+        $this->saveSheet([$this->row($p1, '', '9')])->assertSessionHas('mark_conflicts');   // I cleared my 9; the colleague had saved 17
+
+        $this->saveSheet([$this->row($p1, '', '17')], ['asked' => [$p1->id => 1], 'resolve' => [$p1->id => 'mine']])->assertSessionHas('success');
+        $this->assertNull($this->scoreOf($p1));
     }
 
     /** Pressing Save on an unchanged sheet changes nothing: "changed by" names only who changed a mark (R8). */

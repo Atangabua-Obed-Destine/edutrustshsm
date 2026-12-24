@@ -40,15 +40,16 @@ class AppShellController extends Controller
             return response()->json([]);
         }
 
-        $query = \App\Models\Student::with('currentEnrollment.classSection')
-            ->whereHas('currentEnrollment.classSection.form', fn ($q) => $q->where('school_level', \App\Support\LevelContext::current()));
+        // The open enrolment, so a pupil awaiting promotion is still found (round 4, A6).
+        $query = \App\Models\Student::with('openEnrollment.classSection')
+            ->whereHas('openEnrollment.classSection.form', fn ($q) => $q->where('school_level', \App\Support\LevelContext::current()));
 
         \App\Support\Search::apply($query, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']);
 
         return response()->json($query->orderBy('last_name')->orderBy('first_name')->limit(8)->get()
             ->map(fn ($s) => [
                 'name' => $s->full_name,
-                'detail' => trim($s->student_id.' · '.($s->currentEnrollment?->classSection?->name ?? ''), ' ·'),
+                'detail' => trim($s->student_id.' · '.($s->openEnrollment?->classSection?->name ?? ''), ' ·'),
                 'url' => route('admin.students.show', $s),
             ])->values());
     }

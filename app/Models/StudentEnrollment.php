@@ -8,6 +8,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class StudentEnrollment extends Model
 {
+    /**
+     * Who was in the class that year, whatever was decided at its end: a
+     * pupil promoted or held back still counts in that year's ranks and
+     * averages (paxhitestbed round 4, A7). Withdrawn and transferred do not.
+     */
+    public const YEAR_ROLL_STATUSES = ['active', 'completed', 'promoted', 'repeated'];
+
     use Auditable, BelongsToBranch;
 
     protected $fillable = [

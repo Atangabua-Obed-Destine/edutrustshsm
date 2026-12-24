@@ -106,25 +106,62 @@
         @endforeach
     @endif
 
-    @if(($emergencyOnly ?? collect())->isNotEmpty())
-        <div class="bg-white rounded-xl border border-amber-200 mt-6" data-emergency-only>
-            <div class="px-5 py-3 border-b border-amber-100 bg-amber-50/60">
-                <h3 class="text-sm font-semibold text-amber-900">{{ __('Families joined only by an emergency contact') }}</h3>
-                <p class="text-xs text-amber-900 mt-1">{{ __('These records hold several children but no parent phone or e-mail, so only the emergency contact can have joined them. Until 23 December 2026 two families giving the same neighbour or pastor were made one. Check each with the school\'s files; this list changes nothing.') }}</p>
+    @if(($families ?? collect())->isNotEmpty())
+        <div class="bg-white rounded-xl border border-gray-200 mt-6" data-family-check>
+            <div class="px-5 py-3 border-b border-gray-200 bg-gray-50">
+                <h3 class="text-sm font-semibold text-gray-800">{{ __('Families to check by eye') }}</h3>
+                <p class="text-xs text-gray-600 mt-1 max-w-4xl">{{ __('Every family record holding two or more children. Until 23 December 2026 two families giving the same phone, an emergency contact\'s included, were made one, so a child may sit under another family. Records with children of different surnames come first. Check each with the school\'s files; nothing here changes on its own.') }}</p>
             </div>
-            <table class="w-full text-sm">
-                <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
-                    <tr><th class="px-4 py-2 text-left">{{ __('Emergency contact') }}</th><th class="px-4 py-2 text-left">{{ __('Children on this record') }}</th></tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    @foreach($emergencyOnly as $family)
-                        <tr>
-                            <td class="px-4 py-2">{{ $family->emergency_contact_name }} · {{ $family->emergency_contact_phone }}</td>
-                            <td class="px-4 py-2">{{ $family->students->map(fn ($s) => $s->full_name.' ('.$s->student_id.')')->implode(', ') }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
+            <div class="divide-y divide-gray-100">
+                @foreach($families as $family)
+                    @php($g = $family['guardian'])
+                    <div class="px-5 py-3" data-family="{{ $g->id }}">
+                        <div class="flex items-baseline justify-between gap-3 flex-wrap">
+                            <div>
+                                <a href="{{ route('admin.parent-portal.show', $g) }}" class="text-sm font-semibold text-gray-800 hover:underline">{{ $g->display_name }}</a>
+                                <span class="text-xs text-gray-500 ml-2">{{ collect([$g->father_phone, $g->mother_phone, $g->guardian_phone])->filter()->implode(' · ') ?: __('no parent phone') }}</span>
+                                <span class="text-xs text-gray-500 ml-2">{{ __('Emergency') }}: {{ $g->emergency_contact_name }} · {{ $g->emergency_contact_phone }}</span>
+                            </div>
+                            @if($family['mixed_surnames'])
+                                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs">{{ __('Different surnames') }}</span>
+                            @endif
+                        </div>
+                        @foreach($family['reasons'] as $reason)
+                            <p class="text-xs text-amber-900 mt-1">{{ $reason }}</p>
+                        @endforeach
+                        @if(empty($family['reasons']))
+                            <p class="text-xs text-gray-500 mt-1">{{ __('Why these children were joined was not recorded: a shared parent phone or e-mail, or a link made by hand.') }}</p>
+                        @endif
+                        <table class="w-full text-sm mt-2">
+                            <tbody class="divide-y divide-gray-50">
+                                @foreach($family['children'] as $child)
+                                    @php($s = $child['student'])
+                                    <tr class="{{ $child['odd_surname'] ? 'bg-amber-50' : '' }}">
+                                        <td class="py-1.5 pr-3"><a href="{{ route('admin.students.show', $s) }}" class="hover:underline">{{ $s->full_name }}</a> <span class="text-xs text-gray-500">{{ $s->student_id }}</span></td>
+                                        <td class="py-1.5 pr-3 text-xs text-gray-500">{{ $child['linked_on'] ? __('Joined :date', ['date' => $child['linked_on']->format('d/m/Y')]) : '' }}{{ $child['old_rule'] ? ' · '.__('old rule') : '' }}</td>
+                                        <td class="py-1.5 text-right">
+                                            @if($child['other_adults'] > 0)
+                                                <form method="POST" action="{{ route('admin.parent-portal.students.not-this-family', [$g, $s]) }}" class="inline"
+                                                      data-ask="{{ __('Remove :child from the family of :family? Both records stay on file, and :child keeps the other adults linked.', ['child' => $s->full_name, 'family' => $g->display_name]) }}">
+                                                    @csrf
+                                                    <button type="submit" class="text-xs text-red-700 hover:underline">{{ __('Not this family') }}</button>
+                                                </form>
+                                            @else
+                                                <form method="POST" action="{{ route('admin.parent-portal.students.not-this-family', [$g, $s]) }}" class="inline"
+                                                      data-ask="{{ __('Take :child out of the family of :family? :child gets a family record of their own, with only the emergency contact, and you enter the parents next. The family of :family keeps its other children.', ['child' => $s->full_name, 'family' => $g->display_name]) }}">
+                                                    @csrf
+                                                    <input type="hidden" name="own_record" value="1">
+                                                    <button type="submit" class="text-xs text-red-700 hover:underline">{{ __('Not this family') }}</button>
+                                                </form>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endforeach
+            </div>
         </div>
     @endif
 </div>

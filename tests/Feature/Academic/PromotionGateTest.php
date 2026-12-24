@@ -3,12 +3,15 @@
 namespace Tests\Feature\Academic;
 
 use App\Models\AcademicSession;
+use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\ClassSection;
+use App\Models\FeeCategory;
 use App\Models\Form;
 use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
+use App\Models\StudentFee;
 use App\Models\StudentSubject;
 use App\Models\Subject;
 use App\Models\Term;
@@ -134,7 +137,9 @@ class PromotionGateTest extends TestCase
                 'branch_id' => $this->branch->id, 'student_id' => $student->id,
                 'academic_session_id' => $this->session->id, 'term_id' => $term->id,
                 'class_section_id' => $this->section->id, 'residence_type' => 'day',
-                'enrollment_date' => '2025-09-01', 'status' => 'active',
+                // Moving a class on to the next term completes the term
+                // before (GroupEnrolController): only the latest row is active.
+                'enrollment_date' => '2025-09-01', 'status' => $number < 2 ? 'completed' : 'active',
             ]);
 
             if (array_key_exists($number, $termAverages) && $termAverages[$number] !== null) {
@@ -244,6 +249,8 @@ class PromotionGateTest extends TestCase
     public function test_a_graduate_leaves_school_dated_and_listed_among_former_students(): void
     {
         $enrollment = $this->student('Precious', 'MAIN0010', [1 => 13.0, 2 => 14.0]);
+        // Graduating is only from the last class of a level (round 4, A8): Form 2 here.
+        StudentEnrollment::where('student_id', $enrollment->student_id)->update(['class_section_id' => $this->nextSection->id]);
 
         $this->process([['enrollment_id' => $enrollment->id, 'action' => 'graduate', 'target_class_id' => null]])
             ->assertSessionHasNoErrors();
@@ -296,5 +303,207 @@ class PromotionGateTest extends TestCase
         $this->assertCount(1, $students);
         $this->assertFalse($students->first()->is_eligible);
         $this->assertStringContainsString('missing', $students->first()->ineligible_reason);
+    }
+
+    // ── Round 4, A7: a decided pupil keeps their place on the year's roll ──
+
+    public function test_the_last_pupil_decided_keeps_their_rank_after_others_are_promoted(): void
+    {
+        $top = $this->student('Lea', 'MAIN0020', [1 => 16.0, 2 => 16.0]);
+        $middle = $this->student('Max', 'MAIN0021', [1 => 12.0, 2 => 12.0]);
+        $last = $this->student('Ned', 'MAIN0022', [1 => 8.0, 2 => 8.0]);
+
+        $this->process([$this->promote($top), $this->promote($middle)])->assertSessionHasNoErrors();
+        $this->process([['enrollment_id' => $last->id, 'action' => 'repeat', 'target_class_id' => null]])->assertSessionHasNoErrors();
+
+        // Ranking only the pupils still waiting made Ned first of one.
+        $this->assertSame(1, $top->fresh()->final_rank);
+        $this->assertSame(2, $middle->fresh()->final_rank);
+        $this->assertSame(3, $last->fresh()->final_rank);
+    }
+
+    public function test_a_pupil_who_left_in_the_last_term_is_not_on_the_years_roll(): void
+    {
+        $stays = $this->student('Ian', 'MAIN0035', [1 => 11.0, 2 => 11.0]);
+        $left = $this->student('Jo', 'MAIN0036', [1 => 17.0, 2 => 17.0]);
+        $left->update(['status' => 'withdrawn']);
+
+        $students = $this->get(route('admin.promotion.index', [
+            'from_session_id' => $this->session->id, 'class_section_id' => $this->section->id,
+        ]))->assertSuccessful()->viewData('students');
+        $this->assertSame(['Ian'], $students->map(fn ($e) => $e->student->first_name)->values()->all());
+
+        $this->process([$this->promote($stays)])->assertSessionHasNoErrors();
+
+        // Jo's completed first term must not put her on the roll, above Ian.
+        $this->assertSame(1, $stays->fresh()->final_rank);
+        $this->assertNull($left->fresh()->final_rank);
+    }
+
+    // ── Round 4, A8: no results, no suggestion; graduate only at the end ──
+
+    public function test_a_pupil_without_results_gets_no_suggested_decision(): void
+    {
+        $this->student('Ola', 'MAIN0023', []);
+        $this->student('Pam', 'MAIN0024', [1 => 14.0]);
+
+        $students = $this->get(route('admin.promotion.index', [
+            'from_session_id' => $this->session->id, 'class_section_id' => $this->section->id,
+        ]))->assertSuccessful()->viewData('students');
+
+        // Repeat used to be ticked for every pupil with nothing on file.
+        $this->assertSame(['skip', 'skip'], $students->pluck('recommended_decision')->values()->all());
+    }
+
+    public function test_graduating_is_refused_below_the_last_class_of_a_level(): void
+    {
+        $enrollment = $this->student('Quin', 'MAIN0025', [1 => 13.0, 2 => 14.0]);
+
+        $this->get(route('admin.promotion.index', ['from_session_id' => $this->session->id, 'class_section_id' => $this->section->id]))
+            ->assertSuccessful()->assertViewHas('canGraduate', false);
+
+        $this->process([['enrollment_id' => $enrollment->id, 'action' => 'graduate', 'target_class_id' => null]])
+            ->assertSessionHas('error');
+
+        $this->assertSame('active', $enrollment->fresh()->status);
+        $this->assertSame('active', $enrollment->student->fresh()->status);
+    }
+
+    public function test_a_promotion_made_by_mistake_is_undone_with_its_place_subjects_and_fees(): void
+    {
+        $enrollment = $this->student('Rose', 'MAIN0026', [1 => 13.0, 2 => 14.0]);
+        $this->process([$this->promote($enrollment)])->assertSessionHasNoErrors();
+        $new = StudentEnrollment::where('academic_session_id', $this->nextSession->id)->sole();
+        $this->nextYearFee($new, 0);
+
+        $this->get(route('admin.promotion.index', ['from_session_id' => $this->session->id, 'class_section_id' => $this->section->id]))
+            ->assertSuccessful()->assertSee('data-decided-pupils', false)->assertSee('Rose');
+
+        $this->post(route('admin.promotion.undo', $enrollment), ['reason' => 'Ticked the wrong pupil'])
+            ->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $this->assertSame('active', $enrollment->fresh()->status);
+        $this->assertSame(0, StudentEnrollment::where('academic_session_id', $this->nextSession->id)->count());
+        $this->assertSame(0, StudentSubject::where('student_enrollment_id', $new->id)->count());
+        $this->assertSame(0, StudentFee::where('student_enrollment_id', $new->id)->count());
+        $this->assertTrue(AuditLog::where('action', 'year_decision_undone')->where('model_id', $enrollment->id)->exists());
+    }
+
+    public function test_an_undo_is_refused_once_money_or_results_exist_next_year(): void
+    {
+        $enrollment = $this->student('Sam', 'MAIN0027', [1 => 13.0, 2 => 14.0]);
+        $this->process([$this->promote($enrollment)])->assertSessionHasNoErrors();
+        $new = StudentEnrollment::where('academic_session_id', $this->nextSession->id)->sole();
+        $this->nextYearFee($new, 5000);
+        TermResult::create(['student_enrollment_id' => $new->id, 'term_id' => $this->term1->id, 'term_average' => 12.0]);
+
+        $this->post(route('admin.promotion.undo', $enrollment), ['reason' => 'Ticked the wrong pupil'])->assertSessionHas('error');
+
+        $error = session('error');
+        $this->assertStringContainsString('Money has been received', $error);
+        $this->assertStringContainsString('Report cards exist', $error);
+        $this->assertSame('promoted', $enrollment->fresh()->status);
+        $this->assertSame(1, StudentEnrollment::where('academic_session_id', $this->nextSession->id)->count());
+        $this->assertSame(1, StudentFee::where('student_enrollment_id', $new->id)->count());
+    }
+
+    public function test_an_undo_needs_a_reason(): void
+    {
+        $enrollment = $this->student('Tess', 'MAIN0028', [1 => 13.0, 2 => 14.0]);
+        $this->process([$this->promote($enrollment)])->assertSessionHasNoErrors();
+
+        $this->post(route('admin.promotion.undo', $enrollment), ['reason' => ''])->assertSessionHasErrors('reason');
+        $this->assertSame('promoted', $enrollment->fresh()->status);
+    }
+
+    public function test_a_graduation_made_by_mistake_is_undone_and_the_pupil_readmitted(): void
+    {
+        $enrollment = $this->student('Uma', 'MAIN0029', [1 => 13.0, 2 => 14.0]);
+        StudentEnrollment::where('student_id', $enrollment->student_id)->update(['class_section_id' => $this->nextSection->id]);
+        $this->process([['enrollment_id' => $enrollment->id, 'action' => 'graduate', 'target_class_id' => null]])->assertSessionHasNoErrors();
+        $this->assertSame('graduated', $enrollment->student->fresh()->status);
+
+        $this->post(route('admin.promotion.undo', $enrollment), ['reason' => 'She is repeating Form 2'])->assertSessionMissing('error');
+
+        $this->assertSame('active', $enrollment->fresh()->status);
+        $student = $enrollment->student->fresh();
+        $this->assertSame('active', $student->status);
+        $this->assertNull($student->withdrawal_date);
+    }
+
+    // ── Round 4, A6: the new year may already be current ──
+
+    public function test_the_next_year_is_not_made_current_while_pupils_await_a_decision(): void
+    {
+        $this->student('Vic', 'MAIN0030', [1 => 13.0, 2 => 14.0]);
+
+        $this->post(route('admin.sessions.activate', $this->nextSession))
+            ->assertSessionHas('error')->assertSessionHas('activate_unpromoted');
+        $this->assertTrue($this->session->fresh()->is_current);
+        $this->assertFalse($this->nextSession->fresh()->is_current);
+
+        // A deliberate second step still allows it.
+        $this->post(route('admin.sessions.activate', $this->nextSession), ['activate_anyway' => 1])->assertSessionMissing('error');
+        $this->assertTrue($this->nextSession->fresh()->is_current);
+    }
+
+    public function test_promotion_goes_into_the_year_after_the_pupils_year_when_the_new_year_is_current(): void
+    {
+        $enrollment = $this->student('Wes', 'MAIN0031', [1 => 13.0, 2 => 14.0]);
+        $this->makeNextYearCurrent();
+
+        $this->get(route('admin.promotion.index'))->assertSuccessful()
+            ->assertViewHas('fromSessionId', $this->session->id)
+            ->assertViewHas('nextSession', fn ($next) => $next?->id === $this->nextSession->id);
+
+        $this->process([$this->promote($enrollment)])->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $this->assertSame('promoted', $enrollment->fresh()->status);
+        $this->assertTrue(StudentEnrollment::where('student_id', $enrollment->student_id)
+            ->where('academic_session_id', $this->nextSession->id)->where('class_section_id', $this->nextSection->id)->exists());
+    }
+
+    public function test_pupils_of_two_years_are_not_promoted_in_one_run(): void
+    {
+        $old = $this->student('Xan', 'MAIN0032', [1 => 13.0, 2 => 14.0]);
+        $other = $this->student('Yul', 'MAIN0033', [1 => 13.0, 2 => 14.0]);
+        $other->update(['academic_session_id' => $this->nextSession->id]);
+        AcademicSession::create([
+            'branch_id' => $this->branch->id, 'name' => '2027/2028',
+            'start_date' => '2027-09-01', 'end_date' => '2028-07-31', 'status' => 'upcoming', 'is_current' => false,
+        ]);
+
+        $this->process([$this->promote($old), $this->promote($other)])->assertSessionHas('error');
+
+        $this->assertSame('active', $old->fresh()->status);
+        $this->assertSame('active', $other->fresh()->status);
+    }
+
+    public function test_a_pupil_awaiting_promotion_stays_on_the_student_list_and_in_search(): void
+    {
+        $this->student('Zed', 'MAIN0034', [1 => 13.0, 2 => 14.0]);
+        $this->makeNextYearCurrent();
+
+        $this->get(route('admin.students.index'))->assertSuccessful()
+            ->assertSee('Zed')->assertSee('data-awaiting-promotion', false)->assertSee('2025/2026');
+        $this->getJson(route('admin.palette.pupils', ['q' => 'Zed']))->assertOk()
+            ->assertJsonPath('0.name', fn ($name) => str_contains($name, 'Zed'));
+    }
+
+    private function makeNextYearCurrent(): void
+    {
+        $this->session->update(['is_current' => false, 'status' => 'past']);
+        $this->nextSession->update(['is_current' => true, 'status' => 'active']);
+    }
+
+    private function nextYearFee(StudentEnrollment $enrollment, float $paid): StudentFee
+    {
+        $category = FeeCategory::firstOrCreate(['code' => 'TUI'], ['branch_id' => $this->branch->id, 'name' => 'Tuition', 'is_tuition' => true, 'is_active' => true]);
+
+        return StudentFee::create([
+            'branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'fee_category_id' => $category->id,
+            'original_amount' => 60000, 'discount_amount' => 0, 'waiver_amount' => 0, 'net_amount' => 60000,
+            'paid_amount' => $paid, 'balance' => 60000 - $paid, 'status' => $paid > 0 ? 'partial' : 'unpaid',
+        ]);
     }
 }

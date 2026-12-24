@@ -42,6 +42,10 @@ class AcademicSessionController extends Controller implements HasMiddleware
             'end_date' => ['required', 'date', 'after:start_date'],
         ]);
 
+        if ($problems = \App\Support\SchoolYearDates::yearProblems($validated['name'], $validated['start_date'], $validated['end_date'])) {
+            return back()->withInput()->withErrors($problems);
+        }
+
         AcademicSession::create($validated);
 
         return redirect()->route('admin.sessions.index')
@@ -60,6 +64,10 @@ class AcademicSessionController extends Controller implements HasMiddleware
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after:start_date'],
         ]);
+
+        if ($problems = \App\Support\SchoolYearDates::yearProblems($validated['name'], $validated['start_date'], $validated['end_date'], $session->id)) {
+            return back()->withInput()->withErrors($problems);
+        }
 
         $session->update($validated);
 
@@ -85,12 +93,28 @@ class AcademicSessionController extends Controller implements HasMiddleware
             ->with('success', 'Academic session deleted successfully.');
     }
 
-    public function activate(AcademicSession $session)
+    public function activate(Request $request, AcademicSession $session)
     {
         // A year recorded from before the system is history: making it
         // current would open registers, billing and marks entry on it.
         if ($session->is_recorded) {
             return back()->with('error', __('This year was recorded from before the system and cannot become the current year.'));
+        }
+
+        // Pupils of the year being closed with no year-end decision yet vanish
+        // from the lists once another year is current, and the clerk
+        // registers them again (paxhitestbed round 4, A6). Promote, repeat or
+        // graduate them first; changing the year anyway is a deliberate step.
+        $current = AcademicSession::current();
+        if ($current && $current->id !== $session->id && ! $request->boolean('activate_anyway')) {
+            $waiting = \App\Models\StudentEnrollment::where('academic_session_id', $current->id)->where('status', 'active')
+                ->distinct()->count('student_id');
+            if ($waiting > 0) {
+                return back()->with('error', trans_choice(
+                    '{1} 1 pupil of :year has no year-end decision yet. Promote, repeat or graduate them on the Promotion screen before making :next the current year.|[2,*] :count pupils of :year have no year-end decision yet. Promote, repeat or graduate them on the Promotion screen before making :next the current year.',
+                    $waiting, ['count' => $waiting, 'year' => $current->name, 'next' => $session->name]
+                ))->with('activate_unpromoted', ['id' => $session->id, 'name' => $session->name, 'count' => $waiting, 'year' => $current->name]);
+            }
         }
 
         // Deactivate all other sessions. "past" is the column's own word;

@@ -37,6 +37,14 @@
                         @endif
                     </td>
                     <td class="px-6 py-4 text-right space-x-2">
+                        @if(!$session->is_current && session('activate_unpromoted') && session('activate_unpromoted')['id'] === $session->id)
+                            <form method="POST" action="{{ route('admin.sessions.activate', $session) }}" class="block mt-2 text-left text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2" data-activate-anyway>
+                                @csrf
+                                <input type="hidden" name="activate_anyway" value="1">
+                                <label class="flex items-start gap-2"><input type="checkbox" required class="mt-0.5"> <span>{{ __('I know :count pupils of :year have no year-end decision; they stay on the roll of :year, shown as awaiting promotion.', ['count' => session('activate_unpromoted')['count'], 'year' => session('activate_unpromoted')['year']]) }}</span></label>
+                                <button type="submit" class="mt-1 font-semibold underline">{{ __('Make :year current anyway', ['year' => $session->name]) }}</button>
+                            </form>
+                        @endif
                         @if(!$session->is_current)
                             @php $__confirm1 = ['title' => __('Make this the current year?'), 'warning' => __('Registers, billing, marks and the dashboard all move to this year at once. Last year is kept.'), 'rows' => [[__('Year'), $session->name]], 'tick' => __('The school is ready to work in this year.'), 'confirm' => __('Yes, make it current')]; @endphp
                             <form method="POST" action="{{ route('admin.sessions.activate', $session) }}" class="inline"

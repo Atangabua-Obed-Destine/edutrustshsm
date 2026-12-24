@@ -299,8 +299,9 @@ class MarksController extends Controller implements HasMiddleware
             // Bounds come from School Settings, not a hardcoded /20.
             'marks.*.score' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:'.$maxMark],
             'marks.*.is_absent' => ['nullable'],
-            // When the sheet was opened, and whether blanks may erase saved marks.
-            'opened_at' => ['nullable', 'integer'],
+            // The value each box had when the page was drawn, and whether
+            // blanks may erase saved marks.
+            'marks.*.was' => ['nullable', 'string', 'max:12'],
             'clear_blanks' => ['nullable', 'boolean'],
         ]);
 
@@ -339,63 +340,82 @@ class MarksController extends Controller implements HasMiddleware
 
         $gradeScales = GradeScale::orderByDesc('min_mark')->get();
 
-        // Two teachers on one sheet (paxhitestbed round 4, U7, R4, R8):
-        //  - a mark a colleague saved after this sheet was opened is not
-        //    overwritten by what this sheet still shows: the teacher chooses,
-        //    with their typed value beside the colleague's, and everything
-        //    else on the sheet is saved meanwhile;
-        //  - a blank box never erases a saved mark unless that is asked for;
-        //  - only rows that change are written, so "changed by" names who
-        //    really changed a mark, and nothing is restamped for nothing.
-        $saved = Mark::with('enteredBy')->whereIn('student_enrollment_id', collect($validated['marks'])->pluck('enrollment_id'))
-            ->where('subject_id', $validated['subject_id'])->where('sequence_id', $validated['sequence_id'])
-            ->get()->keyBy('student_enrollment_id');
+        // Two teachers on one sheet (paxhitestbed round 4, U7, R4, R8). No
+        // clock decides it: each row sends the value its box had when the
+        // page was drawn ("was"), and the three values say who changed what.
+        //  - mine == saved: nothing to do;
+        //  - mine == was: this teacher did not touch it, whatever is saved now;
+        //  - saved == was: nobody else changed it: write (a blank box still
+        //    needs "erase saved marks left blank");
+        //  - otherwise both changed it: ask, with mine beside the saved value.
+        // The answer is the confirmation: "Keep mine" writes even a blank or
+        // an absence. Only rows that change are written.
+        $fmt = fn (?float $v) => $v === null ? '' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+        $resolve = (array) $request->input('resolve', []);   // enrollment id => mine | saved
+        // Rows already asked about: sent again unanswered, they are asked again.
+        $asked = array_map('intval', array_keys(array_filter((array) $request->input('asked', []))));
         $names = StudentEnrollment::with('student')->whereIn('id', collect($validated['marks'])->pluck('enrollment_id'))->get()
             ->mapWithKeys(fn ($e) => [$e->id => $e->student?->full_name ?? '#'.$e->id]);
-        $openedAt = isset($validated['opened_at']) ? (int) $validated['opened_at'] : null;
-        $resolve = (array) $request->input('resolve', []);   // enrollment id => mine | saved
-
-        $writes = [];          // enrollment id => [score, is_absent]
-        $conflicts = [];       // enrollment id => what the screen shows
+        $conflicts = [];
         $blankOverSaved = [];
-        foreach ($validated['marks'] as $markData) {
-            $eid = (int) $markData['enrollment_id'];
-            $mark = $saved->get($eid);
-            $isAbsent = ! empty($markData['is_absent']);
-            $score = $isAbsent ? null : (($markData['score'] ?? '') === '' || ($markData['score'] ?? null) === null ? null : round((float) $markData['score'], 2));
 
-            if (! $mark) {
-                if ($score !== null || $isAbsent) {
-                    $writes[$eid] = [$score, $isAbsent];
-                }
-                continue;
-            }
-            $sameAsSaved = (bool) $mark->is_absent === $isAbsent
-                && ($mark->score === null ? $score === null : ($score !== null && abs((float) $mark->score - $score) < 0.001));
-            if ($sameAsSaved) {
-                continue;
-            }
-            if ($openedAt && $mark->updated_at && $mark->updated_at->timestamp > $openedAt && ($resolve[$eid] ?? null) !== 'mine') {
-                if (($resolve[$eid] ?? null) === 'saved') {
+        DB::transaction(function () use ($validated, $gradeScales, $request, $fmt, $resolve, $asked, $names, &$conflicts, &$blankOverSaved) {
+            // Run again on a deadlock (two first saves of one sheet at once):
+            // start each attempt clean.
+            $conflicts = [];
+            $blankOverSaved = [];
+            $saved = Mark::with('enteredBy')->whereIn('student_enrollment_id', collect($validated['marks'])->pluck('enrollment_id'))
+                ->where('subject_id', $validated['subject_id'])->where('sequence_id', $validated['sequence_id'])
+                ->lockForUpdate()->get()->keyBy('student_enrollment_id');
+
+            $writes = [];
+            foreach ($validated['marks'] as $markData) {
+                $eid = (int) $markData['enrollment_id'];
+                $isAbsent = ! empty($markData['is_absent']);
+                $score = $isAbsent ? null : (($markData['score'] ?? '') === '' || ($markData['score'] ?? null) === null ? null : round((float) $markData['score'], 2));
+                $mine = $isAbsent ? 'ABS' : $fmt($score);
+                $mark = $saved->get($eid);
+                $savedValue = $mark ? ($mark->is_absent ? 'ABS' : $fmt($mark->score === null ? null : (float) $mark->score)) : '';
+                // A page drawn before "was" existed: treat it as nobody else's change.
+                $was = array_key_exists('was', $markData) ? (string) ($markData['was'] ?? '') : $savedValue;
+
+                if ($mine === $savedValue) {
                     continue;
                 }
-                $conflicts[$eid] = [
-                    'pupil' => $names[$eid] ?? '?',
-                    'yours' => $isAbsent ? __('Absent') : ($score === null ? '—' : rtrim(rtrim(number_format($score, 2, '.', ''), '0'), '.')),
-                    'saved' => $mark->is_absent ? __('Absent') : ($mark->score === null ? '—' : rtrim(rtrim((string) $mark->score, '0'), '.')),
-                    'who' => $mark->enteredBy?->full_name ?? __('someone'),
-                    'time' => $mark->updated_at->format('H:i'),
-                ];
-                continue;
+                $choice = $resolve[$eid] ?? null;
+                // An answer counts only for the value it was given for: saved
+                // again since the question, it is asked again (round 4, R4).
+                if ($choice === 'mine' && $savedValue !== $was) {
+                    $choice = null;
+                }
+                if ($choice === 'saved') {
+                    continue;
+                }
+                if ($choice !== 'mine') {
+                    if ($mine === $was && ! in_array($eid, $asked, true)) {
+                        continue;
+                    }
+                    if ($savedValue !== $was || in_array($eid, $asked, true)) {
+                        $conflicts[$eid] = [
+                            'pupil' => $names[$eid] ?? '?',
+                            'yours' => $mine === 'ABS' ? __('Absent') : ($mine === '' ? '—' : $mine),
+                            'saved' => $savedValue === 'ABS' ? __('Absent') : ($savedValue === '' ? '—' : $savedValue),
+                            'who' => $mark?->enteredBy?->full_name ?? __('someone'),
+                            'time' => $mark?->updated_at?->format('H:i') ?? '',
+                            'mine_score' => $isAbsent ? '' : $fmt($score),
+                            'mine_absent' => $isAbsent,
+                            'saved_was' => $savedValue,
+                        ];
+                        continue;
+                    }
+                    if ($mine === '' && $savedValue !== '' && ! $request->boolean('clear_blanks')) {
+                        $blankOverSaved[$eid] = $names[$eid] ?? '?';
+                        continue;
+                    }
+                }
+                $writes[$eid] = [$score, $isAbsent];
             }
-            if ($score === null && ! $isAbsent && ! $request->boolean('clear_blanks')) {
-                $blankOverSaved[$eid] = $names[$eid] ?? '?';
-                continue;
-            }
-            $writes[$eid] = [$score, $isAbsent];
-        }
 
-        DB::transaction(function () use ($validated, $gradeScales, $writes) {
             foreach ($writes as $eid => [$score, $isAbsent]) {
                 $grade = null;
                 if ($score !== null) {
@@ -461,7 +481,7 @@ class MarksController extends Controller implements HasMiddleware
                         : null,
                 ]);
             }
-        });
+        }, 3);
 
         if ($conflicts !== []) {
             // Keep what was typed on screen, and the original opening time,

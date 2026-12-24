@@ -53,6 +53,14 @@
 
     <form method="POST" action="{{ route('admin.students.store') }}" enctype="multipart/form-data" id="registrationForm">
         @csrf
+        @if(session('pupil_exists'))
+            <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-lg mb-6 text-sm" role="alert" data-pupil-exists>
+                <p class="font-medium">{{ __(':name, born :born, is already registered as :matricule.', ['name' => session('pupil_exists')['name'], 'born' => session('pupil_exists')['born'], 'matricule' => session('pupil_exists')['student_id']]) }}
+                    <a href="{{ session('pupil_exists')['url'] }}" class="underline font-semibold">{{ __('Open that record') }}</a></p>
+                <p class="mt-1">{{ __('Nothing was saved. If this really is another child with the same name and birth date, tick below and press Register Student again. Twins have different first names. Uploaded files must be chosen again.') }}</p>
+                <label class="mt-2 flex items-center gap-2"><input type="checkbox" name="another_child" value="1"> {{ __('This is another child: register them as well') }}</label>
+            </div>
+        @endif
         @if(session('guardian_question'))
             <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-lg mb-6 text-sm" role="alert">
                 <p class="font-medium">{{ __('A parent\'s phone number is already on file for :family.', ['family' => session('guardian_question')['name']]) }}</p>
@@ -975,7 +983,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // After "same family as …?", open where Register is: the question is
     // answered there and the form sent again (paxhitestbed round 4, R6).
-    @if(session('guardian_question'))
+    @if(session('guardian_question') || session('pupil_exists'))
     goToTab(totalTabs);
     @endif
 });

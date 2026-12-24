@@ -84,7 +84,7 @@ class ApplicationController extends Controller
             'region_of_origin'  => ['nullable', 'string', 'max:100'],
             'religion'          => ['nullable', 'string', 'max:50'],
             // Contact
-            'phone'             => ['nullable', 'string', 'max:20'],
+            'phone'             => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'email'             => ['nullable', 'email', 'max:100'],
             'home_address'      => ['nullable', 'string', 'max:500'],
             'town'              => ['nullable', 'string', 'max:100'],
@@ -93,21 +93,21 @@ class ApplicationController extends Controller
             'previous_class'    => ['nullable', 'string', 'max:100'],
             // Family
             'father_name'       => ['nullable', 'string', 'max:150'],
-            'father_phone'      => ['nullable', 'string', 'max:20'],
+            'father_phone'      => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'father_email'      => ['nullable', 'email', 'max:100'],
             'father_occupation' => ['nullable', 'string', 'max:100'],
             'father_address'    => ['nullable', 'string', 'max:300'],
             'mother_name'       => ['nullable', 'string', 'max:150'],
-            'mother_phone'      => ['nullable', 'string', 'max:20'],
+            'mother_phone'      => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'mother_email'      => ['nullable', 'email', 'max:100'],
             'mother_occupation' => ['nullable', 'string', 'max:100'],
             'mother_address'    => ['nullable', 'string', 'max:300'],
             'guardian_name'     => ['nullable', 'string', 'max:150'],
             'guardian_relationship' => ['nullable', 'string', 'max:50'],
-            'guardian_phone'    => ['nullable', 'string', 'max:20'],
+            'guardian_phone'    => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'guardian_email'    => ['nullable', 'email', 'max:100'],
             'emergency_contact_name'         => ['required', 'string', 'max:150'],
-            'emergency_contact_phone'        => ['required', 'string', 'max:20'],
+            'emergency_contact_phone'        => ['required', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'emergency_contact_relationship' => ['nullable', 'string', 'max:50'],
             // Documents
             'photo_file'                => ['nullable', 'image', 'max:2048'],
@@ -120,6 +120,11 @@ class ApplicationController extends Controller
             'gce_ol_certificate_file.required' => __('GCE Ordinary Level certificate is required for Second Cycle admission.'),
             'stream_id.required' => __('Please select a stream for this form.'),
         ]);
+
+        // A birth date that fits the class applied for (round 4, H4).
+        if ($dateProblems = \App\Support\PupilDates::problems($validated['date_of_birth'], null, $formModel?->level, $formModel?->name, \App\Support\PupilDates::comingYearStart())) {
+            return back()->withErrors(['date_of_birth' => $dateProblems])->withInput($request->except(array_keys($request->allFiles())));
+        }
 
         // Handle file uploads
         $files = [];

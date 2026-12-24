@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Mail\ParentInvitation;
 use App\Models\Guardian;
+use App\Models\AuditLog;
 use App\Models\Student;
 use App\Services\GuardianLinkService;
 use App\Services\GuardianMergeService;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 
 class ParentPortalController extends Controller implements HasMiddleware
 {
@@ -201,20 +203,20 @@ class ParentPortalController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'guardian_name'         => ['nullable', 'string', 'max:150'],
             'guardian_relationship' => ['nullable', 'string', 'max:60'],
-            'guardian_phone'        => ['nullable', 'string', 'max:30'],
+            'guardian_phone'        => ['nullable', 'string', 'max:30', new \App\Rules\PhoneNumber($guardian->guardian_phone)],
             'guardian_email'        => ['nullable', 'email', 'max:150'],
             'father_name'           => ['nullable', 'string', 'max:150'],
-            'father_phone'          => ['nullable', 'string', 'max:30'],
+            'father_phone'          => ['nullable', 'string', 'max:30', new \App\Rules\PhoneNumber($guardian->father_phone)],
             'father_email'          => ['nullable', 'email', 'max:150'],
             'mother_name'           => ['nullable', 'string', 'max:150'],
-            'mother_phone'          => ['nullable', 'string', 'max:30'],
+            'mother_phone'          => ['nullable', 'string', 'max:30', new \App\Rules\PhoneNumber($guardian->mother_phone)],
             'mother_email'          => ['nullable', 'email', 'max:150'],
             // The intake form insists on these, so for most guardians they
             // are the only name and number on file. Not being able to correct
             // them meant not being able to correct anything.
             'emergency_contact_name'         => ['nullable', 'string', 'max:150'],
             'emergency_contact_relationship' => ['nullable', 'string', 'max:60'],
-            'emergency_contact_phone'        => ['nullable', 'string', 'max:30'],
+            'emergency_contact_phone'        => ['nullable', 'string', 'max:30', new \App\Rules\PhoneNumber($guardian->emergency_contact_phone)],
         ]);
 
         $guardian->update($validated);
@@ -279,17 +281,45 @@ class ParentPortalController extends Controller implements HasMiddleware
         ]));
     }
 
-    /** Remove a link, which is not the same as deleting either record. */
-    public function detachStudent(Guardian $guardian, Student $student, GuardianLinkService $links)
+    /**
+     * Remove a link, which is not the same as deleting either record.
+     *
+     * A child wrongly joined to another family is usually linked to nobody
+     * else. With own_record, that child first gets a family record of their
+     * own, carrying only the emergency contact, and staff fill in the
+     * parents after (paxhitestbed round 4, R6). Never done automatically.
+     */
+    public function detachStudent(Request $request, Guardian $guardian, Student $student, GuardianLinkService $links)
     {
+        $name = $student->first_name.' '.$student->last_name;
+        $soleAdult = $student->guardians()->count() <= 1;
+
+        if ($soleAdult && $request->boolean('own_record')) {
+            DB::transaction(function () use ($guardian, $student, $links) {
+                $own = Guardian::create([
+                    'branch_id' => $student->branch_id,
+                    'emergency_contact_name' => $guardian->emergency_contact_name,
+                    'emergency_contact_phone' => $guardian->emergency_contact_phone,
+                    'emergency_contact_relationship' => $guardian->emergency_contact_relationship,
+                ]);
+                $links->link($own, $student, primary: true);
+                $links->unlink($guardian, $student);
+                AuditLog::log('family_separated', Student::class, $student->id, ['guardian_id' => $guardian->id], ['guardian_id' => $own->id]);
+            });
+
+            return redirect()->to(route('admin.students.edit', $student).'#parents')->with('success', __(':name now has a family record of their own. Enter their parents below.', ['name' => $name]));
+        }
+
         if (! $links->unlink($guardian, $student)) {
             return back()->with('error', __('This is the only adult linked to :name. Link someone else before removing this one.', [
-                'name' => $student->first_name.' '.$student->last_name,
+                'name' => $name,
             ]));
         }
 
+        AuditLog::log('family_link_removed', Student::class, $student->id, ['guardian_id' => $guardian->id], null);
+
         return back()->with('success', __(':name is no longer linked to this parent.', [
-            'name' => $student->first_name.' '.$student->last_name,
+            'name' => $name,
         ]));
     }
 
@@ -327,24 +357,12 @@ class ParentPortalController extends Controller implements HasMiddleware
     {
         $groups = $merges->candidates();
 
-        // Families with several children and no parent phone or e-mail of
-        // their own: only the emergency contact can have joined them, which
-        // the old matching did for families sharing a neighbour or a pastor
-        // (paxhitestbed round 4, R6). Listed to be checked; nothing changes.
-        $emergencyOnly = Guardian::withCount('students')->with('students')
-            ->where(fn ($q) => $q->whereNull('guardian_phone')->orWhere('guardian_phone', ''))
-            ->where(fn ($q) => $q->whereNull('father_phone')->orWhere('father_phone', ''))
-            ->where(fn ($q) => $q->whereNull('mother_phone')->orWhere('mother_phone', ''))
-            ->where(fn ($q) => $q->whereNull('guardian_email')->orWhere('guardian_email', ''))
-            ->where(fn ($q) => $q->whereNull('father_email')->orWhere('father_email', ''))
-            ->where(fn ($q) => $q->whereNull('mother_email')->orWhere('mother_email', ''))
-            ->get()->filter(fn ($g) => $g->students_count > 1)->values();
-
         return view('admin.parent-portal.duplicates', [
             'groups' => $groups->map(fn (array $group) => $group + [
                 'suggested' => $merges->suggestKeeper($group['guardians']),
             ]),
-            'emergencyOnly' => $emergencyOnly,
+            // Every record with two or more children, to be checked by eye (R6).
+            'families' => \App\Support\FamilyCheck::families(),
         ]);
     }
 

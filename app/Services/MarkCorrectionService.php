@@ -41,6 +41,8 @@ class MarkCorrectionService
             throw new RuntimeException(__('These marks have not been approved yet. Change them on the sheet itself.'));
         }
 
+        $this->refuseWhileAnotherSubjectIsOut($submission);
+
         if (mb_strlen(trim($reason)) < self::MIN_REASON) {
             throw new RuntimeException(__('Say why the mark is being corrected (at least :n characters).', ['n' => self::MIN_REASON]));
         }
@@ -126,6 +128,37 @@ class MarkCorrectionService
         $this->recalculatedTerms = $this->recalculateReportCards($submission);
 
         return $correction;
+    }
+
+    /**
+     * A correction recalculates the class's report cards. While another
+     * subject's marks in those terms are back with the teacher (returned,
+     * draft or submitted), the cards would be recalculated without them: a
+     * published class silently lost English (paxhitestbed round 4, A2).
+     */
+    private function refuseWhileAnotherSubjectIsOut(MarksSubmission $submission): void
+    {
+        $class = ClassSection::find($submission->class_section_id);
+        if (! $class || ! $submission->academic_session_id) {
+            return;
+        }
+        $termIds = \App\Support\ResultsOutOfDate::termsOfSequence((int) $class->form_id, (int) $submission->sequence_id);
+        $hasCards = TermResult::whereIn('term_id', $termIds)
+            ->whereHas('enrollment', fn ($q) => $q->where('class_section_id', $class->id)->where('academic_session_id', $submission->academic_session_id))
+            ->exists();
+        if (! $hasCards) {
+            return;   // nothing is recalculated
+        }
+        $sequenceIds = DB::table('form_sequence')->where('form_id', $class->form_id)->whereIn('term_id', $termIds)->pluck('sequence_id')->unique();
+        $out = MarksSubmission::with(['subject:id,name', 'sequence:id,name'])
+            ->where('class_section_id', $class->id)->where('academic_session_id', $submission->academic_session_id)
+            ->whereIn('sequence_id', $sequenceIds)->whereKeyNot($submission->id)
+            ->whereNotIn('status', ['approved', 'published'])->get();
+        if ($out->isNotEmpty()) {
+            throw new RuntimeException(__('Not corrected: :list not approved in this class. Correcting now would recalculate the report cards without them. Approve them first, then correct.', [
+                'list' => $out->map(fn ($s) => ($s->subject?->name ?? '?').' ('.($s->sequence?->name ?? '?').', '.__($s->status).')')->implode(', '),
+            ]));
+        }
     }
 
     /** Count, average, highest, lowest and pass rate, from the marks as they now stand. */

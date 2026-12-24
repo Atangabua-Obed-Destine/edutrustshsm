@@ -227,6 +227,14 @@
 
         <form method="POST" action="{{ route('admin.admissions.applications.enrol', $application) }}">
             @csrf
+            @if(session('pupil_exists'))
+                <div style="background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;" role="alert" data-pupil-exists>
+                    <p style="font-weight:600;">{{ __(':name, born :born, is already registered as :matricule.', ['name' => session('pupil_exists')['name'], 'born' => session('pupil_exists')['born'], 'matricule' => session('pupil_exists')['student_id']]) }}
+                        <a href="{{ session('pupil_exists')['url'] }}" style="text-decoration:underline;">{{ __('Open that record') }}</a></p>
+                    <p style="margin-top:4px;">{{ __('Nothing was enrolled. If this really is another child with the same name and birth date, tick below and enrol again.') }}</p>
+                    <label style="display:flex;align-items:center;gap:6px;margin-top:6px;"><input type="checkbox" name="another_child" value="1"> {{ __('This is another child: enrol them as well') }}</label>
+                </div>
+            @endif
 
             {{-- Class Placement (editable) --}}
             <div style="background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 10px; padding: 16px 18px; margin-bottom: 18px;">

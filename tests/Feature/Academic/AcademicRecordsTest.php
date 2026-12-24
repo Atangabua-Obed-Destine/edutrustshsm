@@ -128,6 +128,23 @@ class AcademicRecordsTest extends TestCase
         $this->get(route('admin.councils.show', $council))->assertOk()->assertSee(__('Next year'))->assertSee(__('Repeats the year'));
     }
 
+    public function test_the_council_suggests_nothing_for_a_pupil_whose_year_is_incomplete(): void
+    {
+        $this->pupil('Ada', 14);
+        $second = Term::create(['branch_id' => $this->branch->id, 'term_number' => 2, 'name' => 'Second Term', 'start_date' => '2027-07-01', 'end_date' => '2027-07-20', 'is_current' => false]);
+        foreach (['Ada' => 14, 'Cid' => 13] as $name => $average) {
+            $student = Student::firstOrCreate(['first_name' => $name, 'last_name' => 'PUPIL'], ['branch_id' => $this->branch->id, 'student_id' => 'TS26'.str_pad((string) (Student::count() + 1), 4, '0', STR_PAD_LEFT), 'date_of_birth' => '2014-03-02', 'gender' => 'female', 'status' => 'active', 'admission_date' => '2026-09-07']);
+            $enrollment = StudentEnrollment::create(['branch_id' => $this->branch->id, 'student_id' => $student->id, 'academic_session_id' => $this->year->id, 'term_id' => $second->id, 'class_section_id' => $this->class->id, 'residence_type' => 'day', 'enrollment_date' => '2026-09-07', 'status' => 'active']);
+            TermResult::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'term_id' => $second->id, 'total_weighted_score' => $average, 'total_coefficient' => 1, 'term_average' => $average, 'class_rank' => 1, 'is_published' => true]);
+        }
+
+        $council = app(ClassCouncilService::class)->open($this->class, $second);
+
+        // Cid has no first-term result: Repeat used to be suggested (round 4, A8).
+        $decisions = $council->entries->mapWithKeys(fn ($e) => [$e->student->first_name => $e->year_decision])->all();
+        $this->assertSame(['Ada' => ClassCouncilEntry::PROMOTE, 'Cid' => null], $decisions);
+    }
+
     public function test_promotion_follows_the_concluded_council(): void
     {
         $ada = $this->pupil('Ada', 14);
@@ -235,4 +252,46 @@ class AcademicRecordsTest extends TestCase
         $this->get(route('admin.admissions.applications.show', $application))
             ->assertOk()->assertSee('data-admission-steps', false)->assertSee('Report card unreadable');
     }
+
+    /** An accepted application for a child already on the roll stops at enrolment (paxhitestbed round 4, H4). */
+    public function test_enrolling_an_application_for_a_child_already_registered_is_stopped(): void
+    {
+        $application = $this->application();
+        $application->update(['status' => 'accepted']);
+        $existing = Student::create(['branch_id' => $this->branch->id, 'student_id' => 'TS260099', 'first_name' => 'ANN', 'last_name' => 'applicant', 'date_of_birth' => '2014-01-01', 'gender' => 'female', 'status' => 'active', 'admission_date' => '2026-09-07']);
+        $batch = \App\Models\Batch::create(['branch_id' => $this->branch->id, 'name' => '2026', 'shortcode' => '26', 'is_active' => true]);
+        $placement = ['form_id' => $this->form->id, 'batch_id' => $batch->id, 'class_section_id' => $this->class->id, 'term_id' => $this->term->id, 'residence_type' => 'day', 'admission_date' => '2026-09-07'];
+
+        $this->post(route('admin.admissions.applications.enrol', $application), $placement)
+            ->assertSessionHas('pupil_exists', fn ($p) => $p['student_id'] === 'TS260099');
+        $this->assertSame(1, Student::count());
+        $this->assertSame('accepted', $application->fresh()->status);
+        $this->get(route('admin.admissions.applications.show', $application))->assertOk()->assertSee('data-pupil-exists', false);
+
+        $this->post(route('admin.admissions.applications.enrol', $application), $placement + ['another_child' => '1'])->assertSessionMissing('pupil_exists');
+        $this->assertSame(2, Student::count(), 'enrolled as said');
+    }
+
+    /** Promotion into a full class of next year is refused and named; a run again for a pupil already placed is not (round 4 review, 3). */
+    public function test_promotion_into_a_full_class_is_refused_and_named(): void
+    {
+        $bih = $this->pupil('Bih', 14);
+        $che = $this->pupil('Che', 15);
+        $this->nextClass->update(['max_students' => 1]);
+
+        $this->post(route('admin.promotion.process'), ['decisions' => [
+            ['enrollment_id' => $bih->id, 'action' => 'promote', 'target_class_id' => $this->nextClass->id],
+            ['enrollment_id' => $che->id, 'action' => 'promote', 'target_class_id' => $this->nextClass->id],
+        ]])->assertSessionHas('error', fn ($e) => str_contains($e, 'Form 2A is full'));
+
+        $this->assertSame('promoted', $bih->fresh()->status);
+        $this->assertSame('active', $che->fresh()->status, 'not moved, and still on this year\'s roll');
+        $this->assertSame(1, StudentEnrollment::where('academic_session_id', $this->nextYear->id)->where('status', 'active')->count());
+
+        $this->post(route('admin.promotion.process'), ['decisions' => [
+            ['enrollment_id' => $che->id, 'action' => 'repeat', 'target_class_id' => $this->nextClass->id],
+        ]])->assertSessionHas('error', fn ($e) => str_contains($e, 'Form 2A is full'));
+        $this->assertSame('active', $che->fresh()->status);
+    }
+
 }

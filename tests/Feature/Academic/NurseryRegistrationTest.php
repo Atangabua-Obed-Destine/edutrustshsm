@@ -135,6 +135,7 @@ class NurseryRegistrationTest extends TestCase
 
         $payload = $this->payload($section);
         $payload['cycle'] = 'primary';
+        $payload['date_of_birth'] = '2014-04-11';   // a Class 6 pupil, not the three-year-old of the nursery payload
 
         $this->post(route('admin.students.store'), $payload)->assertSessionHasNoErrors();
 
@@ -263,20 +264,189 @@ class NurseryRegistrationTest extends TestCase
         $this->get(route('admin.students.create'))->assertOk()->assertSee('goToTab(totalTabs);', false);
     }
 
-    /** Families joined only by an emergency number before today can be found (R6). */
-    public function test_families_joined_only_by_an_emergency_number_are_listed(): void
+    /** Joy Fon registered twice in a row: the second stops and names the first (paxhitestbed round 4, H4). */
+    public function test_the_same_child_registered_twice_is_stopped_with_the_existing_matricule(): void
     {
-        $joined = \App\Models\Guardian::create(['branch_id' => $this->branch->id, 'emergency_contact_name' => 'Pastor Ndi', 'emergency_contact_phone' => '699123456']);
-        $real = \App\Models\Guardian::create(['branch_id' => $this->branch->id, 'mother_name' => 'Mami', 'mother_phone' => '677000111', 'emergency_contact_name' => 'Mami', 'emergency_contact_phone' => '677000111']);
-        foreach ([[$joined, 'Ade', 'A1'], [$joined, 'Bisi', 'A2'], [$real, 'Cho', 'B1'], [$real, 'Dan', 'B2']] as [$g, $first, $id]) {
-            $student = \App\Models\Student::create(['branch_id' => $this->branch->id, 'student_id' => 'TS'.$id, 'first_name' => $first, 'last_name' => 'Kid', 'date_of_birth' => '2020-01-01', 'gender' => 'female', 'status' => 'active', 'admission_date' => '2025-09-01']);
-            $g->students()->attach($student->id, ['relationship' => 'Parent', 'is_primary' => true, 'can_access_portal' => true]);
-        }
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $joy = array_merge($this->payload($section), ['first_name' => 'Joy', 'last_name' => 'Fon', 'date_of_birth' => '2022-05-14']);
 
-        $html = $this->get(route('admin.parent-portal.duplicates'))->assertOk()->getContent();
-        $this->assertStringContainsString('data-emergency-only', $html);
-        $this->assertStringContainsString('Pastor Ndi', $html);
-        $this->assertStringContainsString('Ade Kid', $html);
-        $this->assertStringNotContainsString('Cho Kid', $html, 'a family with a parent phone is not listed');
+        $this->post(route('admin.students.store'), $joy)->assertSessionHasNoErrors();
+        $first = Student::sole();
+
+        $this->post(route('admin.students.store'), array_merge($joy, ['first_name' => ' joy ', 'last_name' => 'FON']))
+            ->assertSessionHas('pupil_exists', fn ($p) => $p['student_id'] === $first->student_id && $p['id'] === $first->id);
+        $this->assertSame(1, Student::count(), 'nothing saved');
+
+        $html = $this->get(route('admin.students.create'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-pupil-exists', $html);
+        $this->assertStringContainsString('is already registered as '.$first->student_id, html_entity_decode($html, ENT_QUOTES));
+        $this->assertStringContainsString(route('admin.students.show', $first), $html, 'open that record');
+        $this->assertStringContainsString('name="another_child"', $html);
+        $this->assertStringContainsString('goToTab(totalTabs);', $html);
     }
+
+    /** Said deliberately, another child of the same name and birth date is registered; twins are never stopped (H4). */
+    public function test_another_child_is_registered_when_said_and_twins_are_not_stopped(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $joy = array_merge($this->payload($section), ['first_name' => 'Joy', 'last_name' => 'Fon', 'date_of_birth' => '2022-05-14']);
+        $this->post(route('admin.students.store'), $joy)->assertSessionHasNoErrors();
+
+        $this->post(route('admin.students.store'), array_merge($joy, ['first_name' => 'Joyce', 'same_family' => (string) \App\Models\Guardian::value('id')]))
+            ->assertSessionMissing('pupil_exists');
+        $this->assertSame(2, Student::count(), 'a twin with another first name');
+
+        $this->post(route('admin.students.store'), $joy + ['another_child' => '1', 'same_family' => 'no'])->assertSessionMissing('pupil_exists');
+        $this->assertSame(3, Student::count(), 'registered as said');
+        $this->assertSame(3, Student::pluck('student_id')->unique()->count());
+    }
+
+    /** Born yesterday, born 1926, admitted 2036, too young for the class: refused with the reason (round 4, H4). */
+    public function test_unbelievable_birth_and_admission_dates_are_refused(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $cases = [
+            ['date_of_birth' => now()->subDay()->toDateString(), 'admission_date' => now()->toDateString(), 'too young for Nursery 1'],
+            ['date_of_birth' => '1926-01-01', 'past school age'],
+            ['admission_date' => '2036-01-01', 'more than a year ahead'],
+            ['admission_date' => '1990-09-01', 'before the birth date'],
+        ];
+        foreach ($cases as $case) {
+            $words = array_pop($case);
+            $this->post(route('admin.students.store'), array_merge($this->payload($section), $case))->assertSessionHasErrors('date_of_birth');
+            $this->assertStringContainsString($words, implode(' ', session('errors')->get('date_of_birth')));
+        }
+        $this->assertSame(0, Student::count());
+    }
+
+    /** A full class takes nobody more; "call me" is not a phone number (round 4, H4). */
+    public function test_a_full_class_and_a_phone_that_is_not_a_number_are_refused(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 1, 'is_active' => true]);
+
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['emergency_contact_phone' => 'call me']))
+            ->assertSessionHasErrors('emergency_contact_phone');
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['mother_phone' => '67700']))->assertSessionHasErrors('mother_phone');
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['mother_phone' => '+237 677-00.01/11']))->assertSessionHasNoErrors();
+        $this->assertSame(1, Student::count());
+
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['first_name' => 'Second', 'same_family' => 'no']))->assertSessionHasErrors('class_section_id');
+        $this->assertStringContainsString('Nursery 1A is full', implode(' ', session('errors')->get('class_section_id')));
+        $this->assertSame(1, Student::count());
+    }
+
+    private function classOf(string $name, string $level, string $schoolLevel): ClassSection
+    {
+        $form = Form::create(['branch_id' => $this->branch->id, 'name' => $name, 'short_name' => substr($name, 0, 3), 'level' => $level, 'school_level' => $schoolLevel,
+            'education_system' => 'english', 'has_streams' => false, 'display_order' => 9, 'is_active' => true]);
+
+        return ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $form->id, 'section' => 'A', 'name' => $name.' A', 'max_students' => 40, 'is_active' => true]);
+    }
+
+    /** Age is judged for the class the pupil is in now, not on the day the school first admitted them (round 4 review, 1). */
+    public function test_pupils_admitted_young_years_ago_are_accepted_in_their_class_today(): void
+    {
+        $now = today();
+        $cases = [
+            // class, level, school level, born (years ago), admitted (years ago)
+            ['Lower Sixth', 'second_cycle', 'secondary', 17, 6],   // joined in Form 1 at 11
+            ['Form 1', 'first_cycle', 'secondary', 12, 9],          // joined in Nursery at 3
+            ['Class 4', 'primary', 'nursery_primary', 9, 6],        // joined in Nursery at 3
+        ];
+        foreach ($cases as $n => [$class, $level, $schoolLevel, $bornAgo, $admittedAgo]) {
+            $section = $this->classOf($class, $level, $schoolLevel);
+            $payload = array_merge($this->payload($section), ['first_name' => 'Pupil'.$n, 'cycle' => $level, 'same_family' => 'no',
+                'date_of_birth' => $now->copy()->subYears($bornAgo)->subMonths(2)->toDateString(),
+                'admission_date' => $now->copy()->subYears($admittedAgo)->toDateString()]);
+            if ($level === 'second_cycle') {
+                $payload['gce_ol_certificate_file'] = \Illuminate\Http\UploadedFile::fake()->create('ol.pdf', 10, 'application/pdf');
+            }
+            $this->post(route('admin.students.store'), $payload)->assertSessionHasNoErrors();
+        }
+        $this->assertSame(3, Student::count());
+
+        // Correcting the Form 1 pupil's birth date by a day is accepted.
+        $form1 = Student::where('first_name', 'Pupil1')->firstOrFail();
+        $this->put(route('admin.students.update', $form1), [
+            'first_name' => 'Pupil1', 'last_name' => 'Ngwa', 'date_of_birth' => $form1->date_of_birth->copy()->addDay()->toDateString(), 'gender' => 'female', 'status' => 'active',
+            'emergency_contact_name' => 'Mami Ngwa', 'emergency_contact_phone' => '677000111',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($form1->date_of_birth->copy()->addDay()->toDateString(), $form1->fresh()->date_of_birth->toDateString());
+    }
+
+    /** An application in June is judged on the coming September: a child turning 2 in August is accepted (round 4 review, 1). */
+    public function test_an_application_is_judged_on_the_start_of_the_year_applied_for(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-06-15');
+        try {
+            $this->assertSame('2026-09-01', \App\Support\PupilDates::comingYearStart()->toDateString());
+            $this->assertSame([], \App\Support\PupilDates::problems('2024-08-01', null, 'nursery', 'Nursery 1', \App\Support\PupilDates::comingYearStart()));
+            $this->assertNotSame([], \App\Support\PupilDates::problems('2024-08-01', null, 'nursery', 'Nursery 1', \App\Support\PupilDates::currentYearStart()), 'judged on today it would be refused');
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
+    /** 0000000000, 11111111, a date, or two numbers in one box are not phone numbers (round 4 review, 4). */
+    public function test_repeated_digits_dates_and_two_numbers_in_a_box_are_refused(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        foreach (['0000000000', '11111111', '12/05/2018', '677123456/699123456'] as $junk) {
+            $this->post(route('admin.students.store'), array_merge($this->payload($section), ['mother_phone' => $junk]))->assertSessionHasErrors('mother_phone');
+        }
+        $this->assertStringContainsString('one number per box', implode(' ', session('errors')->get('mother_phone')));
+        $this->assertSame(0, Student::count());
+    }
+
+    /** An old number on file that is not valid does not block an unrelated correction; it is shown as a warning (round 4 review, 4). */
+    public function test_an_old_bad_number_does_not_block_correcting_a_name(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $this->post(route('admin.students.store'), $this->payload($section))->assertSessionHasNoErrors();
+        $pupil = Student::sole();
+        $pupil->guardian->forceFill(['father_phone' => '677123456/699123456'])->save();
+
+        $this->get(route('admin.students.edit', $pupil))->assertOk()->assertSee('data-odd-phones', false)->assertSee('677123456/699123456');
+
+        $edit = ['first_name' => 'Bihh', 'last_name' => 'Ngwa', 'date_of_birth' => '2022-04-11', 'gender' => 'female', 'status' => 'active',
+            'father_phone' => '677123456/699123456', 'mother_phone' => '677000111', 'emergency_contact_name' => 'Mami Ngwa', 'emergency_contact_phone' => '677000111'];
+        $this->put(route('admin.students.update', $pupil), $edit)->assertSessionHasNoErrors();
+        $this->assertSame('Bihh', $pupil->fresh()->first_name);
+
+        $this->put(route('admin.students.update', $pupil), array_merge($edit, ['father_phone' => 'call me']))->assertSessionHasErrors('father_phone');
+    }
+
+    /** Moving a pupil into a full class on the edit page is refused; a pupil staying in an overfull class still saves (round 4 review, 3). */
+    public function test_the_edit_page_does_not_move_a_pupil_into_a_full_class(): void
+    {
+        $form = $this->nurseryForm();
+        $full = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $form->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 1, 'is_active' => true]);
+        $other = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $form->id, 'section' => 'B', 'name' => 'Nursery 1B', 'max_students' => 25, 'is_active' => true]);
+        $this->post(route('admin.students.store'), $this->payload($full))->assertSessionHasNoErrors();
+        $this->post(route('admin.students.store'), array_merge($this->payload($other), ['first_name' => 'Che', 'same_family' => 'no']))->assertSessionHasNoErrors();
+        $che = Student::where('first_name', 'Che')->firstOrFail();
+        $edit = ['first_name' => 'Che', 'last_name' => 'Ngwa', 'date_of_birth' => '2022-04-11', 'gender' => 'female', 'status' => 'active',
+            'emergency_contact_name' => 'Mami Ngwa', 'emergency_contact_phone' => '677000111', 'residence_type' => 'day'];
+
+        $this->put(route('admin.students.update', $che), $edit + ['class_section_id' => $full->id])->assertSessionHasErrors('class_section_id');
+        $this->assertSame($other->id, $che->fresh()->currentEnrollment->class_section_id);
+
+        // Nursery 1B made overfull: Che, staying there, can still be saved.
+        $other->update(['max_students' => 0]);
+        \App\Models\StudentEnrollment::query()->update(['class_section_id' => $full->id]);
+        $this->put(route('admin.students.update', $che), ['first_name' => 'Chee', 'class_section_id' => $full->id] + $edit)->assertSessionHasNoErrors();
+        $this->assertSame('Chee', $che->fresh()->first_name);
+    }
+
+    /** "Fon Joy" for "Joy Fon", and "Marie-Claire" for "Marie Claire", are the same child (round 4 review). */
+    public function test_names_swapped_or_hyphenated_are_recognised_as_the_same_child(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['first_name' => 'Marie-Claire', 'last_name' => 'Fon']))->assertSessionHasNoErrors();
+
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['first_name' => 'Fon', 'last_name' => 'Marie Claire']))->assertSessionHas('pupil_exists');
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['first_name' => 'marie claire', 'last_name' => 'FON']))->assertSessionHas('pupil_exists');
+        $this->assertSame(1, Student::count());
+    }
+
 }

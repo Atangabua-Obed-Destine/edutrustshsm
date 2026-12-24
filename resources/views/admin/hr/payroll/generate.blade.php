@@ -117,7 +117,7 @@
                 <div><label class="block text-xs text-gray-500 mb-1">{{ __('Pay Date') }}</label><input type="date" name="pay_date" value="{{ $payDate }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required></div>
                 <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Pay & Post to Ledger') }}</button>
                 @if($salaryExpenses->isNotEmpty())
-                    <div class="md:col-span-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <div style="grid-column: 1 / -1;" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                         <p class="mb-1">{{ __('Salaries are already recorded as an expense in this month or the next. Paying this payslip too would count them twice:') }}</p>
                         <ul class="list-disc pl-5 mb-2">@foreach($salaryExpenses as $e)<li>{{ $e->title }} · {{ format_date($e->date) }} · {{ format_amount($e->amount) }}</li>@endforeach</ul>
                         <label class="flex items-start gap-2"><input type="checkbox" name="salary_expense_ok" value="1" class="mt-0.5 rounded"> <span>{{ __('I checked: these are not the salaries on this payslip.') }}</span></label>

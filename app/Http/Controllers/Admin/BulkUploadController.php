@@ -170,6 +170,19 @@ class BulkUploadController extends Controller implements HasMiddleware
                     }
                 }
 
+                // Numbers someone can dial, and dates a school can believe (round 4, H4).
+                foreach (['phone', 'emergency_contact_phone', 'guardian_phone', 'father_phone', 'mother_phone'] as $phoneColumn) {
+                    $value = $get($phoneColumn);
+                    if ($value !== '' && ! preg_match('/e\s*[+-]?\s*\d+\s*$/i', $value) && ! \App\Rules\PhoneNumber::check($value)) {
+                        $problems[] = __(':column ":value" is not a phone number: use 8 to 15 digits, one number per box', ['column' => str_replace('_', ' ', $phoneColumn), 'value' => $value]);
+                    }
+                }
+                if ($dob && $admitted) {
+                    foreach (\App\Support\PupilDates::problems($dob, $admitted, $classSection->form?->level, $classSection->form?->name, $currentSession->start_date) as $dateProblem) {
+                        $problems[] = $dateProblem;
+                    }
+                }
+
                 $matricule = $get('matricule');
                 if (mb_strlen($matricule) > 20) {
                     $problems[] = __('matricule ":value" is longer than 20 characters', ['value' => $matricule]);
@@ -184,10 +197,15 @@ class BulkUploadController extends Controller implements HasMiddleware
                 // register the same children twice.
                 $existing = $matricule !== ''
                     ? Student::where('student_id', $matricule)->first()
-                    : Student::where('last_name', $get('last_name'))->where('first_name', $get('first_name'))
-                        ->whereDate('date_of_birth', $dob->toDateString())->first();
+                    : \App\Support\PupilAlreadyRegistered::find($get('first_name'), $get('last_name'), $dob);
                 if ($existing) {
                     $skipped[] = __('Line :line (:name): already registered as :matricule', ['line' => $lineNum, 'name' => $name, 'matricule' => $existing->student_id]);
+                    continue;
+                }
+
+                // No place left in the class (round 4, H4).
+                if ($classSection->isFullFor($currentSession->id)) {
+                    $errors[] = __('Line :line (:name): :class is full (:max places); not registered', ['line' => $lineNum, 'name' => $name, 'class' => $classSection->name, 'max' => $classSection->max_students]);
                     continue;
                 }
 

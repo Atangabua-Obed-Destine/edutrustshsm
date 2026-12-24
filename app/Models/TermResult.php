@@ -16,7 +16,7 @@ class TermResult extends Model
         'term_average', 'overall_grade', 'class_rank', 'total_students', 'class_average',
         'highest_average', 'lowest_average', 'days_present', 'days_absent',
         'total_school_days', 'class_teacher_remark', 'principal_remark', 'conduct',
-        'is_published', 'source', 'recorded_by', 'calculated_at',
+        'is_published', 'source', 'recorded_by', 'calculated_at', 'marks_changed_at', 'marks_changed_reason',
     ];
 
     /** Copied from the school's own report cards for a year before this system. */
@@ -36,6 +36,7 @@ class TermResult extends Model
             'lowest_average' => 'decimal:2',
             'is_published' => 'boolean',
             'calculated_at' => 'datetime',
+            'marks_changed_at' => 'datetime',
         ];
     }
 

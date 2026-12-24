@@ -39,7 +39,7 @@ class PromotionController extends Controller implements HasMiddleware
     {
         return [
             static::can('promotion.view', ['index']),
-            static::can('promotion.process', ['process']),
+            static::can('promotion.process', ['process', 'undo']),
         ];
     }
 
@@ -47,7 +47,11 @@ class PromotionController extends Controller implements HasMiddleware
     {
         $currentSession = AcademicSession::current();
         $sessions = AcademicSession::orderByDesc('start_date')->get();
-        $fromSessionId = $request->input('from_session_id', $currentSession?->id);
+        // Last year still holding pupils with no decision opens first: the new
+        // year may already be current (round 4, A6).
+        $previous = $currentSession ? AcademicSession::where('end_date', '<', $currentSession->start_date)->orderByDesc('end_date')->first() : null;
+        $waiting = $previous && StudentEnrollment::where('academic_session_id', $previous->id)->where('status', 'active')->exists();
+        $fromSessionId = $request->input('from_session_id', $waiting ? $previous->id : $currentSession?->id);
 
         // Class sections are NOT session-scoped (they belong to a Form and are
         // reused every year). "Classes in session X" therefore means the sections
@@ -95,7 +99,11 @@ class PromotionController extends Controller implements HasMiddleware
                 ->sortByDesc(fn ($e) => $e->computed_average ?? -1);
         }
 
-        $nextSession = $currentSession ? $this->eligibility->nextSession($currentSession) : null;
+        // The year after the one being promoted from, not after whichever year
+        // is current: with the new year already active, "current + 1" skipped
+        // a year or found none (paxhitestbed round 4, A6).
+        $fromSession = $fromSessionId ? AcademicSession::find($fromSessionId) : null;
+        $nextSession = $fromSession ? $this->eligibility->nextSession($fromSession) : null;
         $councilDecided = isset($council) && $council->isNotEmpty();
 
         // Sections are session-agnostic, so every active section is a valid
@@ -104,10 +112,40 @@ class PromotionController extends Controller implements HasMiddleware
             ? ClassSection::with('form')->where('is_active', true)->orderBy('name')->get()
             : collect();
 
+        // Graduate only from the last class of a level, and decisions already
+        // taken listed with an Undo (round 4, A8).
+        $canGraduate = (bool) $selectedClass?->form?->isFinalOfLevel();
+        $decidedPupils = collect();
+        if ($classSectionId && $fromSessionId) {
+            $undo = app(\App\Services\PromotionUndo::class);
+            $decidedPupils = StudentEnrollment::with(['student', 'academicSession'])
+                ->where('class_section_id', $classSectionId)->where('academic_session_id', $fromSessionId)
+                ->whereIn('status', ['promoted', 'repeated', 'completed'])->get()
+                ->groupBy('student_id')->map(fn ($rows) => $rows->sortByDesc('term_id')->first())
+                ->each(fn ($e) => $e->decision_word = $undo->decision($e))
+                ->filter(fn ($e) => $e->decision_word !== null)->values();
+        }
+
         return view('admin.promotion.index', compact(
             'sessions', 'fromSessionId', 'classSections', 'classSectionId',
-            'students', 'selectedClass', 'threshold', 'nextSession', 'targetClasses', 'councilDecided'
+            'students', 'selectedClass', 'threshold', 'nextSession', 'targetClasses', 'councilDecided',
+            'canGraduate', 'decidedPupils'
         ));
+    }
+
+    /** Undo one pupil's year-end decision, with a reason (round 4, A8). */
+    public function undo(Request $request, StudentEnrollment $enrollment, \App\Services\PromotionUndo $undo)
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:300']], ['reason.required' => __('Say why the decision is undone.')]);
+        try {
+            $undo->undo($enrollment, $data['reason']);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', __('Not undone: :why', ['why' => $e->getMessage()]));
+        }
+
+        return back()->with('success', __(':name is back to awaiting a decision in :year.', [
+            'name' => $this->name($enrollment), 'year' => $enrollment->academicSession?->name,
+        ]));
     }
 
     public function process(Request $request)
@@ -119,8 +157,14 @@ class PromotionController extends Controller implements HasMiddleware
             'decisions.*.target_class_id' => ['nullable', 'exists:class_sections,id'],
         ]);
 
-        $currentSession = AcademicSession::current();
-        $nextSession = $currentSession ? $this->eligibility->nextSession($currentSession) : null;
+        // Promote from the year the pupils are in (round 4, A6): one year at a time.
+        $fromSessionIds = StudentEnrollment::whereIn('id', array_column($validated['decisions'], 'enrollment_id'))
+            ->distinct()->pluck('academic_session_id');
+        if ($fromSessionIds->count() > 1) {
+            return back()->with('error', __('These pupils belong to different school years. Promote one year at a time.'));
+        }
+        $fromSession = AcademicSession::find($fromSessionIds->first());
+        $nextSession = $fromSession ? $this->eligibility->nextSession($fromSession) : null;
 
         if (! $nextSession) {
             return back()->with('error', __('No next academic session found. Please create one first.'));
@@ -197,24 +241,38 @@ class PromotionController extends Controller implements HasMiddleware
                             }
                         }
 
+                        if ($full = $this->noPlaceIn((int) $decision['target_class_id'], $enrollment, $nextSession)) {
+                            $refused[] = $this->name($enrollment).' — '.$full;
+                            continue 2;
+                        }
+
                         $enrollment->update(['status' => 'promoted']);
                         $this->enroll($enrollment, (int) $decision['target_class_id'], $nextSession, $landingTerm);
                         $counts['promoted']++;
                         break;
 
                     case 'repeat':
-                        $enrollment->update(['status' => 'repeated']);
-
                         // Repeating means the same year again: default to the class
                         // the student is already in, not whichever section of the
                         // form happens to sort first.
                         $targetId = $decision['target_class_id'] ?: $enrollment->class_section_id;
 
+                        if ($full = $this->noPlaceIn((int) $targetId, $enrollment, $nextSession)) {
+                            $refused[] = $this->name($enrollment).' — '.$full;
+                            continue 2;
+                        }
+
+                        $enrollment->update(['status' => 'repeated']);
                         $this->enroll($enrollment, (int) $targetId, $nextSession, $landingTerm);
                         $counts['repeated']++;
                         break;
 
                     case 'graduate':
+                        // Only from the last class of a level (round 4, A8).
+                        if (! $enrollment->classSection?->form?->isFinalOfLevel()) {
+                            $refused[] = $this->name($enrollment).' — '.__(':class is not the last class of its level: promote or hold the pupil back instead.', ['class' => $enrollment->classSection?->name]);
+                            continue 2;
+                        }
                         $enrollment->update(['status' => 'completed']);
                         // Leaving school is an exit like any other: dated (the
                         // year's last day) and with a reason, so the student is
@@ -252,6 +310,22 @@ class PromotionController extends Controller implements HasMiddleware
         }
 
         return $redirect;
+    }
+
+    /**
+     * Why a class of the next year has no place for this pupil, or null.
+     * A pupil already placed there (a promotion run again) needs no new place (round 4, H4).
+     */
+    private function noPlaceIn(int $classId, StudentEnrollment $enrollment, AcademicSession $nextSession): ?string
+    {
+        $class = \App\Models\ClassSection::find($classId);
+        if (! $class || ! $class->isFullFor($nextSession->id)) {
+            return null;
+        }
+        $alreadyThere = StudentEnrollment::where('student_id', $enrollment->student_id)->where('academic_session_id', $nextSession->id)
+            ->where('class_section_id', $classId)->exists();
+
+        return $alreadyThere ? null : __(':class is full: :max places in :year', ['class' => $class->name, 'max' => $class->max_students, 'year' => $nextSession->name]);
     }
 
     /**

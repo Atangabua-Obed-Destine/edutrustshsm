@@ -331,6 +331,25 @@ class AdmissionController extends Controller implements HasMiddleware
             'admission_date'    => ['required', 'date'],
         ]);
 
+        // Dates a school can believe, and a place in the class (round 4, H4).
+        $placedForm = Form::find($validated['form_id']);
+        if ($dateProblems = \App\Support\PupilDates::problems($application->date_of_birth, $validated['admission_date'], $placedForm?->level, $placedForm?->name, \App\Support\PupilDates::currentYearStart())) {
+            return back()->withErrors(['admission_date' => $dateProblems])->withInput();
+        }
+        $section = \App\Models\ClassSection::find($validated['class_section_id']);
+        $year = \App\Models\AcademicSession::current();
+        if ($section && $year && $section->isFullFor($year->id)) {
+            return back()->withErrors(['class_section_id' => __(':class is full: :max places this year. Choose another class, or raise its places under Classes.', ['class' => $section->name, 'max' => $section->max_students])])->withInput();
+        }
+
+        // An application for a child already on the roll (applied twice, or
+        // registered at the desk meanwhile): stop until someone says this is
+        // another child (round 4, H4).
+        if (! $request->boolean('another_child')
+            && ($already = \App\Support\PupilAlreadyRegistered::find($application->first_name, $application->last_name, $application->date_of_birth))) {
+            return back()->withInput()->with('pupil_exists', \App\Support\PupilAlreadyRegistered::describe($already));
+        }
+
         $student = DB::transaction(function () use ($application, $validated) {
             // 1. Resolve guardian — reuse an existing parent (matched by email
             //    in this branch) so siblings share ONE guardian account.

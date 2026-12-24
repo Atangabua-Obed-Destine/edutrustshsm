@@ -274,6 +274,27 @@ class TermResultCalculatorTest extends TestCase
         $this->assertSame(4, $ranks['Dee'], 'the next rank skips the tie');
     }
 
+    public function test_pupils_already_promoted_or_repeating_keep_their_place_in_the_term_ranking(): void
+    {
+        $s1 = $this->sequence('Seq 1', 1);
+        $maths = $this->subject('Maths', 'MTH');
+
+        $enrolments = [];
+        foreach (['Ann' => 18, 'Ben' => 15, 'Cid' => 9] as $name => $score) {
+            $enrolments[$name] = $e = $this->student($name);
+            $this->register($e, $maths);
+            $this->mark($e, $maths, $s1, $score);
+        }
+        // The year-end decision is written on the enrolment (round 4, A7).
+        $enrolments['Ann']->update(['status' => 'promoted']);
+        $enrolments['Ben']->update(['status' => 'repeated']);
+
+        $result = $this->compute();
+
+        $this->assertSame(3, $result['class']['count']);
+        $this->assertSame(3, $result['students']->firstWhere('enrollment_id', $enrolments['Cid']->id)->rank);
+    }
+
     public function test_a_student_with_no_marks_is_left_out_of_ranking(): void
     {
         $s1 = $this->sequence('Seq 1', 1);

@@ -124,4 +124,32 @@ class BulkUploadTest extends TestCase
         $this->assertSame(0, Student::count());
         $this->assertStringContainsString('lost its digits in Excel', implode("\n", session('upload_errors')));
     }
+
+    /** "abc" for a phone, a pupil born 1960, and the same child with other capitals are refused or skipped (round 4, H4). */
+    public function test_bad_phones_unbelievable_dates_and_a_full_class_are_refused(): void
+    {
+        $this->upload("last_name,first_name,date_of_birth,gender,father_phone\nNGWA,Bih,15/05/2018,F,677000001\nGHI,Hope,15/05/1960,F,677000002\nJKL,Ivo,15/05/2018,M,abc\nngwa,BIH,15/05/2018,F,677000001\n");
+
+        $this->assertSame(['Bih'], Student::pluck('first_name')->all());
+        $errors = implode("\n", session('upload_errors') ?? []);
+        $this->assertStringContainsString('past school age', $errors);
+        $this->assertStringContainsString('"abc" is not a phone number', $errors);
+        $this->assertStringContainsString('already registered as', implode("\n", (array) session('upload_skipped')) . $errors . json_encode(session()->all()));
+
+        $this->section->update(['max_students' => 1]);
+        $this->upload("last_name,first_name,date_of_birth,gender,father_phone\nMNO,Che,15/05/2018,M,677000003\n");
+        $this->assertSame(1, Student::count(), 'the class is full');
+        $this->assertStringContainsString('P3A is full', implode("\n", session('upload_errors') ?? []));
+    }
+
+    /** An existing school's file: a Primary 3 pupil admitted in Nursery at 3 is accepted (round 4 review, 1). */
+    public function test_a_pupil_admitted_young_years_ago_is_accepted_from_a_file(): void
+    {
+        $born = today()->subYears(8)->subMonths(3)->format('d/m/Y');
+        $admitted = today()->subYears(5)->format('d/m/Y');
+        $this->upload("last_name,first_name,date_of_birth,gender,father_phone,admission_date\nNGWA,Bih,{$born},F,677000001,{$admitted}\n");
+
+        $this->assertSame(['Bih'], Student::pluck('first_name')->all(), json_encode(session('upload_errors')));
+    }
+
 }

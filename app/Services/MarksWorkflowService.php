@@ -91,6 +91,12 @@ class MarksWorkflowService
                 'created_at' => now(),
             ]);
 
+            // Approving, returning and unpublishing change which marks a card
+            // counts: cards already calculated are out of date (round 4, A1).
+            if (in_array($transition, ['approved', 'returned', 'unpublished'], true)) {
+                $this->markCardsOutOfDate($submission, $transition);
+            }
+
             return $submission->refresh();
         });
     }
@@ -117,6 +123,18 @@ class MarksWorkflowService
         }
 
         return ['applied' => $applied, 'skipped' => $skipped];
+    }
+
+    private function markCardsOutOfDate(MarksSubmission $submission, string $transition): void
+    {
+        $formId = (int) \App\Models\ClassSection::whereKey($submission->class_section_id)->value('form_id');
+        $words = ['approved' => __(':subject marks approved'), 'returned' => __(':subject marks returned'), 'unpublished' => __(':subject marks unpublished')][$transition];
+        \App\Support\ResultsOutOfDate::forClass(
+            (int) $submission->class_section_id,
+            $submission->academic_session_id ? (int) $submission->academic_session_id : null,
+            \App\Support\ResultsOutOfDate::termsOfSequence($formId, (int) $submission->sequence_id),
+            str_replace(':subject', $submission->subject?->name ?? '?', $words)
+        );
     }
 
     /** The status a transition lands on. */

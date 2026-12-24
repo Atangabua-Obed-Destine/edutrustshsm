@@ -3,6 +3,13 @@
 @section('breadcrumb', __('Human Resources > Staff > :n', ['n' => $staff->staff_id]))
 @section('content')
 <div class="max-w-3xl space-y-4">
+    @if(session('temporary_password'))
+    <div class="bg-white border-2 border-amber-300 rounded-xl p-4" role="alert" data-temporary-password>
+        <p class="text-sm font-semibold text-gray-800">{{ __('Temporary password for :name', ['name' => $staff->full_name]) }}</p>
+        <p class="mt-2 font-mono text-2xl tracking-wider text-gray-900 select-all">{{ session('temporary_password') }}</p>
+        <p class="mt-2 text-xs text-gray-600">{{ __('Give it to them privately now, with their e-mail :email to log in. It is not shown again once you leave this page; after that, set a new one from Edit.', ['email' => $staff->email]) }}</p>
+    </div>
+    @endif
     @if(session('success'))
     <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-sm text-emerald-700">{{ session('success') }}</div>
     @endif

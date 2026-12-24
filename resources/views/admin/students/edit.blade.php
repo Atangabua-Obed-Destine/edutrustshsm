@@ -124,8 +124,22 @@
 
         {{-- Guardian Information --}}
         @php $g = $student->guardian; @endphp
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
+        <div id="parents" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
             <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Parent / Guardian Information') }}</h3>
+            @if(($oddPhones ?? collect())->isNotEmpty())
+                <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-odd-phones>
+                    <p>{{ __('These numbers on file are not one dialable number. Saving keeps them as they are; correct them when you can, one number per box:') }}</p>
+                    <ul class="list-disc pl-5 mt-1">@foreach($oddPhones as $label => $number)<li>{{ $label }}: {{ $number }}</li>@endforeach</ul>
+                </div>
+            @endif
+            @if(($sharedWith ?? collect())->isNotEmpty())
+                <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-shared-family>
+                    {{ __('These details belong to a family record shared with :names. A change here changes it for all of them.', ['names' => $sharedWith->map(fn ($c) => $c->full_name)->implode(', ')]) }}
+                    @if($student->guardian)
+                        {{ __('If this child is not of that family, use Not this family on the') }} <a href="{{ route('admin.parent-portal.duplicates') }}" class="underline">{{ __('family check') }}</a>.
+                    @endif
+                </div>
+            @endif
 
             <h4 class="text-sm font-semibold text-gray-600 mb-3">{{ __("Father's Details") }}</h4>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">

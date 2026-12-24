@@ -37,7 +37,7 @@ class StudentController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $currentSession = AcademicSession::current();
-        $query = Student::with(['guardian', 'currentEnrollment.classSection.form']);
+        $query = Student::with(['guardian', 'currentEnrollment.classSection.form', 'openEnrollment.classSection', 'openEnrollment.academicSession']);
 
         // Search
         if ($search = trim((string) $request->input('search'))) {
@@ -55,12 +55,13 @@ class StudentController extends Controller implements HasMiddleware
 
         // Filter by class
         if ($classId = $request->input('class_section_id')) {
-            $query->whereHas('currentEnrollment', fn ($q) => $q->where('class_section_id', $classId));
+            $query->whereHas('openEnrollment', fn ($q) => $q->where('class_section_id', $classId));
         }
 
-        // Scope to the active school level (via the student's current class's form)
+        // Scope to the active school level (via the student's open class's form):
+        // a pupil awaiting promotion from last year stays listed (round 4, A6).
         $schoolLevel = \App\Support\LevelContext::current();
-        $query->whereHas('currentEnrollment.classSection.form', fn ($q) => $q->where('school_level', $schoolLevel));
+        $query->whereHas('openEnrollment.classSection.form', fn ($q) => $q->where('school_level', $schoolLevel));
 
         $classSections = ClassSection::where('is_active', true)
             ->whereHas('form', fn ($q) => $q->where('school_level', $schoolLevel))
@@ -99,7 +100,7 @@ class StudentController extends Controller implements HasMiddleware
             'name' => ['label' => __('Name'), 'sort' => ['students.last_name', 'students.first_name'], 'value' => fn ($s) => $s->full_name],
             'gender' => ['label' => __('Gender'), 'sort' => 'students.gender', 'value' => fn ($s) => __(ucfirst((string) $s->gender))],
             'class' => ['label' => __('Class'), 'sort' => fn ($q, $dir) => $q->orderBy($currentClass(), $dir)->orderBy('students.last_name'),
-                'value' => fn ($s) => $s->currentEnrollment?->classSection?->name],
+                'value' => fn ($s) => $s->openEnrollment?->classSection?->name],
             'phone' => ['label' => __('Guardian Phone'), 'value' => fn ($s) => $s->guardian?->emergency_contact_phone],
             'status' => ['label' => __('Status'), 'sort' => 'students.status', 'value' => fn ($s) => __(ucfirst((string) $s->status))],
         ], default: 'name');
@@ -175,7 +176,7 @@ class StudentController extends Controller implements HasMiddleware
             'region_of_origin'  => ['nullable', 'string', 'max:100'],
             'religion'          => ['nullable', 'string', 'max:50'],
             // Tab 3: Contact & Address
-            'phone'             => ['nullable', 'string', 'max:20'],
+            'phone'             => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'email'             => ['nullable', 'email', 'max:100'],
             'home_address'      => ['nullable', 'string', 'max:500'],
             'town'              => ['nullable', 'string', 'max:100'],
@@ -183,21 +184,21 @@ class StudentController extends Controller implements HasMiddleware
             'previous_class'    => ['nullable', 'string', 'max:100'],
             // Tab 4: Family & Guardians
             'father_name'       => ['nullable', 'string', 'max:150'],
-            'father_phone'      => ['nullable', 'string', 'max:20'],
+            'father_phone'      => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'father_email'      => ['nullable', 'email', 'max:100'],
             'father_occupation' => ['nullable', 'string', 'max:100'],
             'father_address'    => ['nullable', 'string', 'max:300'],
             'mother_name'       => ['nullable', 'string', 'max:150'],
-            'mother_phone'      => ['nullable', 'string', 'max:20'],
+            'mother_phone'      => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'mother_email'      => ['nullable', 'email', 'max:100'],
             'mother_occupation' => ['nullable', 'string', 'max:100'],
             'mother_address'    => ['nullable', 'string', 'max:300'],
             'guardian_name'     => ['nullable', 'string', 'max:150'],
             'guardian_relationship' => ['nullable', 'string', 'max:50'],
-            'guardian_phone'    => ['nullable', 'string', 'max:20'],
+            'guardian_phone'    => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'guardian_email'    => ['nullable', 'email', 'max:100'],
             'emergency_contact_name'         => ['required', 'string', 'max:150'],
-            'emergency_contact_phone'        => ['required', 'string', 'max:20'],
+            'emergency_contact_phone'        => ['required', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'emergency_contact_relationship' => ['nullable', 'string', 'max:50'],
             // Tab 5: Documents
             'photo_file'                => ['nullable', 'image', 'max:2048'],
@@ -212,6 +213,25 @@ class StudentController extends Controller implements HasMiddleware
             'stream_id.exists' => __('That stream does not belong to the selected form.'),
             'class_section_id.exists' => __('That section does not belong to the selected form.'),
         ]);
+
+        // Dates a school can believe, and a place in the class (round 4, H4).
+        $keep = $request->except(['photo_file', 'birth_certificate_file', 'primary_certificate_file', 'gce_ol_certificate_file', 'transfer_certificate_file', 'medical_certificate_file']);
+        if ($dateProblems = \App\Support\PupilDates::problems($validated['date_of_birth'], $validated['admission_date'], $formModel?->level, $formModel?->name, \App\Support\PupilDates::currentYearStart())) {
+            return back()->withErrors(['date_of_birth' => $dateProblems])->withInput($keep);
+        }
+        $section = \App\Models\ClassSection::find($validated['class_section_id']);
+        $year = AcademicSession::current();
+        if ($section && $year && $section->isFullFor($year->id)) {
+            return back()->withErrors(['class_section_id' => __(':class is full: :max places this year. Choose another class, or raise its places under Classes.', ['class' => $section->name, 'max' => $section->max_students])])->withInput($keep);
+        }
+
+        // The same child registered twice: stop until the clerk opens the
+        // record already there or says this is another child (round 4, H4).
+        if (! $request->boolean('another_child')
+            && ($already = \App\Support\PupilAlreadyRegistered::find($validated['first_name'], $validated['last_name'], $validated['date_of_birth']))) {
+            return back()->withInput($request->except(['photo_file', 'birth_certificate_file', 'primary_certificate_file', 'gce_ol_certificate_file', 'transfer_certificate_file', 'medical_certificate_file']))
+                ->with('pupil_exists', \App\Support\PupilAlreadyRegistered::describe($already));
+        }
 
         try {
         $student = DB::transaction(function () use ($validated, $request) {
@@ -369,7 +389,22 @@ class StudentController extends Controller implements HasMiddleware
         $currentSession = AcademicSession::current();
         $classSections = ClassSection::where('is_active', true)->whereHas('form', fn($q) => $q->forCurrentLevel())->with('form')->orderBy('name')->get();
 
-        return view('admin.students.edit', compact('student', 'classSections', 'currentSession'));
+        // The parent details below are the family's, shared by every child on it:
+        // say so, so a correction meant for one child is not made to all (R6).
+        $sharedWith = $student->guardian
+            ? $student->guardian->students()->where('students.id', '!=', $student->id)->orderBy('first_name')->get()
+            : collect();
+
+        // Numbers on file that are not one dialable number: warned, not blocked (round 4, H4).
+        $oddPhones = collect([
+            __('Pupil phone') => $student->phone,
+            __("Father's phone") => $student->guardian?->father_phone,
+            __("Mother's phone") => $student->guardian?->mother_phone,
+            __('Guardian phone') => $student->guardian?->guardian_phone,
+            __('Emergency contact phone') => $student->guardian?->emergency_contact_phone,
+        ])->filter(fn ($v) => filled($v) && ! \App\Rules\PhoneNumber::check($v));
+
+        return view('admin.students.edit', compact('student', 'classSections', 'currentSession', 'sharedWith', 'oddPhones'));
     }
 
     public function update(Request $request, Student $student)
@@ -383,32 +418,48 @@ class StudentController extends Controller implements HasMiddleware
             'nationality' => ['nullable', 'string', 'max:100'],
             'place_of_birth' => ['nullable', 'string', 'max:150'],
             'religion' => ['nullable', 'string', 'max:50'],
-            'phone' => ['nullable', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber($student->phone)],
             'email' => ['nullable', 'email', 'max:100'],
             'home_address' => ['nullable', 'string', 'max:500'],
             'status' => ['required', 'in:active,graduated,withdrawn,suspended,expelled'],
             // Guardian
             'father_name' => ['nullable', 'string', 'max:150'],
-            'father_phone' => ['nullable', 'string', 'max:20'],
+            'father_phone' => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber($student->guardian?->father_phone)],
             'father_email' => ['nullable', 'email', 'max:100'],
             'father_occupation' => ['nullable', 'string', 'max:100'],
             'father_address' => ['nullable', 'string', 'max:300'],
             'mother_name' => ['nullable', 'string', 'max:150'],
-            'mother_phone' => ['nullable', 'string', 'max:20'],
+            'mother_phone' => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber($student->guardian?->mother_phone)],
             'mother_email' => ['nullable', 'email', 'max:100'],
             'mother_occupation' => ['nullable', 'string', 'max:100'],
             'mother_address' => ['nullable', 'string', 'max:300'],
             'guardian_name' => ['nullable', 'string', 'max:150'],
             'guardian_relationship' => ['nullable', 'string', 'max:50'],
-            'guardian_phone' => ['nullable', 'string', 'max:20'],
+            'guardian_phone' => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber($student->guardian?->guardian_phone)],
             'guardian_email' => ['nullable', 'email', 'max:100'],
             'emergency_contact_name' => ['required', 'string', 'max:150'],
-            'emergency_contact_phone' => ['required', 'string', 'max:20'],
+            'emergency_contact_phone' => ['required', 'string', 'max:20', new \App\Rules\PhoneNumber($student->guardian?->emergency_contact_phone)],
             'emergency_contact_relationship' => ['nullable', 'string', 'max:50'],
             // Enrollment
             'class_section_id' => ['nullable', 'exists:class_sections,id'],
             'residence_type' => ['nullable', 'in:day,boarding,half_boarding'],
         ]);
+
+        // Moving into a full class is refused; a pupil staying in an overfull
+        // class can still be saved (round 4, H4).
+        $currentClassId = $student->currentEnrollment?->class_section_id;
+        if (! empty($validated['class_section_id']) && (int) $validated['class_section_id'] !== (int) $currentClassId
+            && ($target = \App\Models\ClassSection::find($validated['class_section_id']))
+            && ($year = AcademicSession::current()) && $target->isFullFor($year->id)) {
+            return back()->withInput()->withErrors(['class_section_id' => __(':class is full: :max places this year. Choose another class, or raise its places under Classes.', ['class' => $target->name, 'max' => $target->max_students])]);
+        }
+
+        // A corrected birth date must still fit the pupil's class (round 4, H4).
+        $placed = \App\Models\ClassSection::with('form')->find($validated['class_section_id'] ?? $student->currentEnrollment?->class_section_id);
+        if ($student->date_of_birth?->toDateString() !== \Illuminate\Support\Carbon::parse($validated['date_of_birth'])->toDateString()
+            && ($dateProblems = \App\Support\PupilDates::problems($validated['date_of_birth'], $student->admission_date, $placed?->form?->level, $placed?->form?->name, \App\Support\PupilDates::currentYearStart()))) {
+            return back()->withErrors(['date_of_birth' => $dateProblems])->withInput();
+        }
 
         DB::transaction(function () use ($validated, $student) {
             // Update student

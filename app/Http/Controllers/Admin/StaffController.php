@@ -92,6 +92,14 @@ class StaffController extends Controller implements HasMiddleware
             return back()->withInput()->with('error', $why);
         }
 
+        // The same person entered twice under another e-mail: stop until
+        // someone says it is another person (round 4, H5).
+        if (! $request->boolean('another_person') && ($same = $this->samePerson($data))) {
+            return back()->withInput($request->except(['password', 'profile_photo']))->with('staff_exists', [
+                'name' => $same->full_name, 'staff_id' => $same->staff_id, 'url' => route('admin.staff.show', $same),
+            ]);
+        }
+
         // Every account left without a password used to open with the word
         // "password". Generate a temporary one instead and show it once.
         $temporary = $request->filled('password') ? null : \Illuminate\Support\Str::password(10, symbols: false);
@@ -113,11 +121,11 @@ class StaffController extends Controller implements HasMiddleware
         });
 
 
-        $message = $temporary
-            ? __('Staff member created. Their temporary password is :password — give it to them privately; it is not shown again.', ['password' => $temporary])
-            : __('Staff member created.');
-
-        return redirect()->route('admin.staff.index')->with('success', $message);
+        // A toast vanished in seconds and the password with it: show it on
+        // the new staff member's page until the page is left (round 4, H5).
+        return redirect()->route('admin.staff.show', $user)
+            ->with('success', __('Staff member created.'))
+            ->with('temporary_password', $temporary);
     }
 
     public function show(User $staff)
@@ -133,7 +141,7 @@ class StaffController extends Controller implements HasMiddleware
 
     public function update(Request $request, User $staff)
     {
-        $data = $this->validateStaff($request, $staff->id);
+        $data = $this->validateStaff($request, $staff->id, $staff);
         $old = $staff->toArray();
 
         // Only a super admin touches a super admin (their password is on this
@@ -319,9 +327,21 @@ class StaffController extends Controller implements HasMiddleware
             ['bank_accounts' => $user->bankAccounts()->orderBy('id')->get(['bank_name', 'account_name', 'account_number', 'bank_branch', 'is_default'])->toArray()]);
     }
 
-    private function validateStaff(Request $request, ?int $id = null): array
+    /** Someone already on file with the same name and the same birth date or phone. */
+    private function samePerson(array $data): ?User
     {
-        return $request->validate([
+        $norm = fn ($v) => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $v)));
+        $digits = fn ($v) => substr(preg_replace('/\D+/', '', (string) $v), -9);
+        return User::whereRaw('LOWER(first_name) = ?', [$norm($data['first_name'])])
+            ->whereRaw('LOWER(last_name) = ?', [$norm($data['last_name'])])
+            ->get()
+            ->first(fn (User $u) => (! empty($data['date_of_birth']) && $u->date_of_birth && $u->date_of_birth->toDateString() === \Illuminate\Support\Carbon::parse($data['date_of_birth'])->toDateString())
+                || (! empty($data['phone']) && $u->phone && $digits($u->phone) === $digits($data['phone'])));
+    }
+
+    private function validateStaff(Request $request, ?int $id = null, ?User $onFile = null): array
+    {
+        $data = $request->validate([
             'staff_id' => ['nullable', 'string', 'max:50', 'unique:users,staff_id' . ($id ? ',' . $id : '')],
             'first_name' => ['required', 'string', 'max:191'],
             'last_name' => ['required', 'string', 'max:191'],
@@ -329,11 +349,12 @@ class StaffController extends Controller implements HasMiddleware
             'father_name' => ['nullable', 'string', 'max:191'],
             'mother_name' => ['nullable', 'string', 'max:191'],
             'email' => ['required', 'email', 'unique:users,email' . ($id ? ',' . $id : '')],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'emergency_phone' => ['nullable', 'string', 'max:50'],
+            'phone' => ['nullable', 'string', 'max:50', new \App\Rules\PhoneNumber($onFile?->phone)],
+            'emergency_phone' => ['nullable', 'string', 'max:50', new \App\Rules\PhoneNumber($onFile?->emergency_phone)],
             'gender' => ['nullable', 'in:male,female'],
-            'date_of_birth' => ['nullable', 'date'],
-            'national_id' => ['nullable', 'string', 'max:100'],
+            // Someone of working age, and a year that is not a slip (round 4, H5).
+            'date_of_birth' => ['nullable', 'date', 'before_or_equal:'.today()->subYears(16)->toDateString(), 'after_or_equal:'.today()->subYears(90)->toDateString()],
+            'national_id' => ['nullable', 'string', 'max:100', 'unique:users,national_id' . ($id ? ',' . $id : '')],
             'marital_status' => ['nullable', 'string', 'max:50'],
             // Several roles, as in the reference system: a teacher may also be
             // the bursar or keep the front desk.
@@ -345,13 +366,27 @@ class StaffController extends Controller implements HasMiddleware
             'contract_type' => ['nullable', 'string', 'max:50'],
             'salary_type' => ['required', 'in:1,2'],
             'basic_salary' => ['required', 'numeric', 'min:0'],
-            'joining_date' => ['nullable', 'date'],
+            'joining_date' => ['nullable', 'date', 'after_or_equal:1950-01-01', 'before_or_equal:'.today()->addYear()->toDateString()],
             'ending_date' => ['nullable', 'date', 'after_or_equal:joining_date'],
             'tin_no' => ['nullable', 'string', 'max:100'],
             'present_address' => ['nullable', 'string'],
             'permanent_address' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],
             'profile_photo' => ['nullable', 'image', 'max:2048'],
+        ], [
+            'date_of_birth.before_or_equal' => __('A staff member born on that date would be under 16: check the year.'),
+            'date_of_birth.after_or_equal' => __('A staff member born on that date would be over 90: check the year.'),
+            'joining_date.after_or_equal' => __('The joining date is before 1950: check the year.'),
+            'joining_date.before_or_equal' => __('The joining date is more than a year ahead: check the year.'),
+            'national_id.unique' => __('That national ID is already on file for another staff member.'),
         ]);
+
+        // Joined before they were 16: one of the two years is wrong.
+        if (! empty($data['date_of_birth']) && ! empty($data['joining_date'])
+            && \Illuminate\Support\Carbon::parse($data['joining_date'])->lt(\Illuminate\Support\Carbon::parse($data['date_of_birth'])->addYears(16))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['joining_date' => __('The joining date is before the staff member turned 16: check both years.')]);
+        }
+
+        return $data;
     }
 }

@@ -401,4 +401,81 @@ class ResultsControlTest extends TestCase
         $this->cards();
         $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('success');
     }
+
+    // ── Cards out of date (round 4, A1/A2) ────────────────────────────────
+
+    private function englishSheet(string $status, array $scores): MarksSubmission
+    {
+        $english = Subject::create(['branch_id' => $this->branch->id, 'name' => 'English', 'code' => 'ENG', 'is_active' => true]);
+        DB::table('form_subject')->insert(['form_id' => $this->section->form_id, 'subject_id' => $english->id, 'coefficient' => 1, 'type' => 'core']);
+        $submission = MarksSubmission::create(['branch_id' => $this->branch->id, 'class_section_id' => $this->section->id, 'academic_session_id' => $this->year->id, 'subject_id' => $english->id, 'sequence_id' => $this->sequence->id, 'teacher_id' => $this->teacher->id, 'status' => $status, 'marks_entered' => 2]);
+        foreach ([[$this->ann, $scores[0]], [$this->ben, $scores[1]]] as [$enrollment, $score]) {
+            StudentSubject::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'subject_id' => $english->id, 'coefficient' => 1]);
+            Mark::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'subject_id' => $english->id, 'sequence_id' => $this->sequence->id, 'score' => $score, 'is_absent' => false, 'status' => $status]);
+        }
+
+        return $submission;
+    }
+
+    /** Returning a subject after the cards were calculated marks them out of date; publish names why; generating again clears it. */
+    public function test_returning_a_subject_marks_the_cards_out_of_date_until_generated_again(): void
+    {
+        $maths = $this->approvedSheet();
+        $this->cards();
+        app(\App\Services\MarksWorkflowService::class)->apply($maths, 'returned', 'Question 3 was marked out of 5, not 4.');
+
+        $this->assertNotNull($this->cardOf($this->ann)->marks_changed_at);
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Maths marks returned'));
+        $this->assertSame(0, TermResult::where('is_published', true)->count());
+
+        app(\App\Services\MarksWorkflowService::class)->apply($maths->fresh(), 'submitted');
+        app(\App\Services\MarksWorkflowService::class)->apply($maths->fresh(), 'approved');
+        $this->cards();
+        $this->assertNull($this->cardOf($this->ann)->marks_changed_at, 'calculated again: up to date');
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('success');
+    }
+
+    /** Changing the sequences of a term, or a pupil's subjects, marks the cards concerned out of date. */
+    public function test_sequence_set_up_and_subject_changes_mark_cards_out_of_date(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+        $second = Sequence::create(['branch_id' => $this->branch->id, 'name' => 'Second Sequence', 'sequence_number' => 2, 'weight' => 1]);
+
+        // Saving the same sequences again changes nothing.
+        $this->postJson(route('admin.sequence-enrollments.save', $this->section->form_id), ['term_id' => $this->term->id, 'assignments' => [['sequence_id' => $this->sequence->id]]])->assertOk();
+        $this->assertNull($this->cardOf($this->ann)->marks_changed_at);
+
+        $this->postJson(route('admin.sequence-enrollments.save', $this->section->form_id), ['term_id' => $this->term->id, 'assignments' => [['sequence_id' => $this->sequence->id], ['sequence_id' => $second->id]]])->assertOk();
+        $this->assertStringContainsString('Sequences of First Term changed', $this->cardOf($this->ann)->marks_changed_reason);
+        $this->assertNotNull($this->cardOf($this->ben)->marks_changed_at);
+
+        $this->cards();
+        $art = Subject::create(['branch_id' => $this->branch->id, 'name' => 'Art', 'code' => 'ART', 'is_active' => true]);
+        DB::table('form_subject')->insert(['form_id' => $this->section->form_id, 'subject_id' => $art->id, 'coefficient' => 1, 'type' => 'elective']);
+        $this->postJson(route('admin.subject-add-drop.add'), ['enrollment_id' => $this->ann->id, 'subject_id' => $art->id])->assertOk();
+        $this->assertStringContainsString('Art added', $this->cardOf($this->ann)->marks_changed_reason);
+        $this->assertNull($this->cardOf($this->ben)->marks_changed_at, 'only that pupil');
+    }
+
+    /** English taken back from a published class, then a Maths mark corrected: refused, the cards keep English (A2). */
+    public function test_a_correction_is_refused_while_another_subject_of_the_class_is_back_with_the_teacher(): void
+    {
+        $maths = $this->approvedSheet('published');
+        $english = $this->englishSheet('published', [16, 10]);
+        $this->cards();
+        TermResult::query()->update(['is_published' => true]);
+        $withEnglish = (float) $this->cardOf($this->ben)->term_average;
+
+        $this->post(route('admin.exam-publishing.unpublish-subject'), ['submission_id' => $english->id])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'out of date'));
+        app(\App\Services\MarksWorkflowService::class)->apply($english->fresh(), 'returned', 'Two scripts not counted.');
+
+        $this->post(route('admin.marks.correct', $maths), ['enrollment_id' => $this->ann->id, 'score' => 12, 'reason' => 'Script re-marked: question 4 had not been added in.'])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'English (First Sequence, returned)'));
+        $this->assertSame(0, MarkCorrection::count());
+        $this->assertEquals($withEnglish, (float) $this->cardOf($this->ben)->term_average, 'the published cards still count English');
+    }
+
 }

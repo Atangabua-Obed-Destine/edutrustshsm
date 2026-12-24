@@ -304,10 +304,6 @@
             <input type="hidden" name="class_section_id" value="{{ $classSection->id }}">
             <input type="hidden" name="subject_id" value="{{ $subject->id }}">
             <input type="hidden" name="sequence_id" value="{{ $sequence->id }}">
-            {{-- When this sheet was opened: a mark a colleague saves after it is not overwritten. --}}
-            {{-- After a conflict, the time the sheet was first opened: a second Save
-                 still asks about the marks a colleague changed. --}}
-            <input type="hidden" name="opened_at" value="{{ session('mark_conflicts') ? old('opened_at', now()->timestamp) : now()->timestamp }}">
 
             <div class="overflow-x-auto">
                 {{-- data-grid: Up and Down move between pupils (shell.js). --}}
@@ -333,11 +329,18 @@
                             $isLocked = $submission && ! in_array($submission->status, ['draft', 'returned'], true);
                             // Shown as typed: 12, 9.5, 9.75 (stored with two decimals).
                             $score = $mark && !$mark->is_absent && $mark->score !== null ? rtrim(rtrim((string) $mark->score, '0'), '.') : '';
-                            // A colleague changed this one after the sheet was opened: keep
-                            // what this teacher typed on screen and ask which to keep (R4).
+                            $absent = $mark && $mark->is_absent;
+                            // What the box holds as drawn: sent back as "was", so the
+                            // save can tell an untouched box from a changed one (R4).
+                            $was = $absent ? 'ABS' : $score;
+                            // Both this teacher and a colleague changed it: redraw what
+                            // this teacher sent, and ask which to keep. "was" becomes the
+                            // saved value shown, so a third change asks again.
                             $conflict = session('mark_conflicts')[$enrollment->id] ?? null;
                             if ($conflict) {
-                                $score = old('marks.'.$i.'.score', $score);
+                                $score = $conflict['mine_score'];
+                                $absent = (bool) $conflict['mine_absent'];
+                                $was = $conflict['saved_was'];
                             }
                             $rowBg = $i % 2 === 0 ? '' : 'background-color: #f9fafb;';
                         @endphp
@@ -348,9 +351,12 @@
                                 {{ $enrollment->student->last_name }} {{ $enrollment->student->first_name }}
                             </td>
                             <td class="px-4 py-2.5 text-center">
-                                <input type="hidden" name="marks[{{ $i }}][enrollment_id]" value="{{ $enrollment->id }}">
+                                {{-- Rows keyed by pupil: a pupil joining or leaving the class
+                                     between two pages cannot move a mark onto a neighbour. --}}
+                                <input type="hidden" name="marks[{{ $enrollment->id }}][enrollment_id]" value="{{ $enrollment->id }}">
+                                <input type="hidden" name="marks[{{ $enrollment->id }}][was]" value="{{ $was }}">
                                 <input type="number"
-                                       name="marks[{{ $i }}][score]"
+                                       name="marks[{{ $enrollment->id }}][score]"
                                        id="score-{{ $enrollment->id }}"
                                        value="{{ $score }}"
                                        min="0" max="{{ $maxMark }}" step="any" inputmode="decimal"
@@ -359,9 +365,10 @@
                                        placeholder="0 - {{ number_format($maxMark, 0) }}"
                                        aria-label="{{ __('Mark for :name', ['name' => $enrollment->student->last_name.' '.$enrollment->student->first_name]) }}"
                                        {{ $isLocked ? 'disabled' : '' }}
-                                       {{ $mark && $mark->is_absent && ! $conflict ? 'disabled' : '' }}>
+                                       {{ $absent ? 'disabled' : '' }}>
                                 @if($conflict)
                                     <div class="mt-1 text-left text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded px-2 py-1" data-conflict="{{ $enrollment->id }}">
+                                        <input type="hidden" name="asked[{{ $enrollment->id }}]" value="1">
                                         {{ __('Yours :yours; saved :saved by :who at :time.', $conflict) }}
                                         <label class="block"><input type="radio" name="resolve[{{ $enrollment->id }}]" value="mine" required> {{ __('Keep mine') }}</label>
                                         <label class="block"><input type="radio" name="resolve[{{ $enrollment->id }}]" value="saved" required> {{ __('Keep the saved mark') }}</label>
@@ -370,14 +377,14 @@
                             </td>
                             <td class="px-4 py-2.5 text-center">
                                 <input type="checkbox"
-                                       name="marks[{{ $i }}][is_absent]"
+                                       name="marks[{{ $enrollment->id }}][is_absent]"
                                        value="1"
                                        id="absent-{{ $enrollment->id }}"
                                        class="w-5 h-5 border-gray-300 rounded absent-checkbox"
                                        aria-label="{{ __('Absent') }}"
                                        style="accent-color: #dc2626;"
                                        data-row="{{ $enrollment->id }}"
-                                       {{ $mark && $mark->is_absent ? 'checked' : '' }}
+                                       {{ $absent ? 'checked' : '' }}
                                        {{ $isLocked ? 'disabled' : '' }}>
                             </td>
                             <td class="hidden md:table-cell px-4 py-2.5 text-center">

@@ -33,6 +33,19 @@ class Form extends Model
         'nursery_primary' => ['nursery', 'primary'],
     ];
 
+    /**
+     * The last class of its level (Nursery 3, Class 6, Form 5, Upper Sixth):
+     * the only classes a pupil graduates from (paxhitestbed round 4, A8).
+     */
+    public function isFinalOfLevel(): bool
+    {
+        return ! static::where('is_active', true)->whereKeyNot($this->id)
+            ->where('school_level', $this->school_level)->where('level', $this->level)
+            ->when($this->education_system, fn ($q) => $q->where('education_system', $this->education_system))
+            ->where('display_order', '>', $this->display_order)
+            ->exists();
+    }
+
     public static function levelsFor(string $schoolLevel): array
     {
         return self::LEVELS[$schoolLevel] ?? [];

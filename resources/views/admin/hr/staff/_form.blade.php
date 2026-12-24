@@ -1,6 +1,14 @@
 @php($staff = $staff ?? null)
 <form method="POST" action="{{ $action }}" enctype="multipart/form-data">
     @csrf
+    @if(session('staff_exists'))
+        <div class="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert" data-staff-exists>
+            <p class="font-medium">{{ __(':name is already on file as :id, with the same birth date or phone.', ['name' => session('staff_exists')['name'], 'id' => session('staff_exists')['staff_id']]) }}
+                <a href="{{ session('staff_exists')['url'] }}" class="underline font-semibold">{{ __('Open that record') }}</a></p>
+            <p class="mt-1">{{ __('Nothing was saved. If this really is another person, tick below and save again.') }}</p>
+            <label class="mt-2 flex items-center gap-2"><input type="checkbox" name="another_person" value="1"> {{ __('This is another person: add them as well') }}</label>
+        </div>
+    @endif
     @if(($method ?? 'POST') === 'PUT') @method('PUT') @endif
 
     <h4 class="text-base font-semibold text-gray-700 mb-3 border-b pb-2">{{ __('Profile') }}</h4>

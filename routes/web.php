@@ -493,6 +493,8 @@ Route::middleware('auth')->group(function () {
         // Who belongs to whom.
         Route::post('parent-portal/{guardian}/students', [ParentPortalController::class, 'attachStudent'])->name('parent-portal.students.attach');
         Route::delete('parent-portal/{guardian}/students/{student}', [ParentPortalController::class, 'detachStudent'])->name('parent-portal.students.detach');
+        // The same action from the family check, sent as POST so the confirm says Yes, not Delete: nothing is deleted (round 4, R6).
+        Route::post('parent-portal/{guardian}/students/{student}/not-this-family', [ParentPortalController::class, 'detachStudent'])->name('parent-portal.students.not-this-family');
         Route::post('parent-portal/{guardian}/students/{student}/primary', [ParentPortalController::class, 'makePrimary'])->name('parent-portal.students.primary');
         Route::put('parent-portal/{guardian}/students/{student}', [ParentPortalController::class, 'updateLink'])->name('parent-portal.students.update');
 
@@ -683,6 +685,7 @@ Route::middleware('auth')->group(function () {
         // Promotion
         Route::get('promotion', [PromotionController::class, 'index'])->name('promotion.index');
         Route::post('promotion/process', [PromotionController::class, 'process'])->name('promotion.process');
+        Route::post('promotion/{enrollment}/undo', [PromotionController::class, 'undo'])->name('promotion.undo');
 
         // Reports & Analytics
         Route::get('reports', [ReportsController::class, 'index'])->name('reports.index');

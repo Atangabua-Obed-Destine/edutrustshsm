@@ -80,6 +80,17 @@ class Student extends Model
         return $this->hasMany(StudentEnrollment::class)->orderByDesc('academic_session_id');
     }
 
+    /**
+     * The latest enrolment still open, in any year: this year's, or last
+     * year's while the pupil awaits promotion. Lists and search use it so a
+     * pupil not yet promoted does not vanish and get registered again
+     * (paxhitestbed round 4, A6).
+     */
+    public function openEnrollment()
+    {
+        return $this->hasOne(StudentEnrollment::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'active'));
+    }
+
     public function currentEnrollment()
     {
         return $this->hasOne(StudentEnrollment::class)

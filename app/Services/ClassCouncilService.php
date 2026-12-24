@@ -129,11 +129,15 @@ class ClassCouncilService
                     return;
                 }
 
-                $entry->update([
-                    'year_decision' => $eligibility->assess($enrollment, (int) $council->academic_session_id)->eligible
-                        ? ClassCouncilEntry::PROMOTE
-                        : ClassCouncilEntry::REPEAT,
-                ]);
+                // Only what the results say: no results, no suggestion (round 4, A8).
+                $suggested = match ($eligibility->assess($enrollment, (int) $council->academic_session_id)->recommendation) {
+                    'promote' => ClassCouncilEntry::PROMOTE,
+                    'repeat' => ClassCouncilEntry::REPEAT,
+                    default => null,
+                };
+                if ($suggested) {
+                    $entry->update(['year_decision' => $suggested]);
+                }
             });
     }
 

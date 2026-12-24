@@ -264,6 +264,12 @@ class ReportCardController extends Controller implements HasMiddleware
         if ((clone $cards)->whereNull('calculated_at')->exists()) {
             return __('Not published: these results were calculated before the system recorded when. Press Generate again, check the cards, then publish.');
         }
+        // Something that changes what a card says happened since (round 4, A1).
+        if ($stale = (clone $cards)->whereNotNull('marks_changed_at')->orderByDesc('marks_changed_at')->first()) {
+            return __('Not published: :reason (:date), after these results were calculated. Press Generate again, check the cards, then publish.', [
+                'reason' => $stale->marks_changed_reason, 'date' => format_date($stale->marks_changed_at, true),
+            ]);
+        }
         $calculated = (clone $cards)->min('calculated_at');
         $formId = (int) \App\Models\ClassSection::whereKey($classSectionId)->value('form_id');
         $sequences = app(\App\Services\TermResultCalculator::class)->sequencesFor($formId, $termId)->pluck('id');

@@ -81,6 +81,10 @@ class TermController extends Controller implements HasMiddleware
             return back()->withInput()->withErrors(['term_number' => __('This term number already exists.')]);
         }
 
+        if ($outside = \App\Support\SchoolYearDates::termProblem($validated['start_date'], $validated['end_date'])) {
+            return back()->withInput()->withErrors(['start_date' => $outside]);
+        }
+
         if ($clash = $this->overlapping($validated['start_date'], $validated['end_date'])) {
             return back()->withInput()->withErrors(['start_date' => __('These dates overlap :term. A day belongs to one term only.', ['term' => $clash->name])]);
         }
@@ -111,6 +115,10 @@ class TermController extends Controller implements HasMiddleware
 
         if ($exists) {
             return back()->withInput()->withErrors(['term_number' => __('This term number already exists.')]);
+        }
+
+        if ($outside = \App\Support\SchoolYearDates::termProblem($validated['start_date'], $validated['end_date'])) {
+            return back()->withInput()->withErrors(['start_date' => $outside]);
         }
 
         if ($clash = $this->overlapping($validated['start_date'], $validated['end_date'], $term->id)) {

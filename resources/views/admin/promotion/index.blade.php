@@ -75,7 +75,7 @@
     </div>
 
     @if($students->isNotEmpty())
-    @php $__confirm1 = ['title' => __('Process these promotions?'), 'warning' => __('Each student is moved as decided: into their new class for next year, kept back to repeat, or graduated off the roll. This cannot simply be undone.'), 'rows' => [[__('Class'), $selectedClass->name]], 'check' => 'promotionCheck', 'tick' => __('I have checked every decision against the class council.'), 'confirm' => __('Yes, process them')]; @endphp
+    @php $__confirm1 = ['title' => __('Process these promotions?'), 'warning' => __('Each student is moved as decided: into their new class for next year, kept back to repeat, or graduated off the roll. A decision can be undone below while nothing has happened for the pupil in the new year.'), 'rows' => [[__('Class'), $selectedClass->name]], 'check' => 'promotionCheck', 'tick' => __('I have checked every decision against the class council.'), 'confirm' => __('Yes, process them')]; @endphp
     <form action="{{ route('admin.promotion.process') }}" method="POST"
           data-confirm='@json($__confirm1)'>
         @csrf
@@ -157,10 +157,12 @@
                                         <input type="radio" name="decisions[{{ $i }}][action]" value="repeat" {{ $enrollment->recommended_decision === 'repeat' ? 'checked' : '' }} class="text-amber-600 focus:ring-amber-500" onchange="toggleTargetClass({{ $enrollment->id }}, true)">
                                         <span class="text-xs text-gray-600">R</span>
                                     </label>
+                                    @if($canGraduate)
                                     <label class="flex items-center gap-1 cursor-pointer">
                                         <input type="radio" name="decisions[{{ $i }}][action]" value="graduate" class="text-blue-600 focus:ring-blue-500" onchange="toggleTargetClass({{ $enrollment->id }}, false)">
                                         <span class="text-xs text-gray-600">G</span>
                                     </label>
+                                    @endif
                                     <label class="flex items-center gap-1 cursor-pointer">
                                         <input type="radio" name="decisions[{{ $i }}][action]" value="skip" {{ $enrollment->recommended_decision === 'skip' ? 'checked' : '' }} class="text-gray-400 focus:ring-gray-400" onchange="toggleTargetClass({{ $enrollment->id }}, false)">
                                         <span class="text-xs text-gray-600">S</span>
@@ -182,7 +184,7 @@
             </div>
             <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-between bg-gray-50">
                 <p class="text-xs text-gray-500">
-                    <strong>P</strong> = Promote &middot; <strong>R</strong> = Repeat &middot; <strong>G</strong> = Graduate &middot; <strong>S</strong> = Skip
+                    <strong>P</strong> = Promote &middot; <strong>R</strong> = Repeat &middot; <strong>G</strong> = {{ __('Graduate (last class of a level only)') }} &middot; <strong>S</strong> = {{ __('Not yet: no decision') }}
                 </p>
                 @if($nextSession)
                 <button type="submit" class="px-6 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium transition">
@@ -198,6 +200,32 @@
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
         <svg class="w-12 h-12 text-gray-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
         <p class="text-gray-500">{{ __('No active students found in this class.') }}</p>
+    </div>
+    @endif
+    @if(($decidedPupils ?? collect())->isNotEmpty())
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 mt-4" data-decided-pupils>
+        <div class="px-6 py-3 border-b border-gray-200 bg-gray-50">
+            <h3 class="text-sm font-semibold text-gray-800">{{ __('Decisions already taken') }}</h3>
+            <p class="text-xs text-gray-500 mt-0.5">{{ __('Undo puts the pupil back to awaiting a decision. It is refused once marks, attendance, report cards or money exist for them in the new year.') }}</p>
+        </div>
+        <table class="w-full text-sm">
+            <tbody class="divide-y divide-gray-100">
+                @foreach($decidedPupils as $done)
+                    <tr>
+                        <td class="px-6 py-2">{{ $done->student?->full_name }} <span class="text-xs text-gray-500">{{ $done->student?->student_id }}</span></td>
+                        <td class="px-6 py-2 text-xs text-gray-600">{{ ['promoted' => __('Promoted'), 'repeated' => __('Repeating'), 'graduated' => __('Graduated')][$done->decision_word] }}</td>
+                        <td class="px-6 py-2 text-right">
+                            <form method="POST" action="{{ route('admin.promotion.undo', $done) }}" class="inline-flex items-center gap-2"
+                                  data-ask="{{ __('Undo the decision for :name? They go back to awaiting a decision in :year.', ['name' => $done->student?->full_name, 'year' => $done->academicSession?->name]) }}">
+                                @csrf
+                                <input type="text" name="reason" required minlength="5" placeholder="{{ __('Why') }}" class="rounded-lg border-gray-300 text-xs w-48">
+                                <button type="submit" class="text-xs text-red-700 hover:underline">{{ __('Undo') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
     </div>
     @endif
     @else
@@ -222,7 +250,7 @@ function toggleTargetClass(enrollmentId, show) {
 <script>
     // Counts each decision, and stops a promotion with nowhere to go.
     window.promotionCheck = function (form) {
-        const label = { promote: @json(__('Promote')), repeat: @json(__('Repeat')), graduate: @json(__('Graduate')), skip: @json(__('Skip')) };
+        const label = { promote: @json(__('Promote')), repeat: @json(__('Repeat')), graduate: @json(__('Graduate')), skip: @json(__('Not yet decided')) };
         const counts = { promote: 0, repeat: 0, graduate: 0, skip: 0 }; let undecided = 0, noTarget = 0;
         form.querySelectorAll('tbody tr').forEach((row) => {
             const picked = row.querySelector('input[type=radio]:checked');

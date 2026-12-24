@@ -43,8 +43,6 @@
             <input type="hidden" name="class_section_id" value="{{ $classSection->id }}">
             <input type="hidden" name="subject_id" value="{{ $subject->id }}">
             <input type="hidden" name="sequence_id" value="{{ $sequence->id }}">
-            {{-- When this sheet was opened: a mark a colleague saves after it is not overwritten. --}}
-            <input type="hidden" name="opened_at" value="{{ now()->timestamp }}">
 
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
@@ -71,12 +69,14 @@
                             </td>
                             <td class="px-4 py-2.5 text-gray-500">{{ $enrollment->student->student_id }}</td>
                             <td class="px-4 py-2.5 text-center">
-                                <input type="hidden" name="marks[{{ $i }}][enrollment_id]" value="{{ $enrollment->id }}">
+                                {{-- Keyed by pupil, with the value as drawn (paxhitestbed round 4, R4). --}}
+                                <input type="hidden" name="marks[{{ $enrollment->id }}][enrollment_id]" value="{{ $enrollment->id }}">
+                                <input type="hidden" name="marks[{{ $enrollment->id }}][was]" value="{{ $mark ? ($mark->is_absent ? 'ABS' : ($mark->score !== null ? rtrim(rtrim((string) $mark->score, '0'), '.') : '')) : '' }}">
                                 <input type="number"
-                                       name="marks[{{ $i }}][score]"
+                                       name="marks[{{ $enrollment->id }}][score]"
                                        id="score-{{ $enrollment->id }}"
-                                       value="{{ $mark && !$mark->is_absent ? $mark->score : '' }}"
-                                       min="0" max="20" step="0.1"
+                                       value="{{ $mark && !$mark->is_absent && $mark->score !== null ? rtrim(rtrim((string) $mark->score, '0'), '.') : '' }}"
+                                       min="0" max="20" step="any"
                                        class="w-24 px-2 py-1.5 border border-gray-300 rounded text-center text-sm focus:ring-2 focus:ring-blue-500 outline-none score-input"
                                        data-row="{{ $enrollment->id }}"
                                        {{ $isLocked ? 'disabled' : '' }}
@@ -84,7 +84,7 @@
                             </td>
                             <td class="px-4 py-2.5 text-center">
                                 <input type="checkbox"
-                                       name="marks[{{ $i }}][is_absent]"
+                                       name="marks[{{ $enrollment->id }}][is_absent]"
                                        value="1"
                                        id="absent-{{ $enrollment->id }}"
                                        class="w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500 absent-checkbox"

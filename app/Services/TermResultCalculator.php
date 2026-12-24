@@ -56,7 +56,7 @@ class TermResultCalculator
         $enrollments = StudentEnrollment::where('class_section_id', $classSection->id)
             ->where('academic_session_id', $sessionId)
             ->where('term_id', $term->id)
-            ->whereIn('status', ['active', 'completed'])
+            ->whereIn('status', StudentEnrollment::YEAR_ROLL_STATUSES)   // promoted pupils keep their rank (round 4, A7)
             // A recorded year's results are the ones proclaimed at the time.
             // There are no marks to compute from, and computing would
             // overwrite them with blanks: such a class has no one to compute.
@@ -135,6 +135,9 @@ class TermResultCalculator
                 // with the latest mark change. Not updated_at, which saving
                 // remarks or publishing also moves (paxhitestbed round 4, R1).
                 $termResult->calculated_at = now();
+                // Calculated again: no longer out of date (round 4, A1).
+                $termResult->marks_changed_at = null;
+                $termResult->marks_changed_reason = null;
                 $termResult->save();
 
                 foreach ($student->subjects as $subject) {

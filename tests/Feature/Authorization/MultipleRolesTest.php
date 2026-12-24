@@ -66,7 +66,7 @@ class MultipleRolesTest extends TestCase
         $this->actingAs($admin)->post(route('admin.staff.store'), [
             'first_name' => 'Comfort', 'last_name' => 'Fon', 'email' => 'bursar.teacher@example.test',
             'roles' => ['teacher', 'accountant'], 'salary_type' => 1, 'basic_salary' => 150000, 'password' => 'secret-pass-1',
-        ])->assertRedirect(route('admin.staff.index'));
+        ])->assertSessionHasNoErrors();
 
         $user = User::where('email', 'bursar.teacher@example.test')->firstOrFail();
         $this->assertEqualsCanonicalizing(['teacher', 'accountant'], $user->roles()->pluck('name')->all());

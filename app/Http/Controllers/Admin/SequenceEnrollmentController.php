@@ -107,6 +107,9 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
         $termId = $request->input('term_id');
         $assignments = $request->input('assignments', []);
 
+        $before = DB::table('form_sequence')->where('form_id', $form->id)->where('term_id', $termId)
+            ->get(['stream_id', 'sequence_id'])->map(fn ($r) => ($r->stream_id ?? '-').':'.$r->sequence_id)->sort()->values()->all();
+
         DB::transaction(function () use ($form, $termId, $assignments) {
             // Delete existing assignments for this form + term
             DB::table('form_sequence')
@@ -131,6 +134,14 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
                 DB::table('form_sequence')->insert($rows);
             }
         });
+
+        // The sequences of a term decide every average of it (round 4, A1).
+        $after = collect($assignments)->map(fn ($a) => ($a['stream_id'] ?? '-').':'.$a['sequence_id'])->sort()->values()->all();
+        if ($before !== $after) {
+            \App\Support\ResultsOutOfDate::forForm($form->id, [(int) $termId], __('Sequences of :term changed for :form', [
+                'term' => \App\Models\Term::whereKey($termId)->value('name'), 'form' => $form->name,
+            ]));
+        }
 
         return response()->json([
             'success' => true,
