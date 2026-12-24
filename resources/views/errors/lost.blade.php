@@ -73,6 +73,7 @@
         if (await ask()) HTMLFormElement.prototype.submit.call(form);
     });
     window.addEventListener('focus', ask);
+    document.addEventListener('visibilitychange', () => document.hidden || ask());
 })();
 </script>
 </body>

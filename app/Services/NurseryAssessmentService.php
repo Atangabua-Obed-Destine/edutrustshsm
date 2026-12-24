@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Attendance;
 use App\Models\ClassSection;
 use App\Models\Form;
 use App\Models\NurseryAssessment;
@@ -223,6 +222,11 @@ class NurseryAssessmentService
     {
         $enrollment->loadMissing('classSection.form');
 
+        // What the parents were given does not change under them.
+        if ($this->isPublished($enrollment, $term)) {
+            throw new \RuntimeException(__('This report is with the parents, so the sheet is closed. Take the class\'s reports back first, then correct it.'));
+        }
+
         $allowed = $this->competencesFor($enrollment->classSection->form)
             ->flatMap(fn ($a) => $a->competences->pluck('id'))
             ->flip();
@@ -275,6 +279,12 @@ class NurseryAssessmentService
      */
     public function card(TermResult $result): array
     {
+        // With the parents, it reads as it was given to them, whatever has
+        // been done to the list of competences since (round 4, A13).
+        if ($result->is_published && $result->published_card) {
+            return $this->fromSnapshot($result->published_card);
+        }
+
         $result->loadMissing('enrollment.classSection.form', 'term');
 
         $areas = $this->competencesFor($result->enrollment->classSection->form);
@@ -296,8 +306,10 @@ class NurseryAssessmentService
         }
 
         // Earlier terms' ratings, so a parent sees movement, not a snapshot.
+        // They hang on the pupil's enrolment of that term, not on this one.
         $previous = NurseryAssessment::query()
-            ->where('student_enrollment_id', $result->student_enrollment_id)
+            ->whereIn('student_enrollment_id', StudentEnrollment::where('student_id', $result->enrollment->student_id)
+                ->where('academic_session_id', $result->enrollment->academic_session_id)->select('id'))
             ->where('term_id', '!=', $result->term_id)
             ->whereHas('term', fn ($q) => $q->where('term_number', '<', $result->term->term_number))
             ->with('term')
@@ -313,20 +325,68 @@ class NurseryAssessmentService
         ];
     }
 
+    // ---------------------------------------------------------------- published
+
+    /** Whether this pupil's report for the term is with the parents. */
+    public function isPublished(StudentEnrollment $enrollment, Term $term): bool
+    {
+        return TermResult::where('student_enrollment_id', $enrollment->id)->where('term_id', $term->id)->where('is_published', true)->exists();
+    }
+
+    /**
+     * Pupils whose sheet still has competences not rated, by name.
+     *
+     * @return list<string>
+     */
+    public function unfinished(ClassSection $classSection, Term $term, int $sessionId): array
+    {
+        $progress = $this->progress($classSection, $term, $sessionId);
+
+        return $progress['pupils']->filter(fn ($p) => $p['rated'] < $progress['total'])
+            ->map(fn ($p) => trim(($p['student']->last_name ?? '').' '.($p['student']->first_name ?? '')))->values()->all();
+    }
+
+    /**
+     * What this report says today, to be kept with it: the words of the
+     * areas and competences as well as the ratings.
+     *
+     * @return array<string, mixed>
+     */
+    public function snapshot(TermResult $result): array
+    {
+        $result->is_published = false;   // as it reads now, not an older copy
+        $card = $this->card($result);
+
+        return [
+            'areas' => $card['areas']->map(fn ($area) => [
+                'name' => $area->name,
+                'competences' => $area->competences->map(fn ($c) => ['id' => $c->id, 'description' => $c->description, 'rating' => $c->rating])->values()->all(),
+            ])->values()->all(),
+            'counts' => $card['counts'],
+            'total' => $card['total'],
+            'previous' => $card['previous'],
+        ];
+    }
+
+    /** @return array<string, mixed> in the shape card() gives */
+    private function fromSnapshot(array $kept): array
+    {
+        return [
+            'areas' => collect($kept['areas'])->map(fn ($area) => (object) [
+                'name' => $area['name'],
+                'competences' => collect($area['competences'])->map(fn ($c) => (object) $c),
+            ]),
+            'counts' => $kept['counts'],
+            'total' => $kept['total'],
+            'previous' => $kept['previous'],
+        ];
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** @return array{present: int, absent: int} */
     private function attendance(StudentEnrollment $enrollment, Term $term): array
     {
-        $rows = Attendance::query()
-            ->where('student_enrollment_id', $enrollment->id)
-            ->whereDate('date', '>=', $term->start_date)
-            ->whereDate('date', '<=', $term->end_date)
-            ->pluck('status');
-
-        return [
-            'present' => $rows->filter(fn ($s) => in_array($s, ['present', 'late'], true))->count(),
-            'absent' => $rows->filter(fn ($s) => $s === 'absent')->count(),
-        ];
+        return \App\Support\Registers::daysOf(collect([$enrollment->id]), $term)[$enrollment->id] ?? ['present' => 0, 'absent' => 0];
     }
 }

@@ -681,7 +681,9 @@
                     </div>
                 @endif
 
-                @yield('content')
+                <?php $page = $__env->yieldContent('content'); ?>
+                @include('layouts._not_saved')
+                {!! $page !!}
             </main>
 
             {{-- Status bar: the year and term everything is filed under, the

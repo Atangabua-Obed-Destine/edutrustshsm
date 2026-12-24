@@ -75,6 +75,24 @@ class SchoolSetting extends Model
         return static::withoutBranchScope()->first();
     }
 
+    /** What a mark is out of, as printed after the slash: 20, 100. */
+    public static function outOf(): string
+    {
+        return rtrim(rtrim(number_format((float) (static::current()?->max_mark ?? 20), 1, '.', ''), '0'), '.');
+    }
+
+    /** The mark that passes. A school that marks out of 100 does not pass at 10. */
+    public static function passMark(): float
+    {
+        return (float) (static::current()?->pass_mark ?? 10);
+    }
+
+    /** A mark as it was given: 9.75, 12.3, 14. */
+    public static function writeMark(float|string|null $mark): string
+    {
+        return $mark === null ? '' : rtrim(rtrim(number_format((float) $mark, 2, '.', ''), '0'), '.');
+    }
+
     /** Whether the school-level mode has been chosen for this installation. */
     public function isLevelModeConfigured(): bool
     {

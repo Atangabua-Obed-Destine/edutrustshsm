@@ -34,7 +34,9 @@ class ExamPublishingController extends Controller implements HasMiddleware
     {
         return [
             static::can('exam-publishing.view', ['index', 'sectionsByForm', 'termsByForm', 'sequencesByFormTerm']),
-            static::can('exam-publishing.publish', ['publishSubject', 'bulkTransition']),
+            static::can('exam-publishing.publish', ['publishSubject']),
+            // Each move asks for its own right (MarksWorkflowService).
+            static::can('exam-publishing.view', ['bulkTransition']),
             static::can('exam-publishing.unpublish', ['unpublishSubject']),
         ];
     }
@@ -149,8 +151,9 @@ class ExamPublishingController extends Controller implements HasMiddleware
                         ->whereIn('student_enrollment_id', $enrollmentIds);
 
                     $withMarks = (clone $marksQuery)->whereNotNull('score')->count();
-                    $passCount = (clone $marksQuery)->where('score', '>=', 10)->count();
-                    $failCount = (clone $marksQuery)->whereNotNull('score')->where('score', '<', 10)->count();
+                    $pass = \App\Models\SchoolSetting::passMark();
+                    $passCount = (clone $marksQuery)->where('score', '>=', $pass)->count();
+                    $failCount = (clone $marksQuery)->whereNotNull('score')->where('score', '<', $pass)->count();
                     $avgScore = (clone $marksQuery)->whereNotNull('score')->avg('score');
 
                     return (object) [
@@ -163,7 +166,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
                         'with_marks' => $withMarks,
                         'pass_count' => $passCount,
                         'fail_count' => $failCount,
-                        'avg_score' => $avgScore ? round($avgScore, 1) : null,
+                        'avg_score' => $avgScore !== null ? round($avgScore, 2) : null,
                         'submission_id' => $submission?->id,
                         'workflow_status' => $submission?->status ?? 'none',
                     ];
@@ -323,11 +326,26 @@ class ExamPublishingController extends Controller implements HasMiddleware
             'submission_ids.*' => ['required', 'exists:marks_submissions,id'],
             'transition_to' => ['required', 'in:submitted,approved,published,returned'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'without_mark' => ['nullable', 'integer', 'min:0'],
         ]);
+        // Publishing is one right, approving another (round 4, A14).
+        abort_unless($request->user()->can(MarksWorkflowService::PERMISSIONS[$validated['transition_to']]), 403);
 
         $submissions = MarksSubmission::with('subject:id,name')
             ->whereIn('id', $validated['submission_ids'])
             ->get();
+
+        // Pupils without a mark, subject by subject, before the sheets go on.
+        if (in_array($validated['transition_to'], ['submitted', 'approved'], true)) {
+            $blank = $submissions->filter(fn ($s) => $workflow->can($s, $validated['transition_to']))
+                ->mapWithKeys(fn ($s) => [$s->subject?->name ?? '#'.$s->id => $workflow->withoutMark($s)])->filter->isNotEmpty();
+            $count = $blank->sum->count();
+            if ($count > (int) ($validated['without_mark'] ?? 0)) {
+                return back()->with('without_mark', $count)->with('without_mark_for', $validated['submission_ids'])->with('error', __('Not done: pupils have no mark and are not marked absent. :list. Correct the sheets, or tick "Go on without these marks" and apply again.', [
+                    'list' => $blank->map(fn ($names, $subject) => $subject.': '.$names->take(8)->implode(', ').($names->count() > 8 ? '…' : ''))->implode('; '),
+                ]));
+            }
+        }
 
         try {
             $result = $workflow->applyMany($submissions, $validated['transition_to'], $validated['notes'] ?? null);

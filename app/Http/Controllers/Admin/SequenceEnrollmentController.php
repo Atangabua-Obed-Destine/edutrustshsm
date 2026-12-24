@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
+use App\Models\AcademicSession;
 use App\Models\Form;
+use App\Models\Mark;
 use App\Models\Sequence;
 use App\Models\Term;
 use Illuminate\Http\Request;
@@ -102,6 +104,7 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
             'assignments' => ['present', 'array'],
             'assignments.*.stream_id' => ['nullable', 'integer', 'exists:streams,id'],
             'assignments.*.sequence_id' => ['required', 'integer', 'exists:sequences,id'],
+            'confirmed' => ['nullable', 'boolean'],
         ]);
 
         $termId = $request->input('term_id');
@@ -109,6 +112,21 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
 
         $before = DB::table('form_sequence')->where('form_id', $form->id)->where('term_id', $termId)
             ->get(['stream_id', 'sequence_id'])->map(fn ($r) => ($r->stream_id ?? '-').':'.$r->sequence_id)->sort()->values()->all();
+
+        // A sequence taken out of a term takes its marks out of every average
+        // of that term: 6 and 18 became 18.00 without a word (round 4, A4).
+        $gone = collect($before)->map(fn ($k) => (int) \Illuminate\Support\Str::after($k, ':'))->unique()
+            ->diff(collect($assignments)->pluck('sequence_id')->map(fn ($id) => (int) $id))->values();
+        if ($gone->isNotEmpty() && ($held = $this->marksHeld($form, $gone->all())) !== []) {
+            $term = Term::find($termId);
+            $list = collect($held)->map(fn ($n, $name) => $name.' ('.trans_choice(':count mark|:count marks', $n, ['count' => $n]).')')->implode(', ');
+            if (\App\Support\ChangedCoefficients::published($form, (int) AcademicSession::current()?->id, [(int) $termId])) {
+                return response()->json(['success' => false, 'message' => __('Not saved: the report cards of :term are with the parents, and :list count in them. Take the cards back first.', ['term' => $term->name, 'list' => $list])], 422);
+            }
+            if (! $request->boolean('confirmed')) {
+                return response()->json(['success' => false, 'confirm' => true, 'message' => __(':list of this year would no longer count in :term, and every average of :form changes. The marks stay on record. Take them out?', ['list' => $list, 'term' => $term->name, 'form' => $form->name])], 409);
+            }
+        }
 
         DB::transaction(function () use ($form, $termId, $assignments) {
             // Delete existing assignments for this form + term
@@ -148,5 +166,21 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
             'message' => __('Sequence enrollment saved successfully.'),
             'count' => count($assignments),
         ]);
+    }
+
+    /**
+     * This year's marks of this form in these sequences, by sequence name.
+     *
+     * @param  list<int>  $sequenceIds
+     * @return array<string, int>
+     */
+    private function marksHeld(Form $form, array $sequenceIds): array
+    {
+        return Mark::whereIn('sequence_id', $sequenceIds)
+            ->where(fn ($q) => $q->whereNotNull('score')->orWhere('is_absent', true))
+            ->whereHas('enrollment', fn ($q) => $q->where('academic_session_id', AcademicSession::current()?->id)
+                ->whereHas('classSection', fn ($c) => $c->where('form_id', $form->id)))
+            ->with('sequence:id,name')->get(['id', 'sequence_id'])
+            ->countBy(fn ($m) => $m->sequence?->name ?? '?')->all();
     }
 }

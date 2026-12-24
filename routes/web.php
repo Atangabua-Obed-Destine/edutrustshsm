@@ -387,6 +387,7 @@ Route::middleware('auth')->group(function () {
         Route::get('subject-enrollments', [SubjectEnrollmentController::class, 'index'])->name('subject-enrollments.index');
         Route::get('subject-enrollments/{form}', [SubjectEnrollmentController::class, 'configure'])->name('subject-enrollments.configure');
         Route::post('subject-enrollments/{form}', [SubjectEnrollmentController::class, 'save'])->name('subject-enrollments.save');
+        Route::post('subject-enrollments/{form}/apply', [SubjectEnrollmentController::class, 'apply'])->name('subject-enrollments.apply');
 
         // Sequence Enrollment (assign sequences to forms/streams/terms)
         Route::get('sequence-enrollments', [SequenceEnrollmentController::class, 'index'])->name('sequence-enrollments.index');

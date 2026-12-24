@@ -10,7 +10,6 @@ use App\Models\Form;
 use App\Models\AuditLog;
 use App\Models\ResultHold;
 use App\Models\SchoolSetting;
-use App\Models\Sequence;
 use App\Models\Term;
 use App\Models\TermResult;
 use App\Services\NurseryAssessmentService;
@@ -191,15 +190,7 @@ class ReportCardController extends Controller implements HasMiddleware
             return view('admin.report-cards.nursery', compact('termResult', 'school', 'currentSession', 'card'));
         }
 
-        // Load the actual sequences configured for this form + term via form_sequence pivot
-        $formId = $termResult->enrollment->classSection->form_id;
-        $termId = $termResult->term_id;
-        $seqIds = DB::table('form_sequence')
-            ->where('form_id', $formId)
-            ->where('term_id', $termId)
-            ->distinct()
-            ->pluck('sequence_id');
-        $sequences = Sequence::whereIn('id', $seqIds)->orderBy('sequence_number')->get();
+        $sequences = $termResult->cardSequences();
 
         return view('admin.report-cards.show', compact('termResult', 'school', 'currentSession', 'sequences'));
     }
@@ -216,10 +207,14 @@ class ReportCardController extends Controller implements HasMiddleware
         ]);
         $sessionId = $request->integer('academic_session_id') ?: AcademicSession::current()?->id;
 
+        $section = ClassSection::with('form')->findOrFail($request->class_section_id);
+        $nursery = NurseryAssessmentService::isNursery($section->form);
+
         // Results calculated before a mark was entered, approved or corrected
         // are not what the marks say: publishing them would show parents old
-        // averages and ranks (paxhitestbed round 4, U8).
-        if ($stale = $this->whyResultsAreStale((int) $request->class_section_id, (int) $request->term_id, (int) $sessionId)) {
+        // averages and ranks (paxhitestbed round 4, U8). A nursery report is
+        // the sheet itself: nothing is calculated.
+        if (! $nursery && $stale = $this->whyResultsAreStale((int) $request->class_section_id, (int) $request->term_id, (int) $sessionId)) {
             return back()->with('error', $stale);
         }
 
@@ -227,17 +222,34 @@ class ReportCardController extends Controller implements HasMiddleware
         // pupil's average, and the card still looks finished. Say which ones
         // before anything reaches a parent; publishing anyway is a choice.
         if (! $request->boolean('publish_anyway')) {
-            $missing = $this->unapprovedSubjects((int) $request->class_section_id, (int) $request->term_id);
+            if ($nursery && $unfinished = app(NurseryAssessmentService::class)->unfinished($section, Term::findOrFail($request->term_id), (int) $sessionId)) {
+                return back()->with('incomplete', $unfinished)->with('error', __('Not published: the sheets of :list are not finished.', ['list' => implode(', ', $unfinished)]));
+            }
+            $missing = $this->unapprovedSubjects((int) $request->class_section_id, (int) $request->term_id, (int) $sessionId);
             if ($missing !== []) {
                 return back()->with('incomplete', $missing)->with('error', __('Not published: marks for :list are not approved for this term yet, so they are missing from every average.', ['list' => implode(', ', $missing)]));
             }
         }
 
-        $count = TermResult::where('term_id', $request->term_id)
+        $cards = TermResult::where('term_id', $request->term_id)
             ->whereHas('enrollment', fn ($q) => $q->where('class_section_id', $request->class_section_id)
                 ->where('academic_session_id', $sessionId)
-                ->whereIn('status', \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES))
-            ->update(['is_published' => true]);
+                ->whereIn('status', \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES));
+        if ($nursery) {
+            // Kept as the parents are given it: the list of competences is
+            // edited from year to year (round 4, A13).
+            $count = DB::transaction(function () use ($cards) {
+                $waiting = $cards->where('is_published', false)->with('enrollment.classSection.form', 'term')->get();
+                foreach ($waiting as $card) {
+                    $kept = app(NurseryAssessmentService::class)->snapshot($card);
+                    $card->update(['published_card' => $kept, 'is_published' => true]);
+                }
+
+                return $waiting->count();
+            });
+        } else {
+            $count = $cards->update(['is_published' => true]);
+        }
 
         AuditLog::log('published', 'report-cards', null, null, [
             'class_section_id' => (int) $request->class_section_id, 'term_id' => (int) $request->term_id, 'count' => $count,
@@ -302,7 +314,7 @@ class ReportCardController extends Controller implements HasMiddleware
             ->where('is_published', true)
             ->whereHas('enrollment', fn ($q) => $q->where('class_section_id', $validated['class_section_id'])
                 ->where('academic_session_id', $validated['academic_session_id'] ?? AcademicSession::current()?->id))
-            ->update(['is_published' => false]);
+            ->update(['is_published' => false, 'published_card' => null]);
 
         AuditLog::log('unpublished', 'report-cards', null, null, [
             'class_section_id' => (int) $validated['class_section_id'], 'term_id' => (int) $validated['term_id'],
@@ -417,24 +429,10 @@ class ReportCardController extends Controller implements HasMiddleware
             return back()->with('error', __('Could not create ZIP archive.'));
         }
 
-        // Cache sequences per (form, term) pair to avoid repeated DB hits
-        $sequenceCache = [];
         $usedFilenames = [];
 
         foreach ($termResults as $termResult) {
-            $formId = $termResult->enrollment->classSection->form_id;
-            $termId = $termResult->term_id;
-            $cacheKey = $formId . '_' . $termId;
-
-            if (!isset($sequenceCache[$cacheKey])) {
-                $seqIds = DB::table('form_sequence')
-                    ->where('form_id', $formId)
-                    ->where('term_id', $termId)
-                    ->distinct()
-                    ->pluck('sequence_id');
-                $sequenceCache[$cacheKey] = Sequence::whereIn('id', $seqIds)->orderBy('sequence_number')->get();
-            }
-            $sequences = $sequenceCache[$cacheKey];
+            $sequences = $termResult->cardSequences();
 
             // Render the show view to a string
             $html = NurseryAssessmentService::isNursery($termResult->enrollment->classSection->form)
@@ -574,7 +572,7 @@ class ReportCardController extends Controller implements HasMiddleware
      *
      * @return array<int, string>
      */
-    private function unapprovedSubjects(int $sectionId, int $termId): array
+    private function unapprovedSubjects(int $sectionId, int $termId, int $sessionId): array
     {
         $section = ClassSection::with('form')->find($sectionId);
         if (! $section || \App\Services\NurseryAssessmentService::isNursery($section->form)) {
@@ -593,14 +591,14 @@ class ReportCardController extends Controller implements HasMiddleware
             ->join('student_enrollments as se', 'se.id', '=', 'ss.student_enrollment_id')
             ->join('subjects', 'subjects.id', '=', 'ss.subject_id')
             ->where('se.class_section_id', $sectionId)->where('se.term_id', $termId)
-            ->where('se.academic_session_id', \App\Models\AcademicSession::current()?->id)
+            ->where('se.academic_session_id', $sessionId)
             ->whereIn('se.status', \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES)->where('subjects.is_active', true)
             ->distinct()->pluck('subjects.name', 'subjects.id');
         if ($subjects->isEmpty()) {
             $subjects = $section->curriculum()->pluck('name', 'id');
         }
 
-        $done = \App\Models\MarksSubmission::forSession()
+        $done = \App\Models\MarksSubmission::forSession($sessionId)
             ->where('class_section_id', $sectionId)
             ->whereIn('sequence_id', $sequenceIds)
             ->whereIn('status', ['approved', 'published'])

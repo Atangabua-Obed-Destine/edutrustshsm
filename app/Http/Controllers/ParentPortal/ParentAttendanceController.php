@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\ParentPortal;
 
 use App\Http\Controllers\Controller;
-use App\Models\Attendance;
 use App\Support\ParentContext;
+use App\Support\Registers;
 use Illuminate\Support\Carbon;
 
 class ParentAttendanceController extends Controller
@@ -20,7 +20,8 @@ class ParentAttendanceController extends Controller
         $recent = collect();
 
         if ($enrollment) {
-            $records = Attendance::where('student_enrollment_id', $enrollment->id)->get();
+            // The whole year, not only the term the child is in now.
+            $records = Registers::between(collect([$enrollment]))->get($enrollment->id, collect());
 
             $summary['present'] = $records->where('status', 'present')->count();
             $summary['absent']  = $records->where('status', 'absent')->count();

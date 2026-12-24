@@ -433,8 +433,9 @@ async function saveAll() {
 
     let allSuccess = true;
     let totalSaved = 0;
+    let why = '';
 
-    for (const tid of dirtyTerms) {
+    for (const tid of [...dirtyTerms]) {
         const termId = parseInt(tid);
         const data = enrollmentMap[termId] || new Set();
 
@@ -444,7 +445,7 @@ async function saveAll() {
             assignments.push({ stream_id: streamId, sequence_id: seqId });
         });
 
-        try {
+        const send = async (confirmed) => {
             const resp = await fetch(`{{ url('admin/sequence-enrollments') }}/${formId}`, {
                 method: 'POST',
                 headers: {
@@ -454,15 +455,25 @@ async function saveAll() {
                 },
                 body: JSON.stringify({
                     term_id: termId,
-                    assignments: assignments
+                    assignments: assignments,
+                    confirmed: confirmed
                 })
             });
-
-            const result = await resp.json();
+            return resp.json();
+        };
+        try {
+            let result = await send(false);
+            // Marks would stop counting: say how many, and ask.
+            if (result.confirm) {
+                result = await askAction(result.message, { danger: true, yes: @json(__('Take them out')) })
+                    ? await send(true) : { success: false, message: @json(__('Not saved: the sequences are as they were.')) };
+            }
             if (result.success) {
                 totalSaved += result.count;
+                dirtyTerms.delete(tid);
             } else {
                 allSuccess = false;
+                why = result.message || why;
             }
         } catch (e) {
             allSuccess = false;
@@ -478,7 +489,7 @@ async function saveAll() {
         updateTermCounts();
         showToast('success', `{{ __("Saved successfully!") }} ${totalSaved} {{ __("assignment(s) saved.") }}`);
     } else {
-        showToast('error', '{{ __("Some changes could not be saved. Please try again.") }}');
+        showToast('error', why || @json(__('Some changes could not be saved. Please try again.')));
         updateDirtyUI();
     }
 }
@@ -511,7 +522,7 @@ function showToast(type, message) {
         toast.classList.remove('translate-y-0', 'opacity-100');
         toast.classList.add('translate-y-4', 'opacity-0');
         setTimeout(() => toast.classList.add('hidden'), 300);
-    }, 3000);
+    }, type === 'error' ? 9000 : 3000);
 }
 
 // ── Prevent Accidental Navigation ──

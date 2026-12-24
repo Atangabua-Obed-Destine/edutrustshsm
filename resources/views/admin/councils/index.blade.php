@@ -13,6 +13,15 @@
 
         <form method="GET" class="flex items-end gap-2">
             <div>
+                <label for="councilYear" class="block text-xs font-medium text-gray-600 mb-1">{{ __('Academic Year') }}</label>
+                <select name="academic_session_id" id="councilYear" onchange="this.form.submit()" style="appearance:auto;"
+                        class="text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white">
+                    @foreach($sessions as $s)
+                        <option value="{{ $s->id }}" @selected($sessionId === $s->id)>{{ $s->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
                 <label class="block text-xs font-medium text-gray-600 mb-1">{{ __('Term') }}</label>
                 <select name="term_id" onchange="this.form.submit()" style="appearance:auto;"
                         class="text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white">

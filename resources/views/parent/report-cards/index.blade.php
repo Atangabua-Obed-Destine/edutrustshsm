@@ -19,8 +19,9 @@
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px,1fr)); gap:16px;">
         @foreach($results as $r)
             @php
-                $avg = (float) $r->term_average;
-                $avgColor = $avg >= 10 ? '#16a34a' : '#dc2626';
+                // No marks at all is not an average of 0.
+                $avg = $r->term_average === null ? null : (float) $r->term_average;
+                $avgColor = $avg === null ? '#64748b' : ($avg >= \App\Models\SchoolSetting::passMark() ? '#16a34a' : '#dc2626');
                 $nursery = \App\Services\NurseryAssessmentService::isNursery($r->enrollment->classSection?->form) && ! $r->isRecorded();
             @endphp
             @if($r->withheld)
@@ -43,7 +44,7 @@
                     </div>
                     @unless($nursery)
                     <div style="text-align:center;">
-                        <div style="font-size:1.4rem; font-weight:800; color:{{ $avgColor }}; line-height:1;">{{ number_format($avg, 2) }}</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:{{ $avgColor }}; line-height:1;">{{ $avg === null ? '—' : number_format($avg, 2) }}</div>
                         <div style="font-size:0.62rem; color:#94a3b8; text-transform:uppercase; margin-top:2px;">{{ __('Average') }}</div>
                     </div>
                     @endunless

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Attendance;
 use App\Models\ClassSection;
 use App\Models\GradeScale;
 use App\Models\Mark;
@@ -73,7 +72,7 @@ class TermResultCalculator
         $marks = $this->marksFor($enrollments->pluck('id'), $sequences->pluck('id'), $passMark);
 
         $grades = GradeScale::orderByDesc('min_mark')->get();
-        $teachers = $this->teacherNames($classSection);
+        $teachers = $this->teacherNames($classSection, $sessionId);
 
         $students = $enrollments->map(fn (StudentEnrollment $enrollment) => $this->computeStudent(
             $enrollment,
@@ -104,7 +103,7 @@ class TermResultCalculator
             return 0;
         }
 
-        $attendance = $this->attendanceFor($result['students']->pluck('enrollment_id'), $term);
+        $attendance = \App\Support\Registers::daysOf($result['students']->pluck('enrollment_id'), $term);
 
         DB::transaction(function () use ($result, $term, $attendance) {
             foreach ($result['students'] as $student) {
@@ -192,12 +191,10 @@ class TermResultCalculator
     }
 
     /** @return array<int, string> subject_id => teacher name */
-    private function teacherNames(ClassSection $classSection): array
+    private function teacherNames(ClassSection $classSection, int $sessionId): array
     {
-        $sessionId = \App\Models\AcademicSession::current()?->id;
-
         $names = $classSection->teacherAssignments()
-            ->when($sessionId, fn ($q) => $q->where('academic_session_id', $sessionId))
+            ->where('academic_session_id', $sessionId)
             ->with('teacher:id,first_name,last_name')
             ->get()
             ->mapWithKeys(fn ($a) => [$a->subject_id => $a->teacher?->full_name])
@@ -427,30 +424,6 @@ class TermResultCalculator
                 $previous = (float) $row->term_average;
             }
         }
-    }
-
-    /** @return array<int, array{present: int, absent: int}> */
-    private function attendanceFor(Collection $enrollmentIds, Term $term): array
-    {
-        $query = Attendance::whereIn('student_enrollment_id', $enrollmentIds)
-            ->when(
-                $term->start_date && $term->end_date,
-                fn ($q) => $q->whereBetween('date', [$term->start_date, $term->end_date])
-            );
-
-        $counts = [];
-
-        foreach ($query->get(['student_enrollment_id', 'status']) as $row) {
-            $counts[$row->student_enrollment_id] ??= ['present' => 0, 'absent' => 0];
-
-            if (in_array($row->status, ['present', 'late'], true)) {
-                $counts[$row->student_enrollment_id]['present']++;
-            } elseif ($row->status === 'absent') {
-                $counts[$row->student_enrollment_id]['absent']++;
-            }
-        }
-
-        return $counts;
     }
 
     private function gradeFor(float $score, Collection $grades): string

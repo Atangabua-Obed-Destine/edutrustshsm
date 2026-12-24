@@ -66,7 +66,7 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wider">{{ __('Pass Threshold') }}</p>
-            <p class="text-lg font-bold text-indigo-600 mt-1">{{ $threshold }}/20</p>
+            <p class="text-lg font-bold text-indigo-600 mt-1">{{ $threshold }}/{{ \App\Models\SchoolSetting::outOf() }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wider">{{ __('Next Session') }}</p>

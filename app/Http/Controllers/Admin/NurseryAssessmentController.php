@@ -103,17 +103,21 @@ class NurseryAssessmentController extends Controller implements HasMiddleware
             'then' => ['nullable', 'in:stay,next,list'],
         ]);
 
-        $count = $this->nursery->save(
-            $enrollment,
-            $term,
-            array_filter($data['ratings'] ?? []),
-            [
-                'class_teacher_remark' => $data['class_teacher_remark'] ?? null,
-                'days_present' => $data['days_present'] ?? null,
-                'days_absent' => $data['days_absent'] ?? null,
-            ],
-            $request->user()?->id,
-        );
+        try {
+            $count = $this->nursery->save(
+                $enrollment,
+                $term,
+                array_filter($data['ratings'] ?? []),
+                [
+                    'class_teacher_remark' => $data['class_teacher_remark'] ?? null,
+                    'days_present' => $data['days_present'] ?? null,
+                    'days_absent' => $data['days_absent'] ?? null,
+                ],
+                $request->user()?->id,
+            );
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         $message = trans_choice('{0} Sheet saved.|{1} Sheet saved. :count competence rated.|[2,*] Sheet saved. :count competences rated.', $count, ['count' => $count]);
         $next = $this->nextPupil($enrollment, $term);

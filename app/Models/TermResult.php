@@ -17,6 +17,7 @@ class TermResult extends Model
         'highest_average', 'lowest_average', 'days_present', 'days_absent',
         'total_school_days', 'class_teacher_remark', 'principal_remark', 'conduct',
         'is_published', 'source', 'recorded_by', 'calculated_at', 'marks_changed_at', 'marks_changed_reason',
+        'published_card',
     ];
 
     /** Copied from the school's own report cards for a year before this system. */
@@ -35,6 +36,7 @@ class TermResult extends Model
             'highest_average' => 'decimal:2',
             'lowest_average' => 'decimal:2',
             'is_published' => 'boolean',
+            'published_card' => 'array',
             'calculated_at' => 'datetime',
             'marks_changed_at' => 'datetime',
         ];
@@ -49,5 +51,24 @@ class TermResult extends Model
     {
         return $this->hasOne(ClassCouncilEntry::class)
             ->whereHas('council', fn ($q) => $q->where('status', ClassCouncil::CONCLUDED));
+    }
+
+    /**
+     * The sequences this card was calculated from, in order: a card already
+     * printed does not lose a column because the calendar changed since
+     * (round 4, A4). Not calculated yet: those of the form this term.
+     *
+     * @return \Illuminate\Support\Collection<int, Sequence>
+     */
+    public function cardSequences(): \Illuminate\Support\Collection
+    {
+        $ids = $this->subjectResults->flatMap(fn ($r) => array_keys((array) $r->sequence_scores))->unique();
+        if ($ids->isEmpty()) {
+            $ids = \Illuminate\Support\Facades\DB::table('form_sequence')
+                ->where('form_id', $this->enrollment->classSection->form_id)->where('term_id', $this->term_id)
+                ->distinct()->pluck('sequence_id');
+        }
+
+        return Sequence::whereIn('id', $ids)->orderBy('sequence_number')->orderBy('id')->get();
     }
 }

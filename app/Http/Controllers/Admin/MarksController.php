@@ -175,6 +175,11 @@ class MarksController extends Controller implements HasMiddleware
             }
         }
 
+        // Pupils on the sheet with no mark and not marked absent, by name:
+        // shown before it is submitted and again before it is approved.
+        $withoutMark = $submission && in_array($submission->status, ['draft', 'returned', 'submitted'], true)
+            ? app(MarksWorkflowService::class)->withoutMark($submission) : collect();
+
         // Recent submissions for current session — a teacher's own only.
         $recentSubmissions = MarksSubmission::with(['classSection.form', 'subject', 'sequence', 'teacher'])
             ->forSession($sessionId ? (int) $sessionId : null)
@@ -182,6 +187,11 @@ class MarksController extends Controller implements HasMiddleware
             ->orderByDesc('updated_at')
             ->limit(15)
             ->get();
+
+        // The term each of them counts in is on the form's calendar, not on
+        // the sequence: the link had none and opened "No students found" (A17).
+        $termOf = DB::table('form_sequence')->whereIn('sequence_id', $recentSubmissions->pluck('sequence_id'))
+            ->get(['form_id', 'sequence_id', 'term_id'])->mapWithKeys(fn ($r) => [$r->form_id.':'.$r->sequence_id => $r->term_id]);
 
         $maxMark = (float) (SchoolSetting::current()?->max_mark ?? 20);
         $passMark = (float) (SchoolSetting::current()?->pass_mark ?? 10);
@@ -213,7 +223,7 @@ class MarksController extends Controller implements HasMiddleware
             'classSections', 'subjects', 'terms', 'sequences',
             'enrollments', 'existingMarks', 'submission', 'gradeScales',
             'classSection', 'subject', 'sequence', 'filtered', 'coefficient',
-            'recentSubmissions'
+            'recentSubmissions', 'termOf', 'withoutMark'
         , 'nurseryClasses', 'cards', 'cardsTerm', 'cardTerms', 'showDone', 'current'));
     }
 
@@ -310,18 +320,25 @@ class MarksController extends Controller implements HasMiddleware
         }
 
         // Every pupil in the batch must belong to the class being marked.
-        $foreign = StudentEnrollment::whereIn('id', collect($validated['marks'])->pluck('enrollment_id'))
-            ->where('class_section_id', '!=', $validated['class_section_id'])->exists();
-        if ($foreign) {
+        $rows = StudentEnrollment::whereIn('id', collect($validated['marks'])->pluck('enrollment_id'))
+            ->get(['id', 'class_section_id', 'academic_session_id', 'term_id']);
+        if ($rows->contains(fn ($r) => (int) $r->class_section_id !== (int) $validated['class_section_id'])) {
             return back()->with('error', __('Some of these pupils are not in this class. Reload the page and try again.'));
         }
+        // The sheet is of the year its pupils are in, not of today's year:
+        // last year's marks used to be filed on this year's sheet, past an
+        // approval already given (round 4, A5).
+        if ($rows->pluck('academic_session_id')->unique()->count() !== 1) {
+            return back()->with('error', __('These pupils are not all of one school year. Reload the page and try again.'));
+        }
+        $sessionId = (int) $rows->first()->academic_session_id;
 
         // Marks that have cleared review are not editable here. Saving used to
         // overwrite approved and published marks and reset them to draft, while
         // the submission still read "published" — the two then disagreed about
         // what state the class's results were in, and report cards silently
         // changed underneath parents who had already seen them.
-        $existing = MarksSubmission::forSession()
+        $existing = MarksSubmission::forSession($sessionId)
             ->where('class_section_id', $validated['class_section_id'])
             ->where('subject_id', $validated['subject_id'])
             ->where('sequence_id', $validated['sequence_id'])
@@ -334,7 +351,7 @@ class MarksController extends Controller implements HasMiddleware
             ));
         }
 
-        if ($closed = $this->entryClosed((int) $validated['sequence_id'])) {
+        if ($closed = $this->entryClosed((int) $validated['sequence_id'], $sessionId)) {
             return back()->with('error', $closed);
         }
 
@@ -359,7 +376,7 @@ class MarksController extends Controller implements HasMiddleware
         $conflicts = [];
         $blankOverSaved = [];
 
-        DB::transaction(function () use ($validated, $gradeScales, $request, $fmt, $resolve, $asked, $names, &$conflicts, &$blankOverSaved) {
+        DB::transaction(function () use ($validated, $gradeScales, $request, $fmt, $resolve, $asked, $names, $rows, $sessionId, &$conflicts, &$blankOverSaved) {
             // Run again on a deadlock (two first saves of one sheet at once):
             // start each attempt clean.
             $conflicts = [];
@@ -451,20 +468,22 @@ class MarksController extends Controller implements HasMiddleware
             $submission = MarksSubmission::firstOrCreate(
                 [
                     'class_section_id' => $validated['class_section_id'],
-                    'academic_session_id' => AcademicSession::current()?->id,
+                    'academic_session_id' => $sessionId,
                     'subject_id' => $validated['subject_id'],
                     'sequence_id' => $validated['sequence_id'],
                 ],
                 [
                     'teacher_id' => auth()->id(),
                     'status' => 'draft',
-                    'total_students' => StudentEnrollment::where('class_section_id', $validated['class_section_id'])->where('status', 'active')->count(),
+                    'total_students' => $rows->count(),
                     'marks_entered' => 0,
                 ]
             );
 
-            // The sheet's figures from what is saved, not from what was sent.
-            $all = Mark::whereIn('student_enrollment_id', StudentEnrollment::where('class_section_id', $validated['class_section_id'])->pluck('id'))
+            // The sheet's figures from what is saved, not from what was sent,
+            // and of this year's class only.
+            $all = Mark::whereIn('student_enrollment_id', StudentEnrollment::where('class_section_id', $validated['class_section_id'])
+                ->where('academic_session_id', $sessionId)->pluck('id'))
                 ->where('subject_id', $validated['subject_id'])->where('sequence_id', $validated['sequence_id'])->get();
             $scores = $all->whereNotNull('score')->pluck('score')->map(fn ($v) => (float) $v)->all();
             $marksEntered = $all->filter(fn ($m) => $m->score !== null || $m->is_absent)->count();
@@ -472,6 +491,7 @@ class MarksController extends Controller implements HasMiddleware
             if ($submission) {
                 $passmark = (float) (SchoolSetting::current()?->pass_mark ?? 10);
                 $submission->update([
+                    'total_students' => max($rows->count(), $marksEntered),
                     'marks_entered' => $marksEntered,
                     'class_average' => count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null,
                     'highest_mark' => count($scores) > 0 ? max($scores) : null,
@@ -505,12 +525,15 @@ class MarksController extends Controller implements HasMiddleware
     /**
      * Submit marks for approval.
      */
-    public function submit(MarksSubmission $submission, MarksWorkflowService $workflow)
+    public function submit(Request $request, MarksSubmission $submission, MarksWorkflowService $workflow)
     {
         abort_unless(app(\App\Services\TeachingScope::class)->canMark(auth()->user(), (int) $submission->class_section_id, (int) $submission->subject_id), 403);
 
         if ($closed = $this->entryClosed((int) $submission->sequence_id, $submission->academic_session_id)) {
             return back()->with('error', $closed);
+        }
+        if ($blank = $workflow->unseenBlanks($submission, $request->integer('without_mark'))) {
+            return back()->with('error', $blank);
         }
 
         try {
@@ -525,8 +548,12 @@ class MarksController extends Controller implements HasMiddleware
     /**
      * Approve marks (admin).
      */
-    public function approve(MarksSubmission $submission, MarksWorkflowService $workflow)
+    public function approve(Request $request, MarksSubmission $submission, MarksWorkflowService $workflow)
     {
+        if ($blank = $workflow->unseenBlanks($submission, $request->integer('without_mark'))) {
+            return back()->with('error', $blank);
+        }
+
         try {
             $workflow->apply($submission, 'approved');
         } catch (RuntimeException $e) {

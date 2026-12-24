@@ -118,7 +118,7 @@
             </div>
             <div class="col">
                 <div class="label">{{ __('Academic Year') }}</div>
-                <div class="value">{{ $currentSession->name ?? '' }}</div>
+                <div class="value">{{ $termResult->enrollment->academicSession->name ?? $currentSession->name ?? '' }}</div>
             </div>
             <div class="col">
                 <div class="label">{{ __('Term') }}</div>
@@ -139,6 +139,11 @@
             // Read from what is being printed rather than from the school
             // level, so it is right either way.
             $weighted = $subjectResults->contains(fn ($sr) => (float) $sr->coefficient !== 1.0);
+
+            $outOf = \App\Models\SchoolSetting::outOf();
+            $passMark = \App\Models\SchoolSetting::passMark();
+            // A pupil with no marks has no average: not 0, and not a failure.
+            $hasAverage = $termResult->term_average !== null;
         @endphp
         <table class="marks-table">
             <thead>
@@ -183,14 +188,15 @@
                     <td class="subject-name">{{ $sr->subject->name }}</td>
                     @foreach($sequences as $sIdx => $seq)
                     @php
-                        $seqField = 'sequence_' . ($sIdx + 1) . '_score';
-                        $seqVal = $sr->$seqField;
+                        // By sequence, not by position: a term may have more than three.
+                        $kept = (array) $sr->sequence_scores;
+                        $seqVal = array_key_exists($seq->id, $kept) ? $kept[$seq->id] : ($kept === [] ? $sr->{'sequence_' . ($sIdx + 1) . '_score'} : null);
                     @endphp
                     @if($absentThroughout || in_array($seq->id, $absentSeqs))
                     <td class="fail" title="{{ __('Absent') }}">{{ __('ABS') }}</td>
                     @else
                     <td class="{{ $seqVal !== null && $seqVal < (float) ($school->pass_mark ?? 10) ? 'fail' : '' }}">
-                        {{ $seqVal !== null ? number_format($seqVal, 1) : '-' }}
+                        {{ $seqVal !== null ? \App\Models\SchoolSetting::writeMark($seqVal) : '-' }}
                     </td>
                     @endif
                     @endforeach
@@ -223,8 +229,8 @@
                     <td>{{ number_format($termResult->total_coefficient, 1) }}</td>
                     <td>{{ number_format($termResult->total_weighted_score, 2) }}</td>
                     @endif
-                    <td class="avg-highlight {{ $termResult->term_average < 10 ? 'fail' : 'pass' }}" style="font-size:12px;">
-                        {{ number_format($termResult->term_average, 2) }}/{{ number_format((float) ($school->max_mark ?? 20), 0) }}
+                    <td class="avg-highlight {{ ! $hasAverage ? '' : ($termResult->term_average < $passMark ? 'fail' : 'pass') }}" style="font-size:12px;">
+                        {{ $hasAverage ? number_format($termResult->term_average, 2).'/'.$outOf : '-' }}
                     </td>
                     <td></td>
                     <td></td>
@@ -239,7 +245,7 @@
                 <h4>{{ __('Student Performance') }}</h4>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Term Average') }}</span>
-                    <span class="stat-value" style="{{ $termResult->term_average < 10 ? 'color:#dc2626' : 'color:#16a34a' }}">{{ number_format($termResult->term_average, 2) }} / 20</span>
+                    <span class="stat-value" style="{{ ! $hasAverage ? '' : ($termResult->term_average < $passMark ? 'color:#dc2626' : 'color:#16a34a') }}">{{ $hasAverage ? number_format($termResult->term_average, 2).' / '.$outOf : '-' }}</span>
                 </div>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Overall Grade') }}</span>
@@ -247,7 +253,7 @@
                 </div>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Class Rank') }}</span>
-                    <span class="stat-value">{{ $termResult->class_rank }}<span style="color:#94a3b8; font-weight:400;"> / {{ $termResult->total_students }}</span></span>
+                    <span class="stat-value">{{ $termResult->class_rank ?? '-' }}<span style="color:#94a3b8; font-weight:400;"> / {{ $termResult->total_students }}</span></span>
                 </div>
                 @if($weighted)
                 <div class="stat-row">
@@ -270,7 +276,7 @@
                 <h4>{{ __('Class Statistics') }}</h4>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Class Average') }}</span>
-                    <span class="stat-value">{{ number_format($termResult->class_average, 2) }} / 20</span>
+                    <span class="stat-value">{{ number_format($termResult->class_average, 2) }} / {{ $outOf }}</span>
                 </div>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Highest Average') }}</span>
@@ -293,14 +299,16 @@
 
         {{-- Decision --}}
         @php
-            $passMark = (float) ($school->pass_mark ?? 10);
-            $maxMark = (float) ($school->max_mark ?? 20);
             $passed = (float) $termResult->term_average >= $passMark;
-            $markLabel = number_format($passMark, $passMark == floor($passMark) ? 0 : 1).'/'.number_format($maxMark, 0);
+            $markLabel = \App\Models\SchoolSetting::writeMark($passMark).'/'.$outOf;
         @endphp
+        @if($hasAverage)
         <div class="decision-bar {{ $passed ? 'decision-pass' : 'decision-fail' }}">
             {{ $passed ? __('PASS — Average at or above :mark', ['mark' => $markLabel]) : __('BELOW PASS MARK — Average below :mark', ['mark' => $markLabel]) }}
         </div>
+        @else
+        <div class="decision-bar" style="background:#f1f5f9; color:#475569;">{{ __('No marks this term, so no average and no rank.') }}</div>
+        @endif
 
         {{-- The class council's decision, once the council has concluded. --}}
         @php

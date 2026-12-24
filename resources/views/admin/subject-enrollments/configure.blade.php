@@ -69,6 +69,33 @@
     </div>
     @endif
 
+    {{-- Pupils who were in the class before a coefficient changed keep the old
+         one until the school says from which term the new one counts. --}}
+    @if($behind['count'] > 0)
+    <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-lg mb-4 text-sm" data-behind>
+        <p class="font-semibold">{{ trans_choice(':count pupil of this year is counted with another coefficient.|:count pupils of this year are counted with another coefficient.', $behind['count'], ['count' => $behind['count']]) }}</p>
+        <p class="mt-1">{{ implode(' · ', $behind['subjects']) }}</p>
+        @can('subject-enrollment.enroll')
+        @if($behind['terms']->where('published', false)->isNotEmpty())
+        <form method="POST" action="{{ route('admin.subject-enrollments.apply', $form) }}" class="mt-3 flex flex-wrap items-end gap-3"
+              data-ask="{{ __('Count these pupils with the new coefficients? Their report cards must be generated again.') }}">
+            @csrf
+            <label class="text-sm">{{ __('The new coefficients count from') }}
+                <select name="from_term_id" required class="ml-2 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm">
+                    @foreach($behind['terms'] as $t)
+                    <option value="{{ $t['id'] }}" @disabled($t['published']) @selected(! $t['published'] && $loop->last)>{{ $t['name'] }}{{ $t['published'] ? ' ('.__('cards with the parents').')' : '' }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button type="submit" class="px-4 py-2 bg-[#1e293b] text-white rounded-lg text-sm font-medium">{{ __('Apply to these pupils') }}</button>
+        </form>
+        @else
+        <p class="mt-1">{{ __('Their report cards are with the parents, so nothing is changed. The class\'s next term takes the new coefficients once you apply them there.') }}</p>
+        @endif
+        @endcan
+    </div>
+    @endif
+
     <!-- Stats Bar -->
     <div class="bg-white rounded-lg border border-gray-200 px-4 py-3 mb-4 flex items-center justify-between">
         <div class="flex items-center gap-6 text-sm">
@@ -591,6 +618,7 @@ async function saveEnrollments() {
 
     let allSuccess = true;
     let totalSaved = 0;
+    let behind = 0;
 
     // Save each dirty stream
     for (const sk of dirtyStreams) {
@@ -622,6 +650,7 @@ async function saveEnrollments() {
             const data = await resp.json();
             if (data.success) {
                 totalSaved += data.count;
+                behind = data.behind;
             } else {
                 allSuccess = false;
             }
@@ -637,6 +666,8 @@ async function saveEnrollments() {
         dirtyStreams.clear();
         updateDirtyUI();
         showToast('success', `{{ __("Saved successfully!") }} ${totalSaved} {{ __("subject(s) enrolled.") }}`);
+        // Pupils are left behind: the page asks from which term.
+        if (behind > 0) setTimeout(() => { location.hash = ''; location.reload(); }, 900);
     } else {
         showToast('error', '{{ __("Some changes could not be saved. Please try again.") }}');
         updateDirtyUI();

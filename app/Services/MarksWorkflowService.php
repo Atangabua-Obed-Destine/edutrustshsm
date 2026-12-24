@@ -5,6 +5,10 @@ namespace App\Services;
 use App\Models\Mark;
 use App\Models\MarksSubmission;
 use App\Models\MarksWorkflowLog;
+use App\Models\StudentEnrollment;
+use App\Models\Term;
+use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -70,6 +74,10 @@ class MarksWorkflowService
             ));
         }
 
+        if ($transition === 'approved' && $this->isOwnSheet($submission)) {
+            throw new RuntimeException(__('These are your own marks: someone else approves them.'));
+        }
+
         // Returning must say why; the teacher has to know what to fix.
         if ($transition === 'returned' && blank($note)) {
             throw new RuntimeException(__('Say what needs correcting before returning marks.'));
@@ -117,12 +125,69 @@ class MarksWorkflowService
                 $skipped[] = $submission->subject?->name ?? '#'.$submission->id;
                 continue;
             }
+            if ($transition === 'approved' && $this->isOwnSheet($submission)) {
+                $skipped[] = __(':subject (your own marks)', ['subject' => $submission->subject?->name ?? '#'.$submission->id]);
+                continue;
+            }
 
             $this->apply($submission, $transition, $note);
             $applied++;
         }
 
         return ['applied' => $applied, 'skipped' => $skipped];
+    }
+
+    /**
+     * Whether the person signed in gave these marks: sent the sheet, or typed
+     * a mark on it. Approving is a second pair of eyes (round 4, A14). An
+     * administrator may have typed them for an absent teacher, and in a small
+     * school there is nobody above them: they still may.
+     */
+    public function isOwnSheet(MarksSubmission $submission): bool
+    {
+        $user = auth()->user();
+        if (! $user instanceof User || $user->isAdmin()) {
+            return false;
+        }
+        $sentBy = MarksWorkflowLog::where('marks_submission_id', $submission->id)->where('to_status', 'submitted')->latest('id')->value('user_id');
+
+        return (int) $sentBy === (int) $user->id || $this->marksFor($submission)->where('entered_by', $user->id)->exists();
+    }
+
+    /**
+     * The pupils of this sheet with no mark who are not marked absent, by
+     * name. A blank stays out of the average, so the pupil's card is made
+     * from the other sequences and nobody notices.
+     *
+     * @return Collection<int, string>
+     */
+    public function withoutMark(MarksSubmission $submission): Collection
+    {
+        $formId = \App\Models\ClassSection::whereKey($submission->class_section_id)->value('form_id');
+        $term = Term::find(DB::table('form_sequence')->where('form_id', $formId)->where('sequence_id', $submission->sequence_id)->value('term_id'));
+        $done = $this->marksFor($submission)->where(fn ($q) => $q->whereNotNull('score')->orWhere('is_absent', true))->pluck('student_enrollment_id');
+
+        return StudentEnrollment::where('class_section_id', $submission->class_section_id)
+            ->when($term, fn ($q) => $q->inTerm($term, (int) $submission->academic_session_id), fn ($q) => $q->onRoll((int) $submission->academic_session_id))
+            ->whereHas('studentSubjects', fn ($q) => $q->where('subject_id', $submission->subject_id))
+            ->whereNotIn('student_enrollments.id', $done)
+            ->with('student:id,first_name,last_name')->get()
+            ->map(fn ($e) => trim(($e->student?->last_name ?? '').' '.($e->student?->first_name ?? '')))->sort()->values();
+    }
+
+    /**
+     * Why a sheet cannot go on yet: pupils without a mark whom the person has
+     * not been shown. $seen is how many the page named.
+     */
+    public function unseenBlanks(MarksSubmission $submission, int $seen): ?string
+    {
+        $names = $this->withoutMark($submission);
+        if ($names->count() <= $seen) {
+            return null;
+        }
+
+        return trans_choice(':count pupil has no mark and is not marked absent: :list. Give the mark, tick Absent, or confirm again to go on without it.|:count pupils have no mark and are not marked absent: :list. Give the marks, tick Absent, or confirm again to go on without them.',
+            $names->count(), ['count' => $names->count(), 'list' => $names->take(12)->implode(', ').($names->count() > 12 ? '…' : '')]);
     }
 
     private function markCardsOutOfDate(MarksSubmission $submission, string $transition): void

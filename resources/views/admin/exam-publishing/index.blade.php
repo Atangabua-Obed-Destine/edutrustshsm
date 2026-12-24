@@ -196,9 +196,9 @@
                                 class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white"
                                 style="appearance: auto; -webkit-appearance: menulist;">
                             <option value="">{{ __('Select') }}</option>
-                            <option value="submitted">{{ __('Submitted') }}</option>
-                            <option value="approved">{{ __('Approved') }}</option>
-                            <option value="published">{{ __('Published') }}</option>
+                            @foreach(['submitted' => __('Submitted'), 'approved' => __('Approved'), 'published' => __('Published')] as $to => $label)
+                            @can(\App\Services\MarksWorkflowService::PERMISSIONS[$to])<option value="{{ $to }}">{{ $label }}</option>@endcan
+                            @endforeach
                         </select>
                     </div>
                     <div>
@@ -216,6 +216,11 @@
                     <input type="text" name="notes" placeholder="{{ __('Add notes for this transition...') }}"
                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white text-sm">
                 </div>
+                @if(session('without_mark'))
+                <label class="mt-3 inline-flex items-center gap-2 text-sm text-amber-800">
+                    <input type="checkbox" name="without_mark" value="{{ session('without_mark') }}" class="rounded"> {{ __('Go on without these marks') }}
+                </label>
+                @endif
                 {{-- Hidden inputs for selected submission IDs --}}
                 <div id="hidden_submission_ids"></div>
             </form>
@@ -297,7 +302,7 @@
                         {{-- Checkbox --}}
                         <td class="px-3 py-3 text-center">
                             @if($row->submission_id)
-                            <input type="checkbox" name="subject_check[]" value="{{ $row->submission_id }}" data-status="{{ $row->workflow_status }}" onchange="updateSelectedCount()" class="rounded subject-checkbox">
+                            <input type="checkbox" name="subject_check[]" value="{{ $row->submission_id }}" data-status="{{ $row->workflow_status }}" onchange="updateSelectedCount()" class="rounded subject-checkbox" @checked(in_array($row->submission_id, (array) session('without_mark_for', [])))>
                             @endif
                         </td>
 
@@ -333,7 +338,7 @@
                         {{-- Average --}}
                         <td class="px-3 py-3 text-center font-medium">
                             @if($row->avg_score !== null)
-                            {{ number_format($row->avg_score, 1) }}/20
+                            {{ number_format($row->avg_score, 2) }}/{{ \App\Models\SchoolSetting::outOf() }}
                             @else
                             <span class="text-gray-400">—</span>
                             @endif
@@ -439,7 +444,7 @@
         // Score cell color
         $scoreColor = function($score) {
             if ($score === null) return '';
-            if ($score >= 10) return 'color: #059669; font-weight: 600;';
+            if ($score >= \App\Models\SchoolSetting::passMark()) return 'color: #059669; font-weight: 600;';
             return 'color: #dc2626; font-weight: 600;';
         };
     @endphp
@@ -639,8 +644,8 @@
             </div>
             <div>
                 <strong>{{ __('Status:') }}</strong>
-                <span style="background-color: #059669; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">A+</span> {{ __('Pass (≥10)') }} |
-                <span style="background-color: #dc2626; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">F</span> {{ __('Fail (<10)') }} |
+                <span style="background-color: #059669; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">A+</span> {{ __('Pass (≥:mark)', ['mark' => \App\Models\SchoolSetting::writeMark(\App\Models\SchoolSetting::passMark())]) }} |
+                <span style="background-color: #dc2626; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">F</span> {{ __('Fail (<:mark)', ['mark' => \App\Models\SchoolSetting::writeMark(\App\Models\SchoolSetting::passMark())]) }} |
                 <span style="background-color: #1e293b; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">ABS</span> {{ __('Absent') }} |
                 <span style="color: #cbd5e1; font-weight: 600;">-</span> {{ __('Not Registered') }}
             </div>
@@ -741,6 +746,8 @@ document.getElementById('termSelect').addEventListener('change', function() {
 });
 
 filterFormsBySystem();
+// Ticked again after a question about pupils without a mark.
+document.addEventListener('DOMContentLoaded', () => updateSelectedCount());
 
 // ── Checkbox management ──
 function updateSelectedCount() {

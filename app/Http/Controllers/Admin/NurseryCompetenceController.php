@@ -108,7 +108,7 @@ class NurseryCompetenceController extends Controller implements HasMiddleware
 
         $area->competences()->create([
             'description' => $data['description'],
-            'form_id' => $data['form_id'] ?: null,
+            'form_id' => ($data['form_id'] ?? null) ?: null,
             'display_order' => ($area->competences()->max('display_order') ?? 0) + 1,
         ]);
 
@@ -125,7 +125,7 @@ class NurseryCompetenceController extends Controller implements HasMiddleware
 
         $competence->update([
             'description' => $data['description'],
-            'form_id' => $data['form_id'] ?: null,
+            'form_id' => ($data['form_id'] ?? null) ?: null,
             'is_active' => (bool) ($data['is_active'] ?? true),
         ]);
 

@@ -352,4 +352,79 @@ class NurseryAssessmentTest extends TestCase
         $this->get(route('admin.nursery.index'))->assertNotFound();
         $this->get(route('admin.nursery.competences.index'))->assertNotFound();
     }
+
+    // ------------------------------------------------------------ published
+
+    private function sheetIn(\App\Models\StudentEnrollment $enrollment, array $ratings, string $remark = '')
+    {
+        return $this->post(route('admin.nursery.update', [$enrollment, $this->term]), ['ratings' => $ratings, 'class_teacher_remark' => $remark, 'then' => 'stay']);
+    }
+
+    private function publish(array $more = [])
+    {
+        return $this->post(route('admin.report-cards.publish'), $more + ['class_section_id' => $this->section->id, 'term_id' => $this->term->id, 'academic_session_id' => $this->session->id]);
+    }
+
+    public function test_the_reports_of_a_nursery_class_can_be_published(): void
+    {
+        [$counts, $shapes] = $this->smallCatalogue();
+        $this->sheetIn($this->pupil('Ada'), [$counts->id => 'acquired', $shapes->id => 'acquired']);
+
+        $this->publish()->assertSessionHas('success');
+        $this->assertTrue(TermResult::sole()->is_published);
+    }
+
+    public function test_an_unfinished_sheet_is_named_before_publishing(): void
+    {
+        [$counts, $shapes] = $this->smallCatalogue();
+        $this->sheetIn($this->pupil('Ada'), [$counts->id => 'acquired', $shapes->id => 'acquired']);
+        $this->sheetIn($this->pupil('Bea'), [$counts->id => 'acquired']);
+
+        $this->publish()->assertSessionHas('error', fn ($m) => str_contains($m, 'Bea') && ! str_contains($m, 'Ada'))->assertSessionHas('incomplete');
+        $this->assertSame(0, TermResult::where('is_published', true)->count());
+        $this->publish(['publish_anyway' => 1])->assertSessionHas('success');
+    }
+
+    public function test_a_report_with_the_parents_does_not_change(): void
+    {
+        [$counts, $shapes] = $this->smallCatalogue();
+        $ada = $this->pupil('Ada');
+        $this->sheetIn($ada, [$counts->id => 'acquired', $shapes->id => 'not_yet'], 'Loves counting.');
+        $this->publish();
+        $report = TermResult::sole();
+
+        // The sheet is closed, and says so.
+        $this->sheetIn($ada, [$counts->id => 'not_yet'], 'Changed.')->assertSessionHas('error');
+        $this->assertSame('acquired', NurseryAssessment::where('nursery_competence_id', $counts->id)->sole()->rating);
+        $this->assertSame('Loves counting.', $report->fresh()->class_teacher_remark);
+        $this->get(route('admin.nursery.edit', [$ada, $this->term]))->assertSuccessful()->assertSee('data-published', false);
+
+        // The list is edited for next year: the report still reads as it was given.
+        $this->put(route('admin.nursery.competences.update', $counts), ['description' => 'Counts to one hundred']);
+        $this->delete(route('admin.nursery.competences.destroy', $shapes));
+        $this->post(route('admin.nursery.competences.store', $counts->learningArea), ['description' => 'Knows left from right']);
+        $this->put(route('admin.nursery.competences.areas.update', $counts->learningArea), ['name' => 'Numbers']);
+        $this->get(route('admin.report-cards.show', $report))->assertSuccessful()
+            ->assertSee('Counts objects up to ten')->assertSee('Names the basic shapes')->assertSee('Pre-mathematics')
+            ->assertDontSee('Counts to one hundred')->assertDontSee('Knows left from right')->assertDontSee('Numbers');
+
+        // Taken back, it follows the list and the sheet opens again.
+        $this->post(route('admin.report-cards.unpublish'), ['class_section_id' => $this->section->id, 'term_id' => $this->term->id, 'reason' => 'Wrong rating']);
+        $this->get(route('admin.report-cards.show', $report))->assertSee('Counts to one hundred');
+        $this->sheetIn($ada, [$counts->id => 'not_yet'])->assertSessionHas('success');
+    }
+
+    public function test_last_terms_ratings_are_found_after_the_class_moved_to_the_next_term(): void
+    {
+        [$counts] = $this->smallCatalogue();
+        $first = $this->pupil('Ada');
+        app(NurseryAssessmentService::class)->save($first, $this->term, [$counts->id => 'not_yet'], [], null);
+        $first->update(['status' => 'completed']);
+        $second = $first->replicate()->fill(['term_id' => $this->term2->id, 'status' => 'active']);
+        $second->save();
+        app(NurseryAssessmentService::class)->save($second, $this->term2, [$counts->id => 'acquired'], [], null);
+
+        $this->get(route('admin.report-cards.show', TermResult::where('term_id', $this->term2->id)->sole()))->assertSuccessful()
+            ->assertSee(__('was :label', ['label' => __('Not yet')]));
+    }
 }

@@ -6,10 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicSession;
 use App\Models\ResultHold;
 use App\Models\SchoolSetting;
-use App\Models\Sequence;
 use App\Models\TermResult;
 use App\Support\ParentContext;
-use Illuminate\Support\Facades\DB;
 
 class ParentReportCardController extends Controller
 {
@@ -67,14 +65,7 @@ class ParentReportCardController extends Controller
             return view('admin.report-cards.nursery', compact('termResult', 'school', 'currentSession', 'card'));
         }
 
-        $formId = $termResult->enrollment->classSection->form_id;
-        $termId = $termResult->term_id;
-        $seqIds = DB::table('form_sequence')
-            ->where('form_id', $formId)
-            ->where('term_id', $termId)
-            ->distinct()
-            ->pluck('sequence_id');
-        $sequences = Sequence::whereIn('id', $seqIds)->orderBy('sequence_number')->get();
+        $sequences = $termResult->cardSequences();
 
         // Reuse the exact admin report-card layout for visual consistency.
         return view('admin.report-cards.show', compact('termResult', 'school', 'currentSession', 'sequences'));

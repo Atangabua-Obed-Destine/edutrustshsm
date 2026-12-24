@@ -522,7 +522,7 @@
                       'title' => $__resubmit ? __('Resubmit these marks?') : __('Submit these marks?'),
                       'warning' => __('The sheet goes to the Vice Principal for approval. You cannot change a mark until it is approved or returned to you.'),
                       'rows' => [[__('Class'), $classSection->name ?? ''], [__('Subject'), $subject->name ?? ''], [__('Sequence'), $sequence->name ?? ''], [__('Marks entered'), $submission->marks_entered.' / '.$submission->total_students]],
-                      'issues' => $submission->marks_entered < $submission->total_students ? [['level' => 'warn', 'text' => trans_choice('{1} :count student has no mark and is not marked absent.|[2,*] :count students have no mark and are not marked absent.', $submission->total_students - $submission->marks_entered, ['count' => $submission->total_students - $submission->marks_entered])]] : [],
+                      'issues' => $withoutMark->isNotEmpty() ? [['level' => 'warn', 'text' => trans_choice('{1} :count student has no mark and is not marked absent.|[2,*] :count students have no mark and are not marked absent.', $withoutMark->count(), ['count' => $withoutMark->count()]).' '.$withoutMark->implode(', ')]] : [],
                       'check' => 'marksUnsaved',
                       'tick' => __('I have checked every mark on this sheet.'),
                       'confirm' => $__resubmit ? __('Yes, resubmit for approval') : __('Yes, submit for approval'),
@@ -530,6 +530,7 @@
             <form method="POST" action="{{ route('admin.marks.submit', $submission) }}" class="inline"
                   data-confirm='@json($__confirm1)'>
                 @csrf
+                <input type="hidden" name="without_mark" value="{{ $withoutMark->count() }}">
                 <button type="submit"
                         class="inline-flex items-center px-5 py-2 text-white rounded-lg text-sm font-medium transition"
                         style="background-color: #2563eb;"
@@ -542,19 +543,20 @@
         </div>
         @endif
 
-        @if($submission && $submission->status === 'submitted' && in_array(auth()->user()->role, ['super_admin', 'admin']))
+        @if($submission && $submission->status === 'submitted' && auth()->user()->can('marks-entry.edit'))
         <div class="px-6 pb-4 flex flex-wrap items-center gap-3">
             @php $__confirm2 = [
                       'title' => __('Approve these marks?'),
                       'warning' => __('Approved marks go into report cards. The teacher can no longer change them.'),
                       'rows' => [[__('Class'), $classSection->name ?? ''], [__('Subject'), $subject->name ?? ''], [__('Sequence'), $sequence->name ?? ''], [__('Marks entered'), $submission->marks_entered.' / '.$submission->total_students], [__('Class Average:'), $submission->class_average !== null ? number_format($submission->class_average, 2) : '—'], [__('Pass Rate:'), $submission->pass_rate !== null ? number_format($submission->pass_rate, 1).'%' : '—']],
-                      'issues' => $submission->marks_entered < $submission->total_students ? [['level' => 'warn', 'text' => trans_choice('{1} :count student has no mark and is not marked absent.|[2,*] :count students have no mark and are not marked absent.', $submission->total_students - $submission->marks_entered, ['count' => $submission->total_students - $submission->marks_entered])]] : [],
+                      'issues' => $withoutMark->isNotEmpty() ? [['level' => 'warn', 'text' => trans_choice('{1} :count student has no mark and is not marked absent.|[2,*] :count students have no mark and are not marked absent.', $withoutMark->count(), ['count' => $withoutMark->count()]).' '.$withoutMark->implode(', ')]] : [],
                       'tick' => __('I have looked over these marks and they are ready for report cards.'),
                       'confirm' => __('Yes, approve'),
                   ]; @endphp
             <form method="POST" action="{{ route('admin.marks.approve', $submission) }}" class="inline"
                   data-confirm='@json($__confirm2)'>
                 @csrf
+                <input type="hidden" name="without_mark" value="{{ $withoutMark->count() }}">
                 <button type="submit"
                         class="inline-flex items-center px-5 py-2 text-white rounded-lg text-sm font-medium transition"
                         style="background-color: #16a34a;"
@@ -668,14 +670,14 @@
                             <a href="{{ route('admin.marks.index', [
                                 'academic_session_id' => $sessionId,
                                 'form_id' => $subFormId,
-                                'term_id' => $sub->sequence?->term_id,
+                                'term_id' => $termOf[$subFormId.':'.$sub->sequence_id] ?? $sub->sequence?->term_id,
                                 'education_system' => $sub->classSection?->form?->education_system ?? 'english',
                                 'class_section_id' => $sub->class_section_id,
                                 'subject_id' => $sub->subject_id,
                                 'sequence_id' => $sub->sequence_id,
                             ]) }}"
                                class="text-xs font-medium" style="color: #2563eb;">
-                                {{ $sub->status === 'approved' ? __('View') : __('Edit') }}
+                                {{ in_array($sub->status, ['draft', 'returned'], true) ? __('Edit') : __('View') }}
                             </a>
                         </td>
                     </tr>

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\Form;
 use App\Models\Subject;
+use App\Models\Term;
 use App\Models\User;
+use App\Support\ChangedCoefficients;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -23,7 +25,7 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
     {
         return [
             static::can('subject-enrollment.view', ['index', 'configure']),
-            static::can('subject-enrollment.enroll', ['save']),
+            static::can('subject-enrollment.enroll', ['save', 'apply']),
         ];
     }
 
@@ -94,7 +96,27 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
             return ['id' => $s->id, 'name' => $s->name];
         });
 
-        return view('admin.subject-enrollments.configure', compact('form', 'streams', 'subjects', 'enrollments', 'subjectTeachers', 'streamsJson', 'subjectsJson'));
+        $behind = ChangedCoefficients::of($form);
+
+        return view('admin.subject-enrollments.configure', compact('form', 'streams', 'subjects', 'enrollments', 'subjectTeachers', 'streamsJson', 'subjectsJson', 'behind'));
+    }
+
+    /**
+     * Count the pupils already in the class with its new coefficients, from
+     * the term the school chooses (round 4, A3).
+     */
+    public function apply(Request $request, Form $form)
+    {
+        $validated = $request->validate(['from_term_id' => ['required', 'exists:terms,id']]);
+        $term = Term::findOrFail($validated['from_term_id']);
+
+        try {
+            $pupils = ChangedCoefficients::applyFrom($form, $term);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', trans_choice(':count pupil now has the coefficients of the class, from :term on. Generate the report cards again.|:count pupils now have the coefficients of the class, from :term on. Generate the report cards again.', $pupils, ['count' => $pupils, 'term' => $term->name]));
     }
 
     public function save(Request $request, Form $form)
@@ -142,8 +164,11 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
 
         return response()->json([
             'success' => true,
-            'message' => 'Subject enrollment saved successfully.',
+            'message' => __('Subject enrollment saved successfully.'),
             'count' => count($subjectsData),
+            // Pupils already in the class keep the old coefficient until the
+            // school says from which term the new one counts.
+            'behind' => ChangedCoefficients::of($form)['count'],
         ]);
     }
 }

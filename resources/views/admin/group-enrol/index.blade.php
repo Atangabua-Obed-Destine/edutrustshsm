@@ -148,7 +148,7 @@
                         @foreach($enrollments as $i => $enr)
                         @php
                             $avg = $enr->_term_average;
-                            $isFail = $avg !== null && (float)$avg < 10;
+                            $isFail = $avg !== null && (float)$avg < \App\Models\SchoolSetting::passMark();
                         @endphp
                         <tr style="border-bottom: 1px solid #f1f5f9; cursor: pointer;"
                             onmouseover="this.style.background='#f0f9ff'" onmouseout="this.style.background='{{ $i % 2 === 0 ? '#fff' : '#f8fafc' }}'"
@@ -180,14 +180,14 @@
                             @foreach($sequences as $sIdx => $seq)
                             @php
                                 $seqAvg = $enr->_seq_averages[$sIdx + 1] ?? null;
-                                $seqFail = $seqAvg !== null && (float)$seqAvg < 10;
+                                $seqFail = $seqAvg !== null && (float)$seqAvg < \App\Models\SchoolSetting::passMark();
                             @endphp
                             <td style="padding: 10px 16px; text-align: center; font-weight: 500; {{ $seqFail ? 'color: #dc2626;' : 'color: #374151;' }}">
                                 {{ $seqAvg !== null ? number_format((float)$seqAvg, 2) : '—' }}
                             </td>
                             @endforeach
                             <td style="padding: 10px 16px; text-align: center; font-weight: 600; {{ $isFail ? 'color: #dc2626;' : 'color: #059669;' }}">
-                                {{ $avg !== null ? number_format((float)$avg, 2) . '/20' : '—' }}
+                                {{ $avg !== null ? number_format((float)$avg, 2) . '/' . \App\Models\SchoolSetting::outOf() : '—' }}
                             </td>
                             <td style="padding: 10px 16px; text-align: center; font-weight: 500; color: #6b7280;">
                                 {{ $enr->_overall_rank ?? '—' }}

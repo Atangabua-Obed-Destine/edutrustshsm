@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Http\Controllers\Controller;
+use App\Models\AcademicSession;
 use App\Models\ClassCouncil;
 use App\Models\ClassCouncilEntry;
 use App\Models\ClassCouncilSignature;
@@ -47,9 +48,14 @@ class ClassCouncilController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $termId = $request->integer('term_id') ?: Term::where('is_current', true)->value('id');
+        // One year at a time: "First Term" comes back every year, and last
+        // year's sitting hid that this year's had not been held (round 4, A5).
+        $current = AcademicSession::current();
+        $sessionId = $request->integer('academic_session_id') ?: $current?->id;
 
         $councils = ClassCouncil::with(['classSection.form', 'term', 'chair'])
             ->withCount('entries')
+            ->where('academic_session_id', $sessionId)
             ->when($termId, fn ($q) => $q->where('term_id', $termId))
             ->whereHas('classSection.form', fn ($q) => $q->forCurrentLevel())
             ->orderByDesc('id')
@@ -59,14 +65,17 @@ class ClassCouncilController extends Controller implements HasMiddleware
         // rather than something you have to notice is absent.
         $without = ClassSection::where('is_active', true)
             ->whereHas('form', fn ($q) => $q->forCurrentLevel())
-            ->when($termId, fn ($q) => $q->whereDoesntHave('councils', fn ($c) => $c->where('term_id', $termId)))
+            ->when($termId, fn ($q) => $q->whereDoesntHave('councils', fn ($c) => $c->where('term_id', $termId)->where('academic_session_id', $sessionId)))
             ->with('form:id,name')
             ->orderBy('name')
             ->get();
 
         return view('admin.councils.index', [
             'councils' => $councils,
-            'without' => $termId ? $without : collect(),
+            // A sitting is opened in the current year only.
+            'without' => $termId && $sessionId === $current?->id ? $without : collect(),
+            'sessions' => AcademicSession::orderByDesc('start_date')->get(['id', 'name']),
+            'sessionId' => $sessionId,
             'terms' => Term::orderBy('term_number')->get(),
             'termId' => $termId,
         ]);

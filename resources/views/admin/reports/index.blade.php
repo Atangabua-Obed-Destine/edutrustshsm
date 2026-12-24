@@ -144,8 +144,8 @@
                         <td class="px-6 py-3 font-medium text-gray-900">{{ $cp->class_section_name ?? __('N/A') }}</td>
                         <td class="px-6 py-3 text-center text-gray-600">{{ $cp->student_count }}</td>
                         <td class="px-6 py-3 text-center">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold {{ $cp->avg_score >= 10 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' }}">
-                                {{ number_format($cp->avg_score, 2) }}/20
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold {{ $cp->avg_score >= \App\Models\SchoolSetting::passMark() ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' }}">
+                                {{ number_format($cp->avg_score, 2) }}/{{ \App\Models\SchoolSetting::outOf() }}
                             </span>
                         </td>
                         <td class="px-6 py-3 text-center text-emerald-600 font-semibold">{{ $cp->pass_count }}</td>

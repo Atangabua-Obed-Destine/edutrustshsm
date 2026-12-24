@@ -39,7 +39,7 @@
                 <div class="h-2 rounded-full bg-teal-500 transition-all" :style="`width: ${total ? Math.round(rated / total * 100) : 0}%`"></div>
             </div>
             @if($report?->is_published)
-                <p class="text-xs text-emerald-700 mt-2">{{ __('This report is published. Changes show to the parent at once.') }}</p>
+                <p class="text-xs text-emerald-700 mt-2" data-published>{{ __('This report is with the parents, so the sheet is closed. Take the class\'s reports back first, then correct it.') }}</p>
             @endif
         </div>
     </div>

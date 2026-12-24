@@ -22,8 +22,8 @@ class MarksSubmission extends Model
     {
         return [
             'class_average' => 'decimal:2',
-            'highest_mark' => 'decimal:1',
-            'lowest_mark' => 'decimal:1',
+            'highest_mark' => 'decimal:2',
+            'lowest_mark' => 'decimal:2',
             'pass_rate' => 'decimal:2',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',

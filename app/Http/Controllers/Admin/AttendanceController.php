@@ -8,6 +8,7 @@ use App\Models\AcademicSession;
 use App\Models\Attendance;
 use App\Models\ClassSection;
 use App\Models\StudentEnrollment;
+use App\Support\Registers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -56,10 +57,8 @@ class AttendanceController extends Controller implements HasMiddleware
                 ->get()
                 ->sortBy(fn ($e) => $e->student->last_name . ' ' . $e->student->first_name);
 
-            $existingAttendance = Attendance::whereIn('student_enrollment_id', $enrollments->pluck('id'))
-                ->where('date', $date)
-                ->get()
-                ->keyBy('student_enrollment_id');
+            // The day may hang on the enrolment of a term since finished.
+            $existingAttendance = Registers::between($enrollments, $date, $date)->map->first();
         }
 
         return view('admin.attendance.index', compact(
@@ -88,20 +87,25 @@ class AttendanceController extends Controller implements HasMiddleware
             return back()->with('error', __('Some of these pupils are not in this class. Reload the page and try again.'));
         }
 
-        DB::transaction(function () use ($request) {
+        // One day, one record per pupil, whichever term's enrolment it hangs
+        // on. A register filled in after the class moved on goes to the term
+        // the day belongs to, and still counts on its card (round 4, A9).
+        $enrollments = StudentEnrollment::whereIn('id', $ids)->get();
+        $taken = Registers::between($enrollments, $request->input('date'), $request->input('date'));
+        $rowOf = Registers::rowsOn($enrollments, $request->input('date'));
+
+        DB::transaction(function () use ($request, $taken, $rowOf) {
             foreach ($request->input('attendance') as $enrollmentId => $data) {
-                Attendance::updateOrCreate(
-                    [
-                        'student_enrollment_id' => $enrollmentId,
-                        'date' => $request->input('date'),
-                    ],
-                    [
-                        'status' => $data['status'],
-                        'reason' => $data['reason'] ?? null,
-                        'check_in_time' => $data['status'] === 'late' ? ($data['check_in_time'] ?? null) : null,
-                        'recorded_by' => auth()->id(),
-                    ]
-                );
+                $day = $taken->get($enrollmentId)?->first() ?? new Attendance([
+                    'student_enrollment_id' => $rowOf[$enrollmentId],
+                    'date' => $request->input('date'),
+                ]);
+                $day->fill([
+                    'status' => $data['status'],
+                    'reason' => $data['reason'] ?? null,
+                    'check_in_time' => $data['status'] === 'late' ? ($data['check_in_time'] ?? null) : null,
+                    'recorded_by' => auth()->id(),
+                ])->save();
             }
         });
 
@@ -135,15 +139,8 @@ class AttendanceController extends Controller implements HasMiddleware
                 ->get()
                 ->sortBy(fn ($e) => $e->student->last_name . ' ' . $e->student->first_name);
 
-            $attendances = Attendance::whereIn('student_enrollment_id', $enrollments->pluck('id'))
-                ->whereBetween('date', [$startDate, $endDate])
-                ->get()
-                ->groupBy('student_enrollment_id');
-
-            $totalDays = Attendance::whereIn('student_enrollment_id', $enrollments->pluck('id'))
-                ->whereBetween('date', [$startDate, $endDate])
-                ->distinct('date')
-                ->count('date');
+            $attendances = Registers::between($enrollments, $startDate, $endDate);
+            $totalDays = $attendances->flatten(1)->map(fn ($r) => $r->date->toDateString())->unique()->count();
 
             $reportData = $enrollments->map(function ($enrollment) use ($attendances, $totalDays) {
                 $records = $attendances->get($enrollment->id, collect());

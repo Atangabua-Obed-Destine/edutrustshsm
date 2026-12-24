@@ -93,6 +93,15 @@ class ClassSectionController extends Controller implements HasMiddleware
         ], ['section.unique' => $this->sectionExists($request)]);
         $validated['stream_id'] = $validated['stream_id'] ?? null;
 
+        // Every subject, coefficient, sequence and fee of a class comes from
+        // its form: last year's results would be read as another form's
+        // (round 4, A4).
+        if ((int) $validated['form_id'] !== (int) $classSection->form_id && $classSection->studentEnrollments()->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['form_id' => __(':class has had pupils, so it stays in :form: their marks, fees and report cards belong to it. Create a new class section instead.', [
+                'class' => $classSection->name, 'form' => $classSection->form?->name ?? '?',
+            ])]);
+        }
+
         $classSection->update($validated);
 
         return redirect()->route('admin.class-sections.index')
