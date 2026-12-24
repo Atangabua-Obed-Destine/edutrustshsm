@@ -106,6 +106,7 @@ class StudentAcademicHistoryService
                 'term' => $r->term?->name,
                 'term_number' => $r->term?->term_number,
                 'average' => $r->term_average !== null ? (float) $r->term_average : null,
+                'pass_mark' => $r->passMark(),
                 'rank' => $r->class_rank,
                 'of' => $r->total_students,
                 'class_average' => $r->class_average !== null ? (float) $r->class_average : null,

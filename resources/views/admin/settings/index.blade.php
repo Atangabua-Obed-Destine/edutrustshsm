@@ -48,94 +48,95 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div class="lg:col-span-2">
                     <label class="block text-sm font-medium text-gray-700">{{ __('School Name') }} *</label>
-                    <input type="text" name="school_name" value="{{ old('school_name', $settings->school_name) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <input type="text" name="school_name" value="{{ old('school_name', $settings->school_name) }}" required class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     @error('school_name') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Short Name') }}</label>
-                    <input type="text" name="school_short_name" value="{{ old('school_short_name', $settings->school_short_name) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <input type="text" name="school_short_name" value="{{ old('school_short_name', $settings->school_short_name) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('School Code') }} *</label>
-                    <input type="text" name="school_code" value="{{ old('school_code', $settings->school_code) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <input type="text" name="school_code" value="{{ old('school_code', $settings->school_code) }}" required class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                         <p class="mt-1 text-xs text-gray-500">{{ __('Every matricule begins with it, followed by the batch.') }}</p>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Motto') }}</label>
-                    <input type="text" name="motto" value="{{ old('motto', $settings->motto) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <input type="text" name="motto" value="{{ old('motto', $settings->motto) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Currency') }}</label>
-                    <input type="text" name="currency" value="{{ old('currency', $settings->currency ?? 'XAF') }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <input type="text" name="currency" value="{{ old('currency', $settings->currency ?? 'XAF') }}" required class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                 </div>
             </div>
 
             {{-- Contact --}}
-            <div class="border-t pt-4">
+            <div class="border-t border-gray-200 pt-4">
                 <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wider mb-3">{{ __('Contact & Location') }}</h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div class="lg:col-span-2">
                         <label class="block text-sm font-medium text-gray-700">{{ __('Address') }}</label>
-                        <input type="text" name="address" value="{{ old('address', $settings->address) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="text" name="address" value="{{ old('address', $settings->address) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('City') }}</label>
-                        <input type="text" name="city" value="{{ old('city', $settings->city) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="text" name="city" value="{{ old('city', $settings->city) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Region') }}</label>
-                        <input type="text" name="region" value="{{ old('region', $settings->region) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="text" name="region" value="{{ old('region', $settings->region) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('P.O. Box') }}</label>
-                        <input type="text" name="po_box" value="{{ old('po_box', $settings->po_box) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="text" name="po_box" value="{{ old('po_box', $settings->po_box) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Phone') }}</label>
-                        <input type="text" name="phone" value="{{ old('phone', $settings->phone) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="text" name="phone" value="{{ old('phone', $settings->phone) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Email') }}</label>
-                        <input type="email" name="email" value="{{ old('email', $settings->email) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="email" name="email" value="{{ old('email', $settings->email) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Website') }}</label>
-                        <input type="url" name="website" value="{{ old('website', $settings->website) }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="url" name="website" value="{{ old('website', $settings->website) }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                 </div>
             </div>
 
             {{-- Academic Rules --}}
-            <div class="border-t pt-4">
+            <div class="border-t border-gray-200 pt-4">
                 <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wider mb-3">{{ __('Academic Configuration') }}</h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Receipt Prefix') }}</label>
-                        <input type="text" name="receipt_prefix" value="{{ old('receipt_prefix', $settings->receipt_prefix ?? 'RCP') }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="text" name="receipt_prefix" value="{{ old('receipt_prefix', $settings->receipt_prefix ?? 'RCP') }}" required class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label for="receipts_after" class="block text-sm font-medium text-gray-700">{{ __('Last receipt on paper') }}</label>
-                        <input type="number" min="0" id="receipts_after" name="receipts_after" value="{{ old('receipts_after') }}" aria-describedby="receipts_after_hint" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="number" min="0" id="receipts_after" name="receipts_after" value="{{ old('receipts_after') }}" aria-describedby="receipts_after_hint" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                         @error('receipts_after') <span class="text-red-500 text-xs" role="alert">{{ $message }}</span> @enderror
                         <p id="receipts_after_hint" class="text-xs text-gray-500 mt-1">{{ __('The next receipt will be :number. Fill this in only when the receipt book is ahead of that.', ['number' => $nextReceipt]) }}</p>
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Max Mark') }}</label>
-                        <input type="number" step="0.1" name="max_mark" value="{{ old('max_mark', $settings->max_mark ?? 20) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="number" step="0.1" name="max_mark" value="{{ old('max_mark', $settings->max_mark ?? 20) }}" required class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        @error('max_mark') <span class="text-red-500 text-xs" role="alert">{{ $message }}</span> @enderror
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Pass Mark') }}</label>
-                        <input type="number" step="0.1" name="pass_mark" value="{{ old('pass_mark', $settings->pass_mark ?? 10) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="number" step="0.1" name="pass_mark" value="{{ old('pass_mark', $settings->pass_mark ?? 10) }}" required class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Promotion Threshold') }}</label>
-                        <input type="number" step="0.1" name="promotion_threshold" value="{{ old('promotion_threshold', $settings->promotion_threshold ?? 10) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <input type="number" step="0.1" name="promotion_threshold" value="{{ old('promotion_threshold', $settings->promotion_threshold ?? 10) }}" required class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="px-6 py-4 bg-gray-50 border-t rounded-b-xl flex justify-end">
+        <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 rounded-b-xl flex justify-end">
             <button type="submit" class="px-6 py-2.5 bg-[#1e293b] text-white rounded-lg hover:bg-[#334155] font-medium text-sm">
                 {{ __('Save Settings') }}
             </button>
@@ -159,19 +160,19 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Ministry (English)') }}</label>
-                    <input type="text" name="letterhead_ministry_en" value="{{ old('letterhead_ministry_en', $kv['letterhead.ministry_en'] ?? '') }}" placeholder="MINISTRY OF SECONDARY EDUCATION" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                    <input type="text" name="letterhead_ministry_en" value="{{ old('letterhead_ministry_en', $kv['letterhead.ministry_en'] ?? '') }}" placeholder="MINISTRY OF SECONDARY EDUCATION" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Ministry (French)') }}</label>
-                    <input type="text" name="letterhead_ministry_fr" value="{{ old('letterhead_ministry_fr', $kv['letterhead.ministry_fr'] ?? '') }}" placeholder="MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                    <input type="text" name="letterhead_ministry_fr" value="{{ old('letterhead_ministry_fr', $kv['letterhead.ministry_fr'] ?? '') }}" placeholder="MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Regional or divisional delegation (English)') }}</label>
-                    <input type="text" name="letterhead_delegation_en" value="{{ old('letterhead_delegation_en', $kv['letterhead.delegation_en'] ?? '') }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                    <input type="text" name="letterhead_delegation_en" value="{{ old('letterhead_delegation_en', $kv['letterhead.delegation_en'] ?? '') }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Regional or divisional delegation (French)') }}</label>
-                    <input type="text" name="letterhead_delegation_fr" value="{{ old('letterhead_delegation_fr', $kv['letterhead.delegation_fr'] ?? '') }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                    <input type="text" name="letterhead_delegation_fr" value="{{ old('letterhead_delegation_fr', $kv['letterhead.delegation_fr'] ?? '') }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
             </div>
             <div class="flex justify-end">
@@ -236,16 +237,16 @@
                     @forelse($gradeScales as $i => $grade)
                     <tr class="grade-row border-t border-gray-100">
                         <td class="py-2 pr-2">
-                            <input type="text" name="grades[{{ $i }}][grade]" value="{{ $grade->grade }}" required class="w-full rounded border-gray-300 text-sm">
+                            <input type="text" name="grades[{{ $i }}][grade]" value="{{ $grade->grade }}" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm">
                         </td>
                         <td class="py-2 pr-2">
-                            <input type="number" step="0.1" name="grades[{{ $i }}][min_mark]" value="{{ $grade->min_mark }}" required class="w-full rounded border-gray-300 text-sm">
+                            <input type="number" step="0.1" name="grades[{{ $i }}][min_mark]" value="{{ $grade->min_mark }}" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm">
                         </td>
                         <td class="py-2 pr-2">
-                            <input type="number" step="0.1" name="grades[{{ $i }}][max_mark]" value="{{ $grade->max_mark }}" required class="w-full rounded border-gray-300 text-sm">
+                            <input type="number" step="0.1" name="grades[{{ $i }}][max_mark]" value="{{ $grade->max_mark }}" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm">
                         </td>
                         <td class="py-2 pr-2">
-                            <input type="text" name="grades[{{ $i }}][description]" value="{{ $grade->description }}" required class="w-full rounded border-gray-300 text-sm">
+                            <input type="text" name="grades[{{ $i }}][description]" value="{{ $grade->description }}" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm">
                         </td>
                         <td class="py-2 text-center">
                             <button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600">
@@ -255,10 +256,10 @@
                     </tr>
                     @empty
                     <tr class="grade-row border-t border-gray-100">
-                        <td class="py-2 pr-2"><input type="text" name="grades[0][grade]" value="A" required class="w-full rounded border-gray-300 text-sm"></td>
-                        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[0][min_mark]" value="16" required class="w-full rounded border-gray-300 text-sm"></td>
-                        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[0][max_mark]" value="20" required class="w-full rounded border-gray-300 text-sm"></td>
-                        <td class="py-2 pr-2"><input type="text" name="grades[0][description]" value="Excellent" required class="w-full rounded border-gray-300 text-sm"></td>
+                        <td class="py-2 pr-2"><input type="text" name="grades[0][grade]" value="A" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
+                        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[0][min_mark]" value="16" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
+                        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[0][max_mark]" value="20" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
+                        <td class="py-2 pr-2"><input type="text" name="grades[0][description]" value="Excellent" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
                         <td class="py-2 text-center"><button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button></td>
                     </tr>
                     @endforelse
@@ -266,7 +267,7 @@
             </table>
         </div>
 
-        <div class="px-6 py-4 bg-gray-50 border-t rounded-b-xl flex justify-end">
+        <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 rounded-b-xl flex justify-end">
             <button type="submit" class="px-6 py-2.5 bg-[#1e293b] text-white rounded-lg hover:bg-[#334155] font-medium text-sm">
                 {{ __('Save Grade Scale') }}
             </button>
@@ -281,10 +282,10 @@ function addGradeRow() {
     const tr = document.createElement('tr');
     tr.className = 'grade-row border-t border-gray-100';
     tr.innerHTML = `
-        <td class="py-2 pr-2"><input type="text" name="grades[${gradeIndex}][grade]" required class="w-full rounded border-gray-300 text-sm"></td>
-        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[${gradeIndex}][min_mark]" required class="w-full rounded border-gray-300 text-sm"></td>
-        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[${gradeIndex}][max_mark]" required class="w-full rounded border-gray-300 text-sm"></td>
-        <td class="py-2 pr-2"><input type="text" name="grades[${gradeIndex}][description]" required class="w-full rounded border-gray-300 text-sm"></td>
+        <td class="py-2 pr-2"><input type="text" name="grades[${gradeIndex}][grade]" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
+        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[${gradeIndex}][min_mark]" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
+        <td class="py-2 pr-2"><input type="number" step="0.1" name="grades[${gradeIndex}][max_mark]" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
+        <td class="py-2 pr-2"><input type="text" name="grades[${gradeIndex}][description]" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm"></td>
         <td class="py-2 text-center"><button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button></td>
     `;
     tbody.appendChild(tr);

@@ -36,11 +36,8 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
             ->ordered()
             ->get();
 
-        // Count total sequence assignments per form
-        $enrollmentCounts = DB::table('form_sequence')
-            ->selectRaw('form_id, COUNT(*) as total')
-            ->groupBy('form_id')
-            ->pluck('total', 'form_id');
+        // Sequences per form over its terms; older rows repeat one per stream.
+        $enrollmentCounts = DB::table('form_sequence')->distinct()->get(['form_id', 'term_id', 'sequence_id'])->countBy('form_id');
 
         // Count distinct terms configured per form
         $termCounts = DB::table('form_sequence')
@@ -56,33 +53,27 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
         ));
     }
 
+    /**
+     * The sequences of each term, for the whole form. They used to be ticked
+     * per stream, which decided nothing: marks and averages are read by form
+     * and term, so a sequence taken out for one stream went on counting
+     * (round 4, e5).
+     */
     public function configure(Form $form)
     {
-        $streams = $form->streams()
-            ->where('streams.is_active', true)
-            ->orderBy('streams.name')
-            ->get();
-
         $terms = Term::orderBy('term_number')->get();
         $sequences = Sequence::orderBy('sequence_number')->get();
 
         // Existing enrollments for this form
         $enrollments = DB::table('form_sequence')
             ->where('form_id', $form->id)
-            ->get();
+            ->distinct()->get(['term_id', 'sequence_id']);
 
         $termsJson = $terms->map(fn($t) => [
             'id' => $t->id,
             'name' => $t->name,
             'term_number' => $t->term_number,
             'is_current' => $t->is_current,
-        ]);
-
-        $streamsJson = $streams->map(fn($s) => [
-            'id' => $s->id,
-            'name' => $s->name,
-            'code' => $s->code,
-            'is_general' => $s->is_general,
         ]);
 
         $sequencesJson = $sequences->map(fn($s) => [
@@ -92,8 +83,7 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
         ]);
 
         return view('admin.sequence-enrollments.configure', compact(
-            'form', 'streams', 'terms', 'sequences',
-            'enrollments', 'termsJson', 'streamsJson', 'sequencesJson'
+            'form', 'terms', 'sequences', 'enrollments', 'termsJson', 'sequencesJson'
         ));
     }
 
@@ -102,21 +92,19 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
         $request->validate([
             'term_id' => ['required', 'integer', 'exists:terms,id'],
             'assignments' => ['present', 'array'],
-            'assignments.*.stream_id' => ['nullable', 'integer', 'exists:streams,id'],
             'assignments.*.sequence_id' => ['required', 'integer', 'exists:sequences,id'],
             'confirmed' => ['nullable', 'boolean'],
         ]);
 
         $termId = $request->input('term_id');
-        $assignments = $request->input('assignments', []);
+        $wanted = collect($request->input('assignments', []))->pluck('sequence_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
 
         $before = DB::table('form_sequence')->where('form_id', $form->id)->where('term_id', $termId)
-            ->get(['stream_id', 'sequence_id'])->map(fn ($r) => ($r->stream_id ?? '-').':'.$r->sequence_id)->sort()->values()->all();
+            ->distinct()->pluck('sequence_id')->map(fn ($id) => (int) $id)->sort()->values();
 
         // A sequence taken out of a term takes its marks out of every average
         // of that term: 6 and 18 became 18.00 without a word (round 4, A4).
-        $gone = collect($before)->map(fn ($k) => (int) \Illuminate\Support\Str::after($k, ':'))->unique()
-            ->diff(collect($assignments)->pluck('sequence_id')->map(fn ($id) => (int) $id))->values();
+        $gone = $before->diff($wanted)->values();
         if ($gone->isNotEmpty() && ($held = $this->marksHeld($form, $gone->all())) !== []) {
             $term = Term::find($termId);
             $list = collect($held)->map(fn ($n, $name) => $name.' ('.trans_choice(':count mark|:count marks', $n, ['count' => $n]).')')->implode(', ');
@@ -128,7 +116,7 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
             }
         }
 
-        DB::transaction(function () use ($form, $termId, $assignments) {
+        DB::transaction(function () use ($form, $termId, $wanted) {
             // Delete existing assignments for this form + term
             DB::table('form_sequence')
                 ->where('form_id', $form->id)
@@ -137,12 +125,12 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
 
             $rows = [];
             $now = now();
-            foreach ($assignments as $item) {
+            foreach ($wanted as $sequenceId) {
                 $rows[] = [
                     'form_id' => $form->id,
-                    'stream_id' => $item['stream_id'] ?? null,
+                    'stream_id' => null,
                     'term_id' => $termId,
-                    'sequence_id' => $item['sequence_id'],
+                    'sequence_id' => $sequenceId,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
@@ -154,8 +142,7 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
         });
 
         // The sequences of a term decide every average of it (round 4, A1).
-        $after = collect($assignments)->map(fn ($a) => ($a['stream_id'] ?? '-').':'.$a['sequence_id'])->sort()->values()->all();
-        if ($before !== $after) {
+        if ($before->all() !== $wanted->all()) {
             \App\Support\ResultsOutOfDate::forForm($form->id, [(int) $termId], __('Sequences of :term changed for :form', [
                 'term' => \App\Models\Term::whereKey($termId)->value('name'), 'form' => $form->name,
             ]));
@@ -164,7 +151,7 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
         return response()->json([
             'success' => true,
             'message' => __('Sequence enrollment saved successfully.'),
-            'count' => count($assignments),
+            'count' => $wanted->count(),
         ]);
     }
 

@@ -17,7 +17,7 @@ class TermResult extends Model
         'highest_average', 'lowest_average', 'days_present', 'days_absent',
         'total_school_days', 'class_teacher_remark', 'principal_remark', 'conduct',
         'is_published', 'source', 'recorded_by', 'calculated_at', 'marks_changed_at', 'marks_changed_reason',
-        'published_card',
+        'published_card', 'max_mark', 'pass_mark',
     ];
 
     /** Copied from the school's own report cards for a year before this system. */
@@ -26,9 +26,26 @@ class TermResult extends Model
         return $this->source === 'recorded';
     }
 
+    /**
+     * What this card is out of, and what passes, as it was calculated: a
+     * school that changes to marks out of 100 does not rewrite the cards the
+     * parents already hold.
+     */
+    public function outOf(): string
+    {
+        return SchoolSetting::writeMax($this->max_mark ?? SchoolSetting::current()?->max_mark);
+    }
+
+    public function passMark(): float
+    {
+        return (float) ($this->pass_mark ?? SchoolSetting::passMark());
+    }
+
     protected function casts(): array
     {
         return [
+            'max_mark' => 'decimal:1',
+            'pass_mark' => 'decimal:1',
             'total_weighted_score' => 'decimal:2',
             'total_coefficient' => 'decimal:1',
             'term_average' => 'decimal:2',

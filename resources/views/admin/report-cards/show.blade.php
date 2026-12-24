@@ -140,8 +140,8 @@
             // level, so it is right either way.
             $weighted = $subjectResults->contains(fn ($sr) => (float) $sr->coefficient !== 1.0);
 
-            $outOf = \App\Models\SchoolSetting::outOf();
-            $passMark = \App\Models\SchoolSetting::passMark();
+            $outOf = $termResult->outOf();
+            $passMark = $termResult->passMark();
             // A pupil with no marks has no average: not 0, and not a failure.
             $hasAverage = $termResult->term_average !== null;
         @endphp
@@ -173,14 +173,13 @@
                     $avg = $sr->term_average;
                     $absentSeqs = $sr->resolved_weights['absent'] ?? [];
                     $absentThroughout = $sr->grade === 'ABS';
-                    $isFail = $avg !== null && $avg < (float) ($school->pass_mark ?? 10);
+                    $isFail = $avg !== null && $avg < $passMark;
                     // Get remark from GradeScale description
                     $remark = '-';
                     if ($absentThroughout) {
                         $remark = __('Absent');
                     } elseif ($avg !== null) {
-                        $gs = \App\Models\GradeScale::getGrade((float) $avg);
-                        $remark = $gs ? $gs->description : '-';
+                        $remark = $sr->remark ?? \App\Models\GradeScale::getGrade((float) $avg)?->description ?? '-';
                     }
                 @endphp
                 <tr>
@@ -195,7 +194,7 @@
                     @if($absentThroughout || in_array($seq->id, $absentSeqs))
                     <td class="fail" title="{{ __('Absent') }}">{{ __('ABS') }}</td>
                     @else
-                    <td class="{{ $seqVal !== null && $seqVal < (float) ($school->pass_mark ?? 10) ? 'fail' : '' }}">
+                    <td class="{{ $seqVal !== null && $seqVal < $passMark ? 'fail' : '' }}">
                         {{ $seqVal !== null ? \App\Models\SchoolSetting::writeMark($seqVal) : '-' }}
                     </td>
                     @endif

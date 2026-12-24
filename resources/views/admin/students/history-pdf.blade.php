@@ -85,7 +85,7 @@
                     @foreach($year['terms'] as $term)
                         <tr>
                             <td>{{ $term['term'] }}</td>
-                            <td class="right {{ $term['average'] !== null && $term['average'] < $passMark ? 'fail' : '' }}">
+                            <td class="right {{ $term['average'] !== null && $term['average'] < $term['pass_mark'] ? 'fail' : '' }}">
                                 {{ $term['average'] !== null ? number_format($term['average'], 2) : '—' }}
                             </td>
                             <td class="right muted">{{ $term['class_average'] !== null ? number_format($term['class_average'], 2) : '—' }}</td>

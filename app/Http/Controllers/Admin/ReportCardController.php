@@ -235,6 +235,9 @@ class ReportCardController extends Controller implements HasMiddleware
             ->whereHas('enrollment', fn ($q) => $q->where('class_section_id', $request->class_section_id)
                 ->where('academic_session_id', $sessionId)
                 ->whereIn('status', \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES));
+        if (! (clone $cards)->exists()) {
+            return back()->with('error', $nursery ? __('No reports here yet: fill in the sheet of the class first.') : __('No report cards here yet: press Generate first.'));
+        }
         if ($nursery) {
             // Kept as the parents are given it: the list of competences is
             // edited from year to year (round 4, A13).

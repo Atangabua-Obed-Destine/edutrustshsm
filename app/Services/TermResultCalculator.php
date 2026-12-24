@@ -124,6 +124,8 @@ class TermResultCalculator
                     'class_average' => $result['class']['average'],
                     'highest_average' => $result['class']['highest'],
                     'lowest_average' => $result['class']['lowest'],
+                    'max_mark' => SchoolSetting::current()?->max_mark ?? 20,
+                    'pass_mark' => $result['pass_mark'],
                     'days_present' => $days['present'],
                     'days_absent' => $days['absent'],
                     'total_school_days' => $days['present'] + $days['absent'],
@@ -299,6 +301,7 @@ class TermResultCalculator
                 'term_average' => $average,
                 'weighted_score' => $weightedScore,
                 'grade' => $absentThroughout ? 'ABS' : ($average !== null ? $this->gradeFor($average, $grades) : '-'),
+                'remark' => $average !== null ? $grades->first(fn ($g) => $average >= (float) $g->min_mark)?->description : null,
                 'teacher_name' => $teachers[$subject->id] ?? null,
             ];
         }
@@ -392,6 +395,7 @@ class TermResultCalculator
             'term_average' => $subject['term_average'],
             'weighted_score' => $subject['weighted_score'],
             'grade' => $subject['grade'],
+            'remark' => $subject['remark'] ?? null,
             'teacher_name' => $subject['teacher_name'],
         ];
     }

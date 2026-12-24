@@ -96,7 +96,7 @@ class AcademicAnalyticsService
     /** @return array<string, mixed> */
     private function headline(Collection $results): array
     {
-        $averages = $results->pluck('term_average')->filter()->map(fn ($v) => (float) $v);
+        $averages = $results->pluck('term_average')->whereNotNull()->map(fn ($v) => (float) $v);
 
         return [
             'students' => $results->count(),
@@ -123,16 +123,16 @@ class AcademicAnalyticsService
             return [];
         }
 
-        $averages = $results->pluck('term_average')->filter()->map(fn ($v) => (float) $v);
+        // Each average once, in the highest band it reaches; 0 is an average.
+        $counts = $results->pluck('term_average')->whereNotNull()
+            ->countBy(fn ($v) => $scale->sortByDesc(fn ($b) => (float) $b->min_mark)->first(fn ($b) => (float) $v >= (float) $b->min_mark)?->id ?? 0);
 
         return $scale->map(fn (GradeScale $band) => [
             'grade' => $band->grade,
             'description' => $band->description,
             'from' => (float) $band->min_mark,
             'to' => (float) $band->max_mark,
-            'count' => $averages->filter(
-                fn ($a) => $a >= (float) $band->min_mark && $a <= (float) $band->max_mark
-            )->count(),
+            'count' => (int) $counts->get($band->id, 0),
         ])->values()->all();
     }
 
@@ -143,7 +143,7 @@ class AcademicAnalyticsService
             ->groupBy(fn (TermResult $r) => $r->enrollment?->class_section_id)
             ->filter(fn ($group, $key) => $key !== null && $key !== '')
             ->map(function (Collection $group) {
-                $averages = $group->pluck('term_average')->filter()->map(fn ($v) => (float) $v);
+                $averages = $group->pluck('term_average')->whereNotNull()->map(fn ($v) => (float) $v);
                 $section = $group->first()->enrollment->classSection;
 
                 return [

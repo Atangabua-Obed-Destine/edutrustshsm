@@ -277,6 +277,8 @@ class RecordedResults
                     'class_average' => $averages->isNotEmpty() ? round($averages->avg(), 2) : null,
                     'highest_average' => $averages->max(),
                     'lowest_average' => $averages->min(),
+                    'max_mark' => \App\Models\SchoolSetting::current()?->max_mark ?? 20,
+                    'pass_mark' => \App\Models\SchoolSetting::passMark(),
                     'days_absent' => $p['days_absent'],
                     'conduct' => $p['conduct'],
                     'class_teacher_remark' => $p['remark'],
@@ -297,6 +299,7 @@ class RecordedResults
                         'term_average' => $mark,
                         'weighted_score' => round($mark * $coefficients[$subjectId], 2),
                         'grade' => $grade($mark),
+                        'remark' => \App\Models\GradeScale::gradeFor((float) $mark)?->description,
                     ]
                 );
             }

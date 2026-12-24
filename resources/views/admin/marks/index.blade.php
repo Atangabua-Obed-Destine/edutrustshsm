@@ -428,8 +428,8 @@
             <div class="px-6 py-3 border-t border-gray-100 flex flex-wrap gap-6 text-sm" style="background-color: #f8fafc;">
                 <div><span class="text-gray-500">{{ __('Entered:') }}</span> <strong>{{ $submission->marks_entered }}</strong> / {{ $submission->total_students }}</div>
                 <div><span class="text-gray-500">{{ __('Class Average:') }}</span> <strong>{{ $submission->class_average !== null ? number_format($submission->class_average, 2) : '—' }}</strong></div>
-                <div><span class="text-gray-500">{{ __('Highest:') }}</span> <strong style="color: #15803d;">{{ $submission->highest_mark !== null ? number_format($submission->highest_mark, 1) : '—' }}</strong></div>
-                <div><span class="text-gray-500">{{ __('Lowest:') }}</span> <strong style="color: #b91c1c;">{{ $submission->lowest_mark !== null ? number_format($submission->lowest_mark, 1) : '—' }}</strong></div>
+                <div><span class="text-gray-500">{{ __('Highest:') }}</span> <strong style="color: #15803d;">{{ $submission->highest_mark !== null ? \App\Models\SchoolSetting::writeMark($submission->highest_mark) : '—' }}</strong></div>
+                <div><span class="text-gray-500">{{ __('Lowest:') }}</span> <strong style="color: #b91c1c;">{{ $submission->lowest_mark !== null ? \App\Models\SchoolSetting::writeMark($submission->lowest_mark) : '—' }}</strong></div>
                 <div><span class="text-gray-500">{{ __('Pass Rate:') }}</span> <strong>{{ $submission->pass_rate !== null ? number_format($submission->pass_rate, 1) . '%' : '—' }}</strong></div>
             </div>
             @endif
@@ -787,9 +787,10 @@
     @if($filtered && $gradeScales->isNotEmpty())
     const gradeScales = @json($gradeScales);
 
+    // Highest first: the first band the mark reaches, as the server does.
     function getGrade(score) {
         for (const gs of gradeScales) {
-            if (score >= parseFloat(gs.min_mark) && score <= parseFloat(gs.max_mark)) return gs.grade;
+            if (score >= parseFloat(gs.min_mark)) return gs.grade;
         }
         return '—';
     }

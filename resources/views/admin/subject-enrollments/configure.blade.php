@@ -83,7 +83,7 @@
             <label class="text-sm">{{ __('The new coefficients count from') }}
                 <select name="from_term_id" required class="ml-2 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm">
                     @foreach($behind['terms'] as $t)
-                    <option value="{{ $t['id'] }}" @disabled($t['published']) @selected(! $t['published'] && $loop->last)>{{ $t['name'] }}{{ $t['published'] ? ' ('.__('cards with the parents').')' : '' }}</option>
+                    <option value="{{ $t['id'] }}" @disabled($t['published']) @selected(! $t['published'] && ($t['current'] || ($loop->last && ! $behind['terms']->contains(fn ($o) => $o['current'] && ! $o['published']))))>{{ $t['name'] }}{{ $t['published'] ? ' ('.__('cards with the parents').')' : '' }}</option>
                     @endforeach
                 </select>
             </label>

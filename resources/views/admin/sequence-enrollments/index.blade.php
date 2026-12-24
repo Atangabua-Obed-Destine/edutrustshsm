@@ -7,7 +7,7 @@
 <div class="max-w-5xl">
     <div class="mb-6">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Enrol Sequences') }}</h3>
-        <p class="text-sm text-gray-500">{{ __('Configure which exam sequences apply to each form, stream, and term') }}</p>
+        <p class="text-sm text-gray-500">{{ __('Configure which exam sequences apply to each form and term') }}</p>
     </div>
 
     {{-- Summary Bar --}}

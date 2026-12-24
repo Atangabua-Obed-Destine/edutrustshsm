@@ -210,7 +210,7 @@
                 @if($results->first())
                 <div style="text-align: right; font-size: 0.8rem;">
                     <span style="color: #6b7280;">{{ __('Class Avg:') }}</span>
-                    <span style="font-weight: 700; color: #111827;">{{ number_format($results->first()->class_average, 2) }}/{{ \App\Models\SchoolSetting::outOf() }}</span>
+                    <span style="font-weight: 700; color: #111827;">{{ number_format($results->first()->class_average, 2) }}/{{ $results->first()->outOf() }}</span>
                 </div>
                 @endif
             </div>
@@ -252,7 +252,7 @@
                         <td style="padding: 10px 16px; font-size: 0.875rem; color: #111827;">{{ $result->enrollment->student->last_name }} {{ $result->enrollment->student->first_name }}</td>
                         <td style="padding: 10px 16px; font-size: 0.875rem; color: #6b7280;">{{ $result->enrollment->classSection->name ?? '—' }}</td>
                         @unless($nurseryClass ?? false)
-                        <td style="padding: 10px 16px; text-align: center; font-size: 0.875rem; font-weight: 700; color: {{ $result->term_average === null ? '#6b7280' : ($result->term_average >= \App\Models\SchoolSetting::passMark() ? '#15803d' : '#dc2626') }};">
+                        <td style="padding: 10px 16px; text-align: center; font-size: 0.875rem; font-weight: 700; color: {{ $result->term_average === null ? '#6b7280' : ($result->term_average >= $result->passMark() ? '#15803d' : '#dc2626') }};">
                             {{ $result->term_average === null ? '—' : number_format($result->term_average, 2) }}
                         </td>
                         <td style="padding: 10px 16px; text-align: center;">

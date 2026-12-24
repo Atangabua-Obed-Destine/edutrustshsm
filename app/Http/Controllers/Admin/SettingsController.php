@@ -180,6 +180,17 @@ class SettingsController extends Controller implements HasMiddleware
 
         $settings = SchoolSetting::current() ?? new SchoolSetting();
 
+        // 17 written as out of 20 would be read as out of 100.
+        $was = (float) ($settings->max_mark ?? 20);
+        $becomes = (float) $validated['max_mark'];
+        if ($settings->exists && $was !== $becomes) {
+            $marks = \App\Models\Mark::whereHas('enrollment', fn ($q) => $q->where('academic_session_id', \App\Models\AcademicSession::current()?->id))
+                ->where(fn ($q) => $q->whereNotNull('score')->orWhere('is_absent', true))->count();
+            if ($marks > 0) {
+                return back()->withInput()->withErrors(['max_mark' => trans_choice('{1} :count mark of this year is already written out of :max. The maximum can change between two school years, before the first mark.|[2,*] :count marks of this year are already written out of :max. The maximum can change between two school years, before the first mark.', $marks, ['count' => number_format($marks, 0, '.', ' '), 'max' => SchoolSetting::writeMax($was)])]);
+            }
+        }
+
         if ($request->hasFile('logo')) {
             if ($settings->logo) {
                 Storage::disk('public')->delete($settings->logo);
@@ -190,16 +201,41 @@ class SettingsController extends Controller implements HasMiddleware
         $receiptsAfter = $validated['receipts_after'] ?? null;
         unset($validated['receipts_after']);
 
-        $settings->fill($validated);
-        $settings->save();
+        $stretched = $settings->exists && $was !== $becomes && GradeScale::exists();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($settings, $validated, $stretched, $was, $becomes) {
+            $settings->fill($validated);
+            $settings->save();
+            if ($stretched) {
+                $this->stretchScale($becomes / $was, $becomes);
+            }
+        });
 
         // After a backup was put back, or paper receipts were given out.
         if (filled($receiptsAfter)) {
             app(\App\Services\PaymentRecorder::class)->continueAfter((int) $receiptsAfter);
         }
 
-        return redirect()->route('admin.settings.index')
-            ->with('success', __('School settings updated successfully.'));
+        $said = __('School settings updated successfully.');
+        if ($stretched) {
+            $said .= ' '.__('The grade scale was stretched to :max in the same proportions: look at it below.', ['max' => SchoolSetting::writeMax($becomes)]);
+        }
+
+        return redirect()->route('admin.settings.index')->with('success', $said);
+    }
+
+    /** The same grades for another maximum: 16 to 20 becomes 80 to 100, with no mark left out between two bands. */
+    private function stretchScale(float $by, float $max): void
+    {
+        $above = null;
+        foreach (GradeScale::orderByDesc('min_mark')->get() as $band) {
+            $shared = $above !== null && (float) $band->max_mark === $above['was'];
+            $was = (float) $band->min_mark;
+            $band->update([
+                'min_mark' => round($was * $by, 1),
+                'max_mark' => $above === null ? $max : round($above['now'] - ($shared ? 0 : 0.1), 1),
+            ]);
+            $above = ['was' => $was, 'now' => (float) $band->min_mark];
+        }
     }
 
     public function updateGradeScale(Request $request)

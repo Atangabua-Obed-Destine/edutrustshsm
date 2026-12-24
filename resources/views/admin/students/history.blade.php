@@ -132,7 +132,7 @@
                                             <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[0.6rem]">{{ __('Draft') }}</span>
                                         @endunless
                                     </td>
-                                    <td class="py-2.5 px-3 text-right font-semibold {{ $term['average'] !== null && $term['average'] < $passMark ? 'text-rose-600' : 'text-gray-800' }}">
+                                    <td class="py-2.5 px-3 text-right font-semibold {{ $term['average'] !== null && $term['average'] < $term['pass_mark'] ? 'text-rose-600' : 'text-gray-800' }}">
                                         {{ $term['average'] !== null ? number_format($term['average'], 2) : '—' }}
                                     </td>
                                     <td class="py-2.5 px-3 text-right text-gray-500">

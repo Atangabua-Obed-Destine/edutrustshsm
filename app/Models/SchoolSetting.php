@@ -78,7 +78,12 @@ class SchoolSetting extends Model
     /** What a mark is out of, as printed after the slash: 20, 100. */
     public static function outOf(): string
     {
-        return rtrim(rtrim(number_format((float) (static::current()?->max_mark ?? 20), 1, '.', ''), '0'), '.');
+        return self::writeMax(static::current()?->max_mark);
+    }
+
+    public static function writeMax(float|string|null $max): string
+    {
+        return rtrim(rtrim(number_format((float) ($max ?? 20), 1, '.', ''), '0'), '.');
     }
 
     /** The mark that passes. A school that marks out of 100 does not pass at 10. */

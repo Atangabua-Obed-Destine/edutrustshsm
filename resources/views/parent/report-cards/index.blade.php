@@ -21,7 +21,7 @@
             @php
                 // No marks at all is not an average of 0.
                 $avg = $r->term_average === null ? null : (float) $r->term_average;
-                $avgColor = $avg === null ? '#64748b' : ($avg >= \App\Models\SchoolSetting::passMark() ? '#16a34a' : '#dc2626');
+                $avgColor = $avg === null ? '#64748b' : ($avg >= $r->passMark() ? '#16a34a' : '#dc2626');
                 $nursery = \App\Services\NurseryAssessmentService::isNursery($r->enrollment->classSection?->form) && ! $r->isRecorded();
             @endphp
             @if($r->withheld)

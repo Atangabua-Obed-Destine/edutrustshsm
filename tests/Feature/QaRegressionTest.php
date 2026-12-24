@@ -134,6 +134,8 @@ class QaRegressionTest extends TestCase
             ->assertSessionHas('incomplete', ['Mathematics']);
 
         MarksSubmission::firstOrFail()->update(['status' => 'approved']);
+        \App\Models\Mark::query()->update(['status' => 'approved']);
+        $this->post(route('admin.report-cards.generate'), ['academic_session_id' => $this->year1->id, 'form_id' => $this->form->id, 'class_section_id' => $this->section->id, 'term_id' => $this->term->id])->assertSessionHas('success');
 
         $this->post(route('admin.report-cards.publish'), ['class_section_id' => $this->section->id, 'term_id' => $this->term->id])
             ->assertSessionHas('success');

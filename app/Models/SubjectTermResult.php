@@ -15,7 +15,7 @@ class SubjectTermResult extends Model
         'term_result_id', 'subject_id', 'coefficient', 'sequence_1_score',
         'sequence_2_score', 'sequence_3_score', 'sequence_scores', 'resolved_weights',
         'term_average', 'weighted_score',
-        'grade', 'subject_rank', 'subject_total_students', 'teacher_name',
+        'grade', 'subject_rank', 'subject_total_students', 'teacher_name', 'remark',
     ];
 
     protected function casts(): array

@@ -527,4 +527,136 @@ class ResultsAreSoundTest extends TestCase
             $this->get($link)->assertSuccessful()->assertViewHas('enrollments', fn ($e) => $e->count() === 1);
         }
     }
+
+    // ── D1: a card keeps what it is out of ────────────────────────────────
+
+    /** Ann, 17 out of 20 and passed, with her card. */
+    private function annsCard(): TermResult
+    {
+        $row = $this->enrol($this->pupil('Ann'));
+        $this->sheet($this->maths, 1, [$row->id => 17]);
+        GradeScale::query()->delete();
+        foreach ([['A', 16, 20, 'Excellent'], ['B', 10, 15.9, 'Good'], ['F', 0, 9.9, 'Weak']] as $i => [$grade, $min, $max, $said]) {
+            GradeScale::create(['branch_id' => $this->branch->id, 'grade' => $grade, 'min_mark' => $min, 'max_mark' => $max, 'description' => $said, 'display_order' => $i + 1]);
+        }
+        $this->cards();
+
+        return $this->card($row);
+    }
+
+    public function test_a_card_given_out_of_20_stays_out_of_20(): void
+    {
+        $this->year->update(['name' => 'This year']);
+        $card = $this->annsCard();
+        // The next school year marks out of 100, with a scale of its own.
+        SchoolSetting::current()->update(['max_mark' => 100, 'pass_mark' => 50]);
+        GradeScale::query()->delete();
+        GradeScale::create(['branch_id' => $this->branch->id, 'grade' => 'Z', 'min_mark' => 0, 'max_mark' => 100, 'description' => 'New words', 'display_order' => 1]);
+
+        $this->get(route('admin.report-cards.show', $card))->assertSuccessful()
+            ->assertSee('17.00/20')->assertDontSee('/100')->assertDontSee('BELOW PASS MARK')->assertSee('Excellent')->assertDontSee('New words');
+        $list = ['academic_session_id' => $this->year->id, 'form_id' => $this->form->id, 'class_section_id' => $this->f1->id, 'term_id' => $this->terms[1]->id];
+        $this->get(route('admin.report-cards.index', $list))->assertSee('17.00/20')->assertDontSee('17.00/100');
+        // Generated after the change, a card is out of 100.
+        $this->cards();
+        $this->get(route('admin.report-cards.show', $card))->assertSee('17.00/100');
+    }
+
+    public function test_the_maximum_does_not_change_over_marks_already_written(): void
+    {
+        $this->annsCard();
+
+        $this->settings(['max_mark' => 100, 'pass_mark' => 50, 'promotion_threshold' => 50])->assertSessionHasErrors('max_mark');
+        $this->assertEquals(20, SchoolSetting::current()->max_mark);
+        $this->get(route('admin.settings.index'))->assertSee('1 mark of this year is already written out of 20.');
+        // Everything else can still be changed.
+        $this->settings(['pass_mark' => 12])->assertSessionHasNoErrors();
+        $this->assertEquals(12, SchoolSetting::current()->pass_mark);
+    }
+
+    public function test_before_the_first_mark_the_grade_scale_follows_the_new_maximum(): void
+    {
+        $this->annsCard();
+        Mark::query()->delete();
+
+        $this->settings(['max_mark' => 100, 'pass_mark' => 50, 'promotion_threshold' => 50])->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'stretched to 100'));
+        $this->assertEquals([['A', 80, 100], ['B', 50, 79.9], ['F', 0, 49.9]],
+            GradeScale::orderByDesc('min_mark')->get()->map(fn ($g) => [$g->grade, (float) $g->min_mark, (float) $g->max_mark])->all());
+        // And back again, as it was.
+        $this->settings([])->assertSessionHasNoErrors();
+        $this->assertEquals([['A', 16, 20], ['B', 10, 15.9], ['F', 0, 9.9]],
+            GradeScale::orderByDesc('min_mark')->get()->map(fn ($g) => [$g->grade, (float) $g->min_mark, (float) $g->max_mark])->all());
+    }
+
+    // ── e1 to e5 ──────────────────────────────────────────────────────────
+
+    public function test_the_analysis_counts_each_average_once_and_a_nought_too(): void
+    {
+        $rows = collect(['Ann' => 0, 'Ben' => 10, 'Cat' => 15.95])->map(function ($score, $name) {
+            $row = $this->enrol($this->pupil($name));
+            Mark::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $row->id, 'subject_id' => $this->maths->id, 'sequence_id' => $this->seqs[1]->id, 'score' => $score, 'is_absent' => false, 'status' => 'approved', 'entered_by' => $this->teacher->id]);
+
+            return $row;
+        });
+        GradeScale::query()->delete();
+        foreach ([['A', 16, 20], ['B', 10, 15.9], ['F', 0, 10]] as $i => [$grade, $min, $max]) {
+            GradeScale::create(['branch_id' => $this->branch->id, 'grade' => $grade, 'min_mark' => $min, 'max_mark' => $max, 'description' => $grade, 'display_order' => $i + 1]);
+        }
+        $this->sheet($this->maths, 1, []);
+        $this->cards();
+        TermResult::query()->update(['is_published' => true]);
+
+        $this->get(route('admin.analytics.index', ['academic_session_id' => $this->year->id, 'term_id' => $this->terms[1]->id]))->assertSuccessful()
+            ->assertViewHas('report', fn ($r) => collect($r['bands'])->pluck('count', 'grade')->all() === ['A' => 0, 'B' => 2, 'F' => 1]
+                && (float) $r['headline']['lowest'] === 0.0 && (float) $r['headline']['pass_rate'] === 66.7);
+    }
+
+    public function test_the_highest_and_lowest_mark_are_written_as_given(): void
+    {
+        $row = $this->enrol($this->pupil('Ann'));
+        $this->sheet($this->maths, 1, [$row->id => 9.75])->update(['highest_mark' => 9.75, 'lowest_mark' => 9.75, 'average_mark' => 9.75]);
+        $filter = ['academic_session_id' => $this->year->id, 'form_id' => $this->form->id, 'class_section_id' => $this->f1->id, 'subject_id' => $this->maths->id, 'term_id' => $this->terms[1]->id, 'sequence_id' => $this->seqs[1]->id];
+
+        $this->get(route('admin.marks.index', $filter))->assertSuccessful()->assertDontSee('>9.8<', false)->assertSee('>9.75<', false);
+    }
+
+    public function test_publishing_where_there_are_no_cards_says_so(): void
+    {
+        $this->enrol($this->pupil('Ann'));
+        $this->post(route('admin.report-cards.publish'), ['class_section_id' => $this->f1->id, 'term_id' => $this->terms[1]->id, 'academic_session_id' => $this->year->id, 'publish_anyway' => 1])
+            ->assertSessionHas('error', __('No report cards here yet: press Generate first.'));
+    }
+
+    public function test_a_new_coefficient_is_offered_from_the_term_in_progress(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->enrol($ann, 1, 'completed');
+        $this->enrol($ann, 2);
+        $this->terms[1]->update(['is_current' => false]);
+        $this->terms[2]->update(['is_current' => true]);
+        $this->programme(4);
+        $page = fn () => preg_replace('/\s+/', ' ', $this->get(route('admin.subject-enrollments.configure', $this->form))->getContent());
+
+        $this->assertMatchesRegularExpression('/<option value="'.$this->terms[2]->id.'"[^>]* selected/', $page());
+        $this->terms[2]->update(['is_current' => false]);
+        $this->terms[1]->update(['is_current' => true]);
+        $this->assertMatchesRegularExpression('/<option value="'.$this->terms[1]->id.'"[^>]* selected/', $page());
+    }
+
+    public function test_the_sequences_of_a_term_are_those_of_the_whole_form(): void
+    {
+        $arts = \App\Models\Stream::create(['branch_id' => $this->branch->id, 'name' => 'Arts', 'code' => 'ART', 'is_active' => true]);
+        $this->form->update(['has_streams' => true]);
+        $this->form->streams()->syncWithoutDetaching([$arts->id]);
+        // An older school: ticked once for each stream.
+        DB::table('form_sequence')->insert(['form_id' => $this->form->id, 'term_id' => $this->terms[1]->id, 'sequence_id' => $this->seqs[1]->id, 'stream_id' => $arts->id]);
+
+        $this->get(route('admin.sequence-enrollments.configure', $this->form))->assertSuccessful()->assertDontSee('Arts')
+            ->assertViewHas('enrollments', fn ($e) => $e->count() === 3);
+        $this->get(route('admin.sequence-enrollments.index'))->assertViewHas('enrollmentCounts', fn ($c) => $c[$this->form->id] === 3);
+        $this->ticks(1, [1, 2])->assertOk()->assertJsonPath('count', 2);
+        $rows = DB::table('form_sequence')->where('form_id', $this->form->id)->where('term_id', $this->terms[1]->id)->get();
+        $this->assertSame([2, 0], [$rows->count(), $rows->whereNotNull('stream_id')->count()]);
+    }
 }

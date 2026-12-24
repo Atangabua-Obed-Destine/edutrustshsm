@@ -54,7 +54,7 @@ class ChangedCoefficients
             'count' => $behind->pluck('student_id')->unique()->count(),
             'subjects' => $behind->map(fn ($r) => ($names[$r->subject_id] ?? '?').': '.$write($r->old).' → '.$write($r->new))->unique()->sort()->values()->all(),
             'terms' => Term::whereIn('id', $termIds)->orderBy('term_number')->get()->map(fn (Term $term) => [
-                'id' => $term->id, 'name' => $term->name,
+                'id' => $term->id, 'name' => $term->name, 'current' => (bool) $term->is_current,
                 'published' => self::published($form, $year->id, [$term->id]),
             ]),
         ];

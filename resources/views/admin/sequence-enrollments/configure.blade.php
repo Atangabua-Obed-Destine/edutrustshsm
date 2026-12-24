@@ -21,7 +21,7 @@
                         {{ \App\Models\Form::levelLabel($form->level) }}
                     </span>
                 </h3>
-                <p class="text-sm text-gray-500 mt-0.5">{{ __('Assign exam sequences to streams for each term') }}</p>
+                <p class="text-sm text-gray-500 mt-0.5">{{ $form->has_streams ? __('The sequences of each term. They count for the whole class, in every stream.') : __('The sequences of each term.') }}</p>
             </div>
         </div>
         <button id="btn-save" onclick="saveAll()" disabled
@@ -49,7 +49,7 @@
             <button onclick="selectTerm({{ $term->id }})"
                     data-term="{{ $term->id }}"
                     class="term-tab relative px-4 py-2 rounded-lg text-sm font-medium border transition
-                           {{ $loop->first ? 'bg-[#1e293b] text-white border-[#1e293b]' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:bg-gray-50' }}">
+                           {{ $term->id === ($terms->firstWhere('is_current', true) ?? $terms->first())->id ? 'bg-[#1e293b] text-white border-[#1e293b]' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:bg-gray-50' }}">
                 {{ $term->name }}
                 @if($term->is_current)
                     <span class="ml-1 text-xs bg-emerald-200 text-emerald-800 px-1 rounded">{{ __('CURRENT') }}</span>
@@ -68,14 +68,6 @@
         <div class="flex items-center gap-6 text-sm">
             <span class="text-gray-500">
                 {{ __('Sequences enrolled:') }} <strong id="stat-enrolled" class="text-gray-800">0</strong> / {{ $sequences->count() }}
-            </span>
-            @if($streams->count() > 0)
-            <span class="text-gray-500">
-                {{ __('Streams:') }} <strong class="text-gray-800">{{ $streams->count() }}</strong>
-            </span>
-            @endif
-            <span class="text-gray-500">
-                {{ __('Total assignments:') }} <strong id="stat-total" class="text-gray-800">0</strong>
             </span>
         </div>
         <span id="unsaved-badge" class="hidden text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">
@@ -96,58 +88,13 @@
         </button>
     </div>
 
-    {{-- Matrix Table --}}
-    @if($streams->count() > 0)
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <table class="w-full text-sm" id="matrix-table">
-            <thead class="bg-gray-50 border-b border-gray-200">
-                <tr>
-                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase sticky left-0 bg-gray-50">{{ __('Stream') }}</th>
-                    @foreach($sequences as $seq)
-                    <th class="px-3 py-3 text-center text-xs font-semibold text-gray-500 uppercase min-w-[100px]">
-                        <div>{{ $seq->name }}</div>
-                        <label class="inline-flex items-center gap-1 mt-1 cursor-pointer text-[10px] text-gray-400 font-normal normal-case">
-                            <input type="checkbox" class="col-check-all rounded border-gray-300 w-3.5 h-3.5"
-                                   data-seq="{{ $seq->id }}"
-                                   onchange="toggleColumn({{ $seq->id }}, this.checked)">
-                            {{ __('all') }}
-                        </label>
-                    </th>
-                    @endforeach
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100" id="matrix-body">
-                @foreach($streams as $stream)
-                <tr class="stream-row hover:bg-gray-50 transition-colors" data-stream="{{ $stream->id }}">
-                    <td class="px-4 py-3 sticky left-0 bg-white">
-                        <span class="font-medium text-gray-800">{{ $stream->name }}</span>
-                        <span class="font-mono text-xs text-gray-400 ml-1">({{ $stream->code }})</span>
-                        @if($stream->is_general)
-                            <span class="ml-1 text-[10px] bg-blue-100 text-blue-700 px-1 rounded">{{ __('General') }}</span>
-                        @endif
-                    </td>
-                    @foreach($sequences as $seq)
-                    <td class="px-3 py-3 text-center">
-                        <input type="checkbox" class="cell-check rounded border-gray-300"
-                               data-stream="{{ $stream->id }}"
-                               data-seq="{{ $seq->id }}"
-                               onchange="toggleCell({{ $stream->id }}, {{ $seq->id }}, this.checked)">
-                    </td>
-                    @endforeach
-                </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-    @else
-    {{-- No streams — show simple sequence checklist --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <table class="w-full text-sm">
             <thead class="bg-gray-50 border-b border-gray-200">
                 <tr>
                     <th class="w-12 px-4 py-3 text-center">
-                        <input type="checkbox" id="check-all-no-stream" class="rounded border-gray-300"
-                               onchange="toggleAllNoStream(this.checked)">
+                        <input type="checkbox" id="check-all" class="rounded border-gray-300"
+                               onchange="toggleAll(this.checked)">
                     </th>
                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('Sequence') }}</th>
                 </tr>
@@ -156,9 +103,9 @@
                 @foreach($sequences as $seq)
                 <tr class="hover:bg-gray-50 transition-colors">
                     <td class="px-4 py-3 text-center">
-                        <input type="checkbox" class="cell-check-no-stream rounded border-gray-300"
+                        <input type="checkbox" class="cell-check rounded border-gray-300"
                                data-seq="{{ $seq->id }}"
-                               onchange="toggleCellNoStream({{ $seq->id }}, this.checked)">
+                               onchange="toggleCell({{ $seq->id }}, this.checked)">
                     </td>
                     <td class="px-4 py-3 font-medium text-gray-800">{{ $seq->name }}</td>
                 </tr>
@@ -166,7 +113,6 @@
             </tbody>
         </table>
     </div>
-    @endif
 
     {{-- Bottom Save --}}
     <div class="mt-4 flex justify-end">
@@ -192,16 +138,14 @@
 // ── Server Data ──
 const formId = {{ $form->id }};
 const terms = @json($termsJson);
-const streams = @json($streamsJson);
 const sequences = @json($sequencesJson);
 const serverEnrollments = @json($enrollments);
-const hasStreams = streams.length > 0;
 const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
 // ── State ──
-// enrollmentMap: { termId: Set of "streamId:seqId" }
+// enrollmentMap: { termId: Set of sequence ids }
 let enrollmentMap = {};
-let currentTermId = terms.length > 0 ? terms[0].id : null;
+let currentTermId = (terms.find(t => t.is_current) || terms[0] || { id: null }).id;
 let dirtyTerms = new Set();
 let saving = false;
 
@@ -211,26 +155,11 @@ function init() {
     terms.forEach(t => { enrollmentMap[t.id] = new Set(); });
 
     serverEnrollments.forEach(e => {
-        const key = makeKey(e.stream_id, e.sequence_id);
-        if (enrollmentMap[e.term_id]) {
-            enrollmentMap[e.term_id].add(key);
-        }
+        if (enrollmentMap[e.term_id]) enrollmentMap[e.term_id].add(e.sequence_id);
     });
 
     renderTerm();
     updateTermCounts();
-}
-
-function makeKey(streamId, seqId) {
-    return (streamId || 'null') + ':' + seqId;
-}
-
-function parseKey(key) {
-    const parts = key.split(':');
-    return {
-        streamId: parts[0] === 'null' ? null : parseInt(parts[0]),
-        seqId: parseInt(parts[1])
-    };
 }
 
 // ── Term Selection ──
@@ -254,93 +183,36 @@ function selectTerm(termId) {
 function renderTerm() {
     const data = enrollmentMap[currentTermId] || new Set();
 
-    if (hasStreams) {
-        // Update all cell checkboxes
-        document.querySelectorAll('.cell-check').forEach(cb => {
-            const key = makeKey(parseInt(cb.dataset.stream), parseInt(cb.dataset.seq));
-            cb.checked = data.has(key);
-        });
-        updateColumnCheckAll();
-    } else {
-        document.querySelectorAll('.cell-check-no-stream').forEach(cb => {
-            const key = makeKey(null, parseInt(cb.dataset.seq));
-            cb.checked = data.has(key);
-        });
-        updateCheckAllNoStream();
-    }
+    document.querySelectorAll('.cell-check').forEach(cb => { cb.checked = data.has(parseInt(cb.dataset.seq)); });
+    updateCheckAll();
 
     updateStats();
 }
 
-// ── Cell Toggle (with streams) ──
-function toggleCell(streamId, seqId, checked) {
+// ── Tick ──
+function toggleCell(seqId, checked) {
     const data = enrollmentMap[currentTermId];
-    const key = makeKey(streamId, seqId);
-    if (checked) {
-        data.add(key);
-    } else {
-        data.delete(key);
-    }
+    if (checked) { data.add(seqId); } else { data.delete(seqId); }
     markDirty();
     updateStats();
-    updateColumnCheckAll();
+    updateCheckAll();
 }
 
-// ── Cell Toggle (no streams) ──
-function toggleCellNoStream(seqId, checked) {
-    const data = enrollmentMap[currentTermId];
-    const key = makeKey(null, seqId);
-    if (checked) {
-        data.add(key);
-    } else {
-        data.delete(key);
-    }
-    markDirty();
-    updateStats();
-    updateCheckAllNoStream();
-}
-
-// ── Column Toggle (select all streams for a sequence) ──
-function toggleColumn(seqId, checked) {
-    const data = enrollmentMap[currentTermId];
-    streams.forEach(s => {
-        const key = makeKey(s.id, seqId);
-        if (checked) { data.add(key); } else { data.delete(key); }
-    });
-
-    document.querySelectorAll(`.cell-check[data-seq="${seqId}"]`).forEach(cb => {
-        cb.checked = checked;
-    });
-
-    markDirty();
-    updateStats();
-}
-
-function updateColumnCheckAll() {
-    const data = enrollmentMap[currentTermId] || new Set();
-    document.querySelectorAll('.col-check-all').forEach(cb => {
-        const seqId = parseInt(cb.dataset.seq);
-        const allChecked = streams.every(s => data.has(makeKey(s.id, seqId)));
-        cb.checked = allChecked && streams.length > 0;
-    });
-}
-
-// ── No-stream toggle all ──
-function toggleAllNoStream(checked) {
+// ── Tick all ──
+function toggleAll(checked) {
     const data = enrollmentMap[currentTermId];
     sequences.forEach(seq => {
-        const key = makeKey(null, seq.id);
-        if (checked) { data.add(key); } else { data.delete(key); }
+        if (checked) { data.add(seq.id); } else { data.delete(seq.id); }
     });
-    document.querySelectorAll('.cell-check-no-stream').forEach(cb => { cb.checked = checked; });
+    document.querySelectorAll('.cell-check').forEach(cb => { cb.checked = checked; });
     markDirty();
     updateStats();
 }
 
-function updateCheckAllNoStream() {
+function updateCheckAll() {
     const data = enrollmentMap[currentTermId] || new Set();
-    const allChecked = sequences.every(seq => data.has(makeKey(null, seq.id)));
-    const el = document.getElementById('check-all-no-stream');
+    const allChecked = sequences.every(seq => data.has(seq.id));
+    const el = document.getElementById('check-all');
     if (el) el.checked = allChecked && sequences.length > 0;
 }
 
@@ -349,13 +221,7 @@ function bulkAction(action) {
     const data = enrollmentMap[currentTermId];
 
     if (action === 'select-all') {
-        if (hasStreams) {
-            streams.forEach(s => {
-                sequences.forEach(seq => { data.add(makeKey(s.id, seq.id)); });
-            });
-        } else {
-            sequences.forEach(seq => { data.add(makeKey(null, seq.id)); });
-        }
+        sequences.forEach(seq => { data.add(seq.id); });
     } else if (action === 'clear') {
         data.clear();
     } else if (action === 'copy-to-all-terms') {
@@ -376,17 +242,7 @@ function bulkAction(action) {
 // ── Stats ──
 function updateStats() {
     const data = enrollmentMap[currentTermId] || new Set();
-    const totalAssignments = data.size;
-
-    // Count unique sequences enrolled
-    const enrolledSeqs = new Set();
-    data.forEach(key => {
-        const { seqId } = parseKey(key);
-        enrolledSeqs.add(seqId);
-    });
-
-    document.getElementById('stat-enrolled').textContent = enrolledSeqs.size;
-    document.getElementById('stat-total').textContent = totalAssignments;
+    document.getElementById('stat-enrolled').textContent = data.size;
 }
 
 // ── Term Counts ──
@@ -439,11 +295,7 @@ async function saveAll() {
         const termId = parseInt(tid);
         const data = enrollmentMap[termId] || new Set();
 
-        const assignments = [];
-        data.forEach(key => {
-            const { streamId, seqId } = parseKey(key);
-            assignments.push({ stream_id: streamId, sequence_id: seqId });
-        });
+        const assignments = [...data].map(id => ({ sequence_id: id }));
 
         const send = async (confirmed) => {
             const resp = await fetch(`{{ url('admin/sequence-enrollments') }}/${formId}`, {
