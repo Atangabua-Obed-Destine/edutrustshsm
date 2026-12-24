@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class SupplierBill extends Model
 {
+    use Auditable;
+
     public const DRAFT = 'draft';
     public const APPROVED = 'approved';
     public const VOID = 'void';

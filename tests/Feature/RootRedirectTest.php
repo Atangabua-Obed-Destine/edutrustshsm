@@ -17,6 +17,7 @@ class RootRedirectTest extends TestCase
 
     public function test_signed_in_users_are_sent_to_their_own_home(): void
     {
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         $accountant = User::create([
             'first_name' => 'Ada', 'last_name' => 'Accountant',
             'email' => 'accountant@example.test', 'password' => 'password',
@@ -25,6 +26,6 @@ class RootRedirectTest extends TestCase
 
         $this->actingAs($accountant)
             ->get('/')
-            ->assertRedirect(route('admin.account.income.index'));
+            ->assertRedirect(route('admin.dashboard'));
     }
 }

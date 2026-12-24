@@ -85,8 +85,9 @@ class AnnouncementController extends Controller implements HasMiddleware
             'created_by' => auth()->id(),
         ] + Announcement::targetsFor($validated));
 
-        return redirect()->route('admin.announcements.index')
-            ->with('success', __('Notice :reference saved.', ['reference' => $announcement->reference]));
+        return redirect()->route('admin.announcements.index')->with('success', $announcement->published_at
+            ? __('Notice :reference saved.', ['reference' => $announcement->reference])
+            : __('Notice :reference saved as a draft. Nobody sees it until it is published.', ['reference' => $announcement->reference]));
     }
 
     public function edit(Announcement $announcement)
@@ -97,6 +98,11 @@ class AnnouncementController extends Controller implements HasMiddleware
     public function update(Request $request, Announcement $announcement)
     {
         $validated = $this->validated($request);
+
+        // Rewriting a notice parents are reading is publishing too.
+        if ($announcement->published_at && ! $request->user()->can('announcement.publish')) {
+            return back()->withInput()->with('error', __('This notice is on the board already. Somebody who may publish has to change it, or take it down first.'));
+        }
 
         $attachment = $this->storeAttachment($request);
         if ($attachment && $announcement->attachment) {
@@ -186,6 +192,7 @@ class AnnouncementController extends Controller implements HasMiddleware
     /** Saving as a draft and publishing are the same form, one checkbox apart. */
     private function publishedAt(Request $request): ?string
     {
-        return $request->boolean('publish') ? now() : null;
+        // The tick is for those who may publish; from others it is a draft (round 4, P10).
+        return $request->boolean('publish') && $request->user()->can('announcement.publish') ? now() : null;
     }
 }

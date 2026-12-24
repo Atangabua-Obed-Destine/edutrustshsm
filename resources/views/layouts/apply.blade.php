@@ -28,6 +28,7 @@
             <div style="display: flex; align-items: center; gap: 16px;">
                 @if(Auth::guard('applicant')->check())
                     <span style="font-size: 0.82rem; color: #cbd5e1;">{{ Auth::guard('applicant')->user()->full_name }}</span>
+                    <a href="{{ route('apply.password') }}" style="font-size: 0.78rem; color: #cbd5e1; text-decoration: none;">{{ __('My password') }}</a>
                     <form method="POST" action="{{ route('apply.logout') }}" style="display:inline;">
                         @csrf
                         <button type="submit" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 6px 14px; border-radius: 6px; font-size: 0.78rem; cursor: pointer;"

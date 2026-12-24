@@ -106,10 +106,14 @@
         </div>
 
         @unless($announcement->exists)
+            @can('announcement.publish')
             <label class="flex items-center gap-2 text-sm text-gray-600 mb-6">
                 <input type="checkbox" name="publish" value="1" checked class="rounded border-gray-300 text-blue-600">
                 {{ __('Publish it now') }}
             </label>
+            @else
+            <p class="text-sm text-gray-600 mb-6" data-draft-only>{{ __('It is saved as a draft: somebody who may publish puts it on the board.') }}</p>
+            @endcan
         @endunless
 
         <div class="flex items-center justify-end space-x-3">

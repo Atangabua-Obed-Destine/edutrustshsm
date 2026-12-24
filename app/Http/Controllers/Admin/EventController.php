@@ -63,7 +63,8 @@ class EventController extends Controller implements HasMiddleware
         $validated = $this->validated($request);
 
         Event::create($validated + [
-            'published_at' => $request->boolean('publish') ? now() : null,
+            // Publishing takes the right the publish button asks for.
+            'published_at' => $request->boolean('publish') && $request->user()->can('event.edit') ? now() : null,
             'created_by' => auth()->id(),
         ] + Event::targetsFor($validated));
 

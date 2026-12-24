@@ -62,6 +62,9 @@ class User extends Authenticatable
     /** @var array<int, string>|null */
     protected ?array $roleNames = null;
 
+    /** @var array<int, string>|null */
+    protected ?array $ownRolePermissions = null;
+
     protected function casts(): array
     {
         return [
@@ -69,6 +72,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
             'date_of_birth' => 'date',
             'joining_date' => 'date',
             'ending_date' => 'date',
@@ -247,20 +251,35 @@ class User extends Authenticatable
     }
 
     /**
-     * The route this user should land on after logging in.
+     * The first screen of a role without the dashboard, in this order.
+     */
+    private const HOME_SCREENS = [
+        'admin.dashboard', 'admin.students.index', 'admin.admissions.applications.index', 'admin.collect-fees.index',
+        'admin.marks.index', 'admin.attendance.index', 'admin.report-cards.index', 'admin.boarding.index',
+        'admin.daybook.index', 'admin.account.income.index', 'admin.account.expense.index', 'admin.payment-account.index',
+        'admin.budget.index', 'admin.journal-entries.index', 'admin.payroll.index', 'admin.staff.index',
+        'admin.announcements.index', 'admin.events.index', 'admin.parent-portal.index', 'admin.timetable.class-schedule',
+        'admin.fee-reports.index', 'admin.reports.index', 'admin.audit-log.index',
+    ];
+
+    /**
+     * The route this user should land on after logging in: the dashboard for
+     * whoever may see it, else the first screen open to them, else their own
+     * account page, which says that none is.
      *
-     * Returns null when the role has no portal yet (teacher, parent, student on
-     * the web guard) — callers must handle that rather than sending them to the
-     * admin dashboard, which is admin-only and would 403 immediately.
+     * Null for a parent or pupil account on the staff sign-in: they have their
+     * own portal, or none.
      */
     public function homeRoute(): ?string
     {
-        return match ($this->role) {
-            'super_admin', 'admin', 'teacher' => 'admin.dashboard',
-            'accountant' => 'admin.account.income.index',
-            'staff' => 'admin.students.index',
-            default => null,
-        };
+        if (in_array($this->role, ['super_admin', 'admin', 'teacher'], true)) {
+            return 'admin.dashboard';
+        }
+        if (in_array($this->role, ['parent', 'student'], true)) {
+            return null;
+        }
+
+        return collect(self::HOME_SCREENS)->first(fn (string $screen) => \App\Support\ScreenAccess::may($this, $screen)) ?? 'account.show';
     }
 
     public function classSections()
@@ -284,6 +303,25 @@ class User extends Authenticatable
     public function roles()
     {
         return $this->belongsToMany(Role::class, 'role_user')->withTimestamps();
+    }
+
+    /**
+     * Put the person in these roles and no others, and write down which came
+     * and went: a change of roles is a change of what they may do.
+     *
+     * @param  array<int, int|string>  $ids
+     */
+    public function giveRoles(array $ids): void
+    {
+        $named = fn () => $this->roles()->orderBy('name')->pluck('display_name')->all();
+        $before = $named();
+        $this->roles()->sync($ids);
+        $this->forgetPermissions();
+        if (($after = $named()) !== $before) {
+            AuditLog::log('roles_changed', self::class, $this->id,
+                ['account' => $this->full_name, 'roles' => implode(', ', $before)],
+                ['account' => $this->full_name, 'roles' => implode(', ', $after)]);
+        }
     }
 
     /**
@@ -332,10 +370,36 @@ class User extends Authenticatable
             ->all();
     }
 
+    /**
+     * What the roles the school made itself allow (and the librarian's), as
+     * against the ones the route groups name. See App\Support\ScreenAccess.
+     *
+     * @return array<int, string>
+     */
+    public function ownRolePermissions(): array
+    {
+        return $this->ownRolePermissions ??= Role::whereIn('name', array_diff($this->roleNames(), \App\Support\ScreenAccess::NAMED))
+            ->with('permissions:id,name')->get()
+            ->pluck('permissions')->flatten()->pluck('name')->unique()->values()->all();
+    }
+
+    /** The roles held, as the Roles screen names them. */
+    public function roleLabels(): string
+    {
+        // "staff" is also written on the account of whoever holds only roles
+        // the school made itself: name those instead.
+        $names = array_diff($this->roleNames(), ['staff']);
+        $shown = Role::whereIn('name', $names)->pluck('display_name', 'name');
+
+        return $names === [] ? __('Support staff')
+            : collect($names)->map(fn (string $name) => __($shown[$name] ?? ucfirst(str_replace('_', ' ', $name))))->implode(', ');
+    }
+
     /** Drop the memoized permission set (after a role change). */
     public function forgetPermissions(): void
     {
         $this->permissionNames = null;
+        $this->ownRolePermissions = null;
         $this->roleNames = null;
     }
 

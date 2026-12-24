@@ -11,6 +11,7 @@ use App\Models\SchoolSetting;
 use App\Models\StaffBankAccount;
 use App\Models\User;
 use App\Models\WorkShiftType;
+use App\Support\Passwords;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -102,7 +103,7 @@ class StaffController extends Controller implements HasMiddleware
 
         // Every account left without a password used to open with the word
         // "password". Generate a temporary one instead and show it once.
-        $temporary = $request->filled('password') ? null : \Illuminate\Support\Str::password(10, symbols: false);
+        $temporary = $request->filled('password') ? null : Passwords::temporary();
 
         $user = DB::transaction(function () use ($data, $request, $temporary) {
             $roles = $data['roles'];
@@ -110,6 +111,8 @@ class StaffController extends Controller implements HasMiddleware
             $user = new User($data + ['role' => User::primaryRoleFor($roles)]);
             $user->staff_id = ($data['staff_id'] ?? null) ?: $this->generateStaffId();
             $user->password = Hash::make($request->input('password') ?: $temporary);
+            // Given by the office: they choose their own at the first sign-in.
+            $user->must_change_password = true;
             if ($request->hasFile('profile_photo')) {
                 $user->profile_photo = $request->file('profile_photo')->store('staff/photos', 'public');
             }
@@ -180,7 +183,7 @@ class StaffController extends Controller implements HasMiddleware
             $staff->update($data);
             $this->syncRoles($staff, $roles);
             if ($request->filled('password')) {
-                $staff->update(['password' => Hash::make($request->password)]);
+                Passwords::fromOffice($staff, $request->password);
             }
             $this->syncBankAccounts($staff, $request);
         });
@@ -249,8 +252,7 @@ class StaffController extends Controller implements HasMiddleware
     {
         $kept = $user->roles()->whereNotIn('name', self::ROLES)->pluck('roles.id');
         $chosen = \App\Models\Role::whereIn('name', $ticked)->pluck('id');
-        $user->roles()->sync($kept->merge($chosen)->unique()->all());
-        $user->forgetPermissions();
+        $user->giveRoles($kept->merge($chosen)->unique()->all());
 
         $names = $user->roles()->pluck('name')->all();
         $user->forceFill(['role' => User::primaryRoleFor($names)])->save();
@@ -374,6 +376,7 @@ class StaffController extends Controller implements HasMiddleware
             'is_active' => ['nullable', 'boolean'],
             'profile_photo' => ['nullable', 'image', 'max:2048'],
         ], [
+            'roles.required' => __('Tick what this person does at the school.'),
             'date_of_birth.before_or_equal' => __('A staff member born on that date would be under 16: check the year.'),
             'date_of_birth.after_or_equal' => __('A staff member born on that date would be over 90: check the year.'),
             'joining_date.after_or_equal' => __('The joining date is before 1950: check the year.'),

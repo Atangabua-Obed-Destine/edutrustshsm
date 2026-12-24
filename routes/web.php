@@ -153,6 +153,8 @@ Route::prefix('apply')->name('apply.')->group(function () {
         Route::get('/new', [ApplicationController::class, 'create'])->name('create');
         Route::post('/new', [ApplicationController::class, 'store'])->name('store');
         Route::get('/application/{application}', [ApplicationController::class, 'show'])->name('show');
+        Route::get('/password', [\App\Http\Controllers\AccountController::class, 'show'])->name('password');
+        Route::put('/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
         Route::get('/form-streams/{form}', [ApplicationController::class, 'getFormStreams'])->name('form-streams');
     });
 });
@@ -173,6 +175,8 @@ Route::prefix('parent')->name('parent.')->group(function () {
     // Protected (guardian must be logged in)
     Route::middleware(['auth:guardians', \App\Http\Middleware\PortalAccess::class])->group(function () {
         Route::get('/', [ParentDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/password', [\App\Http\Controllers\AccountController::class, 'show'])->name('password');
+        Route::put('/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
         Route::get('/student/{student}', [ParentStudentController::class, 'show'])->name('student.show');
 
         // Per-child read-only records
@@ -236,6 +240,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/keep-alive', [\App\Http\Controllers\AppShellController::class, 'keepAlive'])->name('admin.keep-alive');
     Route::get('/admin/palette/pupils', [\App\Http\Controllers\AppShellController::class, 'pupils'])
         ->middleware('throttle:120,1')->name('admin.palette.pupils');
+
+    // Any member of staff: who they are signed in as, and their own password.
+    Route::get('/account', [\App\Http\Controllers\AccountController::class, 'show'])->name('account.show');
+    Route::put('/account/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('account.password');
 
     // Any member of staff: their own paid payslips, when the school allows it.
     Route::get('/admin/my-payslips', [\App\Http\Controllers\Admin\MyPayslipController::class, 'index'])->name('admin.my-payslips.index');

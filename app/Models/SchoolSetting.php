@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBranch;
 use App\Support\BranchContext;
 use Illuminate\Database\Eloquent\Model;
 
 class SchoolSetting extends Model
 {
+    use Auditable;
     use BelongsToBranch;
 
     protected $fillable = [

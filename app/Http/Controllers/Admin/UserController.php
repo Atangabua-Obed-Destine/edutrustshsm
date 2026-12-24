@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Http\Controllers\Concerns\GuardsPrivilege;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Passwords;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -118,7 +119,7 @@ class UserController extends Controller implements HasMiddleware
         // Derive the primary role enum from the selected roles (used by CheckRole middleware).
         $primaryRole = $this->derivePrimaryRole($selectedRoles);
 
-        $user = User::create([
+        $user = new User([
             'first_name' => $validated['first_name'],
             'last_name' => $validated['last_name'],
             'other_names' => $validated['other_names'] ?? null,
@@ -129,8 +130,11 @@ class UserController extends Controller implements HasMiddleware
             'password' => Hash::make($validated['password']),
             'is_active' => true,
         ]);
+        // Given by the office: they choose their own at the first sign-in.
+        $user->must_change_password = true;
+        $user->save();
 
-        $user->roles()->sync($validated['roles']);
+        $user->giveRoles($validated['roles']);
         $user->joinWorkingBranch();
 
         return redirect()->route('admin.users.index')->with('success', 'Staff member created successfully.');
@@ -199,12 +203,11 @@ class UserController extends Controller implements HasMiddleware
             'role' => $primaryRole,
         ];
 
-        if (!empty($validated['password'])) {
-            $updateData['password'] = Hash::make($validated['password']);
-        }
-
         $user->update($updateData);
-        $user->roles()->sync($validated['roles']);
+        if (! empty($validated['password'])) {
+            Passwords::fromOffice($user, $validated['password']);
+        }
+        $user->giveRoles($validated['roles']);
 
         return redirect()->route('admin.users.index')->with('success', 'Staff member updated successfully.');
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use App\Support\BranchContext;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Setting extends Model
 {
+    use Auditable;
+
     protected $fillable = ['branch_id', 'group', 'key', 'value', 'type', 'is_encrypted'];
 
     protected function casts(): array
@@ -24,6 +27,22 @@ class Setting extends Model
 
     /** @var array<string, array<string, mixed>> Per-request cache, keyed by branch. */
     private static array $loaded = [];
+
+    /** Which setting it was, and a secret only as "changed" (round 4, P5). */
+    protected function recordAudit(string $action, ?array $old, ?array $new): void
+    {
+        $shown = function (?array $values) {
+            if ($values === null) {
+                return null;
+            }
+            if ($this->is_encrypted && isset($values['value'])) {
+                $values['value'] = '••••';
+            }
+
+            return ['setting' => $this->key] + $values;
+        };
+        AuditLog::log($action, self::class, $this->getKey(), $shown($old), $shown($new));
+    }
 
     private static function branchId(): ?int
     {

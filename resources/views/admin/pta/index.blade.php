@@ -116,9 +116,11 @@
                         <label class="block text-xs font-medium text-gray-600 mb-1">{{ __('Expires') }} ({{ __('optional') }})</label>
                         <input type="date" name="expires_at" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
                     </div>
+                    @can('pta.edit')
                     <label class="flex items-center gap-2 text-sm text-gray-600">
                         <input type="checkbox" name="publish" value="1" checked class="accent-teal-600"> {{ __('Publish immediately') }}
                     </label>
+                    @endcan
                     <button type="submit" class="w-full bg-teal-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-teal-700">{{ __('Post') }}</button>
                 </form>
             </div>

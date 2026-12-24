@@ -28,7 +28,7 @@
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div class="md:col-span-3">
             <span class="block text-sm text-gray-600 mb-1">{{ __('Roles') }} *</span>
-            @php($held = old('roles', $staff ? $staff->roleNames() : ['teacher']))
+            @php($held = old('roles', $staff ? $staff->roleNames() : []))
             <div class="flex flex-wrap gap-2">
                 @foreach($roleChoices as $r)
                     <label class="inline-flex items-center gap-2 px-3 py-1.5 border border-gray-300 rounded-lg text-sm cursor-pointer has-[:checked]:border-teal-500 has-[:checked]:bg-teal-50">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\SchoolInstaller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,34 +31,22 @@ class LoginController extends Controller
             'password' => ['required'],
         ]);
 
-        $remember = $request->boolean('remember');
+        // With the right password, the account may still be one that does not
+        // open: deactivated, or a parent's or pupil's, who have no staff screens.
+        $why = null;
+        $opens = function (User $user) use (&$why) {
+            $why = match (true) {
+                ! $user->is_active => __('Your account has been deactivated. Contact administration.'),
+                $user->homeRoute() === null => __('No portal is available for your role yet. Please contact administration.'),
+                default => null,
+            };
 
-        if (Auth::attempt($credentials, $remember)) {
+            return $why === null;
+        };
+
+        if (Auth::attemptWhen($credentials, $opens, $request->boolean('remember'))) {
             $user = Auth::user();
-
-            if (!$user->is_active) {
-                Auth::logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-
-                return back()->withErrors([
-                    'email' => __('Your account has been deactivated. Contact administration.'),
-                ])->onlyInput('email');
-            }
-
-            // Roles without a portal yet (teacher, parent, student) would otherwise
-            // authenticate successfully and land on an admin-only page, i.e. a 403.
             $home = $user->homeRoute();
-            if ($home === null) {
-                Auth::logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-
-                return back()->withErrors([
-                    'email' => __('No portal is available for your role yet. Please contact administration.'),
-                ])->onlyInput('email');
-            }
-
             $user->update(['last_login_at' => now()]);
             $request->session()->regenerate();
 
@@ -65,7 +54,7 @@ class LoginController extends Controller
         }
 
         return back()->withErrors([
-            'email' => __('auth.failed'),
+            'email' => $why ?? __('auth.failed'),
         ])->onlyInput('email');
     }
 

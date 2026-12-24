@@ -102,7 +102,7 @@
                 <input type="password" name="password_confirmation" required placeholder="{{ __('Confirm password') }}" class="text-sm border border-gray-300 rounded-lg px-3 py-2">
                 <div class="sm:col-span-3">
                     <button class="text-xs bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">{{ __('Save Password & Activate') }}</button>
-                    <p class="text-xs text-gray-500 mt-1">{{ __('Use this for parents without email. Share the email & password with them securely.') }}</p>
+                    <p class="text-xs text-gray-500 mt-1">{{ __('Use this for parents without e-mail. Give them the e-mail and password privately: they sign in once with it, then choose their own.') }}</p>
                 </div>
             </form>
         </div>

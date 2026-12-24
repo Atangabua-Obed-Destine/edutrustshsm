@@ -7,7 +7,7 @@
     <div class="bg-white border-2 border-amber-300 rounded-xl p-4" role="alert" data-temporary-password>
         <p class="text-sm font-semibold text-gray-800">{{ __('Temporary password for :name', ['name' => $staff->full_name]) }}</p>
         <p class="mt-2 font-mono text-2xl tracking-wider text-gray-900 select-all">{{ session('temporary_password') }}</p>
-        <p class="mt-2 text-xs text-gray-600">{{ __('Give it to them privately now, with their e-mail :email to log in. It is not shown again once you leave this page; after that, set a new one from Edit.', ['email' => $staff->email]) }}</p>
+        <p class="mt-2 text-xs text-gray-600">{{ __('Give it to them privately now, with their e-mail :email. They sign in with it once, then choose their own. It is not shown again once you leave this page; after that, set a new one from Edit.', ['email' => $staff->email]) }}</p>
     </div>
     @endif
     @if(session('success'))

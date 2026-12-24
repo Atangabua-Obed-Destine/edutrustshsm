@@ -165,6 +165,7 @@
                     <div style="font-size:0.82rem; font-weight:600; color:#1e293b;">{{ $guardian->display_name }}</div>
                     <div style="font-size:0.68rem; color:#64748b;">{{ $guardian->primary_email }}</div>
                 </div>
+                <a href="{{ route('parent.password') }}" style="color:#475569; font-size:0.78rem; font-weight:600; text-decoration:none;">{{ __('My password') }}</a>
                 <form method="POST" action="{{ route('parent.logout') }}">
                     @csrf
                     <button type="submit" style="background:#f1f5f9; border:1px solid #e2e8f0; color:#475569; padding:7px 14px; border-radius:7px; font-size:0.78rem; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:6px;"

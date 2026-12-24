@@ -37,7 +37,7 @@
          by shell.js from the sidebar below, so a menu shows exactly what the
          person may open. Phones keep the sidebar alone. --}}
     <div id="app-titlebar" class="desk-only">
-        <a href="{{ route('admin.dashboard') }}" class="tb-brand" title="{{ __('Dashboard') }}">
+        <a href="{{ route(auth()->user()->homeRoute() ?? 'account.show') }}" class="tb-brand" title="{{ auth()->user()->can('dashboard.view') ? __('Dashboard') : __('Home') }}">
             <img src="{{ route('app.icon', 192) }}" alt="" width="18" height="18">
             <span>{{ $__school->school_short_name ?? $__school->school_name ?? 'EduTrust' }}</span>
         </a>
@@ -55,11 +55,13 @@
             </div>
 
             <!-- Navigation -->
+            {{-- From here to the end of the sidebar, links the reader may not open are left out. --}}
+            <?php ob_start(); ?>
             <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1" id="sidebar-nav">
                 <!-- Dashboard -->
-                <a href="{{ route('admin.dashboard') }}" class="sidebar-link flex items-center px-3 py-2.5 rounded-lg text-sm font-medium {{ request()->routeIs('admin.dashboard') ? 'active bg-white/10' : 'hover:bg-white/5' }}">
+                <a href="{{ route(auth()->user()->homeRoute() ?? 'account.show') }}" class="sidebar-link flex items-center px-3 py-2.5 rounded-lg text-sm font-medium {{ request()->routeIs('admin.dashboard') ? 'active bg-white/10' : 'hover:bg-white/5' }}">
                     <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                    {{ __('Dashboard') }}
+                    {{ auth()->user()->can('dashboard.view') ? __('Dashboard') : __('Home') }}
                 </a>
 
                 @php $teachingOnly = app(\App\Services\TeachingScope::class)->restricted(auth()->user()); @endphp
@@ -552,6 +554,7 @@
                     </div>
                 </div>
             </div>
+            <?php echo \App\Support\ScreenAccess::openLinks(ob_get_clean(), auth()->user()); ?>
         </aside>
 
         <!-- Main Content -->
@@ -640,6 +643,8 @@
                             <a href="{{ route('lang.switch', 'fr') }}"
                                class="px-2 py-1 {{ app()->getLocale() === 'fr' ? 'bg-slate-800 text-white' : 'text-gray-600 hover:bg-gray-100' }}">FR</a>
                         </div>
+
+                        <a href="{{ route('account.show') }}" class="text-sm text-gray-600 hover:text-blue-600 transition p-1" title="{{ auth()->user()->full_name }}">{{ __('My account') }}</a>
 
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
@@ -750,7 +755,7 @@
                 'tabs_full' => __('Two screens are already open. Besides the Dashboard, two stay open at a time: opening “:new” will close “:old”, the one you used longest ago. Anything not saved on “:old” will be lost.'),
                 'tabs_full_ok' => __('Close “:old” and open'),
                 'tab_dropped' => __('“:old” was closed: besides the Dashboard, two screens stay open at a time.'),
-                'menu_home' => __('Dashboard'),
+                'menu_home' => auth()->user()->can('dashboard.view') ? __('Dashboard') : __('Home'),
                 'menu_go' => __('My work'),
                 'menu_school' => __('School'),
                 'menu_pupils' => __('Pupils'),

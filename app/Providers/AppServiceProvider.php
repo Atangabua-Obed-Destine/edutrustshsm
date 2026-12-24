@@ -66,6 +66,8 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
+        $this->recordSignIns();
+
         Student::observe(StudentObserver::class);
         StudentEnrollment::observe(StudentEnrollmentObserver::class);
 
@@ -83,6 +85,28 @@ class AppServiceProvider extends ServiceProvider
         // Fees on accrual (off until php artisan fees:accrual --enable): a
         // fee's billing to 411 follows the fee record.
         \App\Models\StudentFee::observe(\App\Observers\StudentFeeObserver::class);
+    }
+
+    /**
+     * Who signed in, who tried and who left, on every portal, in the audit
+     * log (round 4, P5). The password typed is never part of it.
+     */
+    private function recordSignIns(): void
+    {
+        $portal = fn (string $guard) => ['web' => 'staff', 'guardians' => 'parents', 'applicant' => 'admissions'][$guard] ?? $guard;
+        $write = function (string $action, $event, array $more = []) use ($portal) {
+            $account = $event->user;
+            \App\Models\AuditLog::log($action, $account ? $account::class : null, $account?->getAuthIdentifier(), null, array_filter([
+                'account' => $account ? \App\Support\Passwords::nameOf($account) : null,
+                'portal' => $portal($event->guard),
+            ] + $more));
+        };
+
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, fn ($e) => $write('signed_in', $e));
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Logout::class, fn ($e) => $e->user ? $write('signed_out', $e) : null);
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Failed::class, fn ($e) => $write('sign_in_failed', $e, [
+            'email' => $e->credentials['email'] ?? $e->credentials['login_email'] ?? null,
+        ]));
     }
 
     /**

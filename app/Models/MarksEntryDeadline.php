@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBranch;
 use Illuminate\Database\Eloquent\Model;
 
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class MarksEntryDeadline extends Model
 {
+    use Auditable;
     use BelongsToBranch;
 
     protected $fillable = ['branch_id', 'academic_session_id', 'sequence_id', 'closes_on', 'set_by'];

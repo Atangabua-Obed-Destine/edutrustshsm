@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Http\Controllers\Concerns\GuardsPrivilege;
+use App\Models\AuditLog;
 use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Http\Request;
@@ -59,7 +60,7 @@ class RoleController extends Controller implements HasMiddleware
             'is_system' => false,
         ]);
 
-        $role->permissions()->sync($validated['permissions'] ?? []);
+        $this->allow($role, $validated['permissions'] ?? []);
 
         return redirect()->route('admin.roles.index')->with('success', __('Role ":name" created successfully.', ['name' => $role->display_name]));
     }
@@ -122,9 +123,28 @@ class RoleController extends Controller implements HasMiddleware
         $role->description = $validated['description'] ?? null;
         $role->save();
 
-        $role->permissions()->sync($validated['permissions'] ?? []);
+        $this->allow($role, $validated['permissions'] ?? []);
 
         return redirect()->route('admin.roles.index')->with('success', __('Role ":name" updated successfully.', ['name' => $role->display_name]));
+    }
+
+    /**
+     * What the role may do, and in the audit log what was added and taken away:
+     * the widest-reaching change there is, and it left no trace (round 4, P5).
+     */
+    private function allow(Role $role, array $ids): void
+    {
+        $before = $role->permissions()->pluck('name');
+        $role->permissions()->sync($ids);
+        $after = $role->permissions()->pluck('name');
+        $added = $after->diff($before)->sort()->values();
+        $removed = $before->diff($after)->sort()->values();
+
+        if ($added->isNotEmpty() || $removed->isNotEmpty()) {
+            AuditLog::log('role_rights_changed', Role::class, $role->id, null, array_filter([
+                'role' => $role->display_name, 'rights_added' => $added->implode(', '), 'rights_removed' => $removed->implode(', '),
+            ]));
+        }
     }
 
     public function destroy(Role $role)

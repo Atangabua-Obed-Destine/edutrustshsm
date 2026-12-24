@@ -110,7 +110,8 @@ class PtaController extends Controller implements HasMiddleware
             'scope'                   => $validated['scope'],
             // A PTA notice is for parents; staff read the notice board.
             'audience'                => Announcement::AUDIENCE_GUARDIANS,
-            'published_at'            => $request->boolean('publish') ? now() : null,
+            // Publishing takes the right the publish button asks for.
+            'published_at'            => $request->boolean('publish') && $request->user()->can('pta.edit') ? now() : null,
             'expires_at'              => $validated['expires_at'] ?? null,
             'created_by'              => auth()->id(),
         ] + Announcement::targetsFor($validated));
@@ -120,6 +121,7 @@ class PtaController extends Controller implements HasMiddleware
 
     public function togglePublishAnnouncement(Announcement $announcement)
     {
+        $this->ptaNoticeOnly($announcement);
         $announcement->update([
             'published_at' => $announcement->published_at ? null : now(),
         ]);
@@ -127,8 +129,15 @@ class PtaController extends Controller implements HasMiddleware
         return back()->with('success', $announcement->published_at ? __('Announcement published.') : __('Announcement unpublished.'));
     }
 
+    /** The school's other notices are in the same table, and have their own rights. */
+    private function ptaNoticeOnly(Announcement $announcement): void
+    {
+        abort_unless($announcement->category_id !== null && $announcement->category_id === AnnouncementCategory::pta()?->id, 404);
+    }
+
     public function destroyAnnouncement(Announcement $announcement)
     {
+        $this->ptaNoticeOnly($announcement);
         $announcement->delete();
 
         return back()->with('success', __('Announcement deleted.'));

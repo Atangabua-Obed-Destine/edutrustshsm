@@ -101,25 +101,32 @@ class RoleAccessTest extends TestCase
         return [
             ['super_admin', 'admin.dashboard'],
             ['admin', 'admin.dashboard'],
-            ['accountant', 'admin.account.income.index'],
-            ['staff', 'admin.students.index'],
+            // With their rights ticked; without any, their own account page.
+            ['accountant', 'admin.dashboard'],
+            ['receptionist', 'admin.dashboard'],
+            ['staff', 'account.show'],
             ['teacher', 'admin.dashboard'],
-            ['librarian', null],
+            ['librarian', 'account.show'],
+            // They have no staff screens at all.
+            ['parent', null],
+            ['student', null],
         ];
     }
 
     #[DataProvider('homeRouteProvider')]
     public function test_home_route_is_role_aware(string $role, ?string $expected): void
     {
-        $this->assertSame($expected, (new User(['role' => $role]))->homeRoute());
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+
+        $this->assertSame($expected, $this->user($role)->homeRoute());
     }
 
     public function test_role_without_a_portal_is_not_logged_into_a_403(): void
     {
-        $this->user('librarian');
+        $this->user('student');
 
         $response = $this->post('/login', [
-            'email' => 'librarian@example.test',
+            'email' => 'student@example.test',
             'password' => 'password',
         ]);
 

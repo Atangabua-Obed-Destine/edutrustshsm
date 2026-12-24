@@ -120,6 +120,7 @@
                            class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
                 </div>
             </div>
+            <p class="text-xs text-gray-500">{{ __('They sign in with it once, then choose their own.') }}</p>
 
             {{-- Account meta info --}}
             <div class="bg-gray-50 rounded-lg p-4 text-sm text-gray-500 grid grid-cols-2 md:grid-cols-4 gap-3">

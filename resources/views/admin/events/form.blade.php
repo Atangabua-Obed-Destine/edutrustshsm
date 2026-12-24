@@ -118,7 +118,7 @@
             </div>
         </div>
 
-        @unless($event->exists)
+        @unless($event->exists || auth()->user()->cannot('event.edit'))
             <label class="flex items-center gap-2 text-sm text-gray-600 mb-6">
                 <input type="checkbox" name="publish" value="1" checked class="rounded border-gray-300 text-blue-600">
                 {{ __('Publish it now') }}

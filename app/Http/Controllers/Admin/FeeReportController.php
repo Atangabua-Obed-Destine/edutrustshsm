@@ -288,7 +288,7 @@ class FeeReportController extends Controller implements HasMiddleware
         // whatever is unpaid from earlier years, whoever owes it. A pupil who
         // cleared this year but owes last year's is on the list, and so is one
         // who left owing (round 4, M3). Next year's fees are not due yet.
-        $sessions = AcademicSession::where('start_date', '<=', $session?->start_date)->select('id');
+        $sessions = AcademicSession::where('start_date', '<=', $session?->start_date ?? '9999-12-31')->select('id');
         $debts = StudentFee::query()
             ->join('student_enrollments as se', 'se.id', '=', 'student_fees.student_enrollment_id')
             ->whereIn('se.academic_session_id', $sessions)

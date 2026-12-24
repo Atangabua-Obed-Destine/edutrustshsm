@@ -10,9 +10,17 @@ class CheckRole
 {
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
+        // The app icon and old bookmarks lead to the dashboard: whoever has
+        // none begins on their own first screen.
+        $home = $request->routeIs('admin.dashboard') ? $request->user()?->homeRoute() : null;
+        if ($home !== null && $home !== 'admin.dashboard') {
+            return redirect()->route($home);
+        }
+
         // Any role the person holds opens the section; what they may do
-        // inside it is each screen's own permission check.
-        if (! $request->user() || ! $request->user()->holdsRole(...$roles)) {
+        // inside it is each screen's own permission check. A role the school
+        // made itself opens the screens ticked for it (round 4, P6).
+        if (! $request->user() || ! \App\Support\ScreenAccess::roleOpens($request->user(), $request->route(), $roles)) {
             abort(403, 'Unauthorized access.');
         }
 

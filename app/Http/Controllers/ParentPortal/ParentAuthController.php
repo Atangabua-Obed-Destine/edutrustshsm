@@ -123,13 +123,13 @@ class ParentAuthController extends Controller
 
         $guardian->forceFill([
             'login_email'       => $validated['email'],
-            'password'          => $validated['password'], // hashed via cast
             'portal_access'     => true,
             'email_verified_at' => now(),
             'invite_token'      => null,
             'invite_expires_at' => null,
             'last_login_at'     => now(),
-        ])->save();
+        ]);
+        \App\Support\Passwords::choose($guardian, $validated['password']);
 
         $this->guard()->login($guardian);
         $request->session()->regenerate();

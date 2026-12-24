@@ -29,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
             \App\Http\Middleware\SecurityHeaders::class,
+            // A password given by somebody else opens one page: choosing one's own.
+            \App\Http\Middleware\OwnPassword::class,
             // Money moved in the books only after the review dialog (config/review.php).
             \App\Http\Middleware\RequireReview::class,
         ]);

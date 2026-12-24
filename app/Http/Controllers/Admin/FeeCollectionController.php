@@ -126,7 +126,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
             // Asked of the class, not of the fees found above: a pupil billed
             // nothing yet this year still owes last year's.
             if ($sessionId) {
-                $earlier = AcademicSession::where('start_date', '<', AcademicSession::whereKey($sessionId)->value('start_date'))->select('id');
+                $earlier = AcademicSession::where('start_date', '<', AcademicSession::whereKey($sessionId)->value('start_date') ?? '0001-01-01')->select('id');
                 $arrears = StudentFee::with($query->getEagerLoads())
                     ->where('balance', '>', 0)
                     ->whereHas('enrollment', fn ($q) => $q

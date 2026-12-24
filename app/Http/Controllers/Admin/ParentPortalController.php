@@ -11,10 +11,10 @@ use App\Models\Student;
 use App\Services\GuardianLinkService;
 use App\Services\GuardianMergeService;
 use App\Models\ParentPaymentSubmission;
+use App\Support\Passwords;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -173,6 +173,7 @@ class ParentPortalController extends Controller implements HasMiddleware
             'password'      => null,
             'portal_access' => false,
         ])->save();
+        \App\Models\AuditLog::log('password_cleared', Guardian::class, $guardian->id, null, ['account' => Passwords::nameOf($guardian)]);
 
         return back()->with('success', __('Password reset. Send a new invitation for the parent to set a new one.'));
     }
@@ -240,14 +241,14 @@ class ParentPortalController extends Controller implements HasMiddleware
 
         $guardian->forceFill([
             'login_email'       => $validated['login_email'],
-            'password'          => Hash::make($validated['password']),
             'portal_access'     => true,
             'email_verified_at' => now(),
             'invite_token'      => null,
             'invite_expires_at' => null,
-        ])->save();
+        ]);
+        Passwords::give($guardian, $validated['password']);
 
-        return back()->with('success', __('Portal password set. The parent can now log in with the email and password you provided.'));
+        return back()->with('success', __('Portal password set. The parent signs in once with the e-mail and password you give them, then chooses their own.'));
     }
 
     // ── Who belongs to whom ─────────────────────────────────────────────────

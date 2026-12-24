@@ -34,6 +34,7 @@ class Guardian extends Authenticatable
             'last_login_at' => 'datetime',
             'portal_access' => 'boolean',
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
         ];
     }
 

@@ -103,8 +103,9 @@ class AuditTrailTest extends TestCase
         $before = AuditLog::withoutGlobalScopes()->count();
         $this->post('/login', ['email' => 'login@example.test', 'password' => 'password']);
 
-        // last_login_at is excluded, so a sign-in writes nothing.
-        $this->assertSame($before, AuditLog::withoutGlobalScopes()->count());
+        // One line for the sign-in (round 4, P5), and none for last_login_at.
+        $this->assertSame($before + 1, AuditLog::withoutGlobalScopes()->count());
+        $this->assertSame('signed_in', AuditLog::withoutGlobalScopes()->latest('id')->value('action'));
     }
 
     public function test_the_trail_can_be_read(): void

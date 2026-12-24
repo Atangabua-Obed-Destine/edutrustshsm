@@ -109,6 +109,7 @@
                            class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
                 </div>
             </div>
+            <p class="text-xs text-gray-500">{{ __('They sign in with it once, then choose their own.') }}</p>
 
             <div class="flex justify-end gap-3 pt-4 border-t border-gray-200">
                 <a href="{{ route('admin.users.index') }}" class="px-6 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 font-medium text-sm transition">{{ __('Cancel') }}</a>
