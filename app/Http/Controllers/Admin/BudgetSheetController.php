@@ -245,6 +245,12 @@ class BudgetSheetController extends Controller implements HasMiddleware
             'end_date' => ['required', 'date', 'after:start_date'],
         ]);
 
+        // A finished sheet compares a period already reported: moving its
+        // dates would rewrite every actual on it (round 4, M7).
+        if (in_array($budget->status, ['closed', 'cancelled'], true)) {
+            return back()->with('error', __('This sheet is closed, so its dates can no longer change.'));
+        }
+
         $budget->update($data + ['fiscal_year' => $this->label($data['start_date'], $data['end_date'])]);
 
         return back()->with('success', __('Period updated. The actuals now read from :start to :end.', ['start' => $budget->start_date->format('d M Y'), 'end' => $budget->end_date->format('d M Y')]));

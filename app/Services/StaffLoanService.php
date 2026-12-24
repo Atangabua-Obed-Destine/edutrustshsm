@@ -90,6 +90,7 @@ class StaffLoanService
         if ($loan->lines()->exists()) {
             throw new RuntimeException(__('A payslip already repays part of this loan, so it cannot be cancelled.'));
         }
+        \App\Support\ClosedMonth::keep($loan->given_on);
 
         DB::transaction(function () use ($loan) {
             $this->accounts->reverseFor(PaymentAccountTransaction::REF_STAFF_LOAN, $loan->id);

@@ -10,6 +10,18 @@ class PaymentAccountTransfer extends Model
 {
     use Auditable, BelongsToBranch;
 
+    use Concerns\KeepsClosedMonths;
+
+    public static function moneyDate(): string
+    {
+        return 'transfer_date';
+    }
+
+    public static function moneyFields(): array
+    {
+        return ['amount', 'transfer_date', 'from_account_id', 'to_account_id'];
+    }
+
     protected $fillable = [
         'branch_id',
         'from_account_id', 'to_account_id', 'amount', 'transfer_date',

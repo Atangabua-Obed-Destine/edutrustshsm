@@ -10,6 +10,18 @@ class Expense extends Model
 {
     use Auditable, BelongsToBranch;
 
+    use Concerns\KeepsClosedMonths;
+
+    public static function moneyDate(): string
+    {
+        return 'date';
+    }
+
+    public static function moneyFields(): array
+    {
+        return ['amount', 'date', 'category_id', 'payment_account_id', 'payment_method'];
+    }
+
     protected $fillable = [
         'branch_id',
         'budget_line_id',

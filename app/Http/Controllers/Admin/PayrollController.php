@@ -360,6 +360,7 @@ class PayrollController extends Controller implements HasMiddleware
                 if (! $payroll->isPaid()) {
                     throw new RuntimeException(__('This payroll is not marked as paid.'));
                 }
+                \App\Support\ClosedMonth::keep($payroll->pay_date);
 
                 $this->gl->reversePayrollJournalEntry($payroll);
 

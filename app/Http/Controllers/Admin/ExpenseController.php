@@ -158,19 +158,24 @@ class ExpenseController extends Controller implements HasMiddleware
                 if (! $derived) {
                     $this->assertAllocationFunds($data['budget_allocation_id'] ?? null, $data['amount'], $expense->id);
                 }
-                $this->accounts->reverseFor(PaymentAccountTransaction::REF_EXPENSE, $expense->id);
-
+                $replaced = null;
                 if ($request->hasFile('attach')) {
-                    if ($expense->attach) {
-                        Storage::disk('public')->delete($expense->attach);
-                    }
+                    $replaced = $expense->attach;
                     $data['attach'] = $request->file('attach')->store('accounts/expense', 'local');
                 }
 
                 $data['updated_by'] = auth()->id();
-                $expense->update($data);
-
-                $this->linkToAccount($expense);
+                $expense->fill($data);
+                // Only a change of money rewrites its line in the cash book.
+                $money = $expense->movesMoney();
+                $expense->save();
+                if ($money) {
+                    $this->accounts->reverseFor(PaymentAccountTransaction::REF_EXPENSE, $expense->id);
+                    $this->linkToAccount($expense);
+                }
+                if ($replaced) {
+                    DB::afterCommit(fn () => Storage::disk('local')->delete($replaced));
+                }
 
                 // Recompute both the new and the old budget/allocation (handles re-linking).
                 $this->recompute($expense->budget_id, $expense->budget_allocation_id);
@@ -192,11 +197,11 @@ class ExpenseController extends Controller implements HasMiddleware
         $allocationId = $expense->budget_allocation_id;
 
         DB::transaction(function () use ($expense, $budgetId, $allocationId) {
+            $expense->delete();
             $this->accounts->reverseFor(PaymentAccountTransaction::REF_EXPENSE, $expense->id);
             if ($expense->attach) {
-                Storage::disk('public')->delete($expense->attach);
+                DB::afterCommit(fn () => Storage::disk('local')->delete($expense->attach));
             }
-            $expense->delete();
 
             // Recompute after delete (source-of-truth, no drift).
             $this->recompute($budgetId, $allocationId);

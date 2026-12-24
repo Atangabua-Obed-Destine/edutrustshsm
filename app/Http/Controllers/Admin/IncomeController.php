@@ -125,20 +125,25 @@ class IncomeController extends Controller implements HasMiddleware
         $old = $income->toArray();
 
         DB::transaction(function () use ($request, $income, $data) {
-            // Reverse any existing cash-ledger effect, then re-apply with new values (no drift).
-            $this->accounts->reverseFor(PaymentAccountTransaction::REF_INCOME, $income->id);
-
+            $replaced = null;
             if ($request->hasFile('attach')) {
-                if ($income->attach) {
-                    Storage::disk('public')->delete($income->attach);
-                }
+                $replaced = $income->attach;
                 $data['attach'] = $request->file('attach')->store('accounts/income', 'local');
             }
 
             $data['updated_by'] = auth()->id();
-            $income->update($data);
-
-            $this->linkToAccount($income);
+            $income->fill($data);
+            // Only a change of money rewrites its line in the cash book:
+            // take the old one out, then put it in again (no drift).
+            $money = $income->movesMoney();
+            $income->save();
+            if ($money) {
+                $this->accounts->reverseFor(PaymentAccountTransaction::REF_INCOME, $income->id);
+                $this->linkToAccount($income);
+            }
+            if ($replaced) {
+                DB::afterCommit(fn () => Storage::disk('local')->delete($replaced));
+            }
         });
 
 
@@ -151,11 +156,11 @@ class IncomeController extends Controller implements HasMiddleware
         $old = $income->toArray();
 
         DB::transaction(function () use ($income) {
+            $income->delete();
             $this->accounts->reverseFor(PaymentAccountTransaction::REF_INCOME, $income->id);
             if ($income->attach) {
-                Storage::disk('public')->delete($income->attach);
+                DB::afterCommit(fn () => Storage::disk('local')->delete($income->attach));
             }
-            $income->delete();
         });
 
 

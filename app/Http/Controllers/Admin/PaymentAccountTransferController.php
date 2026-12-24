@@ -68,6 +68,8 @@ class PaymentAccountTransferController extends Controller implements HasMiddlewa
             'attach'          => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:20480'],
         ]);
 
+        \App\Support\ClosedMonth::refuseNew($validated['transfer_date']);
+
         try {
             DB::transaction(function () use ($request, $validated) {
                 $from = PaymentAccount::findOrFail($validated['from_account_id']);
@@ -127,12 +129,14 @@ class PaymentAccountTransferController extends Controller implements HasMiddlewa
         $old = $payment_account_transfer->toArray();
 
         DB::transaction(function () use ($payment_account_transfer) {
+            // Refused first when its month is closed (round 4, M7).
+            \App\Support\ClosedMonth::keep($payment_account_transfer->transfer_date);
             // Reverse both ledger entries (restores both balances), then remove the transfer.
             $this->accounts->reverseFor(PaymentAccountTransaction::REF_TRANSFER, $payment_account_transfer->id);
             app(\App\Services\TransactionAutoMapService::class)->reverse('transfer', $payment_account_transfer->id);
             if ($payment_account_transfer->attach) {
                 // Stored on the local (private) disk by store().
-                Storage::disk('local')->delete($payment_account_transfer->attach);
+                DB::afterCommit(fn () => Storage::disk('local')->delete($payment_account_transfer->attach));
             }
             $payment_account_transfer->delete();
         });

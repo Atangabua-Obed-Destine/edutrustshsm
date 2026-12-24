@@ -244,11 +244,13 @@ class PaymentAccountController extends Controller implements HasMiddleware
             return back()->with('error', __('This transaction is owned by its source record and cannot be deleted here.'));
         }
 
+        \App\Support\ClosedMonth::keep($transaction->transaction_date);
+
         DB::transaction(function () use ($transaction) {
-            if ($transaction->attach) {
-                Storage::disk('public')->delete($transaction->attach);
-            }
             $this->accounts->reverseTransaction($transaction);
+            if ($transaction->attach) {
+                DB::afterCommit(fn () => Storage::disk('local')->delete($transaction->attach));
+            }
         });
 
         return back()->with('success', __('Transaction deleted and balance adjusted.'));
@@ -256,7 +258,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
 
     private function validateMovement(Request $request): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             'amount'            => ['required', 'numeric', 'min:0.01'],
             'transaction_date'  => ['required', 'date', 'before_or_equal:today'],
             'title'             => ['nullable', 'string', 'max:191'],
@@ -265,6 +267,9 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'payment_reference' => ['nullable', 'string', 'max:191'],
             'attach'            => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:20480'],
         ]);
+        \App\Support\ClosedMonth::refuseNew($validated['transaction_date']);
+
+        return $validated;
     }
 
     private function unlinkedCount(): int
