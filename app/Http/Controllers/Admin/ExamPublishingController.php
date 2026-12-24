@@ -97,13 +97,17 @@ class ExamPublishingController extends Controller implements HasMiddleware
         if ($classSectionId && $sequenceId && $sessionId) {
             $filtered = true;
             $classSection = ClassSection::with('form')->find($classSectionId);
-            $sequence = Sequence::with('term')->find($sequenceId);
+            $sequence = Sequence::find($sequenceId);
 
             if ($classSection && $sequence) {
-                // Total active students for this section+session
+                // The class of that term. Which term a sequence counts in is
+                // on the form's calendar, no longer on the sequence itself.
+                $term = Term::find($termId ?: DB::table('form_sequence')->where('form_id', $classSection->form_id)
+                    ->where('sequence_id', $sequence->id)->value('term_id'));
+                $inClass = fn ($q) => $term ? $q->inTerm($term, (int) $sessionId) : $q->onRoll((int) $sessionId);
+
                 $totalStudents = StudentEnrollment::where('class_section_id', $classSectionId)
-                    ->where('academic_session_id', $sessionId)
-                    ->where('status', 'active')
+                    ->tap($inClass)
                     ->count();
 
                 // Get all subjects configured for this form (deduplicated across streams)
@@ -125,8 +129,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
                 // Build subject rows with marks submission data
                 // Get enrollment IDs for this section+session
                 $enrollmentIds = StudentEnrollment::where('class_section_id', $classSectionId)
-                    ->where('academic_session_id', $sessionId)
-                    ->where('status', 'active')
+                    ->tap($inClass)
                     ->pluck('id');
 
                 $subjectRows = $formSubjects->map(function ($fs) use ($classSectionId, $sequenceId, $enrollmentIds, $sessionId) {

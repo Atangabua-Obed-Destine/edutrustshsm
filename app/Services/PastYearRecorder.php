@@ -104,9 +104,8 @@ class PastYearRecorder
         $suggested = $this->likelyClassLastYear($current)?->id;
 
         $enrollments = StudentEnrollment::with('student')
-            ->where('academic_session_id', $now?->id)
+            ->onRoll($now?->id)
             ->where('class_section_id', $current->id)
-            ->where('status', 'active')
             ->get()
             ->unique('student_id')
             ->sortBy(fn ($e) => [$e->student?->last_name, $e->student?->first_name]);
@@ -155,6 +154,12 @@ class PastYearRecorder
                 'name' => $student->full_name,
                 'class' => $existing->first()->classSection?->name,
                 'year' => $year->name,
+            ]));
+        }
+
+        if ($found = \App\Support\EnrolmentRemoval::found($existing->pluck('id'))) {
+            throw new RuntimeException(__(':name already has records in :year: :list. Remove them before moving the pupil.', [
+                'name' => $student->full_name, 'year' => $year->name, 'list' => implode(', ', $found),
             ]));
         }
 

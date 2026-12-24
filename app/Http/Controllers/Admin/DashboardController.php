@@ -54,10 +54,9 @@ class DashboardController extends Controller implements HasMiddleware
         ];
 
         if ($currentSession) {
-            $stats['total_students'] = StudentEnrollment::where('academic_session_id', $currentSession->id)->whereHas('classSection.form', fn($q) => $q->forCurrentLevel())->count();
-            $stats['active_students'] = StudentEnrollment::where('academic_session_id', $currentSession->id)
-                ->whereHas('classSection.form', fn($q) => $q->forCurrentLevel())
-                ->where('status', 'active')->count();
+            $stats['total_students'] = StudentEnrollment::where('academic_session_id', $currentSession->id)->whereHas('classSection.form', fn($q) => $q->forCurrentLevel())->distinct()->count('student_id');
+            $stats['active_students'] = StudentEnrollment::onRoll($currentSession->id)
+                ->whereHas('classSection.form', fn($q) => $q->forCurrentLevel())->count();
             $stats['total_classes'] = ClassSection::where('is_active', true)->whereHas('form', fn($q) => $q->forCurrentLevel())->count();
 
             $todayAttendance = Attendance::whereDate('date', today())
@@ -104,8 +103,7 @@ class DashboardController extends Controller implements HasMiddleware
         // What only the class teacher does: the register and the remarks.
         $duties = $scope->myClasses($user)->filter(fn ($c) => $c['class_teacher'])->map(function (array $c) use ($currentSession) {
             $enrolments = StudentEnrollment::where('class_section_id', $c['section']->id)
-                ->when($currentSession, fn ($q) => $q->where('academic_session_id', $currentSession->id))
-                ->where('status', 'active')->pluck('id');
+                ->onRoll($currentSession?->id)->pluck('id');
             $today = Attendance::whereIn('student_enrollment_id', $enrolments)->whereDate('date', today());
 
             return $c + [
@@ -162,7 +160,7 @@ class DashboardController extends Controller implements HasMiddleware
             ->groupBy('se.class_section_id')
             ->pluck('absent', 'se.class_section_id');
 
-        $withPupils = StudentEnrollment::where('academic_session_id', $session->id)->where('status', 'active')
+        $withPupils = StudentEnrollment::onRoll($session->id)
             ->whereIn('class_section_id', $sectionIds)->distinct()->pluck('class_section_id');
         $classes = $sections->whereIn('id', $withPupils);
 
@@ -179,7 +177,7 @@ class DashboardController extends Controller implements HasMiddleware
             // its sheets to hand in.
             $taken = \Illuminate\Support\Facades\DB::table('student_subjects as ss')
                 ->join('student_enrollments as se', 'se.id', '=', 'ss.student_enrollment_id')
-                ->where('se.academic_session_id', $session->id)->where('se.term_id', $term->id)->where('se.status', 'active')
+                ->where('se.academic_session_id', $session->id)->where('se.term_id', $term->id)->whereIn('se.status', StudentEnrollment::YEAR_ROLL_STATUSES)
                 ->whereIn('se.class_section_id', $marked->pluck('id'))
                 ->selectRaw('se.class_section_id, COUNT(DISTINCT ss.subject_id) as n')->groupBy('se.class_section_id')
                 ->pluck('n', 'se.class_section_id');

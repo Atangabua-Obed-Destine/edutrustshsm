@@ -26,8 +26,10 @@ class ParentStudentController extends Controller
         // Quick fee snapshot for the header cards.
         $feeBalance = 0;
         $subjectCount = 0;
+        if ($owing = $studentModel->payingEnrollment()) {
+            $feeBalance = StudentFee::owedOn($owing)->sum('balance');
+        }
         if ($enrollment) {
-            $feeBalance = StudentFee::owedOn($enrollment)->sum('balance');
             $subjectCount = $enrollment->studentSubjects()->count();
         }
 

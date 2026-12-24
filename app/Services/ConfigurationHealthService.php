@@ -256,7 +256,7 @@ class ConfigurationHealthService
         // Pupils of this year enrolled and never billed: a failed billing or
         // a class priced after they joined (paxhitestbed round 4, point 3).
         if ($session) {
-            $unbilled = StudentEnrollment::with('student')->where('status', 'active')->where('academic_session_id', $session->id)
+            $unbilled = StudentEnrollment::with('student')->onRoll($session->id)->where('status', '!=', 'completed')
                 ->whereHas('classSection.form', fn ($q) => $q->whereIn('school_level', LevelContext::options()))
                 ->whereDoesntHave('fees')->get();
             if ($unbilled->isNotEmpty()) {

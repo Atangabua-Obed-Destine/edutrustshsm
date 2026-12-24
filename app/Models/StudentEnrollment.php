@@ -17,6 +17,66 @@ class StudentEnrollment extends Model
 
     use Auditable, BelongsToBranch;
 
+    /**
+     * The pupil's latest enrolment of its school year. A pupil has one
+     * enrolment per term; "latest" goes by the term's number, not its id:
+     * terms are not always created in the order of the year (round 4).
+     */
+    public function scopeLatestOfYear($query, ?int $upToTerm = null)
+    {
+        $number = fn (string $row) => "COALESCE((SELECT t.term_number FROM terms t WHERE t.id = {$row}.term_id), 0)";
+        $own = $number('student_enrollments');
+        $other = $number('later');
+
+        return $query
+            ->when($upToTerm !== null, fn ($q) => $q->whereRaw("{$own} <= ?", [$upToTerm]))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('student_enrollments as later')
+                ->whereColumn('later.student_id', 'student_enrollments.student_id')
+                ->whereColumn('later.academic_session_id', 'student_enrollments.academic_session_id')
+                ->when($upToTerm !== null, fn ($q) => $q->whereRaw("{$other} <= ?", [$upToTerm]))
+                ->whereRaw("({$other} > {$own} OR ({$other} = {$own} AND later.id > student_enrollments.id))"));
+    }
+
+    /**
+     * Who is in class in a school year (the current one by default), once
+     * each: decided pupils included, pupils who left not. Next year's places,
+     * made in June, are never on this year's roll.
+     */
+    public function scopeOnRoll($query, ?int $sessionId = null)
+    {
+        return $query->where('student_enrollments.academic_session_id', $sessionId ?? AcademicSession::current()?->id)
+            ->latestOfYear()
+            ->whereIn('student_enrollments.status', self::YEAR_ROLL_STATUSES);
+    }
+
+    /**
+     * Who was in class in one term of a year, once each, on the enrolment
+     * that term's marks, ratings and report card hang on. Moving a class to
+     * the next term closes the old rows, and a screen that asked for "active"
+     * ones then showed the finished term as empty (round 4, A9). Where the
+     * class was never moved on, the row they already had serves.
+     */
+    public function scopeInTerm($query, Term $term, ?int $sessionId = null)
+    {
+        return $query->where('student_enrollments.academic_session_id', $sessionId ?? AcademicSession::current()?->id)
+            ->latestOfYear((int) $term->term_number)
+            ->whereIn('student_enrollments.status', self::YEAR_ROLL_STATUSES);
+    }
+
+    /**
+     * Why this enrolment can no longer be changed, or null. Once the year-end
+     * decision is taken, a class or subject changed here would not follow the
+     * pupil into the place already made for next year.
+     */
+    public function closedReason(): ?string
+    {
+        return match ($this->status) {
+            'active' => null,
+            'promoted', 'repeated' => __('The year-end decision is already taken for this pupil. Undo it on the Promotion screen first.'),
+            default => __('This enrolment is closed, so it can no longer be changed.'),
+        };
+    }
+
     protected $fillable = [
         'branch_id',
         'student_id', 'academic_session_id', 'term_id', 'class_section_id',
@@ -190,10 +250,12 @@ class StudentEnrollment extends Model
 
     public static function syncFeesForClass(int $classSectionId, int $sessionId): array
     {
+        // A pupil already promoted still owes this year's fees. One who
+        // graduated has left and is not billed again.
         $enrollments = static::with('classSection')
             ->where('class_section_id', $classSectionId)
-            ->where('academic_session_id', $sessionId)
-            ->where('status', 'active')
+            ->onRoll($sessionId)
+            ->where('student_enrollments.status', '!=', 'completed')
             ->get();
 
         $totalAssigned = 0;

@@ -57,6 +57,12 @@ class Student extends Model
         return implode(' ', $parts);
     }
 
+    /** Whether this pupil has left the school, by any route. */
+    public function hasLeft(): bool
+    {
+        return in_array($this->status, ['graduated', 'withdrawn', 'expelled'], true);
+    }
+
     public function getAgeAttribute(): int
     {
         return $this->date_of_birth->age;
@@ -81,20 +87,87 @@ class Student extends Model
     }
 
     /**
-     * The latest enrolment still open, in any year: this year's, or last
-     * year's while the pupil awaits promotion. Lists and search use it so a
-     * pupil not yet promoted does not vanish and get registered again
-     * (paxhitestbed round 4, A6).
+     * The pupil's enrolment in the current school year: their latest of the
+     * year, whether or not next year's decision is taken. From June to
+     * September a promoted pupil is still this year's pupil, with this year's
+     * class and this year's debt (round 4, review of A6). None for a pupil
+     * who left, a graduate included: the last enrolment of a year is
+     * "completed" only by graduating. Anything that WRITES to it asks
+     * closedReason() first.
      */
-    public function openEnrollment()
-    {
-        return $this->hasOne(StudentEnrollment::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'active'));
-    }
-
     public function currentEnrollment()
     {
         return $this->hasOne(StudentEnrollment::class)
             ->whereHas('academicSession', fn ($q) => $q->where('is_current', true))
-            ->where('status', 'active');
+            ->latestOfYear()
+            ->whereIn('student_enrollments.status', ['active', 'promoted', 'repeated']);
+    }
+
+    /**
+     * The pupil's place, for lists and search: this year's enrolment, or
+     * else last year's while they await promotion. Never a later year's.
+     */
+    public function openEnrollment()
+    {
+        $current = AcademicSession::current();
+
+        return $this->hasOne(StudentEnrollment::class)->latestOfYear()->where(function ($place) use ($current) {
+            if (! $current) {
+                return $place->where('student_enrollments.status', 'active');
+            }
+
+            return $place
+                ->where(fn ($q) => $q->where('student_enrollments.academic_session_id', $current->id)
+                    ->whereIn('student_enrollments.status', StudentEnrollment::YEAR_ROLL_STATUSES))
+                ->orWhere(fn ($q) => $q->where('student_enrollments.status', 'active')
+                    ->whereIn('student_enrollments.academic_session_id', AcademicSession::where('start_date', '<', $current->start_date)->select('id'))
+                    ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('student_enrollments as now_in')
+                        ->whereColumn('now_in.student_id', 'student_enrollments.student_id')
+                        ->where('now_in.academic_session_id', $current->id)
+                        ->whereIn('now_in.status', StudentEnrollment::YEAR_ROLL_STATUSES)));
+        })->orderByDesc('student_enrollments.id');
+    }
+
+    /** The place already made for a coming school year, if any. */
+    public function nextEnrollment()
+    {
+        return $this->hasOne(StudentEnrollment::class)->latestOfYear()
+            ->where('student_enrollments.status', 'active')
+            ->whereIn('student_enrollments.academic_session_id', AcademicSession::where('start_date', '>', AcademicSession::current()?->start_date ?? '9999-12-31')->select('id'))
+            ->orderBy('student_enrollments.id');
+    }
+
+    /** The last class they sat in, whatever became of them: for pupils who left. */
+    public function lastEnrollment()
+    {
+        return $this->hasOne(StudentEnrollment::class)->latestOfYear()
+            ->orderByDesc(AcademicSession::select('start_date')->whereColumn('academic_sessions.id', 'student_enrollments.academic_session_id')->limit(1));
+    }
+
+    /**
+     * Pupils whose place matches. A pupil registered for next year only has
+     * no place yet this year: found by next year's, or the office would not
+     * see them and register them again.
+     */
+    public function scopePlacedIn($query, \Closure $where)
+    {
+        return $query->where(fn ($q) => $q->whereHas('openEnrollment', $where)
+            ->orWhere(fn ($q) => $q->whereDoesntHave('openEnrollment')->whereHas('nextEnrollment', $where)));
+    }
+
+    /**
+     * The enrolment a receipt or a credit is written on: this year's; for a
+     * pupil who has left, the last one they had; a coming year's only when
+     * there is nothing else.
+     */
+    public function payingEnrollment(): ?StudentEnrollment
+    {
+        return $this->currentEnrollment()->first()
+            ?? $this->openEnrollment()->first()
+            ?? $this->hasMany(StudentEnrollment::class)->latestOfYear()
+                ->join('academic_sessions as y', 'y.id', '=', 'student_enrollments.academic_session_id')
+                ->orderByRaw('CASE WHEN y.start_date <= ? THEN 0 ELSE 1 END', [AcademicSession::current()?->start_date?->toDateString() ?? now()->toDateString()])
+                ->orderByDesc('y.start_date')
+                ->select('student_enrollments.*')->first();
     }
 }

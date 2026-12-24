@@ -37,7 +37,7 @@ class StudentController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $currentSession = AcademicSession::current();
-        $query = Student::with(['guardian', 'currentEnrollment.classSection.form', 'openEnrollment.classSection', 'openEnrollment.academicSession']);
+        $query = Student::with(['guardian', 'currentEnrollment', 'openEnrollment.classSection', 'openEnrollment.academicSession', 'nextEnrollment.classSection', 'nextEnrollment.academicSession', 'lastEnrollment.classSection']);
 
         // Search
         if ($search = trim((string) $request->input('search'))) {
@@ -53,15 +53,18 @@ class StudentController extends Controller implements HasMiddleware
             $query->where('status', $status);
         }
 
-        // Filter by class
-        if ($classId = $request->input('class_section_id')) {
-            $query->whereHas('openEnrollment', fn ($q) => $q->where('class_section_id', $classId));
-        }
-
-        // Scope to the active school level (via the student's open class's form):
-        // a pupil awaiting promotion from last year stays listed (round 4, A6).
+        // By the pupil's place (round 4, A6): this year's class, last year's
+        // while they await promotion, next year's if they start then. Pupils
+        // who left have none: asked for by status, they are found by the
+        // last class they sat in.
         $schoolLevel = \App\Support\LevelContext::current();
-        $query->whereHas('openEnrollment.classSection.form', fn ($q) => $q->where('school_level', $schoolLevel));
+        $classId = $request->input('class_section_id');
+        $placed = fn (\Closure $where) => in_array($status, ['graduated', 'withdrawn', 'expelled'], true)
+            ? $query->whereHas('lastEnrollment', $where) : $query->placedIn($where);
+        if ($classId) {
+            $placed(fn ($q) => $q->where('class_section_id', $classId));
+        }
+        $placed(fn ($q) => $q->whereHas('classSection.form', fn ($q) => $q->where('school_level', $schoolLevel)));
 
         $classSections = ClassSection::where('is_active', true)
             ->whereHas('form', fn ($q) => $q->where('school_level', $schoolLevel))
@@ -88,10 +91,8 @@ class StudentController extends Controller implements HasMiddleware
         // The class this year, as a value the list can sort on.
         $currentClass = fn () => \App\Models\StudentEnrollment::query()
             ->join('class_sections', 'class_sections.id', '=', 'student_enrollments.class_section_id')
-            ->join('academic_sessions', 'academic_sessions.id', '=', 'student_enrollments.academic_session_id')
             ->whereColumn('student_enrollments.student_id', 'students.id')
-            ->where('academic_sessions.is_current', true)
-            ->where('student_enrollments.status', 'active')
+            ->onRoll()
             ->select('class_sections.name')
             ->limit(1);
 
@@ -100,7 +101,7 @@ class StudentController extends Controller implements HasMiddleware
             'name' => ['label' => __('Name'), 'sort' => ['students.last_name', 'students.first_name'], 'value' => fn ($s) => $s->full_name],
             'gender' => ['label' => __('Gender'), 'sort' => 'students.gender', 'value' => fn ($s) => __(ucfirst((string) $s->gender))],
             'class' => ['label' => __('Class'), 'sort' => fn ($q, $dir) => $q->orderBy($currentClass(), $dir)->orderBy('students.last_name'),
-                'value' => fn ($s) => $s->openEnrollment?->classSection?->name],
+                'value' => fn ($s) => ($s->openEnrollment ?? $s->nextEnrollment ?? $s->lastEnrollment)?->classSection?->name],
             'phone' => ['label' => __('Guardian Phone'), 'value' => fn ($s) => $s->guardian?->emergency_contact_phone],
             'status' => ['label' => __('Status'), 'sort' => 'students.status', 'value' => fn ($s) => __(ucfirst((string) $s->status))],
         ], default: 'name');
@@ -351,6 +352,8 @@ class StudentController extends Controller implements HasMiddleware
             'currentEnrollment.term',
             'currentEnrollment.stream',
             'currentEnrollment.studentSubjects.subject',
+            'nextEnrollment.classSection',
+            'nextEnrollment.academicSession',
         ]);
 
         return view('admin.students.show', compact('student'));
@@ -445,6 +448,15 @@ class StudentController extends Controller implements HasMiddleware
             'residence_type' => ['nullable', 'in:day,boarding,half_boarding'],
         ]);
 
+        // Once next year's place is made, a class or residence changed here
+        // would not reach it: undo the decision first (round 4).
+        $place = $student->currentEnrollment;
+        if ($place && ($closed = $place->closedReason())
+            && ((int) ($validated['class_section_id'] ?? 0 ?: $place->class_section_id) !== (int) $place->class_section_id
+                || ($validated['residence_type'] ?? $place->residence_type) !== $place->residence_type)) {
+            return back()->withInput()->withErrors(['class_section_id' => $closed]);
+        }
+
         // Moving into a full class is refused; a pupil staying in an overfull
         // class can still be saved (round 4, H4).
         $currentClassId = $student->currentEnrollment?->class_section_id;
@@ -509,7 +521,8 @@ class StudentController extends Controller implements HasMiddleware
                     // stream_id column, so this used to write null and silently wipe
                     // the student's stream (breaking subject sync and fee resolution).
                     // The edit form has no stream field, so preserve what's there.
-                    $moved = (int) $enrollment->class_section_id !== (int) $validated['class_section_id'];
+                    $leaves = (int) $enrollment->class_section_id;
+                    $moved = $leaves !== (int) $validated['class_section_id'];
                     $enrollment->update([
                         'class_section_id' => $validated['class_section_id'],
                         'residence_type' => $validated['residence_type'] ?? $enrollment->residence_type,
@@ -518,6 +531,10 @@ class StudentController extends Controller implements HasMiddleware
                     // subjects and is billed anything its structure adds.
                     // Fees already billed are left as they are.
                     if ($moved) {
+                        foreach ([$leaves, (int) $enrollment->class_section_id] as $class) {
+                            \App\Support\ResultsOutOfDate::rosterChanged($class, $enrollment->academic_session_id, $enrollment->term_id,
+                                __(':name changed class', ['name' => $student->full_name]));
+                        }
                         $enrollment->unsetRelation('classSection');
                         $enrollment->syncCoreSubjects();
                         $enrollment->syncFees();

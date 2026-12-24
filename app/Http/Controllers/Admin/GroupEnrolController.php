@@ -245,11 +245,18 @@ class GroupEnrolController extends Controller implements HasMiddleware
                     ->where('status', 'active')
                     ->first();
 
+                // Promoted, repeating or graduated already: a new row this
+                // year would reopen a year that is decided (round 4).
+                if (! $previousEnrollment && ($decided = StudentEnrollment::where('student_id', $studentId)
+                    ->onRoll((int) $validated['target_session_id'])->first())) {
+                    $notMoved[] = $name.' ('.$decided->closedReason().')';
+                    continue;
+                }
+
                 // Room in the class, before anything changes.
                 if ($targetSection->max_students) {
                     $currentCount = StudentEnrollment::where('class_section_id', $validated['target_section_id'])
-                        ->where('academic_session_id', $validated['target_session_id'])
-                        ->where('status', 'active')
+                        ->onRoll((int) $validated['target_session_id'])
                         ->when($previousEnrollment, fn ($q) => $q->where('id', '!=', $previousEnrollment->id))
                         ->count();
 

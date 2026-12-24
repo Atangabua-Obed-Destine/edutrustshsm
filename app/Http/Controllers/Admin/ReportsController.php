@@ -41,7 +41,7 @@ class ReportsController extends Controller implements HasMiddleware
 
         // Key school-wide KPIs
         $totalStudents = $currentSession
-            ? StudentEnrollment::where('academic_session_id', $currentSession->id)->whereHas('classSection.form', fn($q) => $q->forCurrentLevel())->where('status', 'active')->count()
+            ? StudentEnrollment::onRoll($currentSession->id)->whereHas('classSection.form', fn($q) => $q->forCurrentLevel())->count()
             : 0;
         $totalTeachers = User::holdingRole('teacher')->where('is_active', true)->inBranchContext()->count();
         $totalClasses = ClassSection::where('is_active', true)->whereHas('form', fn($q) => $q->forCurrentLevel())->count();
@@ -96,8 +96,7 @@ class ReportsController extends Controller implements HasMiddleware
 
         // Gender distribution
         $genderStats = $currentSession
-            ? StudentEnrollment::where('student_enrollments.academic_session_id', $currentSession->id)
-                ->where('student_enrollments.status', 'active')
+            ? StudentEnrollment::onRoll($currentSession->id)
                 ->whereHas('classSection.form', fn($q) => $q->forCurrentLevel())
                 ->join('students', 'student_enrollments.student_id', '=', 'students.id')
                 ->select('students.gender', DB::raw('COUNT(*) as count'))
@@ -108,7 +107,7 @@ class ReportsController extends Controller implements HasMiddleware
         // Enrollment per form
         $enrollmentByForm = ClassSection::where('is_active', true)
                 ->whereHas('form', fn($q) => $q->forCurrentLevel())
-                ->withCount(['studentEnrollments' => fn ($q) => $q->where('status', 'active')])
+                ->withCount(['studentEnrollments' => fn ($q) => $q->onRoll($currentSession?->id)])
                 ->with('form')
                 ->get()
                 ->groupBy(fn ($cs) => $cs->form->short_name)

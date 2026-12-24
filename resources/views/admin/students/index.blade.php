@@ -66,14 +66,15 @@
                         <td class="px-4 py-3 font-medium text-gray-800">{{ $student->full_name }}</td>
                         <td class="px-4 py-3 text-gray-600 capitalize">{{ $student->gender }}</td>
                         <td class="px-4 py-3 text-gray-600">
-                            @if($student->currentEnrollment)
-                                {{ $student->currentEnrollment->classSection?->name ?? '—' }}
-                            @elseif($student->openEnrollment)
-                                {{ $student->openEnrollment->classSection?->name }}
-                                <span class="block text-xs text-amber-700" data-awaiting-promotion>{{ __('awaiting promotion from :year', ['year' => $student->openEnrollment->academicSession?->name]) }}</span>
-                            @else
-                                —
+                            @if($student->openEnrollment)
+                                {{ $student->openEnrollment->classSection?->name ?? '—' }}
+                                @unless($student->currentEnrollment)
+                                    <span class="block text-xs text-amber-700" data-awaiting-promotion>{{ __('awaiting promotion from :year', ['year' => $student->openEnrollment->academicSession?->name]) }}</span>
+                                @endunless
+                            @elseif(! $student->nextEnrollment)
+                                {{ $student->lastEnrollment?->classSection?->name ?? '—' }}
                             @endif
+                            @include('admin.students._next-place')
                         </td>
                         <td class="px-4 py-3 text-gray-600">
                             {{ $student->guardian?->emergency_contact_phone ?? '—' }}

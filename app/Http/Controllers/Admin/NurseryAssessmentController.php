@@ -83,7 +83,7 @@ class NurseryAssessmentController extends Controller implements HasMiddleware
         return view('admin.nursery.sheet', $sheet + [
             'enrollment' => $enrollment,
             'term' => $term,
-            'next' => $this->nextPupil($enrollment),
+            'next' => $this->nextPupil($enrollment, $term),
             'labels' => NurseryAssessment::labels(),
         ]);
     }
@@ -116,7 +116,7 @@ class NurseryAssessmentController extends Controller implements HasMiddleware
         );
 
         $message = trans_choice('{0} Sheet saved.|{1} Sheet saved. :count competence rated.|[2,*] Sheet saved. :count competences rated.', $count, ['count' => $count]);
-        $next = $this->nextPupil($enrollment);
+        $next = $this->nextPupil($enrollment, $term);
 
         return match ($data['then'] ?? 'stay') {
             'next' => $next
@@ -129,12 +129,11 @@ class NurseryAssessmentController extends Controller implements HasMiddleware
     }
 
     /** The pupil after this one in the class, by surname, so a teacher can go down the register. */
-    private function nextPupil(StudentEnrollment $enrollment): ?StudentEnrollment
+    private function nextPupil(StudentEnrollment $enrollment, Term $term): ?StudentEnrollment
     {
         $ordered = StudentEnrollment::query()
             ->where('class_section_id', $enrollment->class_section_id)
-            ->where('academic_session_id', $enrollment->academic_session_id)
-            ->where('status', 'active')
+            ->inTerm($term, (int) $enrollment->academic_session_id)
             ->with('student')
             ->get()
             ->sortBy(fn ($e) => $e->student->last_name.' '.$e->student->first_name)

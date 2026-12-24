@@ -56,14 +56,13 @@ class SubjectAddDropController extends Controller implements HasMiddleware
             return response()->json(['error' => 'No active academic session found.'], 422);
         }
 
-        $enrollment = StudentEnrollment::where('student_id', $student->id)
-            ->where('academic_session_id', $currentSession->id)
-            ->where('status', 'active')
-            ->with(['classSection', 'stream', 'term'])
-            ->first();
+        $enrollment = $student->currentEnrollment()->with(['classSection', 'stream', 'term'])->first();
 
         if (!$enrollment) {
             return response()->json(['error' => 'Student has no active enrollment for the current session.'], 422);
+        }
+        if ($closed = $enrollment->closedReason()) {
+            return response()->json(['error' => $closed], 422);
         }
 
         $formId = $enrollment->classSection->form_id;
@@ -161,6 +160,10 @@ class SubjectAddDropController extends Controller implements HasMiddleware
 
         $enrollment = StudentEnrollment::with('classSection')->findOrFail($request->enrollment_id);
 
+        if ($closed = $enrollment->closedReason()) {
+            return response()->json(['error' => $closed], 422);
+        }
+
         // Verify this is an elective subject for the student's form+stream
         $formSubject = DB::table('form_subject')
             ->where('form_id', $enrollment->classSection->form_id)
@@ -203,6 +206,10 @@ class SubjectAddDropController extends Controller implements HasMiddleware
         ]);
 
         $enrollment = StudentEnrollment::with('classSection')->findOrFail($request->enrollment_id);
+
+        if ($closed = $enrollment->closedReason()) {
+            return response()->json(['error' => $closed], 422);
+        }
 
         // Verify this is an elective (cannot drop core subjects)
         $formSubject = DB::table('form_subject')

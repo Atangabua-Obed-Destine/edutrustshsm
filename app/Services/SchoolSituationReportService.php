@@ -205,8 +205,7 @@ class SchoolSituationReportService
         ['from' => $from, 'to' => $to] = $this->window($term);
 
         $active = StudentEnrollment::query()
-            ->when($session, fn ($q) => $q->where('academic_session_id', $session->id))
-            ->where('status', 'active')
+            ->onRoll($session?->id)
             ->whereHas('classSection.form', fn ($q) => $q->forCurrentLevel())
             ->count();
 
@@ -226,8 +225,7 @@ class SchoolSituationReportService
             'by_reason' => $departures->all(),
             'net' => $admitted - $left,
             'by_form' => StudentEnrollment::query()
-                ->when($session, fn ($q) => $q->where('academic_session_id', $session->id))
-                ->where('student_enrollments.status', 'active')
+                ->onRoll($session?->id)
                 ->join('class_sections', 'student_enrollments.class_section_id', '=', 'class_sections.id')
                 ->join('forms', 'class_sections.form_id', '=', 'forms.id')
                 ->whereIn('forms.school_level', \App\Support\LevelContext::options())

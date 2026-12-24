@@ -55,16 +55,17 @@ class ClassSection extends Model
     public function classTeacher() { return $this->belongsTo(User::class, 'class_teacher_id'); }
     public function room() { return $this->belongsTo(Room::class); }
     public function studentEnrollments() { return $this->hasMany(StudentEnrollment::class); }
-    public function activeStudents() { return $this->studentEnrollments()->where('status', 'active'); }
+    /** This year's pupils of the class, once each. */
+    public function activeStudents() { return $this->studentEnrollments()->onRoll(); }
 
     /**
      * Whether the class has no place left this year (paxhitestbed round 4, H4).
-     * Counted as group enrolment counts: active pupils of that school year.
+     * Counted as group enrolment counts: that school year's roll.
      */
     public function isFullFor(int $academicSessionId): bool
     {
         return $this->max_students > 0
-            && $this->studentEnrollments()->where('academic_session_id', $academicSessionId)->where('status', 'active')->count() >= $this->max_students;
+            && $this->studentEnrollments()->onRoll($academicSessionId)->count() >= $this->max_students;
     }
     public function teacherAssignments() { return $this->hasMany(TeacherSubjectAssignment::class); }
 

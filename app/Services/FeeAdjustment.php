@@ -277,10 +277,7 @@ class FeeAdjustment
     /** Credit sits on the enrolment the pupil is on now, where it can be applied. */
     private function currentEnrollmentId(StudentFee $fee): int
     {
-        return StudentEnrollment::where('student_id', $fee->enrollment->student_id)
-            ->where('status', 'active')
-            ->orderByDesc('id')
-            ->value('id') ?? $fee->student_enrollment_id;
+        return $fee->enrollment->student?->payingEnrollment()?->id ?? $fee->student_enrollment_id;
     }
 
     private function note(StudentFee $fee, string $line): void

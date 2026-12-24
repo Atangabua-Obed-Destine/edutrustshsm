@@ -3,11 +3,10 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
-use App\Models\Mark;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Models\StudentSubject;
-use App\Models\TermResult;
+use App\Support\EnrolmentRemoval;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -17,8 +16,8 @@ use RuntimeException;
  *
  * The pupil goes back to "awaiting a decision" in the year they were in. The
  * place made for them in the next year goes, with its subjects and its fees,
- * but only while nothing has happened there: no marks, results or attendance,
- * and no fee the fee rules would refuse to remove (money received, receipts
+ * but only while nothing has happened there (see EnrolmentRemoval) and no fee
+ * is one the fee rules would refuse to remove (money received, receipts
  * issued, a payment plan). Otherwise it says what is in the way.
  */
 class PromotionUndo
@@ -44,14 +43,10 @@ class PromotionUndo
         $ids = $placed->pluck('id');
         $next = $placed->first()?->academicSession?->name ?? __('next year');
         $blockers = [];
-        if (Mark::whereIn('student_enrollment_id', $ids)->exists()) {
-            $blockers[] = __('Marks have been entered for this pupil in :year.', ['year' => $next]);
-        }
-        if (TermResult::whereIn('student_enrollment_id', $ids)->exists()) {
-            $blockers[] = __('Report cards exist for this pupil in :year.', ['year' => $next]);
-        }
-        if (DB::table('attendances')->whereIn('student_enrollment_id', $ids)->exists()) {
-            $blockers[] = __('Attendance has been taken for this pupil in :year.', ['year' => $next]);
+        // Deleting the place deletes everything recorded on it, so anything
+        // but its subjects and its untouched fees stops the undo.
+        if ($found = EnrolmentRemoval::found($ids)) {
+            $blockers[] = __('Already recorded for this pupil in :year: :list.', ['year' => $next, 'list' => implode(', ', $found)]);
         }
         foreach (StudentFee::with('feeCategory')->whereIn('student_enrollment_id', $ids)->get() as $fee) {
             foreach ($this->fees->removalBlockers($fee) as $why) {
@@ -91,6 +86,11 @@ class PromotionUndo
     /** promoted | repeated | graduated, or null when nothing was decided. */
     public function decision(StudentEnrollment $enrollment): ?string
     {
+        // Only the year's last enrolment carries the decision: an earlier
+        // term's is "completed" too, and must not be reopened in its place.
+        if (! StudentEnrollment::whereKey($enrollment->id)->latestOfYear()->exists()) {
+            return null;
+        }
         if (in_array($enrollment->status, ['promoted', 'repeated'], true)) {
             return $enrollment->status;
         }

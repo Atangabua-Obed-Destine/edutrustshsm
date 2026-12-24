@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\AcademicSession;
 use App\Models\ClassSection;
 use App\Models\MarksSubmission;
 use App\Models\Sequence;
+use App\Models\StudentEnrollment;
 use App\Models\Term;
 use App\Models\TermResult;
 use Illuminate\Support\Collection;
@@ -34,11 +36,20 @@ class ExamReadinessService
     public const WARNING = 'warning';
     public const BLOCKER = 'blocker';
 
+    private Term $term;
+
+    /** The pupils in class that term of the current year: nobody else's marks are awaited. */
+    private function inTerm()
+    {
+        return StudentEnrollment::inTerm($this->term)->select('student_enrollments.id');
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function report(int $termId, ?int $formId = null, ?int $classSectionId = null): array
     {
+        $this->term = Term::findOrFail($termId);
         $sections = $this->sections($formId, $classSectionId);
         $sequences = Sequence::forTerm($termId, $sections->pluck('form_id')->unique()->all());
 
@@ -52,7 +63,7 @@ class ExamReadinessService
         $checks = $this->checks($sequences, $expected, $pending, $withoutMarks, $results, $this->registrations($sections));
 
         return [
-            'term' => Term::find($termId),
+            'term' => $this->term,
             'sequences' => $sequences,
             'checks' => $checks,
             'verdict' => $this->verdict($checks),
@@ -101,7 +112,7 @@ class ExamReadinessService
             ->join('student_enrollments', 'student_subjects.student_enrollment_id', '=', 'student_enrollments.id')
             ->join('subjects', 'student_subjects.subject_id', '=', 'subjects.id')
             ->whereIn('student_enrollments.class_section_id', $sections->pluck('id'))
-            ->where('student_enrollments.status', 'active')
+            ->whereIn('student_enrollments.id', $this->inTerm())
             ->select(
                 'student_enrollments.class_section_id',
                 'student_subjects.subject_id',
@@ -209,7 +220,7 @@ class ExamReadinessService
             ->join('students', 'student_enrollments.student_id', '=', 'students.id')
             ->join('class_sections', 'student_enrollments.class_section_id', '=', 'class_sections.id')
             ->whereIn('student_enrollments.class_section_id', $sections->pluck('id'))
-            ->where('student_enrollments.status', 'active')
+            ->whereIn('student_enrollments.id', $this->inTerm())
             ->whereNotExists(function ($query) use ($sequences) {
                 $query->select(DB::raw(1))
                     ->from('marks')
@@ -240,14 +251,14 @@ class ExamReadinessService
             return ['enrolled' => 0, 'generated' => 0, 'published' => 0];
         }
 
-        $enrolled = DB::table('student_enrollments')
+        $enrolled = StudentEnrollment::inTerm($this->term)
             ->whereIn('class_section_id', $sections->pluck('id'))
-            ->where('status', 'active')
             ->count();
 
         $base = TermResult::query()
             ->where('term_results.term_id', $termId)
             ->join('student_enrollments', 'term_results.student_enrollment_id', '=', 'student_enrollments.id')
+            ->where('student_enrollments.academic_session_id', AcademicSession::current()?->id)
             ->whereIn('student_enrollments.class_section_id', $sections->pluck('id'));
 
         return [
@@ -364,7 +375,7 @@ class ExamReadinessService
         return DB::table('student_subjects')
             ->join('student_enrollments', 'student_subjects.student_enrollment_id', '=', 'student_enrollments.id')
             ->whereIn('student_enrollments.class_section_id', $sections->pluck('id'))
-            ->where('student_enrollments.status', 'active')
+            ->whereIn('student_enrollments.id', $this->inTerm())
             ->count();
     }
 

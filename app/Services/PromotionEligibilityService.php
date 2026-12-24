@@ -31,22 +31,17 @@ class PromotionEligibilityService
      */
     public function forClass(int $classSectionId, int $sessionId, array $statuses = ['active']): Collection
     {
-        $studentIds = StudentEnrollment::where('class_section_id', $classSectionId)
-            ->where('academic_session_id', $sessionId)
-            ->distinct()->pluck('student_id');
-
         // One enrollment per student per term, and moving to the next term
         // completes the one before: a pupil is where their LATEST enrolment of
         // the year says, in this class and with one of these statuses. Judging
         // by any row let a pupil who left in the last term onto the year's
         // roll through an earlier, completed term (round 4, A7).
-        return StudentEnrollment::whereIn('student_id', $studentIds)
+        return StudentEnrollment::where('class_section_id', $classSectionId)
             ->where('academic_session_id', $sessionId)
+            ->latestOfYear()
+            ->whereIn('status', $statuses)
             ->with('student:id,student_id,first_name,last_name')
             ->get()
-            ->groupBy('student_id')
-            ->map(fn (Collection $rows) => $rows->sortByDesc('term_id')->first())
-            ->filter(fn ($latest) => (int) $latest->class_section_id === $classSectionId && in_array($latest->status, $statuses, true))
             ->map(fn ($latest) => $this->assess($latest, $sessionId))
             ->values();
     }

@@ -478,4 +478,52 @@ class ResultsControlTest extends TestCase
         $this->assertEquals($withEnglish, (float) $this->cardOf($this->ben)->term_average, 'the published cards still count English');
     }
 
+    /** Before the cards go out, a correction goes through: the averages wait for the other subject. */
+    public function test_an_unpublished_class_can_be_corrected_while_another_subject_is_out(): void
+    {
+        $maths = $this->approvedSheet();
+        $english = $this->englishSheet('approved', [16, 10]);
+        $this->cards();
+        $average = (float) $this->cardOf($this->ann)->term_average;
+        app(\App\Services\MarksWorkflowService::class)->apply($english, 'returned', 'Two scripts not counted.');
+
+        $this->post(route('admin.marks.correct', $maths), ['enrollment_id' => $this->ann->id, 'score' => 12, 'reason' => 'Script re-marked: question 4 had not been added in.'])
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'English (First Sequence, returned)'));
+        $this->assertEquals(12, (float) Mark::where('student_enrollment_id', $this->ann->id)->where('subject_id', $this->maths->id)->sole()->score);
+        $this->assertEquals($average, (float) $this->cardOf($this->ann)->term_average, 'not recalculated without English');
+        $this->assertStringContainsString('Maths mark corrected', $this->cardOf($this->ann)->marks_changed_reason);
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('error');
+    }
+
+    /** A pupil gone after the calculation: every rank is of another class. Their old card must not hold the class back. */
+    public function test_a_pupil_who_leaves_or_changes_class_marks_the_cards_out_of_date(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+        app(\App\Services\StudentExitService::class)->record($this->ben->student, 'withdrawn', '2026-12-01', 'Moved town');
+
+        $this->assertStringContainsString('left the class', $this->cardOf($this->ann)->marks_changed_reason);
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('error', fn ($m) => str_contains($m, 'left the class'));
+        $this->cards();
+        $this->assertSame(1, (int) $this->cardOf($this->ann)->class_rank);
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('success');
+        $this->assertFalse((bool) $this->cardOf($this->ben)->is_published, 'worked out for a class he is no longer in');
+    }
+
+    public function test_a_class_change_marks_both_classes_but_not_cards_already_published(): void
+    {
+        $other = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->section->form_id, 'section' => 'B', 'name' => 'Form 1B', 'max_students' => 40, 'is_active' => true]);
+        $this->approvedSheet();
+        $this->cards();
+        $form = ['first_name' => 'Ben', 'last_name' => 'TEST', 'date_of_birth' => '2014-01-01', 'gender' => 'female', 'status' => 'active', 'emergency_contact_name' => 'Mami', 'emergency_contact_phone' => '677000111', 'residence_type' => 'day'];
+        $this->put(route('admin.students.update', $this->ben->student_id), $form + ['class_section_id' => $other->id])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('changed class', $this->cardOf($this->ann)->marks_changed_reason);
+        $this->assertStringContainsString('changed class', $this->cardOf($this->ben)->marks_changed_reason);
+
+        $this->cards();
+        TermResult::where('student_enrollment_id', $this->ann->id)->update(['is_published' => true]);
+        $this->put(route('admin.students.update', $this->ben->student_id), $form + ['class_section_id' => $this->section->id])->assertSessionHasNoErrors();
+        $this->assertNull($this->cardOf($this->ann)->marks_changed_at, 'what the parents were told stands');
+    }
 }

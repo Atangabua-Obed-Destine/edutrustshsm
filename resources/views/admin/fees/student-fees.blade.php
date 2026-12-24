@@ -9,7 +9,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h2 class="text-xl font-bold text-gray-800">{{ $student->full_name }}</h2>
-            <p class="text-sm text-gray-500">{{ $student->student_id }} &mdash; {{ $enrollment?->classSection?->name ?? __('Not enrolled') }}</p>
+            <p class="text-sm text-gray-500">{{ $student->student_id }} &mdash; {{ $enrollment?->classSection?->name ?? __('Not enrolled') }}{{ $student->hasLeft() ? ' · '.__('Left the school') : '' }}</p>
         </div>
         @if($enrollment)
         <a href="{{ route('admin.payments.create', ['student_id' => $student->id]) }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium transition">

@@ -37,6 +37,15 @@ class AcademicAnalyticsService
     }
 
     /**
+     * Terms are the same rows every year, so a term alone mixes the years:
+     * every figure here is of the current school year (round 4, A5).
+     */
+    private function sessionId(): ?int
+    {
+        return \App\Models\AcademicSession::current()?->id;
+    }
+
+    /**
      * The whole report for one term, optionally narrowed to a form or a class.
      *
      * @return array<string, mixed>
@@ -71,6 +80,7 @@ class AcademicAnalyticsService
         return TermResult::query()
             ->where('term_results.term_id', $termId)
             ->where('term_results.is_published', true)
+            ->whereHas('enrollment', fn ($q) => $q->where('academic_session_id', $this->sessionId()))
             ->whereHas('enrollment.classSection.form', fn ($q) => $q->forCurrentLevel())
             ->when($classSectionId, fn ($q) => $q->whereHas('enrollment', fn ($e) => $e->where('class_section_id', $classSectionId)))
             ->when($formId && ! $classSectionId, fn ($q) => $q->whereHas('enrollment.classSection', fn ($c) => $c->where('form_id', $formId)))
@@ -329,6 +339,7 @@ class AcademicAnalyticsService
             ->where('term_results.term_id', $previousTerm->id)
             ->where('term_results.is_published', true)
             ->join('student_enrollments', 'term_results.student_enrollment_id', '=', 'student_enrollments.id')
+            ->where('student_enrollments.academic_session_id', $this->sessionId())
             ->whereIn('student_enrollments.student_id', $studentIds)
             ->pluck('term_results.term_average', 'student_enrollments.student_id')
             ->map(fn ($v) => (float) $v)
@@ -357,6 +368,7 @@ class AcademicAnalyticsService
             ->where('marks.status', 'published')
             ->where('marks.is_absent', false)
             ->join('student_enrollments', 'marks.student_enrollment_id', '=', 'student_enrollments.id')
+            ->where('student_enrollments.academic_session_id', $this->sessionId())
             ->join('class_sections', 'student_enrollments.class_section_id', '=', 'class_sections.id')
             ->when($classSectionId, fn ($q) => $q->where('student_enrollments.class_section_id', $classSectionId))
             ->when($formId && ! $classSectionId, fn ($q) => $q->where('class_sections.form_id', $formId))
@@ -382,6 +394,7 @@ class AcademicAnalyticsService
                 ->where('term_results.term_id', $term->id)
                 ->where('term_results.is_published', true)
                 ->join('student_enrollments', 'term_results.student_enrollment_id', '=', 'student_enrollments.id')
+                ->where('student_enrollments.academic_session_id', $this->sessionId())
                 ->join('class_sections', 'student_enrollments.class_section_id', '=', 'class_sections.id')
                 ->when($classSectionId, fn ($q) => $q->where('student_enrollments.class_section_id', $classSectionId))
                 ->when($formId && ! $classSectionId, fn ($q) => $q->where('class_sections.form_id', $formId))
@@ -406,7 +419,7 @@ class AcademicAnalyticsService
     {
         $enrollments = DB::table('student_enrollments')
             ->join('class_sections', 'student_enrollments.class_section_id', '=', 'class_sections.id')
-            ->where('student_enrollments.status', 'active')
+            ->whereIn('student_enrollments.id', \App\Models\StudentEnrollment::inTerm(Term::findOrFail($termId))->select('student_enrollments.id'))
             ->when($classSectionId, fn ($q) => $q->where('student_enrollments.class_section_id', $classSectionId))
             ->when($formId && ! $classSectionId, fn ($q) => $q->where('class_sections.form_id', $formId))
             ->count();
@@ -415,6 +428,7 @@ class AcademicAnalyticsService
             ->where('term_results.term_id', $termId)
             ->where('term_results.is_published', true)
             ->join('student_enrollments', 'term_results.student_enrollment_id', '=', 'student_enrollments.id')
+            ->where('student_enrollments.academic_session_id', $this->sessionId())
             ->join('class_sections', 'student_enrollments.class_section_id', '=', 'class_sections.id')
             ->when($classSectionId, fn ($q) => $q->where('student_enrollments.class_section_id', $classSectionId))
             ->when($formId && ! $classSectionId, fn ($q) => $q->where('class_sections.form_id', $formId))

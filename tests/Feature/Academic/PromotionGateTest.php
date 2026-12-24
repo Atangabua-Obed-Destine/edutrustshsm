@@ -401,7 +401,7 @@ class PromotionGateTest extends TestCase
 
         $error = session('error');
         $this->assertStringContainsString('Money has been received', $error);
-        $this->assertStringContainsString('Report cards exist', $error);
+        $this->assertStringContainsString('report cards', $error);
         $this->assertSame('promoted', $enrollment->fresh()->status);
         $this->assertSame(1, StudentEnrollment::where('academic_session_id', $this->nextSession->id)->count());
         $this->assertSame(1, StudentFee::where('student_enrollment_id', $new->id)->count());
@@ -505,5 +505,25 @@ class PromotionGateTest extends TestCase
             'original_amount' => 60000, 'discount_amount' => 0, 'waiver_amount' => 0, 'net_amount' => 60000,
             'paid_amount' => $paid, 'balance' => 60000 - $paid, 'status' => $paid > 0 ? 'partial' : 'unpaid',
         ]);
+    }
+
+    public function test_an_undo_never_deletes_a_receipt_taken_in_the_new_year(): void
+    {
+        $enrollment = $this->student('Abi', 'MAIN0040', [1 => 13.0, 2 => 14.0]);
+        $this->process([$this->promote($enrollment)])->assertSessionHasNoErrors();
+        $new = StudentEnrollment::where('academic_session_id', $this->nextSession->id)->sole();
+        $this->nextYearFee($new, 0);
+        // Last year's arrears, paid at the counter in the new year: the
+        // receipt sits on the new enrolment and settles none of its fees.
+        $arrears = $this->nextYearFee($enrollment, 0);
+        $receipt = app(\App\Services\PaymentRecorder::class)->record([
+            'student_enrollment_id' => $new->id, 'amount' => 60000, 'payment_method' => 'cash',
+            'payment_date' => now()->toDateString(), 'target_fee_id' => $arrears->id,
+        ]);
+
+        $this->post(route('admin.promotion.undo', $enrollment), ['reason' => 'Ticked the wrong pupil'])->assertSessionHas('error');
+
+        $this->assertNotNull($receipt->fresh(), 'the receipt must survive');
+        $this->assertSame('promoted', $enrollment->fresh()->status);
     }
 }

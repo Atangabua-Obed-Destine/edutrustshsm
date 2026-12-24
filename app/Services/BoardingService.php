@@ -7,6 +7,7 @@ use App\Models\BoardingAllocation;
 use App\Models\BoardingHouse;
 use App\Models\BoardingRoom;
 use App\Models\Student;
+use App\Models\StudentEnrollment;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 class BoardingService
 {
     /**
-     * This year's boarders: pupils whose latest active enrolment in the
+     * This year's boarders: pupils whose latest enrolment in the
      * current year says they board. Half-boarders eat at school but go home.
      *
      * @return Collection<int, object{student_id: int, enrollment_id: int, class: ?string}>
@@ -36,11 +37,7 @@ class BoardingService
             return collect();
         }
 
-        $latest = DB::table('student_enrollments')
-            ->where('academic_session_id', $session->id)
-            ->where('status', 'active')
-            ->groupBy('student_id')
-            ->selectRaw('MAX(id) as id');
+        $latest = StudentEnrollment::onRoll($session->id)->select('student_enrollments.id');
 
         return DB::table('student_enrollments as se')
             ->joinSub($latest, 'latest', 'latest.id', '=', 'se.id')

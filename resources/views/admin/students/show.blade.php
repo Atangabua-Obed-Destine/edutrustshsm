@@ -155,6 +155,7 @@
             @else
             <p class="text-sm text-gray-400 italic">{{ __('Not enrolled in the current academic session.') }}</p>
             @endif
+            <div class="mt-3">@include('admin.students._next-place')</div>
         </div>
     </div>
 

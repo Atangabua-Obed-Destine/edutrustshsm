@@ -71,9 +71,17 @@ class StudentExitService
             ]);
 
             // The part that takes them off the lists.
-            StudentEnrollment::where('student_id', $student->id)
-                ->where('status', 'active')
-                ->update(['status' => self::ENROLMENT_STATUS[$type] ?? 'withdrawn']);
+            $open = StudentEnrollment::where('student_id', $student->id)->where('status', 'active')->get();
+            StudentEnrollment::whereIn('id', $open->pluck('id'))->update(['status' => self::ENROLMENT_STATUS[$type] ?? 'withdrawn']);
+
+            // Ranks worked out with them in the class are no longer the class's.
+            // Someone who graduates finished the year and keeps their rank.
+            if ($type !== self::GRADUATED) {
+                foreach ($open as $enrollment) {
+                    \App\Support\ResultsOutOfDate::rosterChanged((int) $enrollment->class_section_id, $enrollment->academic_session_id, $enrollment->term_id,
+                        __(':name left the class', ['name' => $student->full_name]));
+                }
+            }
 
             // And out of the boarding house: a pupil who has left holds no bed.
             app(BoardingService::class)->release($student, __('Left the school'), $date);
@@ -105,7 +113,7 @@ class StudentExitService
     /** Whether this pupil has left, by any route. */
     public function hasLeft(Student $student): bool
     {
-        return in_array($student->status, [self::GRADUATED, self::WITHDRAWN, self::EXPELLED], true);
+        return $student->hasLeft();
     }
 
     /**

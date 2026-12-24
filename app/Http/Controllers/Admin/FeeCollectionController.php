@@ -62,6 +62,20 @@ class FeeCollectionController extends Controller implements HasMiddleware
         if ($request->has('form_id') || $request->has('session_id')) {
             $loaded = true;
 
+            $inClass = function ($q) use ($sessionId, $formId, $streamId, $sectionId) {
+                if ($sessionId) {
+                    $q->where('academic_session_id', $sessionId);
+                }
+                if ($sectionId) {
+                    $q->where('class_section_id', $sectionId);
+                } elseif ($formId) {
+                    $q->whereHas('classSection', fn ($cs) => $cs->where('form_id', $formId));
+                }
+                if ($streamId) {
+                    $q->where('stream_id', $streamId);
+                }
+            };
+
             $query = StudentFee::with([
                     'enrollment.student',
                     'enrollment.classSection',
@@ -71,20 +85,11 @@ class FeeCollectionController extends Controller implements HasMiddleware
                     'allocations.payment',
                     'paymentPlan.installments',
                 ])
-                ->whereHas('enrollment', function ($q) use ($sessionId, $formId, $streamId, $sectionId) {
-                    $q->where('status', 'active');
-                    if ($sessionId) {
-                        $q->where('academic_session_id', $sessionId);
-                    }
-                    if ($sectionId) {
-                        $q->where('class_section_id', $sectionId);
-                    } elseif ($formId) {
-                        $q->whereHas('classSection', fn ($cs) => $cs->where('form_id', $formId));
-                    }
-                    if ($streamId) {
-                        $q->where('stream_id', $streamId);
-                    }
-                });
+                // The year's roll, decided or not, and whoever left the
+                // class still owing: a debt does not leave with the pupil.
+                ->whereHas('enrollment', $inClass)
+                ->where(fn ($q) => $q->where('balance', '>', 0)
+                    ->orWhereHas('enrollment', fn ($q) => $q->whereIn('status', StudentEnrollment::YEAR_ROLL_STATUSES)));
 
             if ($categoryId) {
                 $query->where('fee_category_id', $categoryId);
@@ -100,12 +105,15 @@ class FeeCollectionController extends Controller implements HasMiddleware
 
             // What these pupils left unpaid in earlier years is collected at
             // the same counter: it sits beside this year's fees, marked.
-            if ($sessionId && $studentFees->isNotEmpty()) {
+            // Asked of the class, not of the fees found above: a pupil billed
+            // nothing yet this year still owes last year's.
+            if ($sessionId) {
+                $earlier = AcademicSession::where('start_date', '<', AcademicSession::whereKey($sessionId)->value('start_date'))->select('id');
                 $arrears = StudentFee::with($query->getEagerLoads())
                     ->where('balance', '>', 0)
                     ->whereHas('enrollment', fn ($q) => $q
-                        ->whereIn('student_id', $studentFees->pluck('enrollment.student_id')->unique())
-                        ->where('academic_session_id', '!=', $sessionId))
+                        ->whereIn('student_id', StudentEnrollment::query()->tap($inClass)->select('student_id'))
+                        ->whereIn('academic_session_id', $earlier))
                     ->when($categoryId, fn ($q) => $q->where('fee_category_id', $categoryId))
                     ->when($status, fn ($q) => $q->where('status', $status))
                     ->get();
@@ -274,14 +282,11 @@ class FeeCollectionController extends Controller implements HasMiddleware
     /**
      * The enrolment a payment is recorded on. An arrear from last year is
      * paid on the enrolment the pupil is on now, so the receipt carries this
-     * year's class.
+     * year's class: never the place already made for next year.
      */
     private function payingEnrollmentId(StudentFee $studentFee): int
     {
-        return StudentEnrollment::where('student_id', $studentFee->enrollment?->student_id)
-            ->where('status', 'active')
-            ->orderByDesc('id')
-            ->value('id') ?? $studentFee->student_enrollment_id;
+        return $studentFee->enrollment?->student?->payingEnrollment()?->id ?? $studentFee->student_enrollment_id;
     }
 
     /**

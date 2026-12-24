@@ -108,8 +108,7 @@ class FeeQuickAssignController extends Controller implements HasMiddleware
         }
 
         $enrollments = StudentEnrollment::with(['student', 'classSection.form', 'stream'])
-            ->where('academic_session_id', $currentSession->id)
-            ->where('status', 'active')
+            ->onRoll($currentSession->id)
             ->whereHas('student', fn ($q) => \App\Support\Search::apply($q, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']))
             ->limit(15)
             ->get();

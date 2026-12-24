@@ -235,7 +235,8 @@ class ReportCardController extends Controller implements HasMiddleware
 
         $count = TermResult::where('term_id', $request->term_id)
             ->whereHas('enrollment', fn ($q) => $q->where('class_section_id', $request->class_section_id)
-                ->where('academic_session_id', $sessionId))
+                ->where('academic_session_id', $sessionId)
+                ->whereIn('status', \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES))
             ->update(['is_published' => true]);
 
         AuditLog::log('published', 'report-cards', null, null, [
@@ -252,7 +253,10 @@ class ReportCardController extends Controller implements HasMiddleware
      */
     private function whyResultsAreStale(int $classSectionId, int $termId, int $sessionId): ?string
     {
-        $enrolments = \App\Models\StudentEnrollment::where('class_section_id', $classSectionId)->where('academic_session_id', $sessionId)->pluck('id');
+        // Pupils still of the class: one who left is not calculated again, and
+        // their old card would keep the class from ever being published.
+        $enrolments = \App\Models\StudentEnrollment::where('class_section_id', $classSectionId)->where('academic_session_id', $sessionId)
+            ->whereIn('status', \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES)->pluck('id');
         // The cards about to be published; published ones are left alone.
         $cards = TermResult::where('term_id', $termId)->whereIn('student_enrollment_id', $enrolments)
             ->where('is_published', false)
@@ -487,8 +491,7 @@ class ReportCardController extends Controller implements HasMiddleware
         $scope = app(\App\Services\TeachingScope::class);
 
         $enrollments = \App\Models\StudentEnrollment::with('student')
-            ->where('class_section_id', $section->id)->where('academic_session_id', $session->id)
-            ->where('status', 'active')->get()
+            ->where('class_section_id', $section->id)->inTerm($term, $session->id)->get()
             ->sortBy(fn ($e) => $e->student->last_name.' '.$e->student->first_name)->values();
 
         $results = TermResult::whereIn('student_enrollment_id', $enrollments->pluck('id'))->where('term_id', $term->id)->get()->keyBy('student_enrollment_id');
@@ -523,8 +526,10 @@ class ReportCardController extends Controller implements HasMiddleware
             'remarks.*.principal_remark' => ['nullable', 'string', 'max:500'],
         ]);
 
+        // The enrolment that term's card hangs on, and no other: remarks saved
+        // on a later one made a second, empty card (round 4, A9).
         $enrollmentIds = \App\Models\StudentEnrollment::where('class_section_id', $section->id)
-            ->where('academic_session_id', $session->id)->pluck('id')->flip();
+            ->inTerm($term, $session->id)->pluck('id')->flip();
 
         $saved = 0;
         DB::transaction(function () use ($data, $enrollmentIds, $term, $isHead, &$saved) {
@@ -589,7 +594,7 @@ class ReportCardController extends Controller implements HasMiddleware
             ->join('subjects', 'subjects.id', '=', 'ss.subject_id')
             ->where('se.class_section_id', $sectionId)->where('se.term_id', $termId)
             ->where('se.academic_session_id', \App\Models\AcademicSession::current()?->id)
-            ->whereIn('se.status', ['active', 'completed'])->where('subjects.is_active', true)
+            ->whereIn('se.status', \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES)->where('subjects.is_active', true)
             ->distinct()->pluck('subjects.name', 'subjects.id');
         if ($subjects->isEmpty()) {
             $subjects = $section->curriculum()->pluck('name', 'id');

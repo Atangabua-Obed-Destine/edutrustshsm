@@ -101,8 +101,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
 
         if ($currentSession) {
             $enrollments = StudentEnrollment::with(['student', 'classSection.form'])
-                ->where('academic_session_id', $currentSession->id)
-                ->where('status', 'active')
+                ->onRoll($currentSession->id)
                 ->get()
                 ->sortBy(fn ($e) => $e->student->last_name);
         }

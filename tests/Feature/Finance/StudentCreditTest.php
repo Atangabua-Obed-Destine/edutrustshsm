@@ -296,4 +296,73 @@ class StudentCreditTest extends TestCase
 
         $this->assertEquals(3000, (float) StudentCredit::firstOrFail()->balance);
     }
+
+    // ── Round 4, M1: credit belongs to the pupil, not to one enrolment ──
+
+    /** The pupil moves up: a new enrolment in a new year. */
+    private function promoted(): StudentEnrollment
+    {
+        $next = AcademicSession::create([
+            'branch_id' => $this->branch->id, 'name' => '2026/2027',
+            'start_date' => '2026-09-01', 'end_date' => '2027-07-31',
+            'status' => 'upcoming', 'is_current' => false,
+        ]);
+        $this->enrollment->update(['status' => 'promoted']);
+
+        return $this->enrollment = StudentEnrollment::create([
+            'branch_id' => $this->branch->id, 'student_id' => $this->enrollment->student_id,
+            'academic_session_id' => $next->id, 'term_id' => $this->enrollment->term_id,
+            'class_section_id' => $this->enrollment->class_section_id, 'residence_type' => 'day',
+            'enrollment_date' => '2026-09-01', 'status' => 'active',
+        ]);
+    }
+
+    public function test_credit_from_last_year_pays_this_years_fees(): void
+    {
+        $this->fee(10000);
+        $this->pay(15000);
+        $old = $this->enrollment;
+        $this->promoted();
+        $new = $this->fee(8000);
+
+        $this->assertEquals(5000, StudentCredit::availableFor($this->enrollment->id));
+
+        // From the credit list, which posts the enrolment the credit was made on.
+        $this->post(route('admin.student-credits.apply'), ['student_enrollment_id' => $old->id, 'reviewed' => 1])
+            ->assertSessionHas('success');
+
+        $this->assertEquals(3000, (float) $new->fresh()->balance);
+        $this->assertEquals(0, (float) StudentCredit::sole()->balance);
+    }
+
+    public function test_reversing_a_credit_receipt_gives_the_credit_back_after_promotion(): void
+    {
+        $this->fee(10000);
+        $this->pay(15000);
+        $this->fee(4000);
+        $applied = app(StudentCreditService::class)->apply($this->enrollment);
+        $this->promoted();
+        // The credit row now sits on another enrolment than the receipt.
+        StudentCredit::query()->update(['student_enrollment_id' => $this->enrollment->id]);
+
+        app(\App\Services\PaymentReversalService::class)->reverse($applied, 'Applied to the wrong fee');
+
+        $this->assertEquals(5000, (float) StudentCredit::sole()->balance);
+        $this->assertEquals(0, (float) StudentCredit::sole()->used_amount);
+    }
+
+    public function test_another_pupils_credit_is_never_used(): void
+    {
+        $this->fee(10000);
+        $this->pay(15000);
+        $other = Student::create([
+            'branch_id' => $this->branch->id, 'student_id' => 'MAIN0002', 'first_name' => 'Ola', 'last_name' => 'Other',
+            'date_of_birth' => '2012-01-01', 'gender' => 'female', 'status' => 'active', 'admission_date' => '2025-09-01',
+        ]);
+        $theirs = $this->enrollment->replicate();
+        $theirs->student_id = $other->id;
+        $theirs->save();
+
+        $this->assertEquals(0, StudentCredit::availableFor($theirs->id));
+    }
 }

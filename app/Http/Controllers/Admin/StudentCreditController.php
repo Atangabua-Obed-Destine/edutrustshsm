@@ -57,8 +57,8 @@ class StudentCreditController extends Controller implements HasMiddleware
             'credits' => $credits,
             'list' => $list,
             'totalAvailable' => (float) StudentCredit::where('balance', '>', 0)->sum('balance'),
-            'studentsHolding' => StudentCredit::where('balance', '>', 0)
-                ->distinct('student_enrollment_id')->count('student_enrollment_id'),
+            'studentsHolding' => StudentEnrollment::whereIn('id', StudentCredit::where('balance', '>', 0)->select('student_enrollment_id'))
+                ->distinct()->count('student_id'),
             'pendingRefunds' => StudentCreditRefund::whereIn('status', [
                 StudentCreditRefund::STATUS_REQUESTED, StudentCreditRefund::STATUS_APPROVED,
             ])->count(),

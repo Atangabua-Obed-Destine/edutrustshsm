@@ -137,12 +137,12 @@ class MarksController extends Controller implements HasMiddleware
                 StudentEnrollment::syncCoreSubjectsForClass($classSectionId, $sessionId);
 
                 // Get enrolled students who have this subject
-                // Include active + completed (students who progressed to next term but took exams in this one)
+                // Everyone who was in class that term, moved on or promoted since
                 $enrollments = StudentEnrollment::with('student')
                     ->where('class_section_id', $classSectionId)
                     ->where('academic_session_id', $sessionId)
                     ->where('term_id', $termId)
-                    ->whereIn('status', ['active', 'completed'])
+                    ->whereIn('status', StudentEnrollment::YEAR_ROLL_STATUSES)
                     ->whereHas('studentSubjects', fn ($q) => $q->where('subject_id', $subjectId))
                     ->get()
                     ->sortBy(fn ($e) => $e->student->last_name . ' ' . $e->student->first_name)
@@ -582,6 +582,11 @@ class MarksController extends Controller implements HasMiddleware
             'old' => MarkCorrection::describe($correction->old_score, $correction->old_absent),
             'new' => MarkCorrection::describe($correction->new_score, $correction->new_absent),
         ];
+
+        if ($corrections->waitingFor !== null) {
+            return back()->with('success', __('Mark corrected: :old → :new.', $change))
+                ->with('warning', __('The report cards are not recalculated yet: :list not approved. Generate them again once they are.', ['list' => $corrections->waitingFor]));
+        }
 
         return back()->with('success', $corrections->recalculatedTerms > 0
             ? __('Mark corrected: :old → :new. The report cards have been recalculated.', $change)

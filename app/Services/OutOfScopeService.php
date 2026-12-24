@@ -184,9 +184,7 @@ class OutOfScopeService
         return Student::query()
             ->join('student_enrollments', function ($join) {
                 $join->on('student_enrollments.student_id', '=', 'students.id')
-                    ->where('student_enrollments.status', 'active')
-                    ->whereIn('student_enrollments.academic_session_id', fn ($q) => $q
-                        ->select('id')->from('academic_sessions')->where('is_current', true));
+                    ->whereIn('student_enrollments.id', \App\Models\StudentEnrollment::onRoll()->select('student_enrollments.id'));
             })
             ->join('class_sections', 'class_sections.id', '=', 'student_enrollments.class_section_id')
             ->join('forms', 'forms.id', '=', 'class_sections.form_id')

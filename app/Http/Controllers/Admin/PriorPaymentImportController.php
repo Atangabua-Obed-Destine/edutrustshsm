@@ -114,8 +114,7 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
 
                 $student = $matricule !== '' ? Student::where('student_id', $matricule)->first() : null;
                 $enrollment = $student
-                    ? StudentEnrollment::where('student_id', $student->id)->where('academic_session_id', $session->id)
-                        ->where('status', 'active')->latest('id')->first()
+                    ? StudentEnrollment::where('student_id', $student->id)->onRoll($session->id)->first()
                     : null;
                 if (! $student) {
                     $problems[] = __('no pupil has matricule ":value"', ['value' => $matricule]);

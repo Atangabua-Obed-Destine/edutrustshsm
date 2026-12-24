@@ -93,12 +93,16 @@ class PaymentController extends Controller implements HasMiddleware
         if ($studentId = $request->input('student_id')) {
             $student = Student::find($studentId);
             if ($student) {
-                $enrollment = $student->currentEnrollment;
+                // This year's enrolment, decided or not; for a pupil who left,
+                // the last one: what they owe is still owed. Earlier years'
+                // debts are paid first, so they are shown first.
+                $enrollment = $student->payingEnrollment();
                 if ($enrollment) {
-                    $fees = StudentFee::with('feeCategory')
-                        ->where('student_enrollment_id', $enrollment->id)
+                    $fees = StudentFee::with(['feeCategory', 'enrollment.academicSession'])
+                        ->owedOn($enrollment)
                         ->where('balance', '>', 0)
-                        ->get();
+                        ->get()
+                        ->sortBy(fn ($fee) => [$fee->enrollment?->academicSession?->start_date, $fee->id])->values();
                 }
             }
         }
@@ -191,8 +195,7 @@ class PaymentController extends Controller implements HasMiddleware
      */
     public function studentFees(Student $student)
     {
-        $student->load(['currentEnrollment.classSection.form']);
-        $enrollment = $student->currentEnrollment;
+        $enrollment = $student->payingEnrollment()?->load('classSection.form');
 
         $fees = $enrollment
             ? StudentFee::with('feeCategory')->where('student_enrollment_id', $enrollment->id)->get()

@@ -101,6 +101,10 @@
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
             <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Current Enrollment') }}</h3>
             <p class="text-sm text-gray-500 mb-3">{{ __('Session') }}: <strong>{{ $currentSession->name }}</strong></p>
+            @if($student->currentEnrollment->closedReason())
+                <p class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-enrolment-closed>{{ $student->currentEnrollment->closedReason() }}</p>
+            @endif
+            @error('class_section_id') <p class="mb-3 text-sm text-red-600">{{ $message }}</p> @enderror
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Class') }}</label>

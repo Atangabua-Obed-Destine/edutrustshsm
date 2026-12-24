@@ -256,7 +256,7 @@ class PaymentReversalService
     {
         $remaining = (float) $payment->amount;
 
-        $credits = StudentCredit::where('student_enrollment_id', $payment->student_enrollment_id)
+        $credits = StudentCredit::ofPupil($payment->student_enrollment_id)
             ->where('used_amount', '>', 0)
             ->orderByDesc('id')
             ->lockForUpdate()
@@ -273,6 +273,13 @@ class PaymentReversalService
             $credit->recomputeBalance()->save();
 
             $remaining = round($remaining - $back, 2);
+        }
+
+        // Never reverse the receipt and lose the family's credit with it.
+        if ($remaining >= 0.01) {
+            throw new RuntimeException(__('Not reversed: :amount FCFA of the credit this receipt used cannot be found to give back.', [
+                'amount' => number_format($remaining, 0, ',', ' '),
+            ]));
         }
     }
 

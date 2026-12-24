@@ -85,9 +85,8 @@ class ClassListController extends Controller implements HasMiddleware
         $session = AcademicSession::current();
 
         $enrollments = StudentEnrollment::with('student.guardian')
-            ->where('academic_session_id', $session?->id)
             ->where('class_section_id', $section->id)
-            ->where('status', 'active')
+            ->onRoll($session?->id)
             ->get();
 
         // A repeater sat in this same level in an earlier year.

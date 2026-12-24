@@ -20,7 +20,8 @@ class ParentPaymentController extends Controller
         // Per-child assigned fees (mirrors the admin assignment-history breakdown).
         $feesByChild = [];
         foreach ($children as $child) {
-            $enrollment = $child->currentEnrollment;
+            // The year that owes: a debt does not go away when the child leaves.
+            $enrollment = $child->payingEnrollment();
             if (! $enrollment) {
                 continue;
             }
@@ -70,8 +71,8 @@ class ParentPaymentController extends Controller
 
         if ($studentId = $request->query('student_id')) {
             $selectedStudent = $children->firstWhere('id', (int) $studentId);
-            if ($selectedStudent && $selectedStudent->currentEnrollment) {
-                $fees = StudentFee::owedOn($selectedStudent->currentEnrollment)
+            if ($selectedStudent && ($owing = $selectedStudent->payingEnrollment())) {
+                $fees = StudentFee::owedOn($owing)
                     ->where('balance', '>', 0)
                     ->with(['feeCategory', 'enrollment.academicSession'])
                     ->get();
@@ -103,7 +104,7 @@ class ParentPaymentController extends Controller
 
         // Security: the student must belong to this guardian.
         $student = ParentContext::authorizeStudent((int) $validated['student_id']);
-        $enrollment = $student->currentEnrollment;
+        $enrollment = $student->payingEnrollment();
 
         if (! $enrollment) {
             return back()->with('error', __('This student has no active enrollment to pay against.'))->withInput();

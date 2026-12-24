@@ -256,6 +256,9 @@
                             <div>
                                 <span style="font-weight: 600; color: #1e293b; font-size: 0.83rem;">{{ $student->full_name ?? '—' }}</span>
                                 <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 1px;">{{ $classSection->name ?? '' }}</div>
+                                @if($student?->hasLeft())
+                                    <span data-left-school style="display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 9999px; font-size: 0.68rem; font-weight: 600; background: #fef3c7; color: #92400e;">{{ __('Left the school') }}</span>
+                                @endif
                             </div>
                         </td>
                         <td style="padding: 12px 14px;">

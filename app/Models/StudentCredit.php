@@ -56,10 +56,22 @@ class StudentCredit extends Model
         return $query->where('balance', '>', 0);
     }
 
-    /** Credit still available to an enrollment. */
+    /**
+     * Every credit of the pupil this enrolment belongs to, whichever term or
+     * year it was made in. Credit is the family's money: looked up by one
+     * enrolment, it was out of reach once the pupil moved up (round 4, M1).
+     */
+    public function scopeOfPupil($query, int $enrollmentId)
+    {
+        $studentId = StudentEnrollment::whereKey($enrollmentId)->value('student_id');
+
+        return $query->whereIn('student_enrollment_id', StudentEnrollment::where('student_id', $studentId)->select('id'));
+    }
+
+    /** Credit still available to the pupil of an enrollment. */
     public static function availableFor(int $enrollmentId): float
     {
-        return (float) static::where('student_enrollment_id', $enrollmentId)
+        return (float) static::ofPupil($enrollmentId)
             ->where('balance', '>', 0)
             ->sum('balance');
     }

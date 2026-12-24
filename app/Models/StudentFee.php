@@ -74,7 +74,11 @@ class StudentFee extends Model
     {
         return $query->where('balance', '>', 0)
             ->whereHas('enrollment', fn ($q) => $q->where('student_id', $studentId)
-                ->when($currentSessionId, fn ($q) => $q->where('academic_session_id', '!=', $currentSessionId)));
+                // Earlier years only: next year's fees, billed when the pupil
+                // is promoted in June, are not a debt yet.
+                ->when($currentSessionId, fn ($q) => $q->whereIn('academic_session_id', AcademicSession::where(
+                    'start_date', '<', AcademicSession::whereKey($currentSessionId)->value('start_date')
+                )->select('id'))));
     }
 
     /** This enrolment's fees and the pupil's arrears from other years. */

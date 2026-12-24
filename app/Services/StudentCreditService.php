@@ -31,15 +31,21 @@ class StudentCreditService
      */
     public function apply(StudentEnrollment $enrollment, ?int $targetFeeId = null, ?float $amount = null): Payment
     {
+        // The receipt goes on the enrolment the pupil is on now, even when
+        // the credit was made on an earlier one.
+        $enrollment = $enrollment->student?->payingEnrollment() ?? $enrollment;
+
         $available = StudentCredit::availableFor($enrollment->id);
 
         if ($available < 0.01) {
             throw new RuntimeException(__('This student has no credit available.'));
         }
 
-        $outstanding = (float) StudentFee::where('student_enrollment_id', $enrollment->id)
-            ->where('balance', '>', 0)
-            ->sum('balance');
+        // All the pupil owes, any year: the recorder settles the same fees.
+        $outstanding = (float) StudentFee::whereIn(
+            'student_enrollment_id',
+            StudentEnrollment::where('student_id', $enrollment->student_id)->select('id')
+        )->where('balance', '>', 0)->sum('balance');
 
         if ($outstanding < 0.01) {
             throw new RuntimeException(__('This student has no outstanding fees to apply credit to.'));
@@ -79,7 +85,7 @@ class StudentCreditService
     {
         $remaining = $amount;
 
-        $credits = StudentCredit::where('student_enrollment_id', $enrollmentId)
+        $credits = StudentCredit::ofPupil($enrollmentId)
             ->available()
             ->orderBy('id')
             ->get();

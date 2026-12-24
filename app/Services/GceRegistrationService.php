@@ -39,8 +39,7 @@ class GceRegistrationService
         $registered = $session->candidates()->pluck('student_id');
 
         return StudentEnrollment::query()
-            ->where('academic_session_id', $session->academic_session_id)
-            ->whereIn('status', ['active', 'completed'])
+            ->onRoll((int) $session->academic_session_id)
             ->whereHas('classSection', fn ($q) => $q->whereIn('form_id', $formIds))
             ->when($classSectionId, fn ($q) => $q->where('class_section_id', $classSectionId))
             ->whereNotIn('student_id', $registered)

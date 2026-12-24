@@ -21,7 +21,7 @@ class ParentDashboardController extends Controller
         // Per-child fee snapshot (outstanding balance across all fees of the current enrollment).
         $feeSnapshots = [];
         foreach ($children as $child) {
-            $enrollment = $child->currentEnrollment;
+            $enrollment = $child->payingEnrollment();
             $balance = 0;
             $netTotal = 0;
             $paidTotal = 0;

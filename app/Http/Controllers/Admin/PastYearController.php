@@ -77,7 +77,7 @@ class PastYearController extends Controller implements HasMiddleware
             ->whereHas('form', fn ($f) => $f->forCurrentLevel())->get()
             ->sortBy(fn ($s) => [$s->form->display_order, $s->name])->values();
 
-        $pupilsNow = StudentEnrollment::where('academic_session_id', $current?->id)->where('status', 'active')
+        $pupilsNow = StudentEnrollment::onRoll($current?->id)
             ->get(['student_id', 'class_section_id'])->unique('student_id')->groupBy('class_section_id');
         $placed = StudentEnrollment::where('academic_session_id', $year->id)->distinct()->pluck('student_id')->flip();
 

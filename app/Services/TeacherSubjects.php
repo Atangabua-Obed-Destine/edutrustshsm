@@ -38,8 +38,7 @@ class TeacherSubjects
         foreach ($this->scope->myClasses($user) as $class) {
             $section = $class['section'];
             $pupils = StudentEnrollment::where('class_section_id', $section->id)
-                ->when($session, fn ($q) => $q->where('academic_session_id', $session->id))
-                ->where('status', 'active')->distinct()->count('student_id');
+                ->onRoll($session?->id)->count();
 
             // A nursery class is assessed by competence, by its class teacher:
             // one card for the class rather than one per subject.
@@ -50,8 +49,7 @@ class TeacherSubjects
                 $done = 0;
                 if ($term) {
                     $enrolments = StudentEnrollment::where('class_section_id', $section->id)
-                        ->when($session, fn ($q) => $q->where('academic_session_id', $session->id))
-                        ->where('status', 'active')->pluck('id');
+                        ->inTerm($term, $session?->id)->pluck('id');
                     $total = app(NurseryAssessmentService::class)->competencesFor($section->form)->sum(fn ($a) => $a->competences->count());
                     $done = $total > 0 ? NurseryAssessment::whereIn('student_enrollment_id', $enrolments)->where('term_id', $term->id)
                         ->selectRaw('student_enrollment_id, count(*) n')->groupBy('student_enrollment_id')->get()->where('n', '>=', $total)->count() : 0;

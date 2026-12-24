@@ -57,8 +57,7 @@ class IdCardController extends Controller implements HasMiddleware
         $selectedIds = $request->input('selected', []);
 
         if ($sessionId && ($formId || $classSectionId || $search)) {
-            $query = StudentEnrollment::where('academic_session_id', $sessionId)
-                ->where('status', 'active')
+            $query = StudentEnrollment::onRoll((int) $sessionId)
                 ->with(['student', 'classSection.form', 'stream', 'academicSession']);
 
             if ($classSectionId) {

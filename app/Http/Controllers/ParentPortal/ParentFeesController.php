@@ -12,7 +12,7 @@ class ParentFeesController extends Controller
     public function index(int $student)
     {
         $studentModel = ParentContext::authorizeStudent($student);
-        $enrollment = $studentModel->currentEnrollment;
+        $enrollment = $studentModel->payingEnrollment();
 
         $fees = collect();
         $totals = ['net' => 0, 'paid' => 0, 'balance' => 0];

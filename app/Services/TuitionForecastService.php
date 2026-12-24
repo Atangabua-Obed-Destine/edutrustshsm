@@ -51,8 +51,7 @@ class TuitionForecastService
         // Pupils per form, active this year.
         $pupilsByForm = DB::table('student_enrollments as se')
             ->join('class_sections as cs', 'cs.id', '=', 'se.class_section_id')
-            ->where('se.academic_session_id', $session->id)
-            ->where('se.status', 'active')
+            ->whereIn('se.id', \App\Models\StudentEnrollment::onRoll($session->id)->select('student_enrollments.id'))
             ->selectRaw('cs.form_id, COUNT(*) as n')
             ->groupBy('cs.form_id')
             ->pluck('n', 'form_id');

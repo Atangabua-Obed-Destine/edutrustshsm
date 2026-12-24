@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Every change that alters what a card would say sets the flag on the cards
  * already calculated: a subject approved, returned or unpublished, a mark
- * corrected, a subject added or dropped, the sequences of a term changed.
+ * corrected, a subject added or dropped, the sequences of a term changed, a
+ * pupil gone from the class or moved into it.
  * Calculating the cards again clears it; publishing refuses while it is set.
  * A year recorded from paper is never touched.
  */
@@ -29,6 +30,20 @@ class ResultsOutOfDate
             TermResult::whereHas('enrollment', fn ($q) => $q->where('class_section_id', $classSectionId)
                 ->when($sessionId, fn ($q) => $q->where('academic_session_id', $sessionId)))
                 ->when($termIds !== null, fn ($q) => $q->whereIn('term_id', $termIds)),
+            $reason
+        );
+    }
+
+    /**
+     * The class changed under cards not yet published: a pupil left, or moved
+     * in or out, so every rank and class average is of another class. Cards
+     * already with the parents say what was proclaimed, and stand.
+     */
+    public static function rosterChanged(int $classSectionId, ?int $sessionId, ?int $termId, string $reason): int
+    {
+        return self::stamp(
+            TermResult::where('is_published', false)->when($termId, fn ($q) => $q->where('term_id', $termId))
+                ->whereHas('enrollment', fn ($q) => $q->where('class_section_id', $classSectionId)->where('academic_session_id', $sessionId)),
             $reason
         );
     }

@@ -51,7 +51,7 @@ class AttendanceController extends Controller implements HasMiddleware
             abort_unless($scope->canUseSection(auth()->user(), (int) $classSectionId), 403);
             $selectedClass = ClassSection::with('form')->find($classSectionId);
             $enrollments = StudentEnrollment::where('class_section_id', $classSectionId)
-                ->where('status', 'active')
+                ->onRoll()
                 ->with('student')
                 ->get()
                 ->sortBy(fn ($e) => $e->student->last_name . ' ' . $e->student->first_name);
@@ -81,9 +81,10 @@ class AttendanceController extends Controller implements HasMiddleware
         abort_unless(app(\App\Services\TeachingScope::class)->canUseSection(auth()->user(), (int) $request->input('class_section_id')), 403);
 
         // The register is for one class: every pupil in it must be in that class.
-        $foreign = StudentEnrollment::whereIn('id', array_keys($request->input('attendance')))
-            ->where('class_section_id', '!=', $request->input('class_section_id'))->exists();
-        if ($foreign) {
+        // and on this year's roll, not in a place made for next year.
+        $ids = array_keys($request->input('attendance'));
+        $ours = StudentEnrollment::whereIn('id', $ids)->where('class_section_id', $request->input('class_section_id'))->onRoll()->count();
+        if ($ours !== count($ids)) {
             return back()->with('error', __('Some of these pupils are not in this class. Reload the page and try again.'));
         }
 
@@ -129,7 +130,7 @@ class AttendanceController extends Controller implements HasMiddleware
             $selectedClass = ClassSection::with('form')->find($classSectionId);
 
             $enrollments = StudentEnrollment::where('class_section_id', $classSectionId)
-                ->where('status', 'active')
+                ->onRoll()
                 ->with('student')
                 ->get()
                 ->sortBy(fn ($e) => $e->student->last_name . ' ' . $e->student->first_name);

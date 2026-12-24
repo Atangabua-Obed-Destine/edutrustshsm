@@ -141,8 +141,7 @@ class NurseryAssessmentService
 
         $enrollments = StudentEnrollment::query()
             ->where('class_section_id', $classSection->id)
-            ->where('academic_session_id', $sessionId)
-            ->where('status', 'active')
+            ->inTerm($term, $sessionId)
             ->with('student')
             ->get()
             ->sortBy(fn ($e) => $e->student->last_name.' '.$e->student->first_name)

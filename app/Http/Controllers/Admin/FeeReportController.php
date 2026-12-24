@@ -128,10 +128,11 @@ class FeeReportController extends Controller implements HasMiddleware
 
         // Defaulters (students with outstanding balance)
         $defaulters = StudentFee::with(['enrollment.student', 'enrollment.classSection.form'])
-            ->whereHas('enrollment', fn ($q) => $inScope($q)->where('status', 'active'))
+            // Whoever owes, pupils who left included (round 4, M3).
+            ->whereHas('enrollment', $inScope)
             ->where('balance', '>', 0)
             ->get()
-            ->groupBy('student_enrollment_id')
+            ->groupBy('enrollment.student_id')
             ->map(function ($fees) {
                 $first = $fees->first();
 
@@ -265,9 +266,9 @@ class FeeReportController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [__('Class'), __('Matricule'), __('Name'), __('Parent / Guardian'), __('Phone'), __('Total Fees'), __('Paid'), __('Arrears from earlier years'), __('Balance')]);
+            fputcsv($out, [__('Class'), __('Matricule'), __('Name'), __('Parent / Guardian'), __('Phone'), __('Total Fees'), __('Paid'), __('Arrears from earlier years'), __('Balance'), __('Left the school')]);
             foreach ($rows as $r) {
-                fputcsv($out, [$r['class'], $r['matricule'], $r['name'], $r['parent'], $r['phone'], $r['fees'], $r['paid'], $r['arrears'], $r['balance']]);
+                fputcsv($out, [$r['class'], $r['matricule'], $r['name'], $r['parent'], $r['phone'], $r['fees'], $r['paid'], $r['arrears'], $r['balance'], $r['left'] ? __('Yes') : '']);
             }
             fclose($out);
         }, 'defaulters-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -283,34 +284,36 @@ class FeeReportController extends Controller implements HasMiddleware
             ->whereHas('form', fn ($f) => $f->forCurrentLevel())->get()
             ->sortBy(fn ($s) => [$s->form->display_order, $s->name])->values();
 
-        // Every pupil in class this year, then what each owes: this year's
-        // fees and whatever is left unpaid from earlier years. A pupil who
-        // cleared this year but still owes last year's fees is a defaulter.
-        $enrollments = \App\Models\StudentEnrollment::with(['student.guardian', 'classSection.form'])
-            ->where('academic_session_id', $session?->id)->where('status', 'active')
-            ->whereHas('classSection.form', fn ($f) => $f->forCurrentLevel())
-            ->when($sectionId, fn ($q) => $q->where('class_section_id', $sectionId))
-            ->get();
-
-        $thisYear = StudentFee::whereIn('student_enrollment_id', $enrollments->pluck('id'))
-            ->get(['student_enrollment_id', 'net_amount', 'paid_amount', 'balance'])
-            ->groupBy('student_enrollment_id');
-        $arrears = StudentFee::query()
+        // From the debts, not from the class lists: this year's fees and
+        // whatever is unpaid from earlier years, whoever owes it. A pupil who
+        // cleared this year but owes last year's is on the list, and so is one
+        // who left owing (round 4, M3). Next year's fees are not due yet.
+        $sessions = AcademicSession::where('start_date', '<=', $session?->start_date)->select('id');
+        $debts = StudentFee::query()
             ->join('student_enrollments as se', 'se.id', '=', 'student_fees.student_enrollment_id')
-            ->whereIn('se.student_id', $enrollments->pluck('student_id'))
-            ->where('se.academic_session_id', '!=', $session?->id)
-            ->where('student_fees.balance', '>', 0)
-            ->groupBy('se.student_id')
-            ->selectRaw('se.student_id, SUM(student_fees.balance) as owed')
-            ->pluck('owed', 'se.student_id');
+            ->whereIn('se.academic_session_id', $sessions)
+            ->groupBy('se.student_id', 'se.academic_session_id')
+            ->selectRaw('se.student_id, se.academic_session_id, SUM(student_fees.net_amount) as net, SUM(student_fees.paid_amount) as paid, SUM(CASE WHEN student_fees.balance > 0 THEN student_fees.balance ELSE 0 END) as owed')
+            ->get()->groupBy('student_id')
+            ->filter(fn ($years) => (float) $years->sum('owed') > 0);
 
-        $rows = $enrollments
-            ->filter(fn ($e) => (float) ($thisYear[$e->id] ?? collect())->sum('balance') + (float) ($arrears[$e->student_id] ?? 0) > 0)
-            ->map(function ($e) use ($thisYear, $arrears) {
+        // The class to look for them in: this year's, or the last one they had.
+        $places = \App\Models\StudentEnrollment::with(['student.guardian', 'classSection.form', 'academicSession'])
+            ->latestOfYear()
+            ->whereIn('academic_session_id', $sessions)
+            ->whereIn('student_id', \App\Models\StudentEnrollment::whereIn('id', StudentFee::where('balance', '>', 0)->select('student_enrollment_id'))->select('student_id'))
+            ->get()
+            ->sortByDesc(fn ($e) => $e->academicSession?->start_date)->unique('student_id')
+            ->filter(fn ($e) => $debts->has($e->student_id)
+                && $e->classSection?->form?->school_level === \App\Support\LevelContext::current()
+                && (! $sectionId || (int) $e->class_section_id === $sectionId));
+
+        $rows = $places
+            ->map(function ($e) use ($debts, $session) {
                 $s = $e->student;
                 $g = $s?->guardian;
-                $all = $thisYear[$e->id] ?? collect();
-                $old = (float) ($arrears[$e->student_id] ?? 0);
+                $now = $debts[$e->student_id]->where('academic_session_id', $session?->id);
+                $old = (float) $debts[$e->student_id]->where('academic_session_id', '!=', $session?->id)->sum('owed');
 
                 return [
                     'order' => [$e->classSection?->form?->display_order ?? 0, $e->classSection?->name, $s?->last_name, $s?->first_name],
@@ -319,10 +322,13 @@ class FeeReportController extends Controller implements HasMiddleware
                     'name' => trim(($s?->last_name ?? '').' '.($s?->first_name ?? '')),
                     'parent' => $g?->guardian_name ?: $g?->mother_name ?: $g?->father_name ?: $g?->emergency_contact_name,
                     'phone' => $g?->guardian_phone ?: $g?->mother_phone ?: $g?->father_phone ?: $g?->emergency_contact_phone,
-                    'fees' => (float) $all->sum('net_amount'),
-                    'paid' => (float) $all->sum('paid_amount'),
+                    'fees' => (float) $now->sum('net'),
+                    'paid' => (float) $now->sum('paid'),
                     'arrears' => $old,
-                    'balance' => (float) $all->sum('balance') + $old,
+                    'balance' => (float) $now->sum('owed') + $old,
+                    'left' => $s?->hasLeft() || ! in_array($e->status, \App\Models\StudentEnrollment::YEAR_ROLL_STATUSES, true),
+                    // Their last class, when they are in none this year.
+                    'last_year' => (int) $e->academic_session_id === (int) $session?->id ? null : $e->academicSession?->name,
                 ];
             })
             ->sortBy('order')

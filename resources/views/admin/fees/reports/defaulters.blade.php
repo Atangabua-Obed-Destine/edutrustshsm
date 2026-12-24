@@ -18,7 +18,7 @@
     <div class="no-print flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
         <div>
             <h2 class="text-lg font-semibold text-gray-800">{{ __('Fee Defaulters') }}</h2>
-            <p class="text-sm text-gray-500 mt-0.5">{{ __('Every pupil who still owes this year, class by class, with a number to call.') }}</p>
+            <p class="text-sm text-gray-500 mt-0.5">{{ __('Everyone who still owes, class by class, with a number to call. Pupils who left are marked.') }}</p>
         </div>
         <form method="GET" class="flex flex-wrap items-end gap-2">
             <div>
@@ -76,7 +76,10 @@
                         @foreach($pupils as $i => $r)
                             <tr>
                                 <td class="px-4 py-2 text-gray-400">{{ $i + 1 }}</td>
-                                <td class="px-4 py-2"><span class="font-medium text-gray-800">{{ $r['name'] }}</span> <span class="block text-xs text-gray-400">{{ $r['matricule'] }}</span></td>
+                                <td class="px-4 py-2"><span class="font-medium text-gray-800">{{ $r['name'] }}</span> <span class="block text-xs text-gray-400">{{ $r['matricule'] }}</span>
+                                    @if($r['left'])<span class="block text-xs text-amber-700" data-left-school>{{ __('Left the school') }}</span>@endif
+                                    @if($r['last_year'])<span class="block text-xs text-gray-500">{{ __('last here in :year', ['year' => $r['last_year']]) }}</span>@endif
+                                </td>
                                 <td class="px-4 py-2 text-gray-700">{{ $r['parent'] ?: '—' }}</td>
                                 <td class="px-4 py-2 whitespace-nowrap">@if($r['phone'])<a href="tel:{{ preg_replace('/\s+/', '', $r['phone']) }}" class="text-teal-700">{{ $r['phone'] }}</a>@else — @endif</td>
                                 <td class="px-4 py-2 text-right tabular-nums">{{ format_amount($r['fees']) }}</td>

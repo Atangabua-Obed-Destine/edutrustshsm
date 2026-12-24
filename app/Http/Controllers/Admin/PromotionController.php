@@ -120,8 +120,7 @@ class PromotionController extends Controller implements HasMiddleware
             $undo = app(\App\Services\PromotionUndo::class);
             $decidedPupils = StudentEnrollment::with(['student', 'academicSession'])
                 ->where('class_section_id', $classSectionId)->where('academic_session_id', $fromSessionId)
-                ->whereIn('status', ['promoted', 'repeated', 'completed'])->get()
-                ->groupBy('student_id')->map(fn ($rows) => $rows->sortByDesc('term_id')->first())
+                ->latestOfYear()->whereIn('status', ['promoted', 'repeated', 'completed'])->get()
                 ->each(fn ($e) => $e->decision_word = $undo->decision($e))
                 ->filter(fn ($e) => $e->decision_word !== null)->values();
         }
@@ -138,14 +137,26 @@ class PromotionController extends Controller implements HasMiddleware
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:300']], ['reason.required' => __('Say why the decision is undone.')]);
         try {
-            $undo->undo($enrollment, $data['reason']);
+            $papers = $undo->undo($enrollment, $data['reason']) === 'graduated'
+                ? \App\Models\IssuedDocument::where('student_id', $enrollment->student_id)
+                    ->where('type', \App\Models\IssuedDocument::LEAVING_CERTIFICATE)->orderBy('id')->pluck('serial')->implode(', ')
+                : '';
         } catch (\RuntimeException $e) {
             return back()->with('error', __('Not undone: :why', ['why' => $e->getMessage()]));
         }
 
-        return back()->with('success', __(':name is back to awaiting a decision in :year.', [
+        $back = back()->with('success', __(':name is back to awaiting a decision in :year.', [
             'name' => $this->name($enrollment), 'year' => $enrollment->academicSession?->name,
         ]));
+
+        // Undoing a graduation does not bring back a paper already handed out.
+        if ($papers) {
+            $back->with('warning', __('A leaving certificate (:serial) was issued to :name. Take it back: it says the pupil has left.', [
+                'serial' => $papers, 'name' => $this->name($enrollment),
+            ]));
+        }
+
+        return $back;
     }
 
     public function process(Request $request)
