@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Services\Backup;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\ExecutableFinder;
+
+/**
+ * The database written to one SQL file and read back from it, with the tools
+ * that come with MySQL and MariaDB. The password goes to them in a file that
+ * is removed straight after, never on the command line.
+ */
+class DatabaseDump
+{
+    /** Write the whole database to $file. */
+    public function write(string $file): void
+    {
+        $db = $this->connection();
+
+        $this->run($db, $this->tool('mysqldump', 'mariadb-dump'), [
+            // One moment of the database, without locking anybody out.
+            '--single-transaction', '--quick', '--skip-lock-tables',
+            '--no-tablespaces', '--hex-blob', '--default-character-set=utf8mb4',
+            '--result-file='.$file, $db['database'],
+        ]);
+
+        // mysqldump signs off when it reached the end. A disk that filled up
+        // or a lost connection leaves a file without it.
+        if (! is_file($file) || ! str_contains($this->tail($file), 'Dump completed')) {
+            throw new BackupFailed(__('The copy of the database stopped before the end.'));
+        }
+    }
+
+    /** Read $file into $database. */
+    public function load(string $file, string $database): void
+    {
+        $db = $this->connection();
+        $sql = fopen($file, 'rb');
+        try {
+            $this->run($db, $this->tool('mysql', 'mariadb'), ['--default-character-set=utf8mb4', $database], $sql);
+        } finally {
+            is_resource($sql) && fclose($sql);
+        }
+    }
+
+    /**
+     * Rows in each table of a database.
+     *
+     * @return array<string, int>
+     */
+    public function rows(?string $database = null): array
+    {
+        $database ??= $this->connection()['database'];
+        $rows = [];
+        foreach (DB::select('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY table_name', [$database, 'BASE TABLE']) as $table) {
+            $rows[$table->name] = (int) DB::selectOne('SELECT COUNT(*) AS n FROM '.$this->quoted($database).'.'.$this->quoted($table->name))->n;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Read $file into a database made for the purpose, count what came back,
+     * and remove that database again. The school's own is not touched.
+     *
+     * @return array<string, int>
+     *
+     * @throws CannotTry when this computer does not allow a second database
+     */
+    public function tryOut(string $file): array
+    {
+        $trial = 'edutrust_restore_test_'.Str::lower(Str::random(8));
+        try {
+            DB::statement('CREATE DATABASE '.$this->quoted($trial).' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        } catch (\Throwable) {
+            throw new CannotTry(__('The database user of EduTrust may not make a second database, so this backup cannot be tried out here.'));
+        }
+
+        try {
+            $this->load($file, $trial);
+
+            return $this->rows($trial);
+        } finally {
+            DB::statement('DROP DATABASE IF EXISTS '.$this->quoted($trial));
+        }
+    }
+
+    /** @return array<string, mixed> */
+    protected function connection(): array
+    {
+        $db = DB::connection()->getConfig();
+        if (! in_array($db['driver'] ?? '', ['mysql', 'mariadb'], true)) {
+            throw new BackupFailed(__('Backups are made for MySQL and MariaDB only.'));
+        }
+
+        return $db;
+    }
+
+    /** @param  resource|null  $input */
+    private function run(array $db, string $tool, array $arguments, $input = null): void
+    {
+        $login = tempnam($this->scratch(), 'my');
+        @chmod($login, 0600);
+        $value = fn ($v) => '"'.str_replace('\\', '\\\\', (string) $v).'"';
+        $lines = ['[client]', 'user='.$value($db['username'] ?? ''), 'password='.$value($db['password'] ?? '')];
+        if (! empty($db['unix_socket'])) {
+            $lines[] = 'socket='.$value($db['unix_socket']);
+        } else {
+            $lines[] = 'host='.$value($db['host'] ?? '127.0.0.1');
+            $lines[] = 'port='.(int) ($db['port'] ?? 3306);
+        }
+
+        try {
+            file_put_contents($login, implode("\n", $lines)."\n");
+            $process = Process::timeout(60 * (int) config('backup.timeout_minutes', 60));
+            if ($input) {
+                $process = $process->input($input);
+            }
+            $result = $process->run([$tool, '--defaults-extra-file='.$login, ...$arguments]);
+        } finally {
+            @unlink($login);
+        }
+
+        if (! $result->successful()) {
+            throw new BackupFailed(__('The database tool answered: :answer', ['answer' => Str::limit(trim($result->errorOutput()) ?: 'exit '.$result->exitCode(), 300)]));
+        }
+    }
+
+    /** The program that comes with the database, wherever this computer has it. */
+    protected function tool(string ...$names): string
+    {
+        $folders = array_filter([
+            config('backup.mysql_bin'),
+            // XAMPP: php\php.exe or apache\bin\httpd.exe beside mysql\bin.
+            dirname(PHP_BINARY, 2).'/mysql/bin',
+            dirname(PHP_BINARY, 3).'/mysql/bin',
+            PHP_OS_FAMILY === 'Windows' ? 'C:/xampp/mysql/bin' : null,
+        ]);
+        $end = PHP_OS_FAMILY === 'Windows' ? '.exe' : '';
+
+        foreach ($folders as $folder) {
+            foreach ($names as $name) {
+                if (@is_file($path = rtrim($folder, '/\\').DIRECTORY_SEPARATOR.$name.$end)) {
+                    return $path;
+                }
+            }
+        }
+        foreach ($names as $name) {
+            if ($path = (new ExecutableFinder)->find($name)) {
+                return $path;
+            }
+        }
+
+        throw new BackupFailed(__('The program :name, which comes with MySQL, was not found on this computer. Put the folder it is in as MYSQL_BIN in the .env file.', ['name' => $names[0]]));
+    }
+
+    private function scratch(): string
+    {
+        $folder = storage_path('app/tmp');
+        is_dir($folder) || @mkdir($folder, 0775, true);
+
+        return $folder;
+    }
+
+    private function tail(string $file): string
+    {
+        $handle = fopen($file, 'rb');
+        fseek($handle, -min(400, filesize($file)), SEEK_END);
+        $tail = (string) fread($handle, 400);
+        fclose($handle);
+
+        return $tail;
+    }
+
+    private function quoted(string $name): string
+    {
+        return '`'.str_replace('`', '``', $name).'`';
+    }
+}

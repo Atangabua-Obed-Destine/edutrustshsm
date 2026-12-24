@@ -69,7 +69,7 @@ class EdutrustPayController extends Controller
             'reporting' => $resolver->configured()->isNotEmpty(),
             'scheduler' => SchedulerPulse::state(),
             'schedulerSeen' => SchedulerPulse::lastSeen(),
-            'schedulerSetup' => $this->schedulerSetup(),
+            'schedulerSetup' => SchedulerPulse::setup(),
             'sending' => $branches->mapWithKeys(fn ($b) => [$b->id => $this->sendingFor((int) $b->id)]),
         ]);
     }
@@ -267,55 +267,6 @@ class EdutrustPayController extends Controller
         }
 
         return 'HTTP '.$item->last_status_code.': '.mb_substr((string) ($said ?: $item->last_response), 0, 300);
-    }
-
-    /**
-     * How to start the scheduler on this computer, with its real paths.
-     */
-    private function schedulerSetup(): array
-    {
-        $windows = PHP_OS_FAMILY === 'Windows';
-        $php = $this->phpPath($windows);
-        $base = base_path();
-
-        return [
-            'windows' => $windows,
-            'command' => $windows
-                ? 'schtasks /Create /SC MINUTE /MO 1 /RU SYSTEM /TN "EdutrustPay scheduler ('.basename($base).')" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"'
-                : '* * * * * cd '.$base.' && '.$php.' artisan schedule:run >> /dev/null 2>&1',
-        ];
-    }
-
-    private function phpPath(bool $windows): string
-    {
-        $binary = (string) PHP_BINARY;
-        $name = strtolower(basename($binary));
-
-        if ($name === 'php' || $name === 'php.exe') {
-            return $binary;
-        }
-
-        // On LiteSpeed (lsphp, as on Hostinger) or CGI hosting, PHP_BINARY is
-        // the web server's PHP. Cron needs the command-line php, which those
-        // hosts install beside it; open_basedir often hides it from is_file(),
-        // so for lsphp it is named without looking.
-        if ($binary !== '' && preg_match('/^(lsphp|php-cgi)/', $name)) {
-            $sibling = dirname($binary).DIRECTORY_SEPARATOR.($windows ? 'php.exe' : 'php');
-
-            if (str_starts_with($name, 'lsphp') || @is_file($sibling)) {
-                return $sibling;
-            }
-        }
-
-        // Under Apache or PHP-FPM, PHP_BINARY is the web server, not php.
-        $ini = php_ini_loaded_file();
-        $candidate = $ini ? dirname($ini).DIRECTORY_SEPARATOR.($windows ? 'php.exe' : 'php') : null;
-
-        if ($candidate && is_file($candidate)) {
-            return $candidate;
-        }
-
-        return $windows ? 'php.exe' : 'php';
     }
 
     public function update(Request $request, Branch $branch)

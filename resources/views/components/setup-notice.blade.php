@@ -4,9 +4,22 @@
     // it is quiet when everything is set.
     $show = auth()->user()?->can('school-settings.view');
     $report = $show ? app(\App\Services\ConfigurationHealthService::class)->report() : null;
-    $items = $report ? array_merge($report['errors'], $report['warnings']) : [];
-    $broken = $report['summary']['errors'] ?? 0;
+    // The backup is not a setting: it gets a line of its own.
+    $isBackup = fn ($item) => $item['category'] === __('Backups');
+    $backup = collect($report ? array_merge($report['errors'], $report['warnings']) : [])->first($isBackup);
+    $lost = $backup && collect($report['errors'])->contains($isBackup);
+    $items = $report ? collect($report['errors'])->concat($report['warnings'])->reject($isBackup)->values()->all() : [];
+    $broken = ($report['summary']['errors'] ?? 0) - ($lost ? 1 : 0);
 @endphp
+@if($backup)
+<div class="{{ $lost ? 'bg-red-50 border-red-200 text-red-900' : 'bg-amber-50 border-amber-200 text-amber-900' }} border rounded-xl px-4 py-3 text-sm flex flex-wrap items-baseline gap-x-2" role="status">
+    <span class="font-semibold">{{ $backup['title'] }}</span>
+    <span>{{ $backup['message'] }}</span>
+    @if($backup['link'])
+        <a href="{{ $backup['link'] }}" class="underline underline-offset-2 font-medium whitespace-nowrap">{{ $backup['action'] }}</a>
+    @endif
+</div>
+@endif
 @if($show && count($items) > 0)
 <div class="{{ $broken > 0 ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200' }} border rounded-xl px-4 py-3" role="status">
     <div class="flex flex-col sm:flex-row sm:items-start gap-3">

@@ -321,6 +321,14 @@ Route::middleware('auth')->group(function () {
 
         // Branch management (owner / super_admin only)
         Route::middleware('role:super_admin')->group(function () {
+            // A backup holds everything about everybody.
+            Route::controller(\App\Http\Controllers\Admin\BackupController::class)->prefix('backups')->name('backups.')->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::put('/', 'update')->name('update');
+                Route::post('{name}/test', 'test')->name('test');
+                Route::get('{name}/download', 'download')->name('download');
+            });
             Route::get('branches', [\App\Http\Controllers\Admin\BranchController::class, 'index'])->name('branches.index');
             Route::post('branches', [\App\Http\Controllers\Admin\BranchController::class, 'store'])->name('branches.store');
             Route::put('branches/{branch}', [\App\Http\Controllers\Admin\BranchController::class, 'update'])->name('branches.update');

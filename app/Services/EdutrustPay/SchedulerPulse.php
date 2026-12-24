@@ -58,4 +58,55 @@ class SchedulerPulse
 
         return $seen->gt(now()->subMinutes(self::STALE_AFTER_MINUTES)) ? 'running' : 'stopped';
     }
+
+    /**
+     * How to start the scheduler on this computer, with its real paths.
+     *
+     * @return array{windows: bool, command: string}
+     */
+    public static function setup(): array
+    {
+        $windows = PHP_OS_FAMILY === 'Windows';
+        $php = self::phpPath($windows);
+        $base = base_path();
+
+        return [
+            'windows' => $windows,
+            'command' => $windows
+                ? 'schtasks /Create /SC MINUTE /MO 1 /RU SYSTEM /TN "EdutrustPay scheduler ('.basename($base).')" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"'
+                : '* * * * * cd '.$base.' && '.$php.' artisan schedule:run >> /dev/null 2>&1',
+        ];
+    }
+
+    private static function phpPath(bool $windows): string
+    {
+        $binary = (string) PHP_BINARY;
+        $name = strtolower(basename($binary));
+
+        if ($name === 'php' || $name === 'php.exe') {
+            return $binary;
+        }
+
+        // On LiteSpeed (lsphp, as on Hostinger) or CGI hosting, PHP_BINARY is
+        // the web server's PHP. Cron needs the command-line php, which those
+        // hosts install beside it; open_basedir often hides it from is_file(),
+        // so for lsphp it is named without looking.
+        if ($binary !== '' && preg_match('/^(lsphp|php-cgi)/', $name)) {
+            $sibling = dirname($binary).DIRECTORY_SEPARATOR.($windows ? 'php.exe' : 'php');
+
+            if (str_starts_with($name, 'lsphp') || @is_file($sibling)) {
+                return $sibling;
+            }
+        }
+
+        // Under Apache or PHP-FPM, PHP_BINARY is the web server, not php.
+        $ini = php_ini_loaded_file();
+        $candidate = $ini ? dirname($ini).DIRECTORY_SEPARATOR.($windows ? 'php.exe' : 'php') : null;
+
+        if ($candidate && is_file($candidate)) {
+            return $candidate;
+        }
+
+        return $windows ? 'php.exe' : 'php';
+    }
 }

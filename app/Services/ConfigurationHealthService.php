@@ -50,6 +50,7 @@ class ConfigurationHealthService
     {
         $this->errors = $this->warnings = $this->healthy = [];
 
+        $this->checkBackup();
         $this->checkSession();
         $this->checkTerms();
         $this->checkSequences();
@@ -74,6 +75,22 @@ class ConfigurationHealthService
     }
 
     // ---------------------------------------------------------------- checks
+
+    /** Round 4 review, P1: a school learns that it has no backup before it needs one. */
+    private function checkBackup(): void
+    {
+        $verdict = app(\App\Services\Backup\SchoolBackup::class)->verdict();
+        if ($verdict['level'] === 'ok') {
+            $this->ok('Backups', $verdict['title'], $verdict['message']);
+
+            return;
+        }
+        // Only the super admin can open the screen.
+        $super = (bool) auth()->user()?->isSuperAdmin();
+        $this->{$verdict['level']}('Backups', $verdict['title'],
+            $super ? $verdict['message'] : $verdict['message'].' '.__('Tell the super admin.'),
+            $super ? 'admin.backups.index' : null, __('Open Backups'));
+    }
 
     private function checkSession(): void
     {

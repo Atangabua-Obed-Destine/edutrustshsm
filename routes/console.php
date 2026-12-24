@@ -18,6 +18,15 @@ Artisan::command('inspire', function () {
 |
 */
 
+// The school's backup. Every hour, because an office computer is off at night:
+// the command itself decides whether the day's backup is still to be made, and
+// copies what the second disk missed while it was away. Once a month it also
+// reads a backup back.
+Schedule::command('edutrust:backup --if-due')
+    ->hourly()
+    ->withoutOverlapping(120)
+    ->onOneServer();
+
 // Late-payment penalties. Accrual is a recompute, so a missed day or a double
 // run costs nothing — the figure is derived from the bands, not accumulated.
 Schedule::command('fees:accrue-fines')

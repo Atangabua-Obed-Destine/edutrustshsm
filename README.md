@@ -116,7 +116,7 @@ Only the `public` folder may be served. Everything else in the project folder is
 
 ### Scheduler
 
-Late-fee fines, recurring entries, fee reminders and the EdutrustPay reports all run on the scheduler, which must run every minute.
+The daily backup, late-fee fines, recurring entries, fee reminders and the EdutrustPay reports all run on the scheduler, which must run every minute.
 
 Windows, in an administrator PowerShell:
 
@@ -163,7 +163,23 @@ EduTrust then opens from a desktop or taskbar icon in its own window, without th
 
 ### Backups
 
-EduTrust does not back itself up. Set up a daily copy of the database (`mysqldump`) and of the `storage/app` folder, kept away from the server.
+Once the scheduler runs (see above), EduTrust makes one backup a day: a zip with the database and the uploaded files, in `storage/app/backups`. Sign in as the super admin, open **System Settings → Backups** and:
+
+- choose a **second folder**: a USB disk, a second disk, or a folder that Google Drive or OneDrive sends to the internet. A backup that is only on the server is lost with it.
+- press **Back up now**, then **Try it**, which reads the backup back into a database of its own and counts the rows.
+
+Every backup of the last 14 days is kept, then the last one of each month for a year. The dashboard warns the super admin when backups are late, failed or not copied.
+
+Keep a copy of `.env` somewhere else. It is not in the backups, and without its `APP_KEY` the saved e-mail and EdutrustPay passwords have to be typed again.
+
+To put a backup back, on this computer or on a new one where EduTrust is installed:
+
+```
+php artisan edutrust:restore "E:\EduTrust backups\edutrust_my-school_2026-12-24_160000_1a2b3c4d.zip"
+php artisan migrate --force
+```
+
+It backs up what is there first and asks before replacing it. If `mysqldump` is not found, set `MYSQL_BIN` in `.env` to the folder it is in; `BACKUP_FOLDER` moves the backups of the server elsewhere.
 
 ## 7. Updating a school
 
@@ -180,11 +196,13 @@ php artisan optimize:clear
 
 ## If the super admin is locked out
 
-There is no password reset by email yet. On the server, run this with the account's email and a new password, then ask them to sign in:
+There is no password reset by email yet. On the server, run:
 
 ```
-php artisan tinker --execute="App\Models\User::where('email', 'name@school.com')->firstOrFail()->update(['password' => Hash::make('a-new-password')]);"
+php artisan edutrust:reset-admin
 ```
+
+It gives the account a temporary password, which has to be changed at the first sign-in.
 
 ## For developers
 
