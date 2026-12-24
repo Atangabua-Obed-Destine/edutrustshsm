@@ -149,15 +149,15 @@ class GceRegistrationService
 
         // Counted across branches: the unique index is on (session, number), so
         // a branch-scoped MAX would hand out a number that already exists.
-        $used = GceCandidate::withoutBranchScope()
+        $next = \App\Support\NextNumber::take("candidate:{$session->id}", fn () => GceCandidate::withoutBranchScope()
             ->where('gce_registration_session_id', $session->id)
             ->pluck('candidate_number')
             ->filter()
             ->map(fn ($number) => (int) substr((string) $number, strrpos((string) $number, '-') !== false
                 ? strrpos((string) $number, '-') + 1
-                : 0));
+                : 0))->max());
 
-        return $prefix.str_pad((string) (($used->max() ?? 0) + 1), 4, '0', STR_PAD_LEFT);
+        return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
     /**

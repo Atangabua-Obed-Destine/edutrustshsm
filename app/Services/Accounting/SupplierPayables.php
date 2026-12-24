@@ -905,10 +905,8 @@ class SupplierPayables
     private function nextNumber(string $prefix, string $table, string $date): string
     {
         $head = $prefix.'-'.Carbon::parse($date)->year.'-';
+        $next = \App\Support\NextNumber::take("$table:$head", fn () => \App\Support\NextNumber::highest(DB::table($table), 'number', $head));
 
-        $max = DB::table($table)->where('number', 'like', $head.'%')->lockForUpdate()->pluck('number')
-            ->map(fn ($n) => (int) substr($n, strlen($head)))->max() ?? 0;
-
-        return $head.str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
+        return $head.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 }

@@ -414,7 +414,7 @@ class AdmissionController extends Controller implements HasMiddleware
             ]);
 
             // 2. Generate student ID
-            $studentId = Student::nextMatricule(Batch::lockForUpdate()->findOrFail($validated['batch_id']));
+            $studentId = Student::nextMatricule(Batch::findOrFail($validated['batch_id']));
 
             // 3. Create student from application data
             $student = Student::create([
@@ -466,7 +466,7 @@ class AdmissionController extends Controller implements HasMiddleware
             $enrollment->syncCoreSubjects();
 
             // 5. Update application with final placement & mark enrolled
-            $application->update([
+            $standing->update([
                 'status'      => 'enrolled',
                 'form_id'     => $enrollFormId,
                 'stream_id'   => $enrollStreamId,
@@ -476,7 +476,7 @@ class AdmissionController extends Controller implements HasMiddleware
             ]);
 
             return $student;
-        });
+        }, attempts: 3);
 
         if (! $student) {
             return back()->with('error', __('This application has already been enrolled.'));

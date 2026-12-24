@@ -13,6 +13,7 @@ use App\Models\StudentCredit;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Support\BranchContext;
+use App\Support\NextNumber;
 use App\Support\PaymentReference;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -66,7 +67,7 @@ class PaymentRecorder
                 // All-Branches mode, which would leave the row invisible to
                 // every branch-scoped query afterwards.
                 'branch_id'             => $data['branch_id'] ?? $this->currentBranchId(),
-                'receipt_number'        => $this->nextReceiptNumber(),
+                'receipt_number'        => $this->takeReceiptNumber(),
                 'verify_code'           => Payment::newVerifyCode(),
                 'student_enrollment_id' => $data['student_enrollment_id'],
                 'amount'                => $data['amount'],
@@ -100,7 +101,7 @@ class PaymentRecorder
             $this->creditPaymentAccount($payment, $data['payment_account_id'] ?? null);
 
             return $payment->load('allocations');
-        });
+        }, attempts: 3); // two people each waiting for the other: MySQL undoes one, which starts again
     }
 
     /**
@@ -191,7 +192,7 @@ class PaymentRecorder
     }
 
     /**
-     * Next sequential receipt number.
+     * The next receipt number, for showing; takeReceiptNumber() gives it out.
      *
      * Deliberately queried WITHOUT the branch scope: `payments.receipt_number`
      * carries a global unique index, so taking the max within one branch would
@@ -203,23 +204,24 @@ class PaymentRecorder
     public function nextReceiptNumber(): string
     {
         $prefix = $this->receiptPrefix();
-        $number = fn (?string $receipt) => $receipt === null ? 0 : (int) substr($receipt, strrpos($receipt, '-') + 1);
 
-        // A receipt book that is ahead of the database, for its own prefix.
+        return sprintf('%s-%06d', $prefix, NextNumber::preview("receipt:$prefix", fn () => $this->highestReceipt($prefix)));
+    }
+
+    /** Two cashiers at the same second wait for each other (NextNumber). */
+    private function takeReceiptNumber(): string
+    {
+        $prefix = $this->receiptPrefix();
+
+        return sprintf('%s-%06d', $prefix, NextNumber::take("receipt:$prefix", fn () => $this->highestReceipt($prefix)));
+    }
+
+    /** The highest number used with this prefix, here or in a receipt book that is ahead of the database. */
+    private function highestReceipt(string $prefix): int
+    {
         $book = (string) Setting::get('receipts.continue_after');
-        $next = 1 + max(
-            $number($this->lastReceiptNumber()),
-            str_starts_with($book, "{$prefix}-") ? $number($book) : 0,
-        );
 
-        // Guard against concurrent cashiers landing on the same number.
-        do {
-            $number = sprintf('%s-%06d', $prefix, $next);
-            $taken = Payment::withoutBranchScope()->where('receipt_number', $number)->exists();
-            $next++;
-        } while ($taken);
-
-        return $number;
+        return max(NextNumber::newest(Payment::withoutBranchScope(), 'receipt_number', "$prefix-"), str_starts_with($book, "$prefix-") ? (int) substr($book, strlen("$prefix-")) : 0);
     }
 
     /** The last receipt recorded, or null when there is none. */

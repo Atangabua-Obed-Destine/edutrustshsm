@@ -44,8 +44,8 @@ class IssuedDocument extends Model
      * Enter a paper in the register as it is printed.
      *
      * The serial runs per kind of paper per calendar year: LC-2027-0001,
-     * LC-2027-0002… Taken under a lock on the year's last entry, so two
-     * people printing at once cannot get the same number.
+     * LC-2027-0002… Two people printing at once cannot get the same
+     * number (NextNumber).
      *
      * @param  array<string, string|null>  $details  what the paper says, label => value
      */
@@ -53,17 +53,7 @@ class IssuedDocument extends Model
     {
         return DB::transaction(function () use ($type, $student, $details) {
             $prefix = (self::PREFIX[$type] ?? 'DOC').'-'.now()->year.'-';
-
-            $last = static::withoutBranchScope()
-                ->where('serial', 'like', $prefix.'%')
-                ->orderByDesc('id')
-                ->lockForUpdate()
-                ->value('serial');
-            $next = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
-
-            while (static::withoutBranchScope()->where('serial', $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT))->exists()) {
-                $next++;
-            }
+            $next = \App\Support\NextNumber::take("document:$prefix", fn () => \App\Support\NextNumber::highest(static::withoutBranchScope(), 'serial', $prefix));
 
             return static::create([
                 'branch_id' => $student->branch_id,

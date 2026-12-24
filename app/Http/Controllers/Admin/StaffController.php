@@ -271,8 +271,7 @@ class StaffController extends Controller implements HasMiddleware
     private function generateStaffId(): string
     {
         $prefix = SchoolSetting::current()?->school_code ?: 'STF';
-        $last = User::where('staff_id', 'like', $prefix . '%')->orderByDesc('staff_id')->first();
-        $next = $last ? ((int) preg_replace('/\D/', '', substr($last->staff_id, strlen($prefix)))) + 1 : 1;
+        $next = \App\Support\NextNumber::take("staff:$prefix", fn () => \App\Support\NextNumber::highest(User::withoutGlobalScopes(), 'staff_id', $prefix));
         return $prefix . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 

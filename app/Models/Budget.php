@@ -48,8 +48,7 @@ class Budget extends Model
     {
         $year = now()->year;
         $prefix = "BDG-{$year}-";
-        $last = static::where('budget_code', 'like', $prefix . '%')->orderByDesc('budget_code')->first();
-        $next = $last ? ((int) substr($last->budget_code, strlen($prefix))) + 1 : 1;
+        $next = \App\Support\NextNumber::take("budget:$prefix", fn () => \App\Support\NextNumber::highest(static::withoutGlobalScopes(), 'budget_code', $prefix));
 
         return $prefix . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }

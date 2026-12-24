@@ -42,28 +42,15 @@ class AdmissionApplication extends Model
      * Generate a unique application number: APP-{YEAR}-{5-digit sequence}.
      * The sequence continues from the highest existing number for the current
      * year across ALL branches (numbers must be globally unique — the column is
-     * unique). Loops defensively in the rare event of a race/collision.
+     * unique).
      */
     public static function generateApplicationNumber(): string
     {
         $year = now()->format('Y');
         $prefix = "APP-{$year}-";
+        $next = \App\Support\NextNumber::take("application:$prefix", fn () => \App\Support\NextNumber::highest(static::withoutBranchScope(), 'application_number', $prefix));
 
-        $last = static::withoutBranchScope()
-            ->where('application_number', 'like', $prefix . '%')
-            ->orderByDesc('application_number')
-            ->value('application_number');
-
-        $next = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
-
-        // Guard against collisions (e.g. concurrent submissions).
-        do {
-            $number = $prefix . str_pad((string) $next, 5, '0', STR_PAD_LEFT);
-            $exists = static::withoutBranchScope()->where('application_number', $number)->exists();
-            $next++;
-        } while ($exists);
-
-        return $number;
+        return $prefix.str_pad((string) $next, 5, '0', STR_PAD_LEFT);
     }
 
     /**

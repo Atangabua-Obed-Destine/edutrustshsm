@@ -49,15 +49,15 @@ class AnnouncementMigrationTest extends TestCase
     {
         $branch = Branch::firstOrCreate(['code' => 'MAIN'], ['name' => 'Main', 'is_active' => true]);
 
-        $this->assertSame('NOT-'.now()->year.'-0001', Announcement::nextReference($branch->id));
-
-        Announcement::create([
+        $first = Announcement::create([
             'branch_id' => $branch->id,
             'reference' => Announcement::nextReference($branch->id),
             'title' => 'Term opens', 'body' => 'Monday.',
             'scope' => 'all', 'audience' => 'guardians',
         ]);
 
+        // Asked for, a number is given out: two people never get the same.
+        $this->assertSame('NOT-'.now()->year.'-0001', $first->reference);
         $this->assertSame('NOT-'.now()->year.'-0002', Announcement::nextReference($branch->id));
     }
 }

@@ -88,14 +88,7 @@ class Announcement extends Model
     public static function nextReference(?int $branchId): string
     {
         $prefix = 'NOT-'.now()->year.'-';
-
-        $last = static::withoutBranchScope()
-            ->where('branch_id', $branchId)
-            ->where('reference', 'like', $prefix.'%')
-            ->orderByDesc('reference')
-            ->value('reference');
-
-        $next = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
+        $next = \App\Support\NextNumber::take("notice:{$branchId}:$prefix", fn () => \App\Support\NextNumber::highest(static::withoutBranchScope()->where('branch_id', $branchId), 'reference', $prefix));
 
         return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
