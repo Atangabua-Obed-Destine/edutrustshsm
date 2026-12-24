@@ -34,6 +34,12 @@ class DatabaseDown
             return response()->json(['message' => 'The database is not running. Nothing was saved. / La base de données est arrêtée. Rien n\'a été enregistré.'], 503);
         }
 
-        return response()->view('errors.database', [], 503)->header('Retry-After', '60');
+        // Opening the address of a form shows nothing: go back to its page.
+        $asked = $request->isMethod('GET');
+
+        return response()->view('errors.database', [
+            'again' => $asked ? $request->fullUrl() : (LostSession::cameFrom($request) ?? url('/')),
+            'typed' => ! $asked,
+        ], 503)->header('Retry-After', '60');
     }
 }

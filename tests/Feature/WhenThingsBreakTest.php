@@ -140,4 +140,28 @@ class WhenThingsBreakTest extends TestCase
         $this->getJson(route('session.standing'))->assertOk()->assertJson(['name' => null]);
         $this->actingAs($this->admin)->getJson(route('session.standing'))->assertOk()->assertJson(['name' => 'Ada Admin'])->assertJsonStructure(['token']);
     }
+
+    public function test_the_kept_form_goes_back_to_the_page_it_was_filled_in_on(): void
+    {
+        $typed = ['_token' => 'old', 'marks' => ['12' => ['score' => '14.5']]];
+        $here = ['Sec-Fetch-Site' => 'same-origin'];
+        $page = str_replace('/', '\\/', url('/admin/marks?class_section_id=4'));
+
+        $this->lost('/admin/marks/save', $typed, $here + ['Referer' => url('/admin/marks?class_section_id=4')])->assertStatus(419)->assertSee($page, false)->assertSee('history.replaceState', false);
+        // The page of another site is not one to go back to.
+        $this->lost('/admin/marks/save', $typed, $here + ['Referer' => 'https://evil.example/admin/marks'])->assertStatus(419)->assertDontSee('evil.example');
+    }
+
+    public function test_try_again_on_the_database_page_opens_a_page(): void
+    {
+        $this->withoutDatabase(function () {
+            $this->get('/login?a=1')->assertStatus(503)->assertSee('href="'.url('/login?a=1').'"', false)->assertDontSee('Back arrow');
+            $this->post('/login', ['email' => 'x@example.test', 'password' => 'x'], ['Referer' => url('/login')])->assertStatus(503)->assertSee('href="'.url('/login').'"', false)->assertSee('Back arrow')->assertSee('flèche Retour');
+        });
+    }
+
+    public function test_the_address_of_a_form_says_what_it_is_when_opened(): void
+    {
+        $this->get('/admin/marks/save')->assertStatus(405)->assertSee('Press the Back arrow')->assertSee('flèche Retour');
+    }
 }

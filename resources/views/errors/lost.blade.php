@@ -69,8 +69,13 @@
 
     form.addEventListener('submit', async function (event) {
         event.preventDefault();
+        if (!await ask()) return;
+        // Sent as from the page it was filled in on, so the answer (saved,
+        // or a mistake to correct with what was typed) opens there.
+        const from = @json($from);
+        if (from) history.replaceState(null, '', from);
         // A box of the sheet may itself be called "submit".
-        if (await ask()) HTMLFormElement.prototype.submit.call(form);
+        HTMLFormElement.prototype.submit.call(form);
     });
     window.addEventListener('focus', ask);
     document.addEventListener('visibilitychange', () => document.hidden || ask());

@@ -19,14 +19,16 @@
     <section lang="en">
         <h1>The database is not running</h1>
         <p>EduTrust is here, but MySQL, which holds the school's records, does not answer or does not let it in. The records themselves are not touched. What you were saving just now was not saved.</p>
+        @if($typed)<p>Press the Back arrow of the browser: what you typed is usually still there. Keep that page open, and save again when MySQL runs.</p>@endif
         <p>On the school's server, open the XAMPP Control Panel and press Start beside MySQL. If it stops again at once, do not delete anything: call the person who looks after the computer.</p>
     </section>
     <section lang="fr">
         <h1>La base de données est arrêtée</h1>
         <p>EduTrust fonctionne, mais MySQL, qui garde les données de l'école, ne répond pas ou lui refuse l'accès. Les données ne sont pas touchées. Ce que vous étiez en train d'enregistrer ne l'a pas été.</p>
+        @if($typed)<p>Appuyez sur la flèche Retour du navigateur : ce que vous avez saisi y est en général encore. Gardez cette page ouverte et enregistrez de nouveau quand MySQL fonctionne.</p>@endif
         <p>Sur le serveur de l'école, ouvrez le panneau de contrôle XAMPP et cliquez sur Start en face de MySQL. S'il s'arrête de nouveau aussitôt, ne supprimez rien : appelez la personne qui s'occupe de l'ordinateur.</p>
     </section>
-    <a href="">Try again / Réessayer</a>
+    <a href="{{ $again }}">Try again / Réessayer</a>
 </main>
 </body>
 </html>

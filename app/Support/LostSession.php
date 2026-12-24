@@ -45,6 +45,7 @@ class LostSession
             'fields' => self::fields(Arr::except($typed, array_keys($request->allFiles()))),
             'hadFiles' => $request->allFiles() !== [],
             'action' => $request->fullUrl(),
+            'from' => self::cameFrom($request),
             'name' => self::name($guard),
             'login' => route($login),
             'standing' => route('session.standing', ['portal' => $portal]),
@@ -76,6 +77,18 @@ class LostSession
         $from = $request->headers->get('Origin') ?: $request->headers->get('Referer');
 
         return $from !== null && parse_url($from, PHP_URL_HOST) === $request->getHost();
+    }
+
+    /**
+     * The page a form was filled in on, when it is one of ours. The answer to
+     * a form goes back to the page it came from, and the kept page has the
+     * address the form was sent to, which cannot be opened.
+     */
+    public static function cameFrom(Request $request): ?string
+    {
+        $from = (string) $request->headers->get('Referer');
+
+        return $from !== '' && str_starts_with($from, $request->getSchemeAndHttpHost().'/') ? $from : null;
     }
 
     /** @return array{0: string, 1: string, 2: string} guard, portal, sign-in route */
