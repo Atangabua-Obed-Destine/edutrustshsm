@@ -253,7 +253,7 @@ class BudgetSheetController extends Controller implements HasMiddleware
 
         $budget->update($data + ['fiscal_year' => $this->label($data['start_date'], $data['end_date'])]);
 
-        return back()->with('success', __('Period updated. The actuals now read from :start to :end.', ['start' => $budget->start_date->format('d M Y'), 'end' => $budget->end_date->format('d M Y')]));
+        return back()->with('success', __('Period updated. The actuals now read from :start to :end.', ['start' => $budget->start_date->format('d/m/Y'), 'end' => $budget->end_date->format('d/m/Y')]));
     }
 
     public function destroy(Budget $budget)

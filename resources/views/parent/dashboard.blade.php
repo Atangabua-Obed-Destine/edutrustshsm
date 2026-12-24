@@ -5,7 +5,7 @@
 @section('content')
 @php
     use Illuminate\Support\Number;
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
 @endphp
 
 <div style="margin-bottom: 22px;">

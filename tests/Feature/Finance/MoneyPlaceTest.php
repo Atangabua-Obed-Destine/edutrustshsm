@@ -111,7 +111,7 @@ class MoneyPlaceTest extends TestCase
     public function test_an_expense_says_which_box_it_was_paid_from(): void
     {
         $expense = ['category_id' => ExpenseCategory::create(['title' => 'Chalk', 'slug' => 'chalk', 'status' => true])->id, 'title' => 'Chalk', 'amount' => 2000, 'date' => '2026-10-05', 'payment_method' => 'Cash'];
-        $this->get(route('admin.account.expense.create'))->assertOk()->assertSee('data-money-place', false)->assertDontSee('Select Payment Account (Optional)');
+        $this->get(route('admin.account.expense.create'))->assertOk()->assertSee('data-money-place', false)->assertDontSee('data-method=', false)->assertDontSee('Select Payment Account (Optional)');
 
         $this->post(route('admin.account.expense.store'), $expense)->assertSessionHasErrors('payment_account_id');
         $this->post(route('admin.account.expense.store'), $expense + ['payment_account_id' => $this->box['bank']->id])->assertSessionHasErrors('place_checked');
@@ -162,5 +162,25 @@ class MoneyPlaceTest extends TestCase
         $this->put(route('admin.payment-account.update', $old), ['title' => 'Renamed'] + $account('bank-account', '571'))->assertSessionHasNoErrors();
         $this->put(route('admin.payment-account.update', $this->box['mobile']), $account('mobile-money', '571'))->assertSessionHasErrors('chart_of_account_id');
         $this->get(route('admin.configuration-health.index'))->assertOk()->assertSee('Renamed')->assertSee('An account is linked to the wrong ledger account');
+    }
+
+    /** Salaries, loans and refunds could go out of no box at all. */
+    public function test_money_paid_out_says_which_box_it_left(): void
+    {
+        $staff = User::create(['first_name' => 'Sam', 'last_name' => 'Staff', 'email' => 'sam@place.test', 'password' => 'password', 'role' => 'teacher', 'is_active' => true, 'staff_id' => 'ST1', 'basic_salary' => 100000, 'salary_type' => 1]);
+        $loan = ['reviewed' => 1, 'user_id' => $staff->id, 'kind' => 'advance', 'amount' => 20000, 'instalment' => 10000, 'start_month' => '2026-11', 'given_on' => '2026-10-02'];
+        $this->post(route('admin.staff-loans.store'), $loan)->assertSessionHasErrors(['payment_account_id' => 'Choose the cash box or bank account the money is paid from.']);
+        $this->assertSame(0, \App\Models\StaffLoan::count());
+
+        $slip = \App\Models\Payroll::create(['branch_id' => Branch::value('id'), 'user_id' => $staff->id, 'basic_salary' => 100000, 'gross_salary' => 100000, 'net_salary' => 100000, 'total_cost' => 100000, 'salary_month' => '2026-09', 'status' => \App\Models\Payroll::STATUS_UNPAID]);
+        $pay = ['reviewed' => 1, 'payment_method' => 'Cash', 'pay_date' => '2026-10-02'];
+        $this->post(route('admin.payroll.pay', $slip), $pay)->assertSessionHasErrors('payment_account_id');
+        $this->post(route('admin.payroll.bulk'), $pay + ['action' => 'pay', 'salary_month' => '2026-09', 'users' => [$staff->id]])->assertSessionHasErrors('payment_account_id');
+        $this->assertFalse($slip->fresh()->isPaid());
+
+        // Approving moves no money: no box is asked for.
+        $this->post(route('admin.payroll.bulk'), ['action' => 'approve', 'payment_account_id' => '', 'salary_month' => '2026-09', 'users' => [$staff->id]])->assertSessionHasNoErrors();
+        $this->get(route('admin.payroll.index'))->assertOk();
+        $this->get(route('admin.staff-loans.index'))->assertOk();
     }
 }

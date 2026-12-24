@@ -78,7 +78,7 @@
             {{-- The question every receiving school asks, answered here rather
                  than left for someone to look up. --}}
             @if($outstanding > 0.005)
-                <span class="owing">{{ __('Outstanding: :amount', ['amount' => number_format($outstanding, 0, '.', ' ').' '.($school?->currency ?? 'XAF')]) }}</span>
+                <span class="owing">{{ __('Outstanding: :amount', ['amount' => number_format($outstanding, 0, '.', ' ').' '.($school?->money_name ?? 'FCFA')]) }}</span>
             @else
                 <span class="cleared">{{ __('All fees cleared') }}</span>
             @endif

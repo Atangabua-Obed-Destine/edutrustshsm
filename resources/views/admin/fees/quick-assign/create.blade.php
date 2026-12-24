@@ -46,11 +46,11 @@
         <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #fef3c7; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
             <div>
                 <span style="font-size: 0.72rem; color: #92400e; text-transform: uppercase; font-weight: 600;">{{ __('Current Amount') }}</span>
-                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ format_amount($existingFee->original_amount) }} {{ __('CFA') }}</p>
+                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ format_amount($existingFee->original_amount) }} {{ 'FCFA' }}</p>
             </div>
             <div>
                 <span style="font-size: 0.72rem; color: #92400e; text-transform: uppercase; font-weight: 600;">{{ __('Paid') }}</span>
-                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ format_amount($existingFee->paid_amount) }} {{ __('CFA') }}</p>
+                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ format_amount($existingFee->paid_amount) }} {{ 'FCFA' }}</p>
             </div>
             <div>
                 <span style="font-size: 0.72rem; color: #92400e; text-transform: uppercase; font-weight: 600;">{{ __('Status') }}</span>
@@ -171,7 +171,7 @@
                 {{-- Amount --}}
                 <div>
                     <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">
-                        {{ __('Amount') }} ({{ __('CFA') }}) <span style="color: #ef4444;">*</span>
+                        {{ __('Amount') }} ({{ 'FCFA' }}) <span style="color: #ef4444;">*</span>
                     </label>
                     <div style="position: relative;">
                         <input type="number" name="amount" id="amountInput" min="1" step="1" required
@@ -179,7 +179,7 @@
                                style="width: 100%; padding: 10px 14px 10px 50px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; outline: none; background: #fff;"
                                onfocus="this.style.borderColor='#0ea5e9'; this.style.boxShadow='0 0 0 3px rgba(14,165,233,0.1)'"
                                onblur="this.style.borderColor='#d1d5db'; this.style.boxShadow='none'">
-                        <span style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; font-weight: 600; color: #64748b;">CFA</span>
+                        <span style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; font-weight: 600; color: #64748b;">FCFA</span>
                     </div>
                     <p id="suggestedAmountHint" style="display: none; font-size: 0.72rem; color: #0ea5e9; margin-top: 4px; cursor: pointer;"
                        onclick="useSuggestedAmount()"></p>
@@ -410,7 +410,7 @@
                 if (data.exists) {
                     const ex = data.existing;
                     const msg = "{{ __('This fee is already assigned: :amount CFA (:status). Submitting will prompt to override.') }}"
-                        .replace(':amount', Number(ex.original_amount).toLocaleString())
+                        .replace(':amount', Number(ex.original_amount).toLocaleString('fr-FR'))
                         .replace(':status', ex.status);
                     document.getElementById('feeExistsMessage').textContent = msg;
                     feeExistsInline.style.display = 'block';
@@ -422,7 +422,7 @@
                 const hint = document.getElementById('suggestedAmountHint');
                 if (data.suggested_amount) {
                     suggestedAmount = data.suggested_amount;
-                    hint.textContent = "{{ __('Fee structure suggests') }}: " + Number(data.suggested_amount).toLocaleString() + " CFA — {{ __('click to use') }}";
+                    hint.textContent = "{{ __('Fee structure suggests') }}: " + Number(data.suggested_amount).toLocaleString('fr-FR') + " FCFA — {{ __('click to use') }}";
                     hint.style.display = 'block';
 
                     // Auto-fill if amount is empty
@@ -453,7 +453,7 @@
         const amount = amountInput.value;
 
         if (studentName && catName && amount) {
-            summaryText.textContent = catName + ' → ' + studentName + ' = ' + Number(amount).toLocaleString() + ' CFA';
+            summaryText.textContent = catName + ' → ' + studentName + ' = ' + Number(amount).toLocaleString('fr-FR') + ' FCFA';
             summaryDiv.style.display = 'block';
         } else {
             summaryDiv.style.display = 'none';
@@ -483,7 +483,7 @@
     document.getElementById('quickAssignForm')?.addEventListener('submit', function (e) {
         if (!enrollmentInput.value) {
             e.preventDefault();
-            alert("{{ __('Please select a student first.') }}");
+            window.toast(@json(__('Please select a student first.')), 'warning');
             searchInput.focus();
         }
     });

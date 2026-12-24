@@ -40,7 +40,7 @@ class PromotionEligibilityService
             ->where('academic_session_id', $sessionId)
             ->latestOfYear()
             ->whereIn('status', $statuses)
-            ->with('student:id,student_id,first_name,last_name')
+            ->with('student:id,student_id,first_name,other_names,last_name')
             ->get();
 
         // The class's results and the school's rules read once, not per pupil.

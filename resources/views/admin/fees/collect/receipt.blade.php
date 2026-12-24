@@ -10,7 +10,7 @@
     $receivedBy = $payment->receivedBy ?? null;
 
     $methodLabel = \App\Models\Payment::methodLabel($payment->payment_method);
-    $currency = $school->currency ?? 'XAF';
+    $currency = $school->money_name ?? 'FCFA';
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">

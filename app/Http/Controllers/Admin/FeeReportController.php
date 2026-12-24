@@ -323,7 +323,7 @@ class FeeReportController extends Controller implements HasMiddleware
                     'order' => [$e->classSection?->form?->display_order ?? 0, $e->classSection?->name, $s?->last_name, $s?->first_name],
                     'class' => $e->classSection?->name,
                     'matricule' => $s?->student_id,
-                    'name' => trim(($s?->last_name ?? '').' '.($s?->first_name ?? '')),
+                    'name' => (string) $s?->full_name,
                     'parent' => $g?->guardian_name ?: $g?->mother_name ?: $g?->father_name ?: $g?->emergency_contact_name,
                     'phone' => $g?->guardian_phone ?: $g?->mother_phone ?: $g?->father_phone ?: $g?->emergency_contact_phone,
                     'fees' => (float) $now->sum('net'),

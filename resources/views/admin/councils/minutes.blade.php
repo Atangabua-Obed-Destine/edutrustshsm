@@ -49,7 +49,7 @@
 <h2>{{ __('The sitting') }}</h2>
 <table>
     <tr>
-        <td style="width:50%"><strong>{{ __('Date') }}:</strong> {{ $council->meeting_date?->format('d M Y') ?? '—' }}</td>
+        <td style="width:50%"><strong>{{ __('Date') }}:</strong> {{ $council->meeting_date?->format('d/m/Y') ?? '—' }}</td>
         <td><strong>{{ __('Venue') }}:</strong> {{ $council->venue ?: '—' }}</td>
     </tr>
     <tr>
@@ -135,7 +135,7 @@
         @foreach($council->signatures->chunk(3) as $row)
             <tr>
                 @foreach($row as $signature)
-                    <td><div class="line">{{ $signature->name }}@if($signature->role)<br><span class="muted">{{ $signature->role }}</span>@endif</div></td>
+                    <td><div class="line">{{ $signature->name }}@if($signature->role)<br><span class="muted">{{ say_code($signature->role) }}</span>@endif</div></td>
                 @endforeach
                 @for($i = $row->count(); $i < 3; $i++)<td></td>@endfor
             </tr>

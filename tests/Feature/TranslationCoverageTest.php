@@ -123,4 +123,49 @@ class TranslationCoverageTest extends TestCase
 
         $this->assertSame([], $broken, "a word list renames a placeholder in:\n  - ".implode("\n  - ", $broken));
     }
+
+    /** "Batch created successfully." was said in English to a school working in French. */
+    public function test_what_is_said_after_saving_can_be_translated(): void
+    {
+        $raw = [];
+        foreach (\Illuminate\Support\Facades\File::allFiles(app_path()) as $file) {
+            if (preg_match_all('/->with\(\s*\'(?:success|error|warning|info)\',\s*[\'"][^\n]*/', $file->getContents(), $found)) {
+                $raw[$file->getRelativePathname()] = $found[0];
+            }
+        }
+        $this->assertSame([], $raw);
+    }
+
+    /** "active", "paid", "StudentFee": words of the database, said on the screen (say_code). */
+    public function test_the_words_kept_in_the_database_have_their_french(): void
+    {
+        $codes = [];
+        foreach (glob(database_path('migrations/*.php')) as $file) {
+            preg_match_all("/enum\('\w+', *\[([^\]]*)\]/", file_get_contents($file), $lists);
+            foreach ($lists[1] as $list) {
+                preg_match_all("/'([^']+)'/", $list, $words);
+                array_push($codes, ...$words[1]);
+            }
+        }
+        foreach (glob(app_path('Models/*.php')) as $file) {
+            $codes[] = basename($file, '.php');
+        }
+        $this->assertGreaterThan(200, count($codes));
+
+        app()->setLocale('en');
+        $fr = $this->french();
+        $this->assertSame([], array_values(array_unique(array_filter(array_map('say_code', $codes), fn ($said) => ! isset($fr[$said])))));
+        $this->assertSame(['Under review', 'Student fee', 'PTA levy', 'MTN Mobile Money', '—'], array_map('say_code', ['under_review', 'StudentFee', 'PtaLevy', 'mtn_momo', null]));
+        app()->setLocale('fr');
+        $this->assertSame(['Actif', 'Payé'], [say_code('active'), say_code('paid')]);
+
+        // And no screen prints one as it is.
+        $raw = [];
+        foreach (\Illuminate\Support\Facades\File::allFiles(resource_path('views')) as $file) {
+            if (preg_match_all('/\{\{ *(?:(?:ucfirst|ucwords)\((?:str_replace\([^,]+, *\' \', *)?\$|str_replace\(\'_\', *\' \', *\$|\$\w+(?:\??->\w+)*->(?:status|gender|payment_method|residence_type) *(?:\?\?[^}]*)?\}\})[^\n]{0,60}/', $file->getContents(), $found)) {
+                $raw[$file->getRelativePathname()] = $found[0];
+            }
+        }
+        $this->assertSame([], $raw);
+    }
 }

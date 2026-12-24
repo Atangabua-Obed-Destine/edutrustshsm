@@ -111,13 +111,13 @@
     <div class="mt-3 flex flex-wrap gap-2">
         @foreach ($capabilities as $capability)
             <span class="rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                {{ str_replace('_', ' ', $capability) }}
+                {{ say_code($capability) }}
             </span>
         @endforeach
 
         @foreach ($notDeclared as $capability)
             <span class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-500" title="{{ __('Not reported yet — shows on the console as “not yet reporting”, never as zero.') }}">
-                {{ str_replace('_', ' ', $capability) }}
+                {{ say_code($capability) }}
             </span>
         @endforeach
     </div>
@@ -176,7 +176,7 @@
                         <dd class="mt-0.5 font-medium text-gray-900">
                             @if ($send['lastDelivered'])
                                 {{ \Illuminate\Support\Carbon::parse($send['lastDelivered'])->diffForHumans() }}
-                                <span class="font-normal text-gray-500">({{ \Illuminate\Support\Carbon::parse($send['lastDelivered'])->format('d M Y, H:i') }})</span>
+                                <span class="font-normal text-gray-500">({{ \Illuminate\Support\Carbon::parse($send['lastDelivered'])->format('d/m/Y H:i') }})</span>
                             @else
                                 <span class="text-rose-700">{{ __('Never') }}</span>
                             @endif
@@ -272,7 +272,7 @@
                         <input type="url" name="endpoint" id="endpoint-{{ $branch->id }}"
                                value="{{ old('endpoint', $setting->endpoint ?? config('edutrustpay.endpoint')) }}"
                                placeholder="https://"
-                               class="mt-1 w-full rounded-md border-gray-300 text-sm shadow-sm">
+                               class="mt-1 w-full rounded-md border border-gray-300 text-sm shadow-sm px-3 py-2">
                         <p class="mt-1 text-xs text-gray-500">{{ __('Given to you by the body. Reports are sent here; nothing is ever received from it.') }}</p>
                         @error('endpoint')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                     </div>
@@ -284,7 +284,7 @@
                         <input type="text" name="institution_ref" id="ref-{{ $branch->id }}"
                                value="{{ old('institution_ref', $setting->institution_ref ?? '') }}"
                                placeholder="00000000-0000-0000-0000-000000000000"
-                               class="mt-1 w-full rounded-md border-gray-300 font-mono text-sm shadow-sm">
+                               class="mt-1 w-full rounded-md border border-gray-300 font-mono text-sm shadow-sm px-3 py-2">
                         <p class="mt-1 text-xs text-gray-500">{{ __('Identifies this school on the platform.') }}</p>
                         @error('institution_ref')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                     </div>
@@ -296,7 +296,7 @@
                         <input type="text" name="key_id" id="key-{{ $branch->id }}"
                                value="{{ old('key_id', $setting->key_id ?? '') }}"
                                placeholder="etp_..."
-                               class="mt-1 w-full rounded-md border-gray-300 font-mono text-sm shadow-sm">
+                               class="mt-1 w-full rounded-md border border-gray-300 font-mono text-sm shadow-sm px-3 py-2">
                         @error('key_id')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                     </div>
 
@@ -307,7 +307,7 @@
                         <input type="password" name="secret" id="secret-{{ $branch->id }}"
                                autocomplete="new-password"
                                placeholder="{{ $setting?->hasSecret() ? __('Stored — leave blank to keep it') : __('Paste the secret you were given') }}"
-                               class="mt-1 w-full rounded-md border-gray-300 font-mono text-sm shadow-sm">
+                               class="mt-1 w-full rounded-md border border-gray-300 font-mono text-sm shadow-sm px-3 py-2">
 
                         {{-- A stored secret is never displayed. Blank means keep,
                              not clear — otherwise correcting a typo in the

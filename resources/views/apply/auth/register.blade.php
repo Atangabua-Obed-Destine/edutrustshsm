@@ -63,7 +63,7 @@
                        style="width: 100%; padding: 9px 12px; border: 1px solid {{ $errors->has('password') ? '#ef4444' : '#d1d5db' }}; border-radius: 7px; font-size: 0.85rem; outline: none; transition: border 0.2s;"
                        onfocus="this.style.borderColor='#0ea5e9'; this.style.boxShadow='0 0 0 3px rgba(14,165,233,0.1)'"
                        onblur="this.style.borderColor='#d1d5db'; this.style.boxShadow='none'"
-                       placeholder="Minimum 8 characters">
+                       placeholder="{{ __('Minimum 8 characters') }}">
             </div>
 
             <div style="margin-bottom: 22px;">

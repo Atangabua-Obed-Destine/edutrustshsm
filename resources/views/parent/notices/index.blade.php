@@ -13,7 +13,7 @@
                     <div style="display:flex; gap:12px; align-items:flex-start;">
                         <div style="min-width:52px; text-align:center; background:#f0fdfa; border-radius:8px; padding:6px 4px;">
                             <div style="font-size:1.05rem; font-weight:800; color:#0d9488; line-height:1;">{{ $event->starts_on->format('j') }}</div>
-                            <div style="font-size:0.6rem; color:#0d9488; text-transform:uppercase;">{{ $event->starts_on->format('M') }}</div>
+                            <div style="font-size:0.6rem; color:#0d9488; text-transform:uppercase;">{{ $event->starts_on->translatedFormat('M') }}</div>
                         </div>
                         <div style="min-width:0;">
                             <div style="font-size:0.86rem; font-weight:600; color:#0f172a;">{{ $event->title }}</div>
@@ -43,7 +43,7 @@
                             @endif
                             <h3 style="font-size:1rem; font-weight:700; color:#0f172a; margin-top:6px;">{{ $notice->title }}</h3>
                         </div>
-                        <span style="font-size:0.68rem; color:#94a3b8; white-space:nowrap;">{{ $notice->published_at?->format('d M Y') }}</span>
+                        <span style="font-size:0.68rem; color:#94a3b8; white-space:nowrap;">{{ $notice->published_at?->format('d/m/Y') }}</span>
                     </div>
                     <p style="font-size:0.86rem; color:#475569; line-height:1.6; margin-top:8px;">{{ \Illuminate\Support\Str::limit(strip_tags($notice->body), 180) }}</p>
                     <div style="display:flex; gap:8px; align-items:center; margin-top:10px;">

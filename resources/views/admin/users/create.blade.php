@@ -31,17 +31,17 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('First Name') }} <span class="text-red-500">*</span></label>
                     <input type="text" name="first_name" value="{{ old('first_name') }}" required
-                           class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                           class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Last Name') }} <span class="text-red-500">*</span></label>
                     <input type="text" name="last_name" value="{{ old('last_name') }}" required
-                           class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                           class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Other Names') }}</label>
                     <input type="text" name="other_names" value="{{ old('other_names') }}"
-                           class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                           class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                 </div>
             </div>
 
@@ -49,16 +49,16 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Email') }} <span class="text-red-500">*</span></label>
                     <input type="email" name="email" value="{{ old('email') }}" required
-                           class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                           class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Phone') }}</label>
                     <input type="text" name="phone" value="{{ old('phone') }}" placeholder="+237..."
-                           class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                           class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Gender') }}</label>
-                    <select name="gender" class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                    <select name="gender" class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                         <option value="">{{ __('— Select —') }}</option>
                         <option value="male" {{ old('gender') === 'male' ? 'selected' : '' }}>{{ __('Male') }}</option>
                         <option value="female" {{ old('gender') === 'female' ? 'selected' : '' }}>{{ __('Female') }}</option>
@@ -83,7 +83,7 @@
                                {{ in_array($r->id, old('roles', [])) ? 'checked' : '' }}>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center gap-2">
-                                <span class="text-sm font-semibold text-gray-800">{{ $r->display_name }}</span>
+                                <span class="text-sm font-semibold text-gray-800">{{ __($r->display_name) }}</span>
                                 @if($r->is_system)
                                     <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">{{ __('SYSTEM') }}</span>
                                 @endif
@@ -101,12 +101,12 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Password') }} <span class="text-red-500">*</span></label>
                     <input type="password" name="password" required minlength="8"
-                           class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                           class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Confirm Password') }} <span class="text-red-500">*</span></label>
                     <input type="password" name="password_confirmation" required
-                           class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                           class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                 </div>
             </div>
             <p class="text-xs text-gray-500">{{ __('They sign in with it once, then choose their own.') }}</p>

@@ -46,7 +46,7 @@
         <tr>
             <td class="label">{{ __('Date of birth') }}</td>
             <td class="value">
-                {{ \Illuminate\Support\Carbon::parse($student->date_of_birth)->format('d M Y') }}
+                {{ \Illuminate\Support\Carbon::parse($student->date_of_birth)->format('d/m/Y') }}
                 @if($student->place_of_birth) — {{ $student->place_of_birth }} @endif
             </td>
         </tr>
@@ -59,7 +59,7 @@
     @endif
     <tr>
         <td class="label">{{ __('Admitted') }}</td>
-        <td class="value">{{ $student->admission_date ? \Illuminate\Support\Carbon::parse($student->admission_date)->format('d M Y') : '—' }}</td>
+        <td class="value">{{ $student->admission_date ? \Illuminate\Support\Carbon::parse($student->admission_date)->format('d/m/Y') : '—' }}</td>
     </tr>
     <tr>
         <td class="label">{{ __('Last class attended') }}</td>
@@ -70,7 +70,7 @@
     </tr>
     <tr>
         <td class="label">{{ __('Last day') }}</td>
-        <td class="value">{{ $student->withdrawal_date ? \Illuminate\Support\Carbon::parse($student->withdrawal_date)->format('d M Y') : '—' }}</td>
+        <td class="value">{{ $student->withdrawal_date ? \Illuminate\Support\Carbon::parse($student->withdrawal_date)->format('d/m/Y') : '—' }}</td>
     </tr>
     <tr>
         <td class="label">{{ __('Reason for leaving') }}</td>
@@ -98,7 +98,7 @@
     </tr>
 </table>
 
-<div class="foot">{{ __('Issued :date', ['date' => now()->format('d M Y')]) }}</div>
+<div class="foot">{{ __('Issued :date', ['date' => now()->format('d/m/Y')]) }}</div>
 
 @isset($issued)
     @include('admin.documents._issued')

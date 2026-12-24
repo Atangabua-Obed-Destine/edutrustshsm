@@ -220,7 +220,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
                     return (object) [
                         'sn' => $idx + 1,
                         'matricule' => $student->student?->student_id,
-                        'name' => strtoupper($student->student?->last_name ?? '').' '.($student->student?->first_name ?? ''),
+                        'name' => (string) $student->student?->full_name,
                         'enrollment_id' => $student->enrollment_id,
                         'subjects' => $subjects,
                         'overall_weighted' => $student->total_weighted,

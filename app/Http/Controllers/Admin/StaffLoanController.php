@@ -64,9 +64,9 @@ class StaffLoanController extends Controller implements HasMiddleware
             'instalment' => ['required', 'numeric', 'min:1', 'lte:amount'],
             'start_month' => ['required', 'regex:/^\d{4}-\d{2}$/'],
             'given_on' => ['required', 'date', 'before_or_equal:today'],
-            'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
+            'payment_account_id' => \App\Services\PaymentRecorder::accountRules(),
             'note' => ['nullable', 'string', 'max:500'],
-        ]);
+        ], \App\Services\PaymentRecorder::paidFromMessages());
         \App\Support\ClosedMonth::refuseNew($validated['given_on']);
 
         try {

@@ -65,8 +65,8 @@
             @foreach($recent as $r)
                 @php $sc = $statusColors[$r->status] ?? ['#f1f5f9', '#475569']; @endphp
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px solid #f8fafc;">
-                    <span style="font-size:0.82rem; color:#475569;">{{ \Illuminate\Support\Carbon::parse($r->date)->format('D, d M Y') }}</span>
-                    <span style="font-size:0.7rem; font-weight:600; padding:3px 10px; border-radius:99px; background:{{ $sc[0] }}; color:{{ $sc[1] }}; text-transform:capitalize;">{{ $r->status }}</span>
+                    <span style="font-size:0.82rem; color:#475569;">{{ \Illuminate\Support\Carbon::parse($r->date)->translatedFormat('D d/m/Y') }}</span>
+                    <span style="font-size:0.7rem; font-weight:600; padding:3px 10px; border-radius:99px; background:{{ $sc[0] }}; color:{{ $sc[1] }}; text-transform:capitalize;">{{ say_code($r->status) }}</span>
                 </div>
             @endforeach
         </div>

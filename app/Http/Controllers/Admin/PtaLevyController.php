@@ -101,7 +101,7 @@ class PtaLevyController extends Controller implements HasMiddleware
             'classes' => $classes, 'class' => $class, 'state' => $state, 'search' => $search,
             'payments' => $levy->payments()->withTrashed()->with(['student', 'verifiedBy', 'takenBackBy', 'income.paymentAccount'])
                 ->orderByDesc('id')->paginate(25, ['*'], 'payments_page')->withQueryString(),
-            'currency' => SchoolSetting::current()?->currency ?: 'FCFA',
+            'currency' => SchoolSetting::current()?->money_name ?: 'FCFA',
         ]);
     }
 
@@ -145,7 +145,7 @@ class PtaLevyController extends Controller implements HasMiddleware
             'accounts' => PaymentAccount::active()->orderBy('title')->get(),
             'categories' => IncomeCategory::where('status', true)->orderBy('title')->get(),
             'last' => $last, 'maySchool' => $request->user()->can('income.create'),
-            'currency' => SchoolSetting::current()?->currency ?: 'FCFA',
+            'currency' => SchoolSetting::current()?->money_name ?: 'FCFA',
         ]);
     }
 
@@ -215,7 +215,7 @@ class PtaLevyController extends Controller implements HasMiddleware
 
         return view('admin.pta.levies.receipt', [
             'payment' => $payment, 'class' => $class, 'left' => $payment->levy->leftFor($payment->student_id),
-            'currency' => SchoolSetting::current()?->currency ?: 'FCFA',
+            'currency' => SchoolSetting::current()?->money_name ?: 'FCFA',
         ]);
     }
 }

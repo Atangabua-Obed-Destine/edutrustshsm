@@ -34,7 +34,7 @@
 @include('admin.documents._letterhead')
 
 <h1>{{ __('Cash Book') }} — {{ $month->translatedFormat('F Y') }}</h1>
-<div class="muted">{{ __('Year :label, from :start', ['label' => $year['label'], 'start' => $year['start']->format('d M Y')]) }} · {{ $currency }}</div>
+<div class="muted">{{ __('Year :label, from :start', ['label' => $year['label'], 'start' => $year['start']->format('d/m/Y')]) }} · {{ $currency }}</div>
 
 <table>
     <thead>
@@ -106,6 +106,6 @@
     </tr>
 </table>
 
-<div class="foot">{{ __('Printed :date', ['date' => now()->format('d M Y H:i')]) }}</div>
+<div class="foot">{{ __('Printed :date', ['date' => now()->format('d/m/Y H:i')]) }}</div>
 </body>
 </html>

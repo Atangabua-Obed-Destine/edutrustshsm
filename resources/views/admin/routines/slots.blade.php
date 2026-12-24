@@ -31,23 +31,23 @@
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Period Number') }}</label>
                         <input type="number" name="period_number" min="1" value="{{ old('period_number', $slots->count() + 1) }}"
-                               class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                               class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Start Time') }}</label>
                             <input type="time" name="start_time" value="{{ old('start_time') }}"
-                                   class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                                   class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('End Time') }}</label>
                             <input type="time" name="end_time" value="{{ old('end_time') }}"
-                                   class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                                   class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
                         </div>
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Type') }}</label>
-                        <select name="type" class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500">
+                        <select name="type" class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2">
                             <option value="teaching">{{ __('Teaching') }}</option>
                             <option value="break">{{ __('Break') }}</option>
                             <option value="lunch">{{ __('Lunch') }}</option>
@@ -56,7 +56,7 @@
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Label') }} <span class="text-gray-400">{{ __('(optional)') }}</span></label>
                         <input type="text" name="label" value="{{ old('label') }}" placeholder="{{ __('e.g. Morning Break') }}"
-                               class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" maxlength="50">
+                               class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" maxlength="50">
                     </div>
                     <button type="submit" class="w-full px-4 py-2.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700 font-medium text-sm transition">
                         {{ __('Add Period') }}
@@ -70,7 +70,7 @@
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                 <div class="px-6 py-4 border-b border-gray-200 bg-gray-50">
                     <h3 class="text-lg font-semibold text-gray-900">{{ __('Daily Period Schedule') }}</h3>
-                    <p class="text-sm text-gray-500">{{ $slots->count() }} period{{ $slots->count() !== 1 ? 's' : '' }} configured</p>
+                    <p class="text-sm text-gray-500">{{ trans_choice('{0} No period yet|{1} 1 period in the day|[2,*] :count periods in the day', $slots->count(), ['count' => $slots->count()]) }}</p>
                 </div>
 
                 @if($slots->count() > 0)
@@ -102,7 +102,7 @@
                             <div class="flex items-center gap-2">
                                 <span class="px-2 py-1 text-xs font-medium rounded-full
                                     {{ $slot->type === 'teaching' ? 'bg-slate-100 text-slate-700' : ($slot->type === 'break' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700') }}">
-                                    {{ ucfirst($slot->type) }}
+                                    {{ say_code($slot->type) }}
                                 </span>
                                 <button @click="editing = true" class="p-1.5 text-gray-400 hover:text-slate-700 rounded-lg hover:bg-gray-100 transition">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
@@ -123,21 +123,21 @@
                                 <div>
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Period #') }}</label>
                                     <input type="number" name="period_number" value="{{ $slot->period_number }}" min="1"
-                                           class="w-full text-sm rounded-md border-gray-300 focus:ring-1 focus:ring-slate-500" required>
+                                           class="w-full text-sm rounded-md border border-gray-300 focus:ring-1 focus:ring-slate-500 px-3 py-2" required>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Start') }}</label>
                                     <input type="time" name="start_time" value="{{ \Carbon\Carbon::parse($slot->start_time)->format('H:i') }}"
-                                           class="w-full text-sm rounded-md border-gray-300 focus:ring-1 focus:ring-slate-500" required>
+                                           class="w-full text-sm rounded-md border border-gray-300 focus:ring-1 focus:ring-slate-500 px-3 py-2" required>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('End') }}</label>
                                     <input type="time" name="end_time" value="{{ \Carbon\Carbon::parse($slot->end_time)->format('H:i') }}"
-                                           class="w-full text-sm rounded-md border-gray-300 focus:ring-1 focus:ring-slate-500" required>
+                                           class="w-full text-sm rounded-md border border-gray-300 focus:ring-1 focus:ring-slate-500 px-3 py-2" required>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Type') }}</label>
-                                    <select name="type" class="w-full text-sm rounded-md border-gray-300 focus:ring-1 focus:ring-slate-500">
+                                    <select name="type" class="w-full text-sm rounded-md border border-gray-300 focus:ring-1 focus:ring-slate-500 px-3 py-2">
                                         <option value="teaching" {{ $slot->type === 'teaching' ? 'selected' : '' }}>{{ __('Teaching') }}</option>
                                         <option value="break" {{ $slot->type === 'break' ? 'selected' : '' }}>{{ __('Break') }}</option>
                                         <option value="lunch" {{ $slot->type === 'lunch' ? 'selected' : '' }}>{{ __('Lunch') }}</option>
@@ -146,7 +146,7 @@
                                 <div>
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Label') }}</label>
                                     <input type="text" name="label" value="{{ $slot->label }}" maxlength="50"
-                                           class="w-full text-sm rounded-md border-gray-300 focus:ring-1 focus:ring-slate-500">
+                                           class="w-full text-sm rounded-md border border-gray-300 focus:ring-1 focus:ring-slate-500 px-3 py-2">
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">

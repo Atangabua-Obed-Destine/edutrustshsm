@@ -13,7 +13,7 @@
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Type') }} <span class="text-red-500">*</span></label>
             <select name="type" id="budget-type" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
                 @foreach(['annual','departmental','project'] as $t)
-                    <option value="{{ $t }}" {{ old('type', $budget?->type) === $t ? 'selected' : '' }}>{{ ucfirst($t) }}</option>
+                    <option value="{{ $t }}" {{ old('type', $budget?->type) === $t ? 'selected' : '' }}>{{ say_code($t) }}</option>
                 @endforeach
             </select>
             @error('type') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror

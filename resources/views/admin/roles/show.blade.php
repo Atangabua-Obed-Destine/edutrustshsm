@@ -8,7 +8,7 @@
         <div>
             <div class="flex items-center gap-2">
                 <div class="w-1 h-8 bg-[#0ea5e9] rounded-full"></div>
-                <h1 class="text-2xl font-bold text-gray-800">{{ $role->display_name }}</h1>
+                <h1 class="text-2xl font-bold text-gray-800">{{ __($role->display_name) }}</h1>
                 @if($role->is_system)
                     <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                         <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
@@ -92,16 +92,16 @@
         <div class="p-6">
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="groupGrid">
                 @foreach($permissionGroups as $groupName => $permissions)
-                <div class="show-group rounded-xl border border-gray-200 overflow-hidden" data-group="{{ strtolower($groupName) }}">
+                <div class="show-group rounded-xl border border-gray-200 overflow-hidden" data-group="{{ mb_strtolower($groupName.' '.__($groupName)) }}">
                     <div class="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-200">
-                        <h3 class="text-sm font-semibold text-gray-800">{{ $groupName }}</h3>
+                        <h3 class="text-sm font-semibold text-gray-800">{{ __($groupName) }}</h3>
                         <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#0ea5e9] text-white">{{ $permissions->count() }}</span>
                     </div>
                     <div class="px-4 py-3 space-y-1.5">
                         @foreach($permissions as $perm)
                         <div class="flex items-center gap-2 text-sm text-gray-700">
                             <svg class="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                            <span>{{ $perm->display_name }}</span>
+                            <span>{{ __($perm->display_name) }}</span>
                         </div>
                         @endforeach
                     </div>

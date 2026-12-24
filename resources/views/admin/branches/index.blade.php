@@ -85,7 +85,7 @@
                                 @foreach($staff as $member)
                                 <label class="flex items-center gap-2 text-sm">
                                     <input type="checkbox" name="user_ids[]" value="{{ $member->id }}" {{ in_array($member->id, $assigned) ? 'checked' : '' }}>
-                                    {{ $member->first_name }} {{ $member->last_name }} <span class="text-xs text-gray-400">({{ $member->role }})</span>
+                                    {{ $member->first_name }} {{ $member->last_name }} <span class="text-xs text-gray-400">({{ say_code($member->role) }})</span>
                                 </label>
                                 @endforeach
                             </div>

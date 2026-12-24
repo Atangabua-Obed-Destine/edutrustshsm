@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
 @endphp
 
 <div class="space-y-6">
@@ -25,7 +25,7 @@
         <div class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Status') }}</label>
-                <select name="status" class="rounded-lg border-gray-300 text-sm">
+                <select name="status" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     <option value="">{{ __('All Budgets') }}</option>
                     @foreach(['draft', 'pending_approval', 'approved', 'active', 'closed', 'cancelled'] as $s)
                     <option value="{{ $s }}" @selected($status === $s)>{{ __(ucfirst(str_replace('_', ' ', $s))) }}</option>

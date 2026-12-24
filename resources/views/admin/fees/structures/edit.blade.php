@@ -22,7 +22,7 @@
             <div style="margin-bottom: 20px;">
                 <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Amount (XAF)') }} <span style="color: #ef4444;">*</span></label>
                 <input type="number" name="amount" id="feeAmountInput"
-                       value="{{ old('amount', $feeStructure->amount) }}" min="0" step="100" required
+                       value="{{ old('amount', (float) $feeStructure->amount) }}" min="0" step="100" required
                        style="width: 100%; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; font-family: monospace; text-align: right; outline: none;"
                        onfocus="this.style.borderColor='#0ea5e9'; this.style.boxShadow='0 0 0 3px rgba(14,165,233,0.1)'"
                        onblur="this.style.borderColor='#d1d5db'; this.style.boxShadow='none'"
@@ -97,7 +97,7 @@
                                placeholder="{{ __('Item name') }}"
                                style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.82rem; outline: none;"
                                onfocus="this.style.borderColor='#0ea5e9'" onblur="this.style.borderColor='#d1d5db'">
-                        <input type="number" name="breakdowns[{{ $i }}][amount]" value="{{ old("breakdowns.{$i}.amount", $bd->amount) }}"
+                        <input type="number" name="breakdowns[{{ $i }}][amount]" value="{{ old("breakdowns.{$i}.amount", (float) $bd->amount) }}"
                                min="0" step="100" placeholder="0"
                                class="bd-amount"
                                style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.82rem; font-family: monospace; text-align: right; outline: none;"
@@ -115,7 +115,7 @@
                 <div id="breakdownSummary" style="{{ $feeStructure->breakdowns->count() ? '' : 'display:none;' }} margin-top: 10px; padding: 8px 12px; background: #f8fafc; border-radius: 6px; border: 1px dashed #cbd5e1;">
                     <div style="display: flex; justify-content: space-between;">
                         <span style="font-size: 0.78rem; color: #64748b;">{{ __('Breakdown Total:') }}</span>
-                        <span id="bdTotal" style="font-family: monospace; font-weight: 600; color: #334155; font-size: 0.85rem;">0 XAF</span>
+                        <span id="bdTotal" style="font-family: monospace; font-weight: 600; color: #334155; font-size: 0.85rem;">0 FCFA</span>
                     </div>
                     <div id="bdMismatch" style="display: none; margin-top: 4px; font-size: 0.75rem; color: #dc2626;">
                         {{ __('Breakdown total does not match the fee amount.') }}
@@ -189,7 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
         let total = 0;
         amounts.forEach(a => total += parseFloat(a.value) || 0);
         summary.style.display = 'block';
-        totalSpan.textContent = Math.round(total).toLocaleString('fr-FR') + ' XAF';
+        totalSpan.textContent = Math.round(total).toLocaleString('fr-FR') + ' FCFA';
 
         if (feeAmount > 0 && total > 0 && Math.abs(total - feeAmount) > 0.01) {
             mismatch.style.display = 'block';

@@ -66,7 +66,7 @@ class ClassSectionController extends Controller implements HasMiddleware
         ClassSection::create($validated);
 
         return redirect()->route('admin.class-sections.index')
-            ->with('success', 'Class section created successfully.');
+            ->with('success', __('Class section created successfully.'));
     }
 
     public function edit(ClassSection $classSection)
@@ -105,7 +105,7 @@ class ClassSectionController extends Controller implements HasMiddleware
         $classSection->update($validated);
 
         return redirect()->route('admin.class-sections.index')
-            ->with('success', 'Class section updated successfully.');
+            ->with('success', __('Class section updated successfully.'));
     }
 
     public function destroy(ClassSection $classSection)
@@ -120,6 +120,6 @@ class ClassSectionController extends Controller implements HasMiddleware
         $classSection->delete();
 
         return redirect()->route('admin.class-sections.index')
-            ->with('success', 'Class section deleted successfully.');
+            ->with('success', __('Class section deleted successfully.'));
     }
 }

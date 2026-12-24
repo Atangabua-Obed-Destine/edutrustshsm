@@ -126,7 +126,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
 
         return redirect()->route('admin.recurring-entries.show', $template)
             ->with('success', __('Recurring entry created. It will first run on :date.', [
-                'date' => $template->next_run_date->format('d M Y'),
+                'date' => $template->next_run_date->format('d/m/Y'),
             ]));
     }
 
@@ -219,7 +219,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
         }
 
         return back()->with('success', __('Recurring entry resumed. Next run: :date.', [
-            'date' => $template->next_run_date->format('d M Y'),
+            'date' => $template->next_run_date->format('d/m/Y'),
         ]));
     }
 
@@ -228,7 +228,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
         $template = $this->recurring->skipNext($recurringEntry);
 
         return back()->with('success', $template->is_active
-            ? __('Next run skipped. It will now run on :date.', ['date' => $template->next_run_date->format('d M Y')])
+            ? __('Next run skipped. It will now run on :date.', ['date' => $template->next_run_date->format('d/m/Y')])
             : __('Next run skipped. That was the last one, so the template has finished.'));
     }
 
@@ -242,7 +242,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
 
         if (! $entry) {
             return back()->with('error', __('This template is not due yet. Its next run is :date.', [
-                'date' => $recurringEntry->fresh()->next_run_date->format('d M Y'),
+                'date' => $recurringEntry->fresh()->next_run_date->format('d/m/Y'),
             ]));
         }
 

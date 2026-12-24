@@ -254,7 +254,7 @@ class TeacherAccessTest extends TestCase
     {
         $this->actingAs($this->teacher);
         $this->get(route('admin.report-cards.remarks', ['class_section_id' => $this->p3->id, 'term_id' => $this->term->id]))
-            ->assertSuccessful()->assertSee('Primary 3 Pupil');
+            ->assertSuccessful()->assertSee('Pupil Primary 3');
 
         $this->post(route('admin.report-cards.remarks.save'), [
             'class_section_id' => $this->p3->id, 'term_id' => $this->term->id,

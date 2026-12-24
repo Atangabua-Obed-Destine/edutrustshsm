@@ -15,7 +15,7 @@
     $receivedBy = $payment->receivedBy ?? null;
 
     $methodLabel = \App\Models\Payment::methodLabel($payment->payment_method);
-    $currency = $school->currency ?? 'XAF';
+    $currency = $school->money_name ?? 'FCFA';
     $reversed = $payment->isReversed();
 @endphp
 <div class="receipt-container receipt-copy{{ $reversed ? ' is-reversed' : '' }}">

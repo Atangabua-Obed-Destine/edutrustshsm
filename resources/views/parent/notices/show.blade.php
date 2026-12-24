@@ -11,7 +11,7 @@
             @endif
             <h2 style="font-size:1.2rem; font-weight:800; color:#0f172a; margin-top:8px;">{{ $notice->title }}</h2>
         </div>
-        <span style="font-size:0.7rem; color:#94a3b8; white-space:nowrap;">{{ $notice->published_at?->format('d M Y') }}</span>
+        <span style="font-size:0.7rem; color:#94a3b8; white-space:nowrap;">{{ $notice->published_at?->format('d/m/Y') }}</span>
     </div>
 
     <p style="font-size:0.9rem; color:#334155; line-height:1.7; margin-top:16px; white-space:pre-line;">{{ $notice->body }}</p>

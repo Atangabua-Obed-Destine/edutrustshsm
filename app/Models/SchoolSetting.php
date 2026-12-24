@@ -118,4 +118,13 @@ class SchoolSetting extends Model
             default => ['nursery_primary', 'secondary'], // 'both' or unset
         };
     }
+
+    /**
+     * The currency as people write it. XAF is its code: right in a bank file,
+     * and read by nobody at a school counter.
+     */
+    public function getMoneyNameAttribute(): string
+    {
+        return in_array(strtoupper(trim((string) $this->currency)), ['', 'XAF', 'CFA', 'FCFA', 'F CFA'], true) ? 'FCFA' : $this->currency;
+    }
 }

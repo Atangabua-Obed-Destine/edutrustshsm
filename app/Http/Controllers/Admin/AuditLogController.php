@@ -41,7 +41,7 @@ class AuditLogController extends Controller implements HasMiddleware
         $list = $this->logList($request)->filters([
             __('User') => ($u = $users->firstWhere('id', (int) $request->input('user_id'))) ? $u->first_name.' '.$u->last_name : null,
             __('Action') => $request->input('action') ? __(ucfirst(str_replace('_', ' ', (string) $request->input('action')))) : null,
-            __('Record') => $request->input('model'),
+            __('Record') => $request->input('model') ? say_code((string) $request->input('model')) : null,
             __('From') => $request->input('from'),
             __('To') => $request->input('to'),
             __('Search') => $request->input('search'),
@@ -80,7 +80,7 @@ class AuditLogController extends Controller implements HasMiddleware
             'action' => ['label' => __('Action'), 'sort' => 'audit_logs.action',
                 'value' => fn ($l) => __(ucfirst(str_replace('_', ' ', (string) $l->action)))],
             'record' => ['label' => __('Record'), 'sort' => 'audit_logs.model_type',
-                'value' => fn ($l) => class_basename($l->model_type ?? '') ?: null],
+                'value' => fn ($l) => say_code(class_basename($l->model_type ?? ''), '') ?: null],
             'record_id' => ['label' => __('ID'), 'value' => fn ($l) => $l->model_id],
             'ip' => ['label' => __('IP'), 'sort' => 'audit_logs.ip_address', 'value' => fn ($l) => $l->ip_address],
             'changes' => ['label' => __('Changes'),
@@ -149,7 +149,7 @@ class AuditLogController extends Controller implements HasMiddleware
     {
         return AuditLog::query()->visible()->distinct()->whereNotNull('model_type')
             ->orderBy('model_type')->pluck('model_type')
-            ->mapWithKeys(fn ($m) => [class_basename($m) => class_basename($m)])
+            ->mapWithKeys(fn ($m) => [class_basename($m) => say_code(class_basename($m))])
             ->all();
     }
 }

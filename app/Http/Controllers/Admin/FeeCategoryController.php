@@ -50,7 +50,7 @@ class FeeCategoryController extends Controller implements HasMiddleware
         FeeCategory::create($validated);
 
         return redirect()->route('admin.fee-categories.index')
-            ->with('success', 'Fee category created successfully.');
+            ->with('success', __('Fee category created successfully.'));
     }
 
     public function edit(FeeCategory $feeCategory)
@@ -80,13 +80,13 @@ class FeeCategoryController extends Controller implements HasMiddleware
         $feeCategory->update($validated);
 
         return redirect()->route('admin.fee-categories.index')
-            ->with('success', 'Fee category updated successfully.');
+            ->with('success', __('Fee category updated successfully.'));
     }
 
     public function destroy(FeeCategory $feeCategory)
     {
         if ($feeCategory->feeStructures()->exists()) {
-            return back()->with('error', 'Cannot delete — this category has fee structures assigned.');
+            return back()->with('error', __('Cannot delete — this category has fee structures assigned.'));
         }
         // Deleting it deletes every pupil's fee of this category and the
         // receipts' allocations to them (cascade), whether the fee came from a
@@ -99,6 +99,6 @@ class FeeCategoryController extends Controller implements HasMiddleware
         $feeCategory->delete();
 
         return redirect()->route('admin.fee-categories.index')
-            ->with('success', 'Fee category deleted.');
+            ->with('success', __('Fee category deleted.'));
     }
 }

@@ -206,7 +206,7 @@ class SubjectAddDropController extends Controller implements HasMiddleware
         ]);
 
         \App\Support\ResultsOutOfDate::forEnrolment($enrollment->id, __(':subject added for this pupil', ['subject' => \App\Models\Subject::whereKey($request->subject_id)->value('name')]));   // round 4, A1
-        return response()->json(['success' => true, 'message' => 'Elective subject added successfully.']);
+        return response()->json(['success' => true, 'message' => __('Elective subject added successfully.')]);
     }
 
     /**
@@ -245,7 +245,7 @@ class SubjectAddDropController extends Controller implements HasMiddleware
         }
 
         \App\Support\ResultsOutOfDate::forEnrolment($enrollment->id, __(':subject dropped for this pupil', ['subject' => \App\Models\Subject::whereKey($request->subject_id)->value('name')]));   // round 4, A1
-        return response()->json(['success' => true, 'message' => 'Elective subject dropped successfully.']);
+        return response()->json(['success' => true, 'message' => __('Elective subject dropped successfully.')]);
     }
 
     /**

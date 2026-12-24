@@ -114,6 +114,6 @@
     </tr>
 </table>
 
-<p class="foot">{{ __('Amounts in :currency.', ['currency' => \App\Models\SchoolSetting::current()?->currency ?: 'FCFA']) }}</p>
+<p class="foot">{{ __('Amounts in :currency.', ['currency' => \App\Models\SchoolSetting::current()?->money_name ?: 'FCFA']) }}</p>
 </body>
 </html>

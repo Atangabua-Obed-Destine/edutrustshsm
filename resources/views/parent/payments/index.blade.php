@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
     $feeStatusColors = [
         'paid' => ['#dcfce7', '#16a34a'], 'partial' => ['#fef9c3', '#ca8a04'],
         'unpaid' => ['#fee2e2', '#dc2626'], 'overpaid' => ['#dbeafe', '#2563eb'],
@@ -71,7 +71,7 @@
                             <td style="padding:13px 12px; text-align:right; color:#16a34a;">{{ format_amount($fee->paid_amount) }}</td>
                             <td style="padding:13px 12px; text-align:right; font-weight:600; color:{{ $fee->balance > 0 ? '#dc2626' : '#16a34a' }};">{{ format_amount($fee->balance) }}</td>
                             <td style="padding:13px 12px; text-align:center;">
-                                <span style="font-size:0.68rem; font-weight:600; padding:3px 9px; border-radius:99px; background:{{ $sc[0] }}; color:{{ $sc[1] }}; text-transform:capitalize;">{{ $fee->status }}</span>
+                                <span style="font-size:0.68rem; font-weight:600; padding:3px 9px; border-radius:99px; background:{{ $sc[0] }}; color:{{ $sc[1] }}; text-transform:capitalize;">{{ say_code($fee->status) }}</span>
                             </td>
                             <td style="padding:13px 20px; text-align:right;">
                                 @if($fee->balance <= 0)
@@ -123,7 +123,7 @@
                         @foreach($submissions as $s)
                             @php $ssc = $subStatusColors[$s->status] ?? ['#f1f5f9', '#475569', ucfirst($s->status)]; @endphp
                             <tr style="border-bottom:1px solid #f8fafc;">
-                                <td style="padding:13px 18px; color:#475569;">{{ $s->payment_date?->format('d M Y') }}</td>
+                                <td style="padding:13px 18px; color:#475569;">{{ $s->payment_date?->format('d/m/Y') }}</td>
                                 <td style="padding:13px 18px;">
                                     <div style="color:#1e293b; font-weight:600;">{{ $s->enrollment->student->first_name ?? '—' }} {{ $s->enrollment->student->last_name ?? '' }}</div>
                                     <div style="font-size:0.72rem; color:#94a3b8;">{{ $s->studentFee->feeCategory->name ?? __('General payment') }}</div>

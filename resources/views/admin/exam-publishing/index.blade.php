@@ -812,12 +812,12 @@ document.getElementById('bulkForm')?.addEventListener('submit', function(e) {
 
     if (checked.length === 0) {
         e.preventDefault();
-        alert(@json(__('Please select at least one subject.')));
+        window.toast(@json(__('Please select at least one subject.')), 'warning');
         return;
     }
     if (!transition) {
         e.preventDefault();
-        alert(@json(__('Please select a transition state.')));
+        window.toast(@json(__('Please select a transition state.')), 'warning');
         return;
     }
 

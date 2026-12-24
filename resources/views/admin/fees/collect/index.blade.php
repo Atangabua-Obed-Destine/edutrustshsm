@@ -10,7 +10,7 @@
     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;">
         <div>
             <h2 style="font-size: 1.25rem; font-weight: 700; color: #1e293b;">{{ __('Collect Fees') }}</h2>
-            <p style="font-size: 0.825rem; color: #64748b; margin-top: 2px;">{{ __('View and manage student fee collection records.') }}</p>
+            <p style="font-size: 0.825rem; color: #64748b; margin-top: 2px;">{{ __('Find the pupil, see what the family owes, take the payment and print the receipt.') }}</p>
         </div>
     </div>
 
@@ -22,18 +22,18 @@
             <div style="width: 28px; height: 28px; background: #1e293b; color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700;">
                 <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
             </div>
-            <h3 style="font-size: 1rem; font-weight: 600; color: #334155;">{{ __('Filter Students') }}</h3>
+            <h3 style="font-size: 1rem; font-weight: 600; color: #334155;">{{ __('Find a pupil, or a class') }}</h3>
         </div>
 
         {{-- One pupil, whichever class: what the family says at the counter. --}}
         <form method="GET" id="pupilForm" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0;">
             <div style="flex: 1 1 260px;">
-                <label for="pupilSearch" style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Pupil: name or matricule') }}</label>
+                <label for="pupilSearch" style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Pupil: name, matricule or phone of the parent') }}</label>
                 <input type="search" id="pupilSearch" name="pupil" value="{{ $words }}" required @if(! $loaded) autofocus @endif
                        style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; box-sizing: border-box;">
             </div>
             <button type="submit" style="padding: 9px 24px; background: #1e293b; color: #fff; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer;">{{ __('Find') }}</button>
-            <p style="flex-basis: 100%; margin: 0; font-size: 0.75rem; color: #64748b;">{{ __('Shows everything the pupil owes, earlier years included. Or choose a class below.') }}</p>
+            <p style="flex-basis: 100%; margin: 0; font-size: 0.75rem; color: #64748b;">{{ __('Shows everything the pupil owes, earlier years included, and their brothers and sisters. Or choose a class below.') }}</p>
         </form>
 
         <form method="GET" id="filterForm">
@@ -137,6 +137,8 @@
         </div>
     @endif
 
+    @includeWhen($family->isNotEmpty(), 'admin.fees.collect._family')
+
     @if($loaded)
     {{-- Summary Cards --}}
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 24px;">
@@ -164,7 +166,7 @@
                 </span>
             </div>
             <p style="font-size: 1.2rem; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 8px;">{{ format_amount($totalExpected) }}</p>
-            <p style="font-size: 0.7rem; color: #94a3b8;">XAF</p>
+            <p style="font-size: 0.7rem; color: #94a3b8;">FCFA</p>
         </div>
 
         {{-- Collected --}}
@@ -176,7 +178,7 @@
                 </span>
             </div>
             <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;" data-total="paid">{{ format_amount($totalPaid) }}</p>
-            <p style="font-size: 0.7rem; color: #86efac;">XAF</p>
+            <p style="font-size: 0.7rem; color: #86efac;">FCFA</p>
         </div>
 
         {{-- Outstanding --}}
@@ -188,7 +190,7 @@
                 </span>
             </div>
             <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;" data-total="balance">{{ format_amount($totalBalance) }}</p>
-            <p style="font-size: 0.7rem; color: #fca5a5;">XAF</p>
+            <p style="font-size: 0.7rem; color: #fca5a5;">FCFA</p>
         </div>
     </div>
 
@@ -264,7 +266,7 @@
                             default => ucfirst($fee->status),
                         };
                     @endphp
-                    <tr class="fee-row" style="border-top: 1px solid #f1f5f9;"
+                    <tr class="fee-row" style="border-top: 1px solid #f1f5f9;" data-ahead="{{ $when[$fee->id] === 'ahead' ? 1 : 0 }}"
                         data-fee="{{ $fee->id }}" data-student="{{ $student?->id }}" data-paid="{{ (float) $fee->paid_amount }}" data-balance="{{ (float) $fee->balance }}" data-waiting="{{ ($sentIn = $waiting->get($student?->id, collect()))->isEmpty() ? '' : format_amount((float) $sentIn->sum('amount')) }}" data-owes="{{ (float) ($outstandingByEnrollment[$fee->student_enrollment_id] ?? $fee->balance) }}"
                         data-search="{{ strtolower(($student->student_id ?? '') . ' ' . ($student->full_name ?? '') . ' ' . ($fee->feeCategory->name ?? '') . ' ' . ($fee->enrollment->academicSession->name ?? '')) }}"
                         onmouseover="this.style.backgroundColor='#fafbfc'" onmouseout="this.style.backgroundColor='transparent'">
@@ -312,13 +314,13 @@
                             <span style="font-weight: 500; color: #475569; font-size: 0.8rem;">{{ $fee->enrollment->academicSession->name ?? '—' }}</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 500; color: #1e293b;">
-                            {{ format_amount($fee->net_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
+                            {{ format_amount($fee->net_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">FCFA</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 600; color: #16a34a;">
-                            {{ format_amount($fee->paid_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
+                            {{ format_amount($fee->paid_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">FCFA</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 600; color: {{ $balanceVal > 0 ? '#dc2626' : ($balanceVal < 0 ? '#0369a1' : '#16a34a') }};">
-                            {{ format_amount($fee->balance) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
+                            {{ format_amount($fee->balance) }} <span style="font-size: 0.7rem; color: #94a3b8;">FCFA</span>
                             @include('partials.fee-days', ['fee' => $fee, 'first' => true])
                         </td>
                         <td style="padding: 12px 14px; text-align: center;">
@@ -339,7 +341,7 @@
                                         'paidCount' => $activePlan->installments->where('status', 'paid')->count(),
                                         'nextNum' => $nextInstallment ? $nextInstallment->installment_number : null,
                                         'nextAmount' => $nextInstallment ? (float) $nextInstallment->amount - (float) $nextInstallment->paid_amount : 0,
-                                        'nextDue' => $nextInstallment ? $nextInstallment->due_date->format('d M Y') : null,
+                                        'nextDue' => $nextInstallment ? $nextInstallment->due_date->format('d/m/Y') : null,
                                         'progress' => $activePlan->progress,
                                     ]) : 'null';
                                 @endphp
@@ -514,7 +516,7 @@
                            style="width: 100%; padding: 10px 70px 10px 14px; border: 1.5px solid #d1d5db; border-radius: 10px; font-size: 0.95rem; font-weight: 600; font-family: monospace; outline: none; box-sizing: border-box;"
                            onfocus="this.style.borderColor='#0ea5e9'; this.style.boxShadow='0 0 0 3px rgba(14,165,233,0.1)'"
                            onblur="this.style.borderColor='#d1d5db'; this.style.boxShadow='none'">
-                    <span style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; font-weight: 600; color: #94a3b8;">XAF</span>
+                    <span style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; font-weight: 600; color: #94a3b8;">FCFA</span>
                 </div>
                 <p id="amountHint" style="font-size: 0.72rem; color: #94a3b8; margin-top: 4px;"></p>
                 {{-- Where the money goes, fee by fee, worked out by the server
@@ -746,12 +748,15 @@ const storePaymentUrl = @json(route('admin.collect-fees.store-payment'));
 const receiptBaseUrl = @json(url('admin/collect-fees/receipt'));
 let currentFeeRowId = null;
 
-let currentLineBalance = 0, currentPupilOwes = 0;
-const fmtXaf = (n) => Math.round(n).toLocaleString() + ' XAF';
+let currentLineBalance = 0, currentPupilOwes = 0, wholePupil = false;
+const fmtXaf = (n) => Math.round(n).toLocaleString('fr-FR') + ' FCFA';
 // Translations go in as JSON: French is full of apostrophes.
 @php
     $payT = [
         'thisFee' => __('This fee'),
+        'allFees' => __('All fees'),
+        'print' => __('Print Receipt'),
+        'receipt' => __('Receipt'),
         'allOwed' => __('All this pupil owes'),
         'instalment' => __('Instalment'),
         'onThisFee' => __('on this fee'),
@@ -848,7 +853,7 @@ function explainAmount(planData) {
     scheduleSplit();
     const amount = Number(document.getElementById('modalAmount').value || 0);
     const hint = document.getElementById('amountHint');
-    const parts = [PAY_T.thisFee + ': ' + fmtXaf(currentLineBalance) + ' · ' + PAY_T.allOwed + ': ' + fmtXaf(currentPupilOwes)];
+    const parts = [(wholePupil ? '' : PAY_T.thisFee + ': ' + fmtXaf(currentLineBalance) + ' · ') + PAY_T.allOwed + ': ' + fmtXaf(currentPupilOwes)];
     if (planData && planData.nextNum) {
         parts.push(PAY_T.instalment + ' #' + planData.nextNum + ': ' + fmtXaf(planData.nextAmount));
     }
@@ -862,8 +867,31 @@ function explainAmount(planData) {
     hint.style.color = amount > currentPupilOwes ? '#b45309' : '#94a3b8';
 }
 
+/**
+ * One amount for everything a pupil owes: it settles the oldest fee first,
+ * then the others in order (PaymentRecorder), and the split is shown as it is
+ * typed. Next year's fees are payable, but not suggested.
+ */
+function openPupilPayment(button) {
+    const child = button.closest('[data-family-child]');
+    const owing = [...document.querySelectorAll('.fee-row[data-student="' + child.dataset.familyChild + '"]')]
+        .filter((row) => Number(row.dataset.balance) > 0);
+    if (!owing.length) return;
+    const { name, matricule, class: className } = button.dataset;
+    const add = (rows, key) => rows.reduce((sum, row) => sum + Number(row.dataset[key]), 0);
+    openPaymentModal(Number(owing[0].dataset.fee), name, matricule, className, PAY_T.allFees, add(owing, 'balance') + add(owing, 'paid'), 0, 0, null, 0);
+    wholePupil = true;
+    currentLineBalance = currentPupilOwes;
+    document.getElementById('modalBalance').textContent = fmtXaf(currentPupilOwes);
+    const now = owing.filter((row) => row.dataset.ahead !== '1');
+    document.getElementById('modalAmount').value = Math.ceil(add(now.length ? now : owing, 'balance'));
+    explainAmount(null);
+}
+document.querySelectorAll('[data-family-pay]').forEach((button) => button.addEventListener('click', () => openPupilPayment(button)));
+
 function openPaymentModal(feeId, studentName, studentId, className, feeCategory, netAmount, paidAmount, balance, planData, pupilOwes) {
     currentFeeRowId = feeId;
+    wholePupil = false;
     // What an earlier payment on this page left, not what it opened with.
     const shown = document.querySelector('.fee-row[data-fee="' + feeId + '"]');
     if (shown) {
@@ -879,8 +907,8 @@ function openPaymentModal(feeId, studentName, studentId, className, feeCategory,
     document.getElementById('modalStudentId').textContent = studentId;
     document.getElementById('modalClassName').textContent = className;
     document.getElementById('modalFeeCategory').textContent = feeCategory;
-    document.getElementById('modalNetAmount').textContent = Number(netAmount).toLocaleString() + ' XAF';
-    document.getElementById('modalBalance').textContent = Number(balance).toLocaleString() + ' XAF';
+    document.getElementById('modalNetAmount').textContent = fmtXaf(netAmount);
+    document.getElementById('modalBalance').textContent = fmtXaf(balance);
 
     // Payment Plan info
     const planBanner = document.getElementById('modalPlanBanner');
@@ -1002,14 +1030,14 @@ document.getElementById('paymentForm').addEventListener('submit', async function
     const ok = await confirmAction({
         warning: CONFIRM_T.warning,
         amountLabel: CONFIRM_T.amountLabel,
-        amount, currency: 'XAF',
+        amount, currency: 'FCFA',
         rows: [
             [CONFIRM_T.student, document.getElementById('modalStudentName').textContent],
             [CONFIRM_T.fee, document.getElementById('modalFeeCategory').textContent],
             [CONFIRM_T.method, method.options[method.selectedIndex].text],
             ...(reference ? [[CONFIRM_T.reference, reference]] : []),
             ...(account ? [[CONFIRM_T.paidInto, account.value ? account.options[account.selectedIndex].text : '']] : []),
-            [CONFIRM_T.date, payDate],
+            [CONFIRM_T.date, payDate.split('-').reverse().join('/')],
             [CONFIRM_T.paidBy, document.getElementById('modalPayerName').value.trim()],
             [CONFIRM_T.after, fmtXaf(Math.max(0, currentPupilOwes - amount))],
             ...splitRows,
@@ -1097,8 +1125,12 @@ document.getElementById('paymentForm').addEventListener('submit', async function
     resetButton();
     const toast = document.getElementById('successToast');
     document.getElementById('toastTitle').textContent = data.already ? PAY_T.already : PAY_T.recorded;
-    document.getElementById('toastReceipt').innerHTML = '{{ __("Receipt") }}: ' + data.receipt_number +
-        ' <a href="javascript:void(0)" onclick="printReceipt(' + data.payment_id + ')" style="color: #0ea5e9; text-decoration: underline; font-weight: 600;">Print Receipt</a>';
+    const again = document.createElement('a');
+    again.href = '#';
+    again.textContent = PAY_T.print;
+    again.style.cssText = 'color: #0ea5e9; text-decoration: underline; font-weight: 600;';
+    again.onclick = (e) => { e.preventDefault(); printReceipt(data.payment_id); };
+    document.getElementById('toastReceipt').replaceChildren(PAY_T.receipt + ': ' + data.receipt_number + ' ', again);
     toast.style.display = 'block';
     setTimeout(() => { toast.style.display = 'none'; }, 8000);
     try {
@@ -1109,6 +1141,11 @@ document.getElementById('paymentForm').addEventListener('submit', async function
             if (String(fee.id) !== String(feeRowId)) updateFeeRow(fee.id, { ...fee, plan: null, payment_id: data.payment_id, receipt_number: data.receipt_number });
         });
         document.querySelectorAll('.fee-row[data-student="' + data.student_id + '"]').forEach((row) => { row.dataset.owes = data.pupil_owes; });
+        const child = document.querySelector('[data-family-child="' + data.student_id + '"]');
+        if (child) {
+            child.querySelector('[data-family-owes]').textContent = Math.round(data.pupil_owes).toLocaleString('fr-FR');
+            if (!(data.pupil_owes > 0)) child.querySelector('[data-family-pay]')?.remove();
+        }
         updateTotals();
     } catch (err) {
         console.error(err);
@@ -1142,15 +1179,15 @@ function updateFeeRow(feeId, data) {
         // cells[7] = Paid, cells[8] = Balance, cells[9] = Status badge, cells[10] = Action
 
         // Update Paid column
-        cells[7].innerHTML = '<span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>';
-        cells[7].insertBefore(document.createTextNode(Number(data.paid_amount).toLocaleString() + ' '), cells[7].firstChild);
+        cells[7].innerHTML = '<span style="font-size: 0.7rem; color: #94a3b8;">FCFA</span>';
+        cells[7].insertBefore(document.createTextNode(Math.round(data.paid_amount).toLocaleString('fr-FR') + ' '), cells[7].firstChild);
 
         // Update Balance column
         const balanceVal = parseFloat(data.balance);
         const balanceColor = balanceVal > 0 ? '#dc2626' : (balanceVal < 0 ? '#0369a1' : '#16a34a');
         cells[8].style.color = balanceColor;
-        cells[8].innerHTML = '<span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>';
-        cells[8].insertBefore(document.createTextNode(Number(data.balance).toLocaleString() + ' '), cells[8].firstChild);
+        cells[8].innerHTML = '<span style="font-size: 0.7rem; color: #94a3b8;">FCFA</span>';
+        cells[8].insertBefore(document.createTextNode(Math.round(data.balance).toLocaleString('fr-FR') + ' '), cells[8].firstChild);
 
         // Update Status badge
         const statusMap = {

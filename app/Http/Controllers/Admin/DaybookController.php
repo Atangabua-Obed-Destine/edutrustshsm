@@ -148,7 +148,7 @@ class DaybookController extends Controller implements HasMiddleware
 
             foreach ($data['book']['rows'] as $row) {
                 fputcsv($out, [
-                    $row['date'], $row['ref'], $row['description'], $row['party'] ?? '', $row['method'] ?? '', $row['heading'],
+                    $row['date'], $row['ref'], $row['description'], $row['party'] ?? '', say_code($row['method'] ?? '', ''), $row['heading'],
                     $row['direction'] === DaybookService::IN ? number_format($row['amount'], 2, '.', '') : '',
                     $row['direction'] === DaybookService::OUT ? number_format($row['amount'], 2, '.', '') : '',
                     number_format($row['balance'], 2, '.', ''),
@@ -170,7 +170,7 @@ class DaybookController extends Controller implements HasMiddleware
             'month' => $month,
             'year' => $year,
             'book' => $this->daybook->book($month, $year['start']),
-            'currency' => SchoolSetting::current()?->currency ?? 'FCFA',
+            'currency' => SchoolSetting::current()?->money_name ?? 'FCFA',
             'previous' => $month->copy()->subMonth()->format('Y-m'),
             'next' => $month->copy()->addMonth()->format('Y-m'),
         ];
@@ -198,7 +198,7 @@ class DaybookController extends Controller implements HasMiddleware
             'collection' => app(FeeCollectionService::class)->forSession($session),
             'checks' => $checks,
             'concerns' => collect($checks)->where('ok', false)->count(),
-            'currency' => SchoolSetting::current()?->currency ?? 'FCFA',
+            'currency' => SchoolSetting::current()?->money_name ?? 'FCFA',
             'previousYear' => $year['start']->copy()->subDay()->format('Y-m'),
             'nextYear' => $year['end']->copy()->addDay()->format('Y-m'),
         ];

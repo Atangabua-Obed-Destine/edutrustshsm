@@ -72,16 +72,16 @@
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Name') }}</label>
                     <input type="text" name="name" value="{{ old('name') }}" required maxlength="100"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Useful Life (years)') }}</label>
                     <input type="number" name="useful_life_years" value="{{ old('useful_life_years', 5) }}" required min="1" max="100"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Method') }}</label>
-                    <select name="method" class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="method" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="straight_line">{{ __('Straight line') }}</option>
                         <option value="declining">{{ __('Declining balance') }}</option>
                     </select>
@@ -89,7 +89,7 @@
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Declining Rate (%)') }}</label>
                     <input type="number" step="0.01" name="declining_rate" value="{{ old('declining_rate') }}" min="0.01" max="100"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
             </div>
 
@@ -101,7 +101,7 @@
                 ] as $field => $label)
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ $label }}</label>
-                    <select name="{{ $field }}" required class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="{{ $field }}" required class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="">{{ __('Select an account') }}</option>
                         @foreach($accounts as $account)
                         <option value="{{ $account->id }}" @selected(old($field) == $account->id)>

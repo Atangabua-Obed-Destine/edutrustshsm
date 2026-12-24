@@ -9,7 +9,8 @@
     $box = old('payment_account_id', $last?->payment_account_id);
     $confirm = [
         'title' => __('Record this PTA payment?'), 'amountField' => 'amount', 'amountLabel' => $student->full_name, 'currency' => $currency,
-        'rows' => [[__('Levy'), $levy->title()], [__('Date'), 'field:payment_date'], [__('Method'), 'field:payment_method']],
+        'rows' => [[__('Levy'), $levy->title()], [__('Date'), 'field:payment_date'], [__('Method'), 'field:payment_method'],
+            ...($maySchool ? [[__('Where does the money go?'), 'field:into'], [__('Cash box or bank account'), 'field:payment_account_id']] : [])],
         'rules' => [
             ['rule' => 'future', 'field' => 'payment_date', 'level' => 'stop', 'text' => __('The date is after today.')],
             ['rule' => 'max', 'field' => 'amount', 'max' => $left, 'level' => 'stop', 'text' => __('This is :amount more than what is left to pay.')],
@@ -72,11 +73,11 @@
         <fieldset class="space-y-2">
             <legend class="text-sm font-medium text-gray-700 mb-1">{{ __('Where does the money go?') }}</legend>
             <label class="flex items-start gap-2 text-sm text-gray-700">
-                <input type="radio" name="into" value="pta" x-model="into" class="mt-0.5" @checked($into === 'pta')>
+                <input type="radio" name="into" value="pta" data-text="{{ __('The PTA keeps it') }}" x-model="into" class="mt-0.5" @checked($into === 'pta')>
                 <span><strong>{{ __('The PTA keeps it') }}</strong><br><span class="text-xs text-gray-500">{{ __('It is listed here only. The school\'s cash book and accounts do not change.') }}</span></span>
             </label>
             <label class="flex items-start gap-2 text-sm text-gray-700">
-                <input type="radio" name="into" value="school" x-model="into" class="mt-0.5" @checked($into === 'school')>
+                <input type="radio" name="into" value="school" data-text="{{ __('Into the school\'s accounts') }}" x-model="into" class="mt-0.5" @checked($into === 'school')>
                 <span><strong>{{ __('Into the school\'s accounts') }}</strong><br><span class="text-xs text-gray-500">{{ __('It is also recorded as an income of the school, in the cash box or bank account you choose.') }}</span></span>
             </label>
             <div x-show="into === 'school'" @if($into !== 'school') x-cloak @endif class="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">

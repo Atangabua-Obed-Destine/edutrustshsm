@@ -92,7 +92,12 @@ class PayrollController extends Controller implements HasMiddleware
         $month = (int) $request->input('month', now()->month);
         $year = (int) $request->input('year', now()->year);
         $salaryMonth = sprintf('%04d-%02d', $year, $month);
+        // The last day of the month, or today while the month still runs or once
+        // it is closed: a salary is not paid on a day to come (refused below).
         $payDate = Carbon::create($year, $month)->endOfMonth()->toDateString();
+        if ($payDate > now()->toDateString() || \App\Support\ClosedMonth::of($payDate)) {
+            $payDate = now()->toDateString();
+        }
 
         $existing = Payroll::with('details')->where('user_id', $staff->id)->where('salary_month', $salaryMonth)->first();
 
@@ -168,11 +173,11 @@ class PayrollController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'payment_method' => ['required', 'string'],
-            'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
+            'payment_account_id' => \App\Services\PaymentRecorder::accountRules(),
             'bank_account_id' => ['nullable', 'exists:staff_bank_accounts,id'],
             'pay_date' => ['required', 'date', 'before_or_equal:today'],
             'salary_expense_ok' => ['nullable', 'boolean'],
-        ]);
+        ], \App\Services\PaymentRecorder::paidFromMessages());
         \App\Support\ClosedMonth::refuseNew($validated['pay_date']);
 
         try {
@@ -268,10 +273,10 @@ class PayrollController extends Controller implements HasMiddleware
             'users' => ['required', 'array', 'min:1'],
             'users.*' => ['integer'],
             'payment_method' => ['required_if:action,pay', 'nullable', 'string'],
-            'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
+            'payment_account_id' => $request->input('action') === 'pay' ? \App\Services\PaymentRecorder::accountRules() : ['nullable'],
             'pay_date' => ['required_if:action,pay', 'nullable', 'date', 'before_or_equal:today'],
             'salary_expense_ok' => ['nullable', 'boolean'],
-        ]);
+        ], \App\Services\PaymentRecorder::paidFromMessages());
         if ($validated['action'] === 'pay') {
             \App\Support\ClosedMonth::refuseNew($validated['pay_date']);
         }
@@ -476,7 +481,7 @@ class PayrollController extends Controller implements HasMiddleware
         return Pdf::loadView('admin.hr.payroll.payslip', [
             'slips' => $this->slipsFor($payrolls),
             'school' => \App\Models\SchoolSetting::current(),
-            'currency' => \App\Models\SchoolSetting::current()?->currency ?? 'FCFA',
+            'currency' => \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA',
         ])->setPaper('a4', 'portrait');
     }
 

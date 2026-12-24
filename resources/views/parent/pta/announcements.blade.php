@@ -13,7 +13,7 @@
             <div class="pp-card" style="padding:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
                     <h3 style="font-size:1rem; font-weight:700; color:#0f172a;">{{ $a->title }}</h3>
-                    <span style="font-size:0.68rem; color:#94a3b8; white-space:nowrap;">{{ $a->published_at?->format('d M Y') }}</span>
+                    <span style="font-size:0.68rem; color:#94a3b8; white-space:nowrap;">{{ $a->published_at?->format('d/m/Y') }}</span>
                 </div>
                 <p style="font-size:0.86rem; color:#475569; line-height:1.6; margin-top:8px; white-space:pre-line;">{{ $a->body }}</p>
                 @if($a->scope !== 'all')

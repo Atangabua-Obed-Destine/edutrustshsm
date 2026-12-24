@@ -29,11 +29,11 @@
         <div class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Date') }}</label>
-                <input type="date" name="date" value="{{ $date->toDateString() }}" class="rounded-lg border-gray-300 text-sm">
+                <input type="date" name="date" value="{{ $date->toDateString() }}" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Department') }}</label>
-                <select name="department_id" class="rounded-lg border-gray-300 text-sm">
+                <select name="department_id" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     <option value="">{{ __('All departments') }}</option>
                     @foreach($departments as $dept)
                     <option value="{{ $dept->id }}" @selected(request('department_id') == $dept->id)>{{ $dept->name }}</option>
@@ -107,7 +107,7 @@
                             @endif
                         </td>
                         <td class="px-6 py-3">
-                            <select name="attendance[{{ $i }}][status]" class="status-select rounded-lg border-gray-300 text-sm">
+                            <select name="attendance[{{ $i }}][status]" class="status-select rounded-lg border border-gray-300 text-sm px-3 py-2">
                                 @foreach($statuses as $value => $label)
                                 <option value="{{ $value }}" @selected($default === $value)>{{ $label }}</option>
                                 @endforeach
@@ -116,16 +116,16 @@
                         <td class="px-6 py-3">
                             <input type="time" name="attendance[{{ $i }}][check_in]"
                                    value="{{ $record?->check_in ? substr($record->check_in, 0, 5) : '' }}"
-                                   class="rounded-lg border-gray-300 text-sm w-28">
+                                   class="rounded-lg border border-gray-300 text-sm w-28 px-3 py-2">
                         </td>
                         <td class="px-6 py-3">
                             <input type="time" name="attendance[{{ $i }}][check_out]"
                                    value="{{ $record?->check_out ? substr($record->check_out, 0, 5) : '' }}"
-                                   class="rounded-lg border-gray-300 text-sm w-28">
+                                   class="rounded-lg border border-gray-300 text-sm w-28 px-3 py-2">
                         </td>
                         <td class="px-6 py-3">
                             <input type="text" name="attendance[{{ $i }}][note]" maxlength="255"
-                                   value="{{ $record?->note }}" class="w-full rounded-lg border-gray-300 text-sm">
+                                   value="{{ $record?->note }}" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         </td>
                     </tr>
                     @endforeach

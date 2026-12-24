@@ -343,7 +343,7 @@ class NurseryAssessmentService
         $progress = $this->progress($classSection, $term, $sessionId);
 
         return $progress['pupils']->filter(fn ($p) => $p['rated'] < $progress['total'])
-            ->map(fn ($p) => trim(($p['student']->last_name ?? '').' '.($p['student']->first_name ?? '')))->values()->all();
+            ->map(fn ($p) => $p['student']->full_name)->values()->all();
     }
 
     /**

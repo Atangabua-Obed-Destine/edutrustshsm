@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
     $net = $preview['net'];
     $ready = $outstanding === [];
 @endphp

@@ -60,7 +60,7 @@ class FormController extends Controller implements HasMiddleware
         }
 
         return redirect()->route('admin.forms.index')
-            ->with('success', 'Form created successfully.');
+            ->with('success', __('Form created successfully.'));
     }
 
     public function edit(Form $form)
@@ -101,7 +101,7 @@ class FormController extends Controller implements HasMiddleware
         }
 
         return redirect()->route('admin.forms.index')
-            ->with('success', 'Form updated successfully.');
+            ->with('success', __('Form updated successfully.'));
     }
 
     public function destroy(Form $form)
@@ -113,6 +113,6 @@ class FormController extends Controller implements HasMiddleware
         $form->delete();
 
         return redirect()->route('admin.forms.index')
-            ->with('success', 'Form deleted successfully.');
+            ->with('success', __('Form deleted successfully.'));
     }
 }

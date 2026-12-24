@@ -43,7 +43,7 @@ class GceRegistrationService
             ->whereHas('classSection', fn ($q) => $q->whereIn('form_id', $formIds))
             ->when($classSectionId, fn ($q) => $q->where('class_section_id', $classSectionId))
             ->whereNotIn('student_id', $registered)
-            ->with(['student:id,student_id,first_name,last_name', 'classSection:id,name,form_id'])
+            ->with(['student:id,student_id,first_name,other_names,last_name', 'classSection:id,name,form_id'])
             ->get()
             // A student has one enrollment per term; the candidate is the student.
             ->unique('student_id')

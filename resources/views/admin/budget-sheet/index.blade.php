@@ -42,10 +42,10 @@
                         @foreach($sheets as $sheet)
                             <tr class="hover:bg-gray-50">
                                 <td class="px-5 py-3"><a href="{{ route('admin.budget-sheet.show', $sheet) }}" class="font-medium text-teal-700 hover:text-teal-900">{{ $sheet->title }}</a><span class="block text-xs text-gray-400">{{ $sheet->fiscal_year }}</span></td>
-                                <td class="px-5 py-3 text-gray-600">{{ $sheet->start_date->format('d M Y') }} — {{ $sheet->end_date->format('d M Y') }}</td>
+                                <td class="px-5 py-3 text-gray-600">{{ $sheet->start_date->format('d/m/Y') }} — {{ $sheet->end_date->format('d/m/Y') }}</td>
                                 <td class="px-5 py-3 text-right tabular-nums">{{ format_amount((float) $sheet->total_amount) }}</td>
                                 <td class="px-5 py-3 text-right tabular-nums">{{ format_amount((float) $sheet->spent_amount) }}</td>
-                                <td class="px-5 py-3"><span class="text-xs px-2 py-0.5 rounded-full {{ $sheet->status === 'active' ? 'bg-emerald-100 text-emerald-700' : ($sheet->status === 'draft' ? 'bg-gray-100 text-gray-600' : 'bg-sky-100 text-sky-700') }}">{{ str_replace('_', ' ', $sheet->status) }}</span></td>
+                                <td class="px-5 py-3"><span class="text-xs px-2 py-0.5 rounded-full {{ $sheet->status === 'active' ? 'bg-emerald-100 text-emerald-700' : ($sheet->status === 'draft' ? 'bg-gray-100 text-gray-600' : 'bg-sky-100 text-sky-700') }}">{{ say_code($sheet->status) }}</span></td>
                             </tr>
                         @endforeach
                     </tbody>

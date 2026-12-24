@@ -24,7 +24,7 @@ class ClosedMonth
         $date = Carbon::parse($date)->toDateString();
         $period = AccountingPeriod::forDate($date);
         if ($period?->is_closed) {
-            return $period->name;
+            return $period->label;
         }
         $year = FiscalYear::forDate($date);
 

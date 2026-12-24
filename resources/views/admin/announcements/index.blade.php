@@ -72,7 +72,7 @@
                             'both' => 'Parents and staff',
                             default => 'Parents',
                         }) }}
-                        @if($announcement->expires_at) · {{ __('Until :date', ['date' => $announcement->expires_at->format('d M Y')]) }} @endif
+                        @if($announcement->expires_at) · {{ __('Until :date', ['date' => $announcement->expires_at->format('d/m/Y')]) }} @endif
                         @if($announcement->attachment) · {{ __('Attachment') }} @endif
                     </p>
                 </div>

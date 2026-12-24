@@ -11,7 +11,7 @@
         </div>
         <form class="flex items-center gap-2">
             <a href="{{ route('admin.fee-reports.partial', ['session_id' => $sessionId]) }}" class="text-sm text-blue-600 hover:underline mr-2">{{ __('Partial Payments') }}</a>
-            <select name="session_id" onchange="this.form.submit()" class="rounded-lg border-gray-300 text-sm shadow-sm">
+            <select name="session_id" onchange="this.form.submit()" class="rounded-lg border border-gray-300 text-sm shadow-sm px-3 py-2">
                 @foreach($sessions as $s)
                     <option value="{{ $s->id }}" {{ $sessionId == $s->id ? 'selected' : '' }}>{{ $s->name }}</option>
                 @endforeach
@@ -29,7 +29,7 @@
                 </span>
             </div>
             <p class="text-xl font-bold text-gray-800 mt-2">{{ format_amount($totalExpected) }}</p>
-            <p class="text-xs text-gray-400">XAF</p>
+            <p class="text-xs text-gray-400">FCFA</p>
         </div>
         <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-emerald-500 p-5">
             <div class="flex items-center justify-between">
@@ -39,7 +39,7 @@
                 </span>
             </div>
             <p class="text-xl font-bold text-emerald-700 mt-2">{{ format_amount($totalCollected) }}</p>
-            <p class="text-xs text-emerald-400">XAF</p>
+            <p class="text-xs text-emerald-400">FCFA</p>
         </div>
         <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-red-500 p-5">
             <div class="flex items-center justify-between">
@@ -49,7 +49,7 @@
                 </span>
             </div>
             <p class="text-xl font-bold text-red-700 mt-2">{{ format_amount($totalOutstanding) }}</p>
-            <p class="text-xs text-red-400">XAF</p>
+            <p class="text-xs text-red-400">FCFA</p>
         </div>
         <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-amber-500 p-5">
             <div class="flex items-center justify-between">
@@ -59,7 +59,7 @@
                 </span>
             </div>
             <p class="text-xl font-bold text-amber-700 mt-2">{{ format_amount($totalDiscounts) }}</p>
-            <p class="text-xs text-amber-400">XAF</p>
+            <p class="text-xs text-amber-400">FCFA</p>
         </div>
         <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-indigo-500 p-5">
             <div class="flex items-center justify-between">
@@ -87,7 +87,7 @@
                 <div>
                     <div class="flex items-center justify-between text-sm mb-1">
                         <span class="font-medium text-gray-700">{{ $cat->feeCategory->name ?? __('Unknown') }}</span>
-                        <span class="text-gray-500">{{ format_amount($cat->collected) }} / {{ format_amount($cat->expected) }} XAF</span>
+                        <span class="text-gray-500">{{ format_amount($cat->collected) }} / {{ format_amount($cat->expected) }} FCFA</span>
                     </div>
                     <div class="w-full bg-gray-100 rounded-full h-2.5">
                         <div class="h-2.5 rounded-full {{ $rate >= 80 ? 'bg-emerald-500' : ($rate >= 50 ? 'bg-amber-500' : 'bg-red-500') }}" style="width: {{ $rate }}%"></div>
@@ -115,7 +115,7 @@
                         <span class="text-sm font-medium text-gray-700">{{ __($info[0]) }}</span>
                     </div>
                     <div class="text-right">
-                        <p class="text-sm font-semibold text-gray-800">{{ format_amount($m->total) }} XAF</p>
+                        <p class="text-sm font-semibold text-gray-800">{{ format_amount($m->total) }} FCFA</p>
                         <p class="text-xs text-gray-400">{{ $m->count }} {{ __('transactions') }}</p>
                     </div>
                 </div>

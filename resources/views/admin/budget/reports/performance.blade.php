@@ -3,7 +3,7 @@
 @section('title', __('Budget Performance'))
 @section('breadcrumb', __('Budgets > Reports > Performance'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">
@@ -40,7 +40,7 @@
                 @forelse($budgets as $b)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm font-medium text-gray-900"><a href="{{ route('admin.budget.show', $b) }}" class="text-blue-600 hover:underline">{{ $b->title }}</a><div class="text-xs text-gray-400">{{ $b->budget_code }}</div></td>
-                    <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs {{ $b->status_badge }}">{{ ucfirst(str_replace('_',' ',$b->status)) }}</span></td>
+                    <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs {{ $b->status_badge }}">{{ say_code($b->status) }}</span></td>
                     <td class="px-4 py-3 text-sm text-right">{{ format_amount($b->total_amount) }}</td>
                     <td class="px-4 py-3 text-sm text-right text-blue-700">{{ format_amount($b->allocated_amount) }}</td>
                     <td class="px-4 py-3 text-sm text-right text-red-700">{{ format_amount($b->spent_amount) }}</td>

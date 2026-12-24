@@ -214,7 +214,7 @@ class EdutrustPayController extends Controller
             'daybook' => __('Daybook'),
             'budget_sheet' => __('Budget sheet'),
             'heartbeat' => __('Check-in'),
-            default => ucfirst(str_replace('_', ' ', (string) $kind)),
+            default => say_code($kind, ''),
         };
     }
 

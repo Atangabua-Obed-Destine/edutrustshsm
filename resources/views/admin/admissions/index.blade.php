@@ -56,7 +56,7 @@
                 <select name="status" style="width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.82rem; outline: none;">
                     <option value="">{{ __('All Statuses') }}</option>
                     @foreach(['pending','under_review','accepted','rejected','enrolled'] as $s)
-                    <option value="{{ $s }}" {{ request('status') === $s ? 'selected' : '' }}>{{ ucfirst(str_replace('_', ' ', $s)) }}</option>
+                    <option value="{{ $s }}" {{ request('status') === $s ? 'selected' : '' }}>{{ say_code($s) }}</option>
                     @endforeach
                 </select>
             </div>

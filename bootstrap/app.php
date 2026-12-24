@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => \App\Http\Middleware\CheckPermission::class,
             'school-level' => \App\Http\Middleware\RequiresSchoolLevel::class,
         ]);
+        $middleware->encryptCookies(except: [\App\Http\Middleware\SetLocale::COOKIE]);
         $middleware->web(prepend: [
             \App\Http\Middleware\ResolveBranchContext::class,
         ]);
@@ -47,6 +48,13 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // An address or a record that is not there is met before the language
+        // is set: its page spoke English to a school working in French.
+        $exceptions->render(function (\Throwable $e, \Illuminate\Http\Request $request) {
+            \App\Http\Middleware\SetLocale::speak($request);
+
+            return null;
+        });
         // MySQL is off: a page that asks it for nothing (round 4, P11).
         $exceptions->render(fn (\Throwable $e, \Illuminate\Http\Request $request) => \App\Support\DatabaseDown::is($e)
             ? \App\Support\DatabaseDown::respond($request) : null);

@@ -165,10 +165,11 @@
     function fieldText(form, name) {
         const el = form.elements[name];
         if (!el) return '';
-        if (el instanceof RadioNodeList) return el.value;
+        if (el instanceof RadioNodeList) return ([...el].find((r) => r.checked) || {}).dataset?.text ?? el.value;
         if (el.tagName === 'SELECT') return el.value ? el.options[el.selectedIndex].text.trim() : '';
         if (el.type === 'checkbox') return el.checked ? '✓' : '';
         if (el.type === 'file') return el.files && el.files.length ? el.files[0].name : '';
+        if (el.type === 'date') return el.value.split('-').reverse().join('/');
         return el.value.trim();
     }
     window.confirmField = fieldText;
@@ -190,7 +191,9 @@
             const raw = (form.elements[o.amountField] || {}).value;
             o.amount = raw === undefined || raw === '' ? null : Number(raw);
         }
-        o.rows = (o.rows || []).map(([label, value]) => [label, typeof value === 'string' && value.startsWith('field:') ? fieldText(form, value.slice(6)) : value]);
+        // A field switched off on the page is not sent, so it is not shown either.
+        const off = (value) => typeof value === 'string' && value.startsWith('field:') && (form.elements[value.slice(6)] || {}).disabled;
+        o.rows = (o.rows || []).filter(([, value]) => !off(value)).map(([label, value]) => [label, typeof value === 'string' && value.startsWith('field:') ? fieldText(form, value.slice(6)) : value]);
         o.issues = [...(o.issues || []), ...checkRules(form, o.rules || [])];
         // A page's own check returns problems, or {rows, issues} to add both.
         if (o.check && typeof window[o.check] === 'function') {

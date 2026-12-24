@@ -2,7 +2,7 @@
 @section('title', __('PTA Management'))
 
 @section('content')
-@php $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA'); @endphp
+@php $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA'); @endphp
 
 <div class="max-w-6xl mx-auto" x-data="{ tab: '{{ $tab }}' }">
     @if(session('error'))
@@ -147,7 +147,7 @@
                             <p class="text-sm text-gray-600 mt-1">{{ \Illuminate\Support\Str::limit($a->body, 160) }}</p>
                             <p class="text-xs text-gray-400 mt-2">
                                 {{ $a->scope === 'all' ? __('All parents') : $a->reach() }}
-                                · {{ $a->created_at->format('d M Y') }}
+                                · {{ $a->created_at->format('d/m/Y') }}
                             </p>
                         </div>
                         <div class="flex flex-col gap-1 shrink-0">
@@ -189,9 +189,9 @@
                         <div>
                             <div class="flex items-center gap-2">
                                 <h4 class="font-semibold text-gray-800">{{ $m->title }}</h4>
-                                <span class="px-2 py-0.5 rounded-full {{ $statusBadge[0] }} {{ $statusBadge[1] }} text-xs capitalize">{{ $m->status }}</span>
+                                <span class="px-2 py-0.5 rounded-full {{ $statusBadge[0] }} {{ $statusBadge[1] }} text-xs capitalize">{{ say_code($m->status) }}</span>
                             </div>
-                            <p class="text-sm text-gray-500 mt-1">{{ $m->meeting_date->format('D, d M Y · H:i') }} @if($m->venue) · {{ $m->venue }} @endif</p>
+                            <p class="text-sm text-gray-500 mt-1">{{ $m->meeting_date->translatedFormat('D d/m/Y · H:i') }} @if($m->venue) · {{ $m->venue }} @endif</p>
                             @if($m->agenda)<p class="text-sm text-gray-600 mt-2">{{ \Illuminate\Support\Str::limit($m->agenda, 140) }}</p>@endif
                             @if($m->minutes_path)<a href="{{ private_file_url('pta-minutes', $m, 'minutes_path') }}" target="_blank" class="text-xs text-teal-600 hover:text-teal-700 mt-2 inline-block">{{ __('View Minutes') }}</a>@endif
                         </div>

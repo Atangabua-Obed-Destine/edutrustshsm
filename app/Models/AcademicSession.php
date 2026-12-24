@@ -43,7 +43,7 @@ class AcademicSession extends Model
 
         return static::where('is_recorded', false)
             ->where(fn ($q) => $q->where('is_current', true)
-                ->orWhere(fn ($q) => $q->where('status', '!=', 'past')->whereDate('start_date', '>', $current?->start_date?->toDateString() ?? today()->toDateString())))
+                ->orWhere(fn ($q) => $q->whereDate('start_date', '>', $current?->start_date?->toDateString() ?? today()->toDateString())))
             ->orderBy('start_date')->get();
     }
 
@@ -56,6 +56,18 @@ class AcademicSession extends Model
     public function currentTerm(): ?Term
     {
         return Term::where('is_current', true)->first();
+    }
+
+    /** What the year is, by its dates: a year still to come is never "past". */
+    public function getStandingAttribute(): string
+    {
+        $current = static::current();
+
+        return match (true) {
+            $this->is_current => __('Active'),
+            ! $this->is_recorded && $this->start_date->gt($current?->start_date ?? today()) => __('Upcoming'),
+            default => __('Past'),
+        };
     }
 
     public function scopeActive($query)

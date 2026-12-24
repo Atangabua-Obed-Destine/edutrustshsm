@@ -31,8 +31,8 @@
         <div><label class="block text-xs text-gray-500 mb-1">{{ __('Monthly instalment') }}</label><input type="number" step="1" min="1" name="instalment" required value="{{ old('instalment') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
         <div><label class="block text-xs text-gray-500 mb-1">{{ __('First repayment month') }}</label><input type="month" name="start_month" required value="{{ old('start_month', now()->addMonth()->format('Y-m')) }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
         <div><label class="block text-xs text-gray-500 mb-1">{{ __('Given on') }}</label><input type="date" name="given_on" required value="{{ old('given_on', now()->toDateString()) }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
-        <div class="md:col-span-2"><label class="block text-xs text-gray-500 mb-1">{{ __('Paid from') }}</label>
-            <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+        <div class="md:col-span-2"><label class="block text-xs text-gray-500 mb-1">{{ __('Paid from') }} @if($paymentAccounts->isNotEmpty())<span class="text-red-600">*</span>@endif</label>
+            <select name="payment_account_id" @required($paymentAccounts->isNotEmpty()) style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                 <option value="">—</option>
                 @foreach($paymentAccounts as $a)<option value="{{ $a->id }}" @selected(old('payment_account_id') == $a->id)>{{ $a->title }} ({{ format_currency($a->current_balance) }})</option>@endforeach
             </select>

@@ -25,6 +25,13 @@ class AccountingPeriod extends Model
         ];
     }
 
+    /** The month in the reader's language; one named by hand keeps its name. */
+    public function getLabelAttribute(): string
+    {
+        return $this->start_date && $this->name === $this->start_date->format('F Y')
+            ? \Illuminate\Support\Str::ucfirst($this->start_date->translatedFormat('F Y')) : (string) $this->name;
+    }
+
     public function fiscalYear()
     {
         return $this->belongsTo(FiscalYear::class);

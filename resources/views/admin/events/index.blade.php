@@ -28,7 +28,7 @@
         <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-start gap-4">
             <div class="text-center bg-gray-50 rounded-lg px-3 py-2 shrink-0">
                 <div class="text-lg font-bold text-gray-700 leading-none">{{ $event->starts_on->format('j') }}</div>
-                <div class="text-[0.6rem] uppercase text-gray-500">{{ $event->starts_on->format('M') }}</div>
+                <div class="text-[0.6rem] uppercase text-gray-500">{{ $event->starts_on->translatedFormat('M') }}</div>
             </div>
 
             <div class="min-w-0 flex-1">

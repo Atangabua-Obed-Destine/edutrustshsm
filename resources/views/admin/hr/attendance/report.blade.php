@@ -21,7 +21,7 @@
         <div class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Month') }}</label>
-                <select name="month" class="rounded-lg border-gray-300 text-sm">
+                <select name="month" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     @foreach(range(1, 12) as $m)
                     <option value="{{ $m }}" @selected($month === $m)>
                         {{ \Illuminate\Support\Carbon::create(null, $m, 1)->translatedFormat('F') }}
@@ -31,11 +31,11 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Year') }}</label>
-                <input type="number" name="year" value="{{ $year }}" class="rounded-lg border-gray-300 text-sm w-28">
+                <input type="number" name="year" value="{{ $year }}" class="rounded-lg border border-gray-300 text-sm w-28 px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Department') }}</label>
-                <select name="department_id" class="rounded-lg border-gray-300 text-sm">
+                <select name="department_id" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     <option value="">{{ __('All departments') }}</option>
                     @foreach($departments as $dept)
                     <option value="{{ $dept->id }}" @selected(request('department_id') == $dept->id)>{{ $dept->name }}</option>

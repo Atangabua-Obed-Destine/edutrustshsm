@@ -9,13 +9,25 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SetLocale
 {
+    /** The language last chosen on this computer; not secret, so not encrypted (bootstrap/app.php). */
+    public const COOKIE = 'edutrust_lang';
+
+    /** The language chosen in this session, else the last one chosen on this computer, else the school's. */
+    public static function speak(Request $request): void
+    {
+        $chosen = [$request->hasSession() ? $request->session()->get('locale') : null, $request->cookies->get(self::COOKIE), config('app.locale')];
+        foreach ($chosen as $locale) {
+            if (in_array($locale, ['en', 'fr'], true)) {
+                App::setLocale($locale);
+
+                return;
+            }
+        }
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
-        $locale = session('locale', config('app.locale'));
-
-        if (in_array($locale, ['en', 'fr'])) {
-            App::setLocale($locale);
-        }
+        self::speak($request);
 
         // A nursery and primary school has pupils and a head teacher, not
         // students and a principal. When the school runs only that level,

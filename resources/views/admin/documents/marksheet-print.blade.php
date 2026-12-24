@@ -52,7 +52,7 @@
         <tr>
             <td class="num">{{ $row->rank ?? '—' }}</td>
             <td>{{ $row->student?->student_id }}</td>
-            <td class="name">{{ $row->student?->last_name }} {{ $row->student?->first_name }}</td>
+            <td class="name">{{ $row->student?->full_name }}</td>
             @foreach($subjects as $subject)
                 @php $cell = $row->by_subject[$subject->id]['term_average'] ?? null; @endphp
                 <td class="num {{ $cell !== null && $cell < $passMark ? 'fail' : '' }}">

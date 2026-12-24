@@ -39,7 +39,7 @@ class BatchController extends Controller implements HasMiddleware
         Batch::create($validated);
 
         return redirect()->route('admin.batches.index')
-            ->with('success', 'Batch created successfully.');
+            ->with('success', __('Batch created successfully.'));
     }
 
     public function edit(Batch $batch)
@@ -61,7 +61,7 @@ class BatchController extends Controller implements HasMiddleware
         ]));
 
         return redirect()->route('admin.batches.index')
-            ->with('success', 'Batch updated successfully.');
+            ->with('success', __('Batch updated successfully.'));
     }
 
     public function destroy(Batch $batch)
@@ -69,6 +69,6 @@ class BatchController extends Controller implements HasMiddleware
         $batch->delete();
 
         return redirect()->route('admin.batches.index')
-            ->with('success', 'Batch deleted successfully.');
+            ->with('success', __('Batch deleted successfully.'));
     }
 }

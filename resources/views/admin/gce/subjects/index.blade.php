@@ -81,7 +81,7 @@
                                 @csrf @method('PUT')
                                 <input type="hidden" name="code" value="{{ $gceSubject->code }}">
                                 <input type="hidden" name="name" value="{{ $gceSubject->name }}">
-                                <input type="hidden" name="level" value="{{ $gceSubject->level }}">
+                                <input type="hidden" name="level" value="{{ say_code($gceSubject->level) }}">
                                 <input type="hidden" name="subject_id" value="{{ $gceSubject->subject_id }}">
                                 <input type="hidden" name="is_active" value="{{ $gceSubject->is_active ? 0 : 1 }}">
                                 <button type="submit" class="text-gray-500 hover:text-gray-700">

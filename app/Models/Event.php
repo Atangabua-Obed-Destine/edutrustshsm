@@ -86,10 +86,10 @@ class Event extends Model
     /** One line for the date, collapsing a single-day event to one date. */
     public function whenLabel(): string
     {
-        $start = $this->starts_on->format('j M Y');
+        $start = $this->starts_on->format('d/m/Y');
 
         return $this->starts_on->isSameDay($this->ends_on)
             ? $start
-            : $start.' – '.$this->ends_on->format('j M Y');
+            : $start.' – '.$this->ends_on->format('d/m/Y');
     }
 }

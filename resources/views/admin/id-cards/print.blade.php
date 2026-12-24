@@ -241,7 +241,7 @@
                         @endif
                     </div>
                     <div class="card-details">
-                        <div class="student-name">{{ $student->last_name }} {{ $student->first_name }} {{ $student->other_names }}</div>
+                        <div class="student-name">{{ $student->full_name }}</div>
                         <div class="detail-row">
                             <span class="detail-label">{{ __('Class') }}:</span>
                             <span class="detail-value">{{ $classSection->name ?? '—' }}</span>
@@ -258,7 +258,7 @@
                         </div>
                         <div class="detail-row">
                             <span class="detail-label">{{ __('Gender') }}:</span>
-                            <span class="detail-value">{{ ucfirst($student->gender ?? '—') }}</span>
+                            <span class="detail-value">{{ say_code($student->gender ?? null) }}</span>
                         </div>
                         <div class="detail-row">
                             <span class="detail-label">{{ __('Session') }}:</span>
@@ -314,7 +314,7 @@
                     </div>
                     <div class="info-row">
                         <span class="info-label">{{ __('Relation') }}:</span>
-                        <span class="info-value">{{ ucfirst($guardian->guardian_relationship ?? 'Parent') }}</span>
+                        <span class="info-value">{{ say_code($guardian->guardian_relationship ?? null, __('Parent')) }}</span>
                     </div>
                     @else
                     <div style="color: #94a3b8; font-style: italic;">{{ __('No guardian on file') }}</div>
@@ -328,7 +328,7 @@
                     </div>
                     <div class="info-row">
                         <span class="info-label">{{ __('Residence') }}:</span>
-                        <span class="info-value">{{ ucfirst(str_replace('_', ' ', $enrollment->residence_type ?? '—')) }}</span>
+                        <span class="info-value">{{ say_code($enrollment->residence_type ?? null) }}</span>
                     </div>
                     <div class="info-row">
                         <span class="info-label">{{ __('Address') }}:</span>

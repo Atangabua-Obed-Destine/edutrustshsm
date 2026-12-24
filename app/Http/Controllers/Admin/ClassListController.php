@@ -101,7 +101,7 @@ class ClassListController extends Controller implements HasMiddleware
 
             return [
                 'matricule' => $s?->student_id,
-                'name' => trim(($s?->last_name ?? '').' '.($s?->first_name ?? '').' '.($s?->other_names ?? '')),
+                'name' => (string) $s?->full_name,
                 'last' => $s?->last_name, 'first' => $s?->first_name,
                 'sex' => match ($s?->gender) { 'male' => __('M'), 'female' => __('F'), default => '—' },
                 'gender' => $s?->gender,

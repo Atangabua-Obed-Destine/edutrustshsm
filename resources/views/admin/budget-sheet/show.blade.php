@@ -24,8 +24,8 @@
             <a href="{{ route('admin.budget-sheet.index') }}" class="text-xs text-gray-500 hover:text-gray-800">&larr; {{ __('All sheets') }}</a>
             <h2 class="text-xl font-bold text-gray-800 mt-1">{{ $budget->title }}</h2>
             <p class="text-sm text-gray-500">
-                {{ $budget->start_date->format('d M Y') }} — {{ $budget->end_date->format('d M Y') }}
-                · <span class="px-2 py-0.5 rounded-full text-xs {{ $status === 'active' ? 'bg-emerald-100 text-emerald-700' : ($status === 'draft' ? 'bg-gray-100 text-gray-600' : 'bg-sky-100 text-sky-700') }}">{{ str_replace('_', ' ', $status) }}</span>
+                {{ $budget->start_date->format('d/m/Y') }} — {{ $budget->end_date->format('d/m/Y') }}
+                · <span class="px-2 py-0.5 rounded-full text-xs {{ $status === 'active' ? 'bg-emerald-100 text-emerald-700' : ($status === 'draft' ? 'bg-gray-100 text-gray-600' : 'bg-sky-100 text-sky-700') }}">{{ say_code($status) }}</span>
                 @if($previous) · {{ __('compared with :title', ['title' => $previous->title]) }} @endif
             </p>
         </div>

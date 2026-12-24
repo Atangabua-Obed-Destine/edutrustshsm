@@ -184,6 +184,30 @@ class TaxRemittanceService
     }
 
     /**
+     * The cash box or bank account goes with the ledger account it is paid
+     * from: left out, the ledger fell and the box did not; another one, and
+     * the two no longer agreed.
+     *
+     * @throws RuntimeException
+     */
+    private function checkBox(ChartOfAccount $source, $boxId): void
+    {
+        $boxes = PaymentAccount::active()->where('chart_of_account_id', $source->id)->orderBy('title')->get();
+        if ($boxes->isEmpty()) {
+            return; // Nothing in the cash book stands for this ledger account.
+        }
+        if (! $boxId) {
+            throw new RuntimeException(__('Choose the payment account the money left: :names.', ['names' => $boxes->pluck('title')->join(', ')]));
+        }
+        if (! $boxes->contains('id', (int) $boxId)) {
+            throw new RuntimeException(__(':ledger in the ledger goes with :names. Choose that payment account, or the ledger account of the one you chose.', [
+                'ledger' => $source->account_code.' '.$source->account_name,
+                'names' => $boxes->pluck('title')->join(', '),
+            ]));
+        }
+    }
+
+    /**
      * Record a payment to an authority and post it.
      *
      * @param  array<string, mixed>  $input
@@ -214,6 +238,8 @@ class TaxRemittanceService
         if (! str_starts_with((string) $source->account_code, '5') || str_starts_with((string) $source->account_code, '59')) {
             throw new RuntimeException(__('Tax has to be paid from a cash or bank account (class 5).'));
         }
+
+        $this->checkBox($source, $input['payment_account_id'] ?? null);
 
         $already = (float) TaxRemittance::live()
             ->where('liability_account_id', $liability->id)
@@ -348,9 +374,10 @@ class TaxRemittanceService
     /** Cash and bank ledger accounts a remittance may be paid from. */
     public function sourceAccounts()
     {
-        return ChartOfAccount::where('account_code', 'like', '5%')
+        // Group headings (52 Banks) take no entry: the first of them was
+        // offered ready chosen, and then refused.
+        return ChartOfAccount::postable()->where('account_code', 'like', '5%')
             ->where('account_code', 'not like', '59%')
-            ->where('is_active', true)
             ->orderBy('account_code')
             ->get(['id', 'account_code', 'account_name']);
     }

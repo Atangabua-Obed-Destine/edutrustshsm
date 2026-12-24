@@ -41,7 +41,7 @@ class SubjectController extends Controller implements HasMiddleware
         Subject::create($validated);
 
         return redirect()->route('admin.subjects.index')
-            ->with('success', 'Subject created successfully.');
+            ->with('success', __('Subject created successfully.'));
     }
 
     public function edit(Subject $subject)
@@ -63,7 +63,7 @@ class SubjectController extends Controller implements HasMiddleware
         $subject->update($validated);
 
         return redirect()->route('admin.subjects.index')
-            ->with('success', 'Subject updated successfully.');
+            ->with('success', __('Subject updated successfully.'));
     }
 
     public function destroy(Subject $subject)
@@ -79,6 +79,6 @@ class SubjectController extends Controller implements HasMiddleware
         $subject->delete();
 
         return redirect()->route('admin.subjects.index')
-            ->with('success', 'Subject deleted successfully.');
+            ->with('success', __('Subject deleted successfully.'));
     }
 }

@@ -21,7 +21,7 @@
         <form method="GET" action="{{ route('admin.attendance.index') }}" class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Class') }}</label>
-                <select name="class_section_id" class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                <select name="class_section_id" class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
                     <option value="">— {{ __('Select Class') }} —</option>
                     @foreach($classSections as $cs)
                         <option value="{{ $cs->id }}" {{ $classSectionId == $cs->id ? 'selected' : '' }}>{{ $cs->name }}</option>
@@ -31,7 +31,7 @@
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Date') }}</label>
                 <input type="date" name="date" value="{{ $date }}" max="{{ now()->format('Y-m-d') }}"
-                       class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                       class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
             </div>
             <div class="flex items-end">
                 <button type="submit" class="w-full px-6 py-2.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700 font-medium text-sm transition">
@@ -111,7 +111,7 @@
                                         {{ strtoupper(substr($enrollment->student->first_name, 0, 1) . substr($enrollment->student->last_name, 0, 1)) }}
                                     </div>
                                     <div>
-                                        <div class="text-sm font-medium text-gray-900">{{ $enrollment->student->last_name }} {{ $enrollment->student->first_name }}</div>
+                                        <div class="text-sm font-medium text-gray-900">{{ $enrollment->student->full_name }}</div>
                                         <div class="text-xs text-gray-400">{{ $enrollment->student->student_id }}</div>
                                     </div>
                                 </div>

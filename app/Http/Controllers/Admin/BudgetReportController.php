@@ -87,7 +87,7 @@ class BudgetReportController extends Controller implements HasMiddleware
             $start = sprintf('%d-%02d-01', $year, $m);
             $end = date('Y-m-t', strtotime($start));
             $months[] = (object) [
-                'label' => date('F', strtotime($start)),
+                'label' => __(date('F', strtotime($start))),
                 'spent' => \App\Models\Expense::whereNotNull('budget_id')
                     ->where('approval_status', '!=', 'rejected')
                     ->whereBetween('date', [$start, $end])->sum('amount'),

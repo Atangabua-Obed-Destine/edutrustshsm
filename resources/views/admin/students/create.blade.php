@@ -319,7 +319,7 @@
                                     style="appearance: auto; -webkit-appearance: menulist;">
                                 <option value="">{{ __('— Select Region —') }}</option>
                                 @foreach(['Adamawa', 'Centre', 'East', 'Far North', 'Littoral', 'North', 'North West', 'South', 'South West', 'West'] as $region)
-                                <option value="{{ $region }}" {{ old('region_of_origin') === $region ? 'selected' : '' }}>{{ $region }}</option>
+                                <option value="{{ $region }}" {{ old('region_of_origin') === $region ? 'selected' : '' }}>{{ __($region) }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -330,7 +330,7 @@
                                     style="appearance: auto; -webkit-appearance: menulist;">
                                 <option value="">{{ __('— Select —') }}</option>
                                 @foreach(['Christianity', 'Islam', 'Traditional', 'Other'] as $r)
-                                <option value="{{ $r }}" {{ old('religion') === $r ? 'selected' : '' }}>{{ $r }}</option>
+                                <option value="{{ $r }}" {{ old('religion') === $r ? 'selected' : '' }}>{{ __($r) }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -523,7 +523,7 @@
                                     style="appearance: auto; -webkit-appearance: menulist;">
                                 <option value="">{{ __('— Select —') }}</option>
                                 @foreach(['Uncle', 'Aunt', 'Grandparent', 'Sibling', 'Family Friend', 'Sponsor', 'Other'] as $rel)
-                                <option value="{{ $rel }}" {{ old('guardian_relationship') === $rel ? 'selected' : '' }}>{{ $rel }}</option>
+                                <option value="{{ $rel }}" {{ old('guardian_relationship') === $rel ? 'selected' : '' }}>{{ __($rel) }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -573,7 +573,7 @@
                                     style="appearance: auto; -webkit-appearance: menulist;">
                                 <option value="">{{ __('— Select —') }}</option>
                                 @foreach(['Father', 'Mother', 'Uncle', 'Aunt', 'Grandparent', 'Sibling', 'Other'] as $rel)
-                                <option value="{{ $rel }}" {{ old('emergency_contact_relationship') === $rel ? 'selected' : '' }}>{{ $rel }}</option>
+                                <option value="{{ $rel }}" {{ old('emergency_contact_relationship') === $rel ? 'selected' : '' }}>{{ __($rel) }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -605,7 +605,7 @@
                                           d="M16 7a4 4 0 11-8 0 4 4 0 018 0z M12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                                 </svg>
                             </div>
-                            <img id="photo_preview" src="#" alt="Preview"
+                            <img id="photo_preview" alt="{{ __('Photo') }}"
                                  class="w-28 h-36 object-cover rounded-lg border border-gray-200 hidden">
                         </div>
                         <div class="flex-1">

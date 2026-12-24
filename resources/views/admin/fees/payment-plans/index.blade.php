@@ -115,7 +115,7 @@
                                 <div style="font-weight: 500; color: #334155;">{{ $fee->feeCategory->name ?? '—' }}</div>
                                 <div style="font-size: 0.75rem; color: #94a3b8;">{{ $fee->enrollment->academicSession->name ?? '' }}</div>
                             </td>
-                            <td style="padding: 12px 16px; text-align: right; font-weight: 600; color: #1e293b;">{{ format_amount($plan->total_amount) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">XAF</span></td>
+                            <td style="padding: 12px 16px; text-align: right; font-weight: 600; color: #1e293b;">{{ format_amount($plan->total_amount) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">FCFA</span></td>
                             <td style="padding: 12px 16px; text-align: center; color: #334155;">
                                 <span style="font-weight: 600;">{{ $paidCount }}</span><span style="color: #94a3b8;">/{{ $plan->number_of_installments }}</span>
                             </td>

@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
 @endphp
 
 <div class="space-y-6" x-data="{ editing: null }">
@@ -130,13 +130,13 @@
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Title') }}</label>
                     <input type="text" name="title" value="{{ old('title') }}" required
                            placeholder="{{ __('e.g. First month late') }}"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                     @error('title')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('From day') }}</label>
                     <input type="number" name="start_day" value="{{ old('start_day', 1) }}" min="1" required
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                     @error('start_day')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div>
@@ -144,12 +144,12 @@
                         {{ __('To day') }} <span class="text-gray-400">({{ __('blank = no limit') }})</span>
                     </label>
                     <input type="number" name="end_day" value="{{ old('end_day') }}" min="1"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                     @error('end_day')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Type') }}</label>
-                    <select name="type" class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="type" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="fixed" @selected(old('type') === 'fixed')>{{ __('Fixed Amount') }}</option>
                         <option value="percentage" @selected(old('type') === 'percentage')>{{ __('Percentage') }}</option>
                     </select>
@@ -160,14 +160,14 @@
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Amount') }}</label>
                     <input type="number" step="0.01" name="amount" value="{{ old('amount') }}" min="0" required
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                     @error('amount')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">
                         {{ __('Fee Category') }} <span class="text-gray-400">({{ __('none = all') }})</span>
                     </label>
-                    <select name="fee_categories[]" multiple size="3" class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="fee_categories[]" multiple size="3" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         @foreach($categories as $category)
                         <option value="{{ $category->id }}">{{ $category->name }}</option>
                         @endforeach

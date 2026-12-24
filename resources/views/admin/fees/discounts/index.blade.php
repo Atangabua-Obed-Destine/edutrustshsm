@@ -36,7 +36,7 @@
     {{-- Filter --}}
     <form method="GET" class="flex items-center gap-3 bg-white rounded-lg shadow-sm border px-4 py-3" data-auto-submit>
         @if(request('sort'))<input type="hidden" name="sort" value="{{ request('sort') }}"><input type="hidden" name="dir" value="{{ request('dir') }}">@endif
-        <select name="reason" class="rounded-lg border-gray-300 text-sm">
+        <select name="reason" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
             <option value="">{{ __('All Reasons') }}</option>
             @foreach(['scholarship' => 'Scholarship', 'staff_child' => 'Staff Child', 'sibling' => 'Sibling', 'financial_hardship' => 'Financial Hardship', 'merit' => 'Merit', 'other' => 'Other'] as $val => $label)
                 <option value="{{ $val }}" {{ request('reason') == $val ? 'selected' : '' }}>{{ __($label) }}</option>
@@ -71,14 +71,14 @@
                     <td class="px-6 py-4">
                         @php $reasonColors = ['scholarship' => 'purple', 'staff_child' => 'blue', 'sibling' => 'cyan', 'financial_hardship' => 'amber', 'merit' => 'emerald', 'other' => 'gray']; $c = $reasonColors[$d->reason] ?? 'gray'; @endphp
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-{{ $c }}-100 text-{{ $c }}-800">
-                            {{ ucfirst(str_replace('_', ' ', $d->reason)) }}
+                            {{ say_code($d->reason) }}
                         </span>
                     </td>
                     <td class="px-6 py-4 text-center">
                         <span class="font-mono text-xs bg-gray-100 px-2 py-0.5 rounded">{{ $d->discount_type }}</span>
                     </td>
                     <td class="px-6 py-4 text-right font-semibold">
-                        {{ $d->discount_type === 'percentage' ? number_format($d->value, 1) . '%' : format_amount($d->value) . ' XAF' }}
+                        {{ $d->discount_type === 'percentage' ? number_format($d->value, 1) . '%' : format_amount($d->value) . ' FCFA' }}
                     </td>
                     <td class="px-6 py-4 text-gray-600 text-xs">
                         {{ $d->apply_to === 'all_fees' ? __('All fees') : ($d->feeCategory->name ?? __('Specific')) }}
@@ -98,7 +98,7 @@
         </table>
 
         @if($discounts->hasPages())
-        <div class="px-6 py-3 border-t">{{ $discounts->links() }}</div>
+        <div class="px-6 py-3 border-t border-gray-200">{{ $discounts->links() }}</div>
         @endif
     </div>
     </div>

@@ -244,7 +244,7 @@ class NurseryRegistrationTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('guardian_question', fn ($q) => $q['id'] === $family->id && str_contains(implode(' ', $q['children']), 'Bih'));
         $this->assertSame(1, Student::count(), 'nothing saved until answered');
-        $this->get(route('admin.students.create'))->assertOk()->assertSee('Is this pupil of the same family?', false);
+        $this->get(route('admin.students.create'))->assertOk()->assertSee('Is this student of the same family?', false);
 
         $this->post(route('admin.students.store'), $sibling + ['same_family' => (string) $family->id])->assertSessionHasNoErrors();
         $this->assertSame(2, Student::count());

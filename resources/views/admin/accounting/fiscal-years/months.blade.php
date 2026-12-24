@@ -32,7 +32,7 @@
             <tbody class="divide-y divide-gray-100">
                 @forelse($periods as $period)
                     <tr class="align-top">
-                        <td class="px-4 py-3 font-medium text-gray-900">{{ $period->name }}</td>
+                        <td class="px-4 py-3 font-medium text-gray-900">{{ $period->label }}</td>
                         <td class="px-4 py-3 text-gray-600">{{ format_date($period->start_date) }}</td>
                         <td class="px-4 py-3 text-gray-600">{{ format_date($period->end_date) }}</td>
                         <td class="px-4 py-3">
@@ -51,7 +51,7 @@
                                     <button type="button" class="rounded-lg bg-slate-800 hover:bg-slate-900 px-3 py-1.5 text-xs font-medium text-white"
                                         data-review-url="{{ route('admin.accounting-periods.preview-close', $period) }}"
                                         data-confirm-form="close-{{ $period->id }}"
-                                        data-confirm-label="{{ __('Close :month', ['month' => $period->name]) }}"
+                                        data-confirm-label="{{ __('Close :month', ['month' => $period->label]) }}"
                                         data-confirm-check="{{ __('I have checked this month and want to lock it.') }}">{{ __('Close month') }}</button>
                                 @endif
                                 @if($lastClosed && $period->is($lastClosed))
@@ -59,7 +59,7 @@
                                     <button type="button" class="rounded-lg border border-gray-300 bg-white hover:bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700"
                                         data-review-url="{{ route('admin.accounting-periods.preview-reopen', $period) }}"
                                         data-confirm-form="reopen-{{ $period->id }}"
-                                        data-confirm-label="{{ __('Reopen :month', ['month' => $period->name]) }}"
+                                        data-confirm-label="{{ __('Reopen :month', ['month' => $period->label]) }}"
                                         data-confirm-tone="danger"
                                         data-needs-reason="1"
                                         data-confirm-check="{{ __('I understand the figures of this month may change.') }}">{{ __('Reopen') }}</button>

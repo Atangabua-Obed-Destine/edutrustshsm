@@ -271,4 +271,25 @@ class SchoolStandardTest extends TestCase
         $this->assertTrue(Form::where('name', 'Form 1')->exists());
         $this->assertSame('Trial College', SchoolSetting::sole()->school_name);
     }
+
+    /** A school that was running before the accounting module came. */
+    public function test_a_school_with_no_chart_of_accounts_is_offered_one(): void
+    {
+        $admin = $this->install(['start_with_standard' => '0']);
+        DB::table('chart_of_accounts')->update(['parent_id' => null]);
+        DB::table('chart_of_accounts')->delete();
+        $standard = fn () => app()->make(SchoolStandard::class);
+        foreach (['chart', 'cash_box', 'mappings'] as $part) {
+            $this->assertArrayHasKey($part, $standard()->missing());
+        }
+
+        // The cash box alone, with nothing to link it to, is not made.
+        $this->assertSame([], $standard()->add(['cash_box']));
+        $this->assertSame(0, \App\Models\PaymentAccount::count());
+
+        $this->actingAs($admin)->get(route('admin.school-standard.index'))->assertOk()->assertSee('Chart of accounts')->assertDontSee('Nothing is missing');
+        $this->post(route('admin.school-standard.store'), ['parts' => array_keys($standard()->missing()), 'accounting_year' => 'calendar'])->assertSessionHasNoErrors();
+        $this->assertSame([], $standard()->missing());
+        $this->assertSame([], BooksReady::missing());
+    }
 }

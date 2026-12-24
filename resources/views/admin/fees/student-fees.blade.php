@@ -24,28 +24,28 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 {{ $totalArrears > 0 ? 'md:grid-cols-4' : 'md:grid-cols-3' }} gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs text-gray-500 uppercase">{{ __('Total Fees') }}</p>
-            <p class="text-2xl font-bold text-gray-800 font-mono mt-1">{{ format_amount($totalFees) }} <span class="text-sm text-gray-400">XAF</span></p>
+            <p class="text-2xl font-bold text-gray-800 font-mono mt-1">{{ format_amount($totalFees) }} <span class="text-sm text-gray-400">FCFA</span></p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs text-gray-500 uppercase">{{ __('Total Paid') }}</p>
-            <p class="text-2xl font-bold text-green-700 font-mono mt-1">{{ format_amount($totalPaid) }} <span class="text-sm text-gray-400">XAF</span></p>
+            <p class="text-2xl font-bold text-green-700 font-mono mt-1">{{ format_amount($totalPaid) }} <span class="text-sm text-gray-400">FCFA</span></p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs text-gray-500 uppercase">{{ __('Balance') }}</p>
-            <p class="text-2xl font-bold {{ $totalBalance > 0 ? 'text-red-600' : 'text-green-700' }} font-mono mt-1">{{ format_amount($totalBalance) }} <span class="text-sm text-gray-400">XAF</span></p>
+            <p class="text-2xl font-bold {{ $totalBalance > 0 ? 'text-red-600' : 'text-green-700' }} font-mono mt-1">{{ format_amount($totalBalance) }} <span class="text-sm text-gray-400">FCFA</span></p>
         </div>
         @if($totalArrears > 0)
         <div class="bg-red-50 rounded-xl shadow-sm border border-red-200 p-5">
             <p class="text-xs text-red-700 uppercase">{{ __('Arrears from earlier years') }}</p>
-            <p class="text-2xl font-bold text-red-700 font-mono mt-1">{{ format_amount($totalArrears) }} <span class="text-sm text-red-400">XAF</span></p>
-            <p class="text-xs text-red-600 mt-1">{{ __('Total owed') }}: {{ format_amount($totalBalance + $totalArrears) }} XAF</p>
+            <p class="text-2xl font-bold text-red-700 font-mono mt-1">{{ format_amount($totalArrears) }} <span class="text-sm text-red-400">FCFA</span></p>
+            <p class="text-xs text-red-600 mt-1">{{ __('Total owed') }}: {{ format_amount($totalBalance + $totalArrears) }} FCFA</p>
         </div>
         @endif
     </div>
 
     {{-- Fee Breakdown --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="px-4 py-3 border-b bg-gray-50">
+        <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
             <h4 class="font-semibold text-gray-700 text-sm">{{ __('Fee Breakdown') }}</h4>
         </div>
         <div class="overflow-x-auto">
@@ -97,7 +97,7 @@
 
     {{-- Payment History --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="px-4 py-3 border-b bg-gray-50">
+        <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
             <h4 class="font-semibold text-gray-700 text-sm">{{ __('Payment History') }}</h4>
         </div>
         <table class="w-full text-sm">
@@ -116,7 +116,7 @@
                     <td class="px-4 py-2 font-mono text-xs text-blue-600">{{ $p->receipt_number }}</td>
                     <td class="px-4 py-2 text-right font-mono font-semibold text-green-700">{{ format_amount($p->amount) }}</td>
                     <td class="px-4 py-2 text-xs">{{ $p->method_label }}</td>
-                    <td class="px-4 py-2">{{ $p->payment_date->format('d M Y') }}</td>
+                    <td class="px-4 py-2">{{ $p->payment_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-2 text-center">
                         <a href="{{ route('admin.payments.show', $p) }}" class="text-blue-600 hover:text-blue-800 text-xs font-medium">{{ __('View') }}</a>
                     </td>

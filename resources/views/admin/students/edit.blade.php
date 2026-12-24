@@ -17,7 +17,7 @@
 
         {{-- Personal Information --}}
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
-            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Personal Information') }}</h3>
+            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b border-gray-200 pb-2">{{ __('Personal Information') }}</h3>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Student ID') }}</label>
@@ -111,7 +111,7 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Status') }} <span class="text-red-500">*</span></label>
                     @if($student->hasLeft())
-                        <input type="hidden" name="status" value="{{ $student->status }}">
+                        <input type="hidden" name="status" value="{{ say_code($student->status) }}">
                         <p class="px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm text-gray-700">{{ __(ucfirst($student->status)) }}@if($student->withdrawal_date) · {{ $student->withdrawal_date->format('d/m/Y') }}@endif</p>
                         @can('student-exit.readmit')<a href="{{ route('admin.students.returning', $student) }}" class="text-xs text-teal-600 hover:text-teal-700">{{ __('Bring back into a class') }}</a>@endcan
                     @else
@@ -129,7 +129,7 @@
 
         {{-- Health: what the school should know in an emergency --}}
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
-            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Health') }}</h3>
+            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b border-gray-200 pb-2">{{ __('Health') }}</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Blood Group') }}</label>
@@ -160,7 +160,7 @@
 
         {{-- Photo and papers: brought after the first day (round 4, P9) --}}
         <div id="papers" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
-            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Photo and papers') }}</h3>
+            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b border-gray-200 pb-2">{{ __('Photo and papers') }}</h3>
             <p class="text-sm text-gray-500 mb-4">{{ __('Choose a file only for what has come. What is on file stays until another takes its place.') }}</p>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 @foreach(['photo' => __('Passport Photo')] + \App\Models\Student::paperLabels() + ['transfer_certificate' => __('Transfer Certificate'), 'medical_certificate' => __('Medical Certificate')] as $paper => $label)
@@ -183,7 +183,7 @@
         {{-- Enrollment --}}
         @if($currentSession && $student->currentEnrollment)
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
-            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Current Enrollment') }}</h3>
+            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b border-gray-200 pb-2">{{ __('Current Enrollment') }}</h3>
             <p class="text-sm text-gray-500 mb-3">{{ __('Session') }}: <strong>{{ $currentSession->name }}</strong></p>
             @if($student->currentEnrollment->closedReason())
                 <p class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-enrolment-closed>{{ $student->currentEnrollment->closedReason() }}</p>
@@ -213,7 +213,7 @@
         {{-- Guardian Information --}}
         @php $g = $student->guardian; @endphp
         <div id="parents" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
-            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Parent / Guardian Information') }}</h3>
+            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b border-gray-200 pb-2">{{ __('Parent / Guardian Information') }}</h3>
             @if(($oddPhones ?? collect())->isNotEmpty())
                 <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-odd-phones>
                     <p>{{ __('These numbers on file are not one dialable number. Saving keeps them as they are; correct them when you can, one number per box:') }}</p>

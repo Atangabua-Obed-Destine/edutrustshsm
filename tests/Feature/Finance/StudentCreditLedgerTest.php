@@ -182,9 +182,9 @@ class StudentCreditLedgerTest extends TestCase
             $this->post(route('admin.student-credits.refunds.process', $refund), $pay)->assertSessionHasErrors('reviewed');
         }, []);
         $this->step('7b. Paying with no cash box named is refused: 571 is kept as the till\'s book', function () use ($refund) {
-            $this->post(route('admin.student-credits.refunds.process', $refund), ['method' => 'cash', 'reviewed' => 1])->assertSessionHas('error');
+            $this->post(route('admin.student-credits.refunds.process', $refund), ['method' => 'cash', 'reviewed' => 1])->assertSessionHasErrors('payment_account_id');
         }, []);
-        $this->assertStringContainsString('Till', (string) session('error'));
+        $this->assertStringContainsString('cash box', session('errors')->first('payment_account_id'));
         $this->step('7c. The review shows Dr 419 / Cr 571 and saves nothing', function () use ($refund, $pay) {
             $this->dryRun(route('admin.student-credits.refunds.process', $refund), $pay)->assertOk()->assertSee('data-ok="1"', false)->assertSee('419')->assertSee('571');
         }, []);

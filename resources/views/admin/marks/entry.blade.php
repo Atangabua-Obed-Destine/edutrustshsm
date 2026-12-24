@@ -21,7 +21,7 @@
                     $statusColors = ['draft' => 'bg-gray-100 text-gray-700', 'submitted' => 'bg-blue-100 text-blue-700', 'approved' => 'bg-green-100 text-green-700', 'returned' => 'bg-red-100 text-red-700'];
                 @endphp
                 <span class="inline-flex px-3 py-1 text-xs font-semibold rounded-full {{ $statusColors[$submission->status] ?? 'bg-gray-100 text-gray-700' }}">
-                    {{ ucfirst($submission->status) }}
+                    {{ say_code($submission->status) }}
                 </span>
                 <a href="{{ route('admin.marks.index') }}" class="text-sm text-gray-500 hover:text-gray-700 underline">
                     &larr; {{ __('Back') }}
@@ -65,7 +65,7 @@
                         <tr class="hover:bg-gray-50" id="row-{{ $enrollment->id }}">
                             <td class="px-4 py-2.5 text-gray-400">{{ $i + 1 }}</td>
                             <td class="px-4 py-2.5 font-medium text-gray-800">
-                                {{ $enrollment->student->last_name }}, {{ $enrollment->student->first_name }}
+                                {{ $enrollment->student->full_name }}
                             </td>
                             <td class="px-4 py-2.5 text-gray-500">{{ $enrollment->student->student_id }}</td>
                             <td class="px-4 py-2.5 text-center">
@@ -125,7 +125,7 @@
 
                 @if($submission->status === 'draft' && $submission->marks_entered > 0)
                     <form method="POST" action="{{ route('admin.marks.submit', $submission) }}" class="inline"
-                          data-ask="Submit these marks for approval? You will not be able to edit them until approved or returned.">
+                          data-ask="{{ __('Submit these marks for approval? You will not be able to edit them until approved or returned.') }}">
                         @csrf
                         <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition">
                             {{ __('Submit for Approval') }}
@@ -135,7 +135,7 @@
 
                 @if($submission->status === 'submitted' && in_array(auth()->user()->role, ['super_admin', 'admin']))
                     <form method="POST" action="{{ route('admin.marks.approve', $submission) }}" class="inline"
-                          data-ask="Approve these marks? This action is final.">
+                          data-ask="{{ __('Approve these marks? A mark is then changed only by a correction, which keeps the old one.') }}">
                         @csrf
                         <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition">
                             {{ __('Approve') }}

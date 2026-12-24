@@ -319,10 +319,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!selectedFee) return;
 
         const n = parseInt(document.getElementById('numInstallments').value) || 3;
-        if (n < 2 || n > 24) { alert(PLAN_T.between); return; }
+        if (n < 2 || n > 24) { window.toast(PLAN_T.between, 'warning'); return; }
 
         const totalAmount = parseFloat(selectedFee.balance);
-        if (totalAmount <= 0) { alert(PLAN_T.nothing); return; }
+        if (totalAmount <= 0) { window.toast(PLAN_T.nothing, 'warning'); return; }
 
         // Amounts a family can count out; the last instalment takes what is left.
         const each = Math.floor(totalAmount / n / 25) * 25 || Math.floor(totalAmount / n);
@@ -384,7 +384,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (typed && typed.student) choose(typed.student);
 
     function numberFormat(num) {
-        return parseFloat(num).toLocaleString('en', { maximumFractionDigits: 2 });
+        return parseFloat(num).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
     }
 
     function escapeHtml(str) {

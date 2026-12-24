@@ -86,7 +86,7 @@
                                 @endif
                             </td>
                             <td class="py-2.5 px-3 text-gray-600">
-                                {{ $student->withdrawal_date ? \Illuminate\Support\Carbon::parse($student->withdrawal_date)->format('d M Y') : '—' }}
+                                {{ $student->withdrawal_date ? \Illuminate\Support\Carbon::parse($student->withdrawal_date)->format('d/m/Y') : '—' }}
                             </td>
                             <td class="py-2.5 px-3 text-xs text-gray-500">{{ \Illuminate\Support\Str::limit($student->withdrawal_reason, 60) ?: '—' }}</td>
                             <td class="py-2.5 pl-3 pr-5 text-right whitespace-nowrap">

@@ -3,7 +3,7 @@
 @section('title', __('Monthly Summary'))
 @section('breadcrumb', __('Budgets > :code > Monthly Summary', ['code' => $budget->budget_code]))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">

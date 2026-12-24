@@ -70,7 +70,7 @@ class AccountingPeriodController extends Controller implements HasMiddleware
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', __(':month is closed.', ['month' => $period->name]));
+        return back()->with('success', __(':month is closed.', ['month' => $period->label]));
     }
 
     public function previewReopen(AccountingPeriod $period)
@@ -89,7 +89,7 @@ class AccountingPeriodController extends Controller implements HasMiddleware
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', __(':month is open again.', ['month' => $period->name]));
+        return back()->with('success', __(':month is open again.', ['month' => $period->label]));
     }
 
     public function previewReverse(Request $request, JournalEntry $journal_entry)

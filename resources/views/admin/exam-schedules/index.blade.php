@@ -480,7 +480,7 @@
     function validateExamForm() {
         const rows = document.querySelectorAll('#entries-container .entry-row');
         if (rows.length === 0) {
-            alert(@json(__('Please add at least one exam entry.')));
+            window.toast(@json(__('Please add at least one exam entry.')), 'warning');
             return false;
         }
         // Check each row has at least one invigilator selected
@@ -495,7 +495,7 @@
             }
         });
         if (!valid) {
-            alert(@json(__('Please select at least one invigilator for each exam.')));
+            window.toast(@json(__('Please select at least one invigilator for each exam.')), 'warning');
         }
         return valid;
     }

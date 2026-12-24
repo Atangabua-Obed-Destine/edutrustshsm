@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
 @endphp
 
 <div class="space-y-6">
@@ -146,16 +146,16 @@
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Disposal Date') }}</label>
-                    <input type="date" name="disposal_date" required value="{{ old('disposal_date', today()->toDateString()) }}" class="w-full rounded-lg border-gray-300 text-sm">
+                    <input type="date" name="disposal_date" required value="{{ old('disposal_date', today()->toDateString()) }}" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Proceeds') }}</label>
                     <input type="number" step="0.01" name="disposal_amount" min="0" required value="{{ old('disposal_amount') }}"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Paid Into') }}</label>
-                    <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="">{{ __('Nothing received') }}</option>
                         @foreach($accounts as $account)
                         <option value="{{ $account->id }}" @selected((string) old('payment_account_id') === (string) $account->id)>{{ $account->title }}</option>
@@ -164,7 +164,7 @@
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Note') }}</label>
-                    <input type="text" name="disposal_note" maxlength="255" value="{{ old('disposal_note') }}" class="w-full rounded-lg border-gray-300 text-sm">
+                    <input type="text" name="disposal_note" maxlength="255" value="{{ old('disposal_note') }}" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
             </div>
             <button type="submit" class="mt-4 px-4 py-2.5 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-500">

@@ -50,7 +50,7 @@ class FinancialHealthController extends Controller implements HasMiddleware
 
         return view('admin.accounting.health.index', $summary + [
             'years' => FiscalYear::orderByDesc('start_date')->get(),
-            'currency' => SchoolSetting::current()->currency ?? 'FCFA',
+            'currency' => SchoolSetting::current()->money_name ?? 'FCFA',
         ]);
     }
 
@@ -73,7 +73,7 @@ class FinancialHealthController extends Controller implements HasMiddleware
         return view('admin.accounting.health.budget-reconciliation', $result + [
             'sheets' => $sheets,
             'budget' => $budget,
-            'currency' => SchoolSetting::current()->currency ?? 'FCFA',
+            'currency' => SchoolSetting::current()->money_name ?? 'FCFA',
         ]);
     }
 

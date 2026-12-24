@@ -74,7 +74,7 @@
                     <tr class="hover:bg-gray-50 transition">
                         <td class="px-4 py-3 font-mono text-xs text-blue-600">{{ $student->student_id }}</td>
                         <td class="px-4 py-3 font-medium text-gray-800">{{ $student->full_name }}</td>
-                        <td class="px-4 py-3 text-gray-600 capitalize">{{ $student->gender }}</td>
+                        <td class="px-4 py-3 text-gray-600 capitalize">{{ say_code($student->gender) }}</td>
                         <td class="px-4 py-3 text-gray-600">
                             @if($student->openEnrollment)
                                 {{ $student->openEnrollment->classSection?->name ?? '—' }}
@@ -98,7 +98,7 @@
                                 $color = $colors[$student->status] ?? 'gray';
                             @endphp
                             <span class="inline-block px-2 py-0.5 text-xs font-medium rounded-full bg-{{ $color }}-100 text-{{ $color }}-700 capitalize">
-                                {{ $student->status }}
+                                {{ say_code($student->status) }}
                             </span>
                         </td>
                         @if(request()->filled('owes'))<td class="px-4 py-3 text-xs text-amber-700">{{ implode(', ', $student->papersOwed()) }}</td>@endif

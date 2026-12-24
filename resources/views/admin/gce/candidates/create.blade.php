@@ -54,7 +54,7 @@
                     <option value="">{{ __('Select a student...') }}</option>
                     @foreach($eligible as $enrollment)
                         <option value="{{ $enrollment->student_id }}" @selected(old('student_id') == $enrollment->student_id)>
-                            {{ $enrollment->student?->last_name }} {{ $enrollment->student?->first_name }}
+                            {{ $enrollment->student?->full_name }}
                             — {{ $enrollment->student?->student_id }} ({{ $enrollment->classSection?->name }})
                         </option>
                     @endforeach

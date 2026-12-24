@@ -49,7 +49,7 @@ class AcademicSessionController extends Controller implements HasMiddleware
         AcademicSession::create($validated);
 
         return redirect()->route('admin.sessions.index')
-            ->with('success', 'Academic session created successfully.');
+            ->with('success', __('Academic session created successfully.'));
     }
 
     public function edit(AcademicSession $session)
@@ -72,13 +72,13 @@ class AcademicSessionController extends Controller implements HasMiddleware
         $session->update($validated);
 
         return redirect()->route('admin.sessions.index')
-            ->with('success', 'Academic session updated successfully.');
+            ->with('success', __('Academic session updated successfully.'));
     }
 
     public function destroy(AcademicSession $session)
     {
         if ($session->is_current) {
-            return back()->with('error', 'Cannot delete the current active session.');
+            return back()->with('error', __('Cannot delete the current active session.'));
         }
 
         // Its enrolments, results and fees would go with it, at database
@@ -90,7 +90,7 @@ class AcademicSessionController extends Controller implements HasMiddleware
         $session->delete();
 
         return redirect()->route('admin.sessions.index')
-            ->with('success', 'Academic session deleted successfully.');
+            ->with('success', __('Academic session deleted successfully.'));
     }
 
     public function activate(Request $request, AcademicSession $session)
@@ -117,13 +117,18 @@ class AcademicSessionController extends Controller implements HasMiddleware
             }
         }
 
-        // Deactivate all other sessions. "past" is the column's own word;
-        // "completed" is not in it and strict MySQL refused the rollover.
-        AcademicSession::where('is_current', true)->update(['is_current' => false, 'status' => 'past']);
+        // "past" is the column's own word; "completed" is not in it and strict
+        // MySQL refused the rollover. A year that starts later is not past: a
+        // school that made next year current too early and came back found it
+        // called past, and closed to admissions.
+        AcademicSession::whereKeyNot($session->id)->where('is_recorded', false)->update([
+            'is_current' => false,
+            'status' => \Illuminate\Support\Facades\DB::raw("CASE WHEN start_date > '".$session->start_date->toDateString()."' THEN 'upcoming' ELSE 'past' END"),
+        ]);
 
         $session->update(['is_current' => true, 'status' => 'active']);
 
         return redirect()->route('admin.sessions.index')
-            ->with('success', "Session '{$session->name}' is now the active session.");
+            ->with('success', __(':year is now the current school year.', ['year' => $session->name]));
     }
 }

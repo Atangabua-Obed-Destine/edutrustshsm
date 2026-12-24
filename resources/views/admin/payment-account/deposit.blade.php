@@ -3,7 +3,7 @@
 @section('title', __('Deposit'))
 @section('breadcrumb', __('Payment Accounts > Deposit'))
 
-@php $currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA'; @endphp
+@php $currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA'; @endphp
 
 @section('content')
 <div class="max-w-2xl bg-white rounded-xl shadow-sm border border-gray-200 p-6">

@@ -42,7 +42,7 @@ class StreamController extends Controller implements HasMiddleware
         ]);
 
         return redirect()->route('admin.streams.index')
-            ->with('success', 'Stream created successfully.');
+            ->with('success', __('Stream created successfully.'));
     }
 
     public function edit(Stream $stream)
@@ -68,18 +68,18 @@ class StreamController extends Controller implements HasMiddleware
         ]);
 
         return redirect()->route('admin.streams.index')
-            ->with('success', 'Stream updated successfully.');
+            ->with('success', __('Stream updated successfully.'));
     }
 
     public function destroy(Stream $stream)
     {
         if ($stream->forms()->count() > 0) {
-            return back()->with('error', 'Cannot delete a stream that is assigned to forms.');
+            return back()->with('error', __('Cannot delete a stream that is assigned to forms.'));
         }
 
         $stream->delete();
 
         return redirect()->route('admin.streams.index')
-            ->with('success', 'Stream deleted successfully.');
+            ->with('success', __('Stream deleted successfully.'));
     }
 }

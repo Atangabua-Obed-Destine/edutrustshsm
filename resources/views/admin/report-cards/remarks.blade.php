@@ -46,7 +46,7 @@
                             @php $r = $row['result']; $id = $row['enrollment']->id; @endphp
                             <tr class="align-top">
                                 <td class="px-4 py-3">
-                                    <span class="font-medium text-gray-800">{{ $row['enrollment']->student->last_name }} {{ $row['enrollment']->student->first_name }}</span>
+                                    <span class="font-medium text-gray-800">{{ $row['enrollment']->student->full_name }}</span>
                                     <span class="block text-xs text-gray-400">{{ $row['enrollment']->student->student_id }}</span>
                                 </td>
                                 <td class="px-4 py-3 text-right tabular-nums {{ $r?->term_average !== null && (float) $r->term_average < $passMark ? 'text-red-600' : 'text-gray-800' }}">

@@ -25,11 +25,11 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs text-gray-500 uppercase tracking-wider">{{ __('Fee Expected') }}</p>
-            <p class="text-2xl font-bold text-gray-800 mt-2">{{ format_amount($feeExpected) }} <span class="text-sm font-normal text-gray-400">XAF</span></p>
+            <p class="text-2xl font-bold text-gray-800 mt-2">{{ format_amount($feeExpected) }} <span class="text-sm font-normal text-gray-400">FCFA</span></p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-emerald-200 p-5">
             <p class="text-xs text-emerald-600 uppercase tracking-wider">{{ __('Fee Collected') }}</p>
-            <p class="text-2xl font-bold text-emerald-700 mt-2">{{ format_amount($feeCollected) }} <span class="text-sm font-normal text-emerald-400">XAF</span></p>
+            <p class="text-2xl font-bold text-emerald-700 mt-2">{{ format_amount($feeCollected) }} <span class="text-sm font-normal text-emerald-400">FCFA</span></p>
             @if($feeExpected > 0)
             <div class="w-full bg-emerald-100 rounded-full h-2 mt-2">
                 <div class="bg-emerald-500 h-2 rounded-full" style="width: {{ min(round(($feeCollected / $feeExpected) * 100), 100) }}%"></div>
@@ -39,7 +39,7 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-red-200 p-5">
             <p class="text-xs text-red-600 uppercase tracking-wider">{{ __('Outstanding') }}</p>
-            <p class="text-2xl font-bold text-red-700 mt-2">{{ format_amount($feeExpected - $feeCollected) }} <span class="text-sm font-normal text-red-400">XAF</span></p>
+            <p class="text-2xl font-bold text-red-700 mt-2">{{ format_amount($feeExpected - $feeCollected) }} <span class="text-sm font-normal text-red-400">FCFA</span></p>
         </div>
     </div>
 
@@ -187,7 +187,7 @@
                     <tr class="hover:bg-gray-50">
                         <td class="px-6 py-3 font-mono text-xs text-gray-600">{{ $p->receipt_number }}</td>
                         <td class="px-6 py-3 font-medium text-gray-900">{{ $p->enrollment?->student?->full_name ?? 'N/A' }}</td>
-                        <td class="px-6 py-3 text-right font-semibold text-gray-800">{{ format_amount($p->amount) }} XAF</td>
+                        <td class="px-6 py-3 text-right font-semibold text-gray-800">{{ format_amount($p->amount) }} FCFA</td>
                         <td class="px-6 py-3 text-center">
                             @php $methodColors = ['cash' => 'emerald', 'bank_transfer' => 'blue', 'mtn_momo' => 'yellow', 'orange_money' => 'orange']; @endphp
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-{{ $methodColors[$p->payment_method] ?? 'gray' }}-100 text-{{ $methodColors[$p->payment_method] ?? 'gray' }}-700">

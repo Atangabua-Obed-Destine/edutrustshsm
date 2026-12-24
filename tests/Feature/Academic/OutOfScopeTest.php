@@ -137,7 +137,7 @@ class OutOfScopeTest extends TestCase
 
     public function test_a_school_running_both_levels_hides_nothing(): void
     {
-        SchoolSetting::query()->update(['school_level_mode' => 'both']);
+        SchoolSetting::first()->update(['school_level_mode' => 'both']);
 
         $this->assertFalse($this->hidden()->hasAny());
         $this->get(route('admin.students.out-of-scope'))->assertNotFound();

@@ -133,7 +133,8 @@ Route::get('/lang/{locale}', function (string $locale) {
     if (in_array($locale, ['en', 'fr'])) {
         session()->put('locale', $locale);
     }
-    return redirect()->back();
+    // Kept on this computer too: signing out forgot it, and an error page has no session to ask.
+    return redirect()->back()->withCookie(cookie()->forever(\App\Http\Middleware\SetLocale::COOKIE, in_array($locale, ['en', 'fr']) ? $locale : app()->getLocale()));
 })->name('lang.switch');
 
 // ═══════════════════════════════════════════════════════════════

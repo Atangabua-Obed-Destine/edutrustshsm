@@ -35,7 +35,7 @@ class RoomController extends Controller implements HasMiddleware
 
         Room::create($validated);
 
-        return redirect()->route('admin.rooms.index')->with('success', 'Classroom added successfully.');
+        return redirect()->route('admin.rooms.index')->with('success', __('Classroom added successfully.'));
     }
 
     public function update(Request $request, Room $room)
@@ -50,13 +50,13 @@ class RoomController extends Controller implements HasMiddleware
 
         $room->update($validated);
 
-        return redirect()->route('admin.rooms.index')->with('success', 'Classroom updated successfully.');
+        return redirect()->route('admin.rooms.index')->with('success', __('Classroom updated successfully.'));
     }
 
     public function destroy(Room $room)
     {
         $room->delete();
 
-        return redirect()->route('admin.rooms.index')->with('success', 'Classroom deleted.');
+        return redirect()->route('admin.rooms.index')->with('success', __('Classroom deleted.'));
     }
 }

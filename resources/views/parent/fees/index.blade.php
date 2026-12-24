@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
     $statusColors = [
         'paid' => ['#dcfce7', '#16a34a'], 'partial' => ['#fef9c3', '#ca8a04'],
         'unpaid' => ['#fee2e2', '#dc2626'], 'overpaid' => ['#dbeafe', '#2563eb'],
@@ -78,7 +78,7 @@
                             <td style="padding:13px 20px; text-align:right; color:#16a34a;">{{ format_amount($fee->paid_amount) }}</td>
                             <td style="padding:13px 20px; text-align:right; font-weight:600; color:{{ $fee->balance > 0 ? '#dc2626' : '#16a34a' }};">{{ format_amount($fee->balance) }}</td>
                             <td style="padding:13px 20px; text-align:center;">
-                                <span style="font-size:0.7rem; font-weight:600; padding:3px 10px; border-radius:99px; background:{{ $sc[0] }}; color:{{ $sc[1] }}; text-transform:capitalize;">{{ $fee->status }}</span>
+                                <span style="font-size:0.7rem; font-weight:600; padding:3px 10px; border-radius:99px; background:{{ $sc[0] }}; color:{{ $sc[1] }}; text-transform:capitalize;">{{ say_code($fee->status) }}</span>
                             </td>
                         </tr>
                     @empty
@@ -123,7 +123,7 @@
                     @forelse($payments as $p)
                         <tr style="border-bottom:1px solid #f8fafc;">
                             <td style="padding:13px 20px; font-family:monospace; color:#0f172a;">{{ $p->receipt_number }}</td>
-                            <td style="padding:13px 20px; color:#475569;">{{ $p->payment_date?->format('d M Y') }}</td>
+                            <td style="padding:13px 20px; color:#475569;">{{ $p->payment_date?->format('d/m/Y') }}</td>
                             <td style="padding:13px 20px; color:#475569;">{{ $p->method_label }}</td>
                             <td style="padding:13px 20px; text-align:right; font-weight:600; color:#16a34a;">{{ format_amount($p->amount) }} {{ $currency }}</td>
                         </tr>

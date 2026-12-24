@@ -25,7 +25,7 @@
                         style="appearance: auto; -webkit-appearance: menulist;" required>
                     <option value="">{{ __('— Choose a teacher —') }}</option>
                     @foreach($teachers as $t)
-                        <option value="{{ $t->id }}" {{ $teacherId == $t->id ? 'selected' : '' }}>{{ $t->full_name }} ({{ ucfirst($t->role) }})</option>
+                        <option value="{{ $t->id }}" {{ $teacherId == $t->id ? 'selected' : '' }}>{{ $t->full_name }} ({{ say_code($t->role) }})</option>
                     @endforeach
                 </select>
             </div>
@@ -46,7 +46,7 @@
             </div>
             <div>
                 <h2 class="text-xl font-bold text-gray-900">{{ $selectedTeacher->full_name }}</h2>
-                <p class="text-sm text-gray-500">{{ ucfirst($selectedTeacher->role) }} &middot; {{ $selectedTeacher->email }}</p>
+                <p class="text-sm text-gray-500">{{ say_code($selectedTeacher->role) }} &middot; {{ $selectedTeacher->email }}</p>
             </div>
             @php
                 $totalPeriods = 0;
@@ -82,7 +82,7 @@
                             <tr class="hover:bg-gray-50">
                                 @if($i === 0)
                                 <td class="px-4 py-3 border-r border-gray-200 align-top font-semibold text-gray-900 text-sm" rowspan="{{ $dayEntries->count() }}">
-                                    {{ ucfirst($day) }}
+                                    {{ say_code($day) }}
                                 </td>
                                 @endif
                                 <td class="px-4 py-3 border-r border-gray-200 text-sm text-gray-700 whitespace-nowrap">

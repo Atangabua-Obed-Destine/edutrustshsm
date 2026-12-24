@@ -48,7 +48,7 @@
             <div id="review-body"></div>
             <div id="review-reason" class="hidden">
                 <label for="review-reason-input" class="block text-sm font-medium text-gray-700 mb-1">{{ __('Reason') }} <span class="text-red-600">*</span></label>
-                <textarea id="review-reason-input" rows="2" maxlength="1000" class="w-full rounded-lg border-gray-300 text-sm"></textarea>
+                <textarea id="review-reason-input" rows="2" maxlength="1000" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2"></textarea>
             </div>
             <label class="flex items-start gap-2 text-sm text-gray-700">
                 <input type="checkbox" id="review-check" class="mt-0.5 rounded border-gray-300" disabled>

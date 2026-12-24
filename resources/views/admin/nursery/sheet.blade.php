@@ -27,7 +27,7 @@
     <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
         <div class="min-w-0">
             <a href="{{ $listUrl }}" class="text-xs text-gray-500 hover:text-gray-800">&larr; {{ __('Back to the class') }}</a>
-            <h2 class="text-xl font-bold text-gray-800 mt-1">{{ $student->last_name }} {{ $student->first_name }}</h2>
+            <h2 class="text-xl font-bold text-gray-800 mt-1">{{ $student->full_name }}</h2>
             <p class="text-sm text-gray-500">{{ $section->form->name }} — {{ $section->name }} · {{ $term->name }} · {{ $student->student_id }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 px-4 py-3 w-full lg:w-80">

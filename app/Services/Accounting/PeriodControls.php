@@ -40,7 +40,7 @@ class PeriodControls
             $year = FiscalYear::find($period->fiscal_year_id);
 
             if ($period->is_closed) {
-                throw new RuntimeException(__(':month is already closed.', ['month' => $period->name]));
+                throw new RuntimeException(__(':month is already closed.', ['month' => $period->label]));
             }
             if ($year && $year->is_closed) {
                 throw new RuntimeException(__('The fiscal year is closed.'));
@@ -49,7 +49,7 @@ class PeriodControls
             // until it ends would have nowhere to go (paxhitestbed round 4, U10).
             if (\Illuminate\Support\Carbon::parse($period->end_date)->toDateString() >= now()->toDateString()) {
                 throw new RuntimeException(__(':month is still running until :date. It can be closed from :next.', [
-                    'month' => $period->name,
+                    'month' => $period->label,
                     'date' => format_date($period->end_date),
                     'next' => format_date(\Illuminate\Support\Carbon::parse($period->end_date)->addDay()),
                 ]));
@@ -92,7 +92,7 @@ class PeriodControls
             $year = FiscalYear::find($period->fiscal_year_id);
 
             if (! $period->is_closed) {
-                throw new RuntimeException(__(':month is not closed.', ['month' => $period->name]));
+                throw new RuntimeException(__(':month is not closed.', ['month' => $period->label]));
             }
             if ($year && $year->is_closed) {
                 throw new RuntimeException(__('The fiscal year is closed. Reopen the year first.'));
@@ -175,21 +175,21 @@ class PeriodControls
 
     public function previewClose(AccountingPeriod $period, ?int $userId): array
     {
-        $p = $this->blankPreview(__('Close :month', ['month' => $period->name]));
+        $p = $this->blankPreview(__('Close :month', ['month' => $period->label]));
         $p['summary'] = $this->monthSummary($period);
         $this->dryRun($p, fn () => $this->closeMonth($period, $userId));
         array_push($p['warnings'], ...$this->monthWarnings($period));
-        $p['notes'][] = __('Once closed, nothing can be posted into :month. Anything recorded later with a date in it is posted on the day it is recorded instead. A month can be reopened, with a reason, while the year is open.', ['month' => $period->name]);
+        $p['notes'][] = __('Once closed, nothing can be posted into :month. Anything recorded later with a date in it is posted on the day it is recorded instead. A month can be reopened, with a reason, while the year is open.', ['month' => $period->label]);
 
         return $p;
     }
 
     public function previewReopen(AccountingPeriod $period, ?int $userId): array
     {
-        $p = $this->blankPreview(__('Reopen :month', ['month' => $period->name]));
+        $p = $this->blankPreview(__('Reopen :month', ['month' => $period->label]));
         $p['summary'] = $this->monthSummary($period);
         $this->dryRun($p, fn () => $this->reopenMonth($period, $userId, 'preview'));
-        $p['notes'][] = __('Reopening lets entries be posted into :month again, so its reported figures may change. The reason is kept on the month.', ['month' => $period->name]);
+        $p['notes'][] = __('Reopening lets entries be posted into :month again, so its reported figures may change. The reason is kept on the month.', ['month' => $period->label]);
 
         return $p;
     }
@@ -236,7 +236,7 @@ class PeriodControls
         $cash = (float) (($byClass['5']->d ?? 0) - ($byClass['5']->c ?? 0));
 
         return [
-            [__('Month'), $period->name.' ('.format_date($period->start_date).' – '.format_date($period->end_date).')'],
+            [__('Month'), $period->label.' ('.format_date($period->start_date).' – '.format_date($period->end_date).')'],
             [__('Posted entries'), number_format($ids->count())],
             [__('Income (class 7)'), format_amount($income)],
             [__('Expenses (class 6)'), format_amount($expenses)],

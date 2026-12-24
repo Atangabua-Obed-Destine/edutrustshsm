@@ -47,7 +47,7 @@ class TaxRemittanceController extends Controller implements HasMiddleware
             'totalOwing' => round(array_sum(array_column($owing, 'outstanding')), 2),
             'reconciliation' => $this->remittances->reconciliation(),
             'sourceAccounts' => $this->remittances->sourceAccounts(),
-            'paymentAccounts' => PaymentAccount::active()->orderBy('title')->get(['id', 'title', 'current_balance']),
+            'paymentAccounts' => PaymentAccount::active()->orderBy('title')->get(['id', 'title', 'current_balance', 'chart_of_account_id']),
             'remittances' => TaxRemittance::with(['liabilityAccount', 'sourceAccount', 'paymentAccount', 'createdBy', 'voidedBy'])
                 ->orderByDesc('payment_date')
                 ->orderByDesc('id')

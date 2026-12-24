@@ -3,7 +3,7 @@
 @section('title', __('Unlinked Transactions'))
 @section('breadcrumb', __('Payment Accounts > Reports > Unlinked'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">
@@ -37,12 +37,12 @@
                     <td class="px-4 py-3 text-sm text-gray-600">{{ \Illuminate\Support\Carbon::parse($r['date'])->format('d/m/Y') }}</td>
                     <td class="px-4 py-3 text-sm">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs {{ $r['direction'] === 'credit' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">
-                            {{ str_replace('_', ' ', $r['record_type']) }}
+                            {{ say_code($r['record_type']) }}
                         </span>
                     </td>
                     <td class="px-4 py-3 text-sm text-gray-900">{{ $r['title'] }}</td>
                     <td class="px-4 py-3 text-sm text-right font-medium {{ $r['direction'] === 'credit' ? 'text-green-700' : 'text-red-700' }}">{{ format_amount($r['amount']) }} {{ $currency }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-600">{{ $r['method'] ?? '—' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">{{ say_code($r['method'] ?? null) }}</td>
                     <td class="px-4 py-3 text-right">
                         <form method="POST" action="{{ route('admin.payment-account-report.link') }}" class="flex items-center gap-2 justify-end">
                             @csrf

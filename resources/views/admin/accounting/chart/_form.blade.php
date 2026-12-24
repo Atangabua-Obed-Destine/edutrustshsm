@@ -28,7 +28,7 @@
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Account Type') }} <span class="text-red-500">*</span></label>
             <select name="account_type" {{ $sys ? 'disabled' : '' }} style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none {{ $sys ? 'bg-gray-100' : '' }}" required>
-                @foreach(['asset','liability','equity','revenue','expense','other'] as $t)<option value="{{ $t }}" {{ old('account_type', $account?->account_type) === $t ? 'selected' : '' }}>{{ ucfirst($t) }}</option>@endforeach
+                @foreach(['asset','liability','equity','revenue','expense','other'] as $t)<option value="{{ $t }}" {{ old('account_type', $account?->account_type) === $t ? 'selected' : '' }}>{{ say_code($t) }}</option>@endforeach
             </select>
         </div>
         <div>

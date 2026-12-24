@@ -110,7 +110,7 @@
                     {{-- Photo (clickable to change) --}}
                     <td style="padding: 10px 8px;" onclick="event.stopPropagation();">
                         <div id="photo-{{ $enrollment->student->id }}" style="width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: #e2e8f0; cursor: pointer; position: relative;"
-                             onclick="openPhotoModal({{ $enrollment->student->id }}, '{{ $enrollment->student->last_name }} {{ $enrollment->student->first_name }}', '{{ $enrollment->student->photo ? asset('storage/' . $enrollment->student->photo) : '' }}')"
+                             onclick="openPhotoModal({{ $enrollment->student->id }}, '{{ $enrollment->student->full_name }}', '{{ $enrollment->student->photo ? asset('storage/' . $enrollment->student->photo) : '' }}')"
                              title="{{ __('Click to change photo') }}">
                             @if($enrollment->student->photo)
                                 <img src="{{ asset('storage/' . $enrollment->student->photo) }}" alt="" style="width: 100%; height: 100%; object-fit: cover;">
@@ -130,7 +130,7 @@
                     </td>
                     {{-- Name --}}
                     <td style="padding: 10px 8px;">
-                        <div style="font-size: 14px; font-weight: 600; color: #1e293b;">{{ $enrollment->student->last_name }} {{ $enrollment->student->first_name }}</div>
+                        <div style="font-size: 14px; font-weight: 600; color: #1e293b;">{{ $enrollment->student->full_name }}</div>
                         @if(!$enrollment->student->photo)
                         <span style="font-size: 10px; background: #fef3c7; color: #92400e; padding: 1px 5px; border-radius: 3px;">{{ __('No photo') }}</span>
                         @endif
@@ -312,7 +312,7 @@ function updateSelected() {
 function submitPrint() {
     const checked = document.querySelectorAll('.student-checkbox:checked');
     if (checked.length === 0) {
-        alert('{{ __("Please select at least one student.") }}');
+        window.toast(@json(__('Please select at least one student.')), 'warning');
         return;
     }
     const container = document.getElementById('printInputs');

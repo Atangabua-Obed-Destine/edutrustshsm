@@ -104,7 +104,7 @@
                     <tr class="hover:bg-gray-50">
                         <td class="px-3 py-2 text-center text-gray-400">{{ $row->rank ?? '—' }}</td>
                         <td class="px-3 py-2">
-                            <div class="font-medium text-gray-900 whitespace-nowrap">{{ $row->student?->last_name }} {{ $row->student?->first_name }}</div>
+                            <div class="font-medium text-gray-900 whitespace-nowrap">{{ $row->student?->full_name }}</div>
                             <div class="text-xs text-gray-400">{{ $row->student?->student_id }}</div>
                         </td>
                         @foreach($subjects as $subject)

@@ -79,7 +79,7 @@
 
 <table class="fees">
     <tr>
-        <td>{{ __('Entry fee') }}: <strong>{{ number_format((float) $candidate->fee_amount, 0, '.', ' ') }} {{ $school?->currency ?? 'XAF' }}</strong></td>
+        <td>{{ __('Entry fee') }}: <strong>{{ number_format((float) $candidate->fee_amount, 0, '.', ' ') }} {{ $school?->money_name ?? 'FCFA' }}</strong></td>
         <td>{{ __('Paid') }}: <strong>{{ number_format((float) $candidate->amount_paid, 0, '.', ' ') }}</strong></td>
         <td>{{ __('Balance') }}: <strong>{{ number_format($candidate->balance, 0, '.', ' ') }}</strong></td>
         <td>{{ __('Status') }}: <strong>{{ __(ucfirst($candidate->status)) }}</strong></td>

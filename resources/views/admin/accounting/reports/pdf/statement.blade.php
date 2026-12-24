@@ -123,19 +123,19 @@
 <table>
     <thead><tr><th class="l"></th><th>{{ __('Amount') }}</th></tr></thead>
     <tbody>
-        <tr class="section"><td colspan="2">{{ __('Revenue') }} (Class 7)</td></tr>
+        <tr class="section"><td colspan="2">{{ __('Revenue') }} ({{ __('Class') }} 7)</td></tr>
         @foreach($data['revenue'] as $row)
         <tr class="item"><td>{{ $row->account->account_code }} {{ $row->account->account_name }}</td><td class="{{ $cls($row->balance) }}">{{ $money($row->balance) }}</td></tr>
         @endforeach
         <tr class="total"><td>{{ __('Total Revenue') }}</td><td class="num">{{ $money($data['totalRevenue']) }}</td></tr>
-        <tr class="section"><td colspan="2">{{ __('Expenses') }} (Class 6)</td></tr>
+        <tr class="section"><td colspan="2">{{ __('Expenses') }} ({{ __('Class') }} 6)</td></tr>
         @foreach($data['expense'] as $row)
         <tr class="item"><td>{{ $row->account->account_code }} {{ $row->account->account_name }}</td><td class="{{ $cls($row->balance) }}">{{ $money($row->balance) }}</td></tr>
         @endforeach
         <tr class="total"><td>{{ __('Total Expenses') }}</td><td class="num">{{ $money($data['totalExpense']) }}</td></tr>
         @if($data['hao']->isNotEmpty())
         <tr class="total"><td>{{ __('Result of ordinary activities') }}</td><td class="{{ $cls($data['operatingResult']) }}">{{ $money($data['operatingResult']) }}</td></tr>
-        <tr class="section"><td colspan="2">{{ __('Out of ordinary activities (HAO)') }} (Class 8)</td></tr>
+        <tr class="section"><td colspan="2">{{ __('Out of ordinary activities (HAO)') }} ({{ __('Class') }} 8)</td></tr>
         @foreach($data['hao'] as $row)
         <tr class="item"><td>{{ $row->account->account_code }} {{ $row->account->account_name }}</td><td class="{{ $cls($row->balance) }}">{{ $money($row->balance) }}</td></tr>
         @endforeach

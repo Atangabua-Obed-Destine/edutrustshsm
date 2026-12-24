@@ -32,6 +32,7 @@ class LevelFileLoader extends FileLoader
             }
         }
 
-        return $lines;
+        // The word lists keep to the same words as everything else.
+        return $locale === 'en' ? array_map(HouseWords::say(...), $lines) : $lines;
     }
 }

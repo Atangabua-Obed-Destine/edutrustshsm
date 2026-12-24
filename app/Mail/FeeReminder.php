@@ -46,7 +46,7 @@ class FeeReminder extends Mailable
             $lines,
             (float) $lines->sum('balance'),
             $settings?->school_name ?? config('app.name'),
-            $settings?->currency ?? 'XAF',
+            $settings?->money_name ?? 'FCFA',
         );
     }
 

@@ -37,7 +37,7 @@
 <h1>{{ __('Academic Record') }}</h1>
 <div class="muted">
     {{ $student->first_name }} {{ $student->last_name }} · {{ $student->student_id }}
-    @if($student->date_of_birth) · {{ __('Born') }} {{ \Illuminate\Support\Carbon::parse($student->date_of_birth)->format('d M Y') }} @endif
+    @if($student->date_of_birth) · {{ __('Born') }} {{ \Illuminate\Support\Carbon::parse($student->date_of_birth)->format('d/m/Y') }} @endif
 </div>
 
 @php($summary = $history['summary'])
@@ -135,7 +135,7 @@
     </table>
 @endif
 
-<div class="foot">{{ __('Issued :date', ['date' => now()->format('d M Y')]) }}</div>
+<div class="foot">{{ __('Issued :date', ['date' => now()->format('d/m/Y')]) }}</div>
 
 </body>
 </html>

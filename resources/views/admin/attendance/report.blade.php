@@ -21,7 +21,7 @@
         <form method="GET" action="{{ route('admin.attendance.report') }}" class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Class') }}</label>
-                <select name="class_section_id" class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                <select name="class_section_id" class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
                     <option value="">— {{ __('Select Class') }} —</option>
                     @foreach($classSections as $cs)
                         <option value="{{ $cs->id }}" {{ $classSectionId == $cs->id ? 'selected' : '' }}>{{ $cs->name }}</option>
@@ -31,12 +31,12 @@
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Start Date') }}</label>
                 <input type="date" name="start_date" value="{{ $startDate }}"
-                       class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                       class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('End Date') }}</label>
                 <input type="date" name="end_date" value="{{ $endDate }}"
-                       class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500" required>
+                       class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
             </div>
             <div class="flex items-end">
                 <button type="submit" class="w-full px-6 py-2.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700 font-medium text-sm transition">
@@ -101,7 +101,7 @@
                                     {{ strtoupper(substr($row->enrollment->student->first_name, 0, 1) . substr($row->enrollment->student->last_name, 0, 1)) }}
                                 </div>
                                 <div>
-                                    <div class="text-sm font-medium text-gray-900">{{ $row->enrollment->student->last_name }} {{ $row->enrollment->student->first_name }}</div>
+                                    <div class="text-sm font-medium text-gray-900">{{ $row->enrollment->student->full_name }}</div>
                                     <div class="text-xs text-gray-400">{{ $row->enrollment->student->student_id }}</div>
                                 </div>
                             </div>

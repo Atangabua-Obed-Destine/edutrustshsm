@@ -81,14 +81,14 @@
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Title') }}</label>
                     <input type="text" name="title" value="{{ old('title') }}" required maxlength="100"
                            placeholder="{{ __('e.g. Annual Leave') }}"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">
                         {{ __('Annual Allowance') }} <span class="text-gray-400">({{ __('blank = unlimited') }})</span>
                     </label>
                     <input type="number" name="annual_limit" value="{{ old('annual_limit') }}" min="0" max="365"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div class="flex items-end gap-4">
                     <label class="inline-flex items-center gap-2 text-sm text-gray-700">

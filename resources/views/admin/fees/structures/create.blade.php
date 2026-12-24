@@ -56,7 +56,7 @@
                 <h3 style="font-size: 1rem; font-weight: 600; color: #334155;">{{ __('Select Class & Stream') }}</h3>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: end;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px; align-items: end;">
                 <div>
                     <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Class') }} <span style="color: #ef4444;">*</span></label>
                     <select id="formSelect" name="form_id" required
@@ -99,7 +99,7 @@
                     </div>
                     <div id="grandTotalBadge" style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 6px 16px; border-radius: 8px; font-size: 0.85rem;">
                         <span style="color: #64748b;">{{ __('Grand Total:') }}</span>
-                        <span id="grandTotalValue" style="font-weight: 700; color: #15803d; font-family: monospace; margin-left: 4px;">0 XAF</span>
+                        <span id="grandTotalValue" style="font-weight: 700; color: #15803d; font-family: monospace; margin-left: 4px;">0 FCFA</span>
                     </div>
                 </div>
 
@@ -232,7 +232,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // ===== Load Fee Categories =====
     loadBtn.addEventListener('click', async function() {
         if (!formSelect.value) {
-            alert('{{ __("Please select a Form first.") }}');
+            window.toast(@json(__('Please select a Form first.')), 'warning');
             return;
         }
 
@@ -307,12 +307,12 @@ document.addEventListener('DOMContentLoaded', function() {
                            style="width: 18px; height: 18px; accent-color: #0ea5e9; cursor: pointer; flex-shrink: 0;"
                            onclick="event.stopPropagation(); toggleCategory(this.closest('[data-cat-idx]'), this.checked);">
                     <div>
-                        <span style="font-weight: 600; color: #1e293b; font-size: 0.9rem;">${cat.name}</span>
-                        <span style="color: #94a3b8; font-size: 0.75rem; margin-left: 6px;">(${cat.code})</span>
+                        <span style="font-weight: 600; color: #1e293b; font-size: 0.9rem;">${escapeHtml(cat.name)}</span>
+                        <span style="color: #94a3b8; font-size: 0.75rem; margin-left: 6px;">(${escapeHtml(cat.code)})</span>
                     </div>
                     <div style="display: flex; gap: 4px; margin-left: 8px;">${badges}</div>
                 </div>
-                <span class="cat-total-badge" style="font-family: monospace; font-weight: 700; color: #1e293b; font-size: 0.9rem; ${isPreSelected ? '' : 'display: none;'}">${existingAmount > 0 ? numberFormat(existingAmount) + ' XAF' : '0 XAF'}</span>
+                <span class="cat-total-badge" style="font-family: monospace; font-weight: 700; color: #1e293b; font-size: 0.9rem; ${isPreSelected ? '' : 'display: none;'}">${existingAmount > 0 ? numberFormat(existingAmount) + ' FCFA' : '0 FCFA'}</span>
             </div>
 
             {{-- Card Body (hidden by default, shown when selected) --}}
@@ -353,7 +353,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <div class="breakdown-summary" style="display: none; margin-top: 10px; padding: 8px 12px; background: #f8fafc; border-radius: 6px; border: 1px dashed #cbd5e1;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <span style="font-size: 0.78rem; color: #64748b;">{{ __('Breakdown Total:') }}</span>
-                                <span class="breakdown-total-value" style="font-family: monospace; font-weight: 600; color: #334155; font-size: 0.85rem;">0 XAF</span>
+                                <span class="breakdown-total-value" style="font-family: monospace; font-weight: 600; color: #334155; font-size: 0.85rem;">0 FCFA</span>
                             </div>
                             <div class="breakdown-mismatch" style="display: none; margin-top: 4px; font-size: 0.75rem; color: #dc2626;">
                                 <svg style="display: inline-block; width: 14px; height: 14px; vertical-align: middle; margin-right: 2px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>
@@ -529,7 +529,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         summary.style.display = 'block';
-        totalSpan.textContent = numberFormat(total) + ' XAF';
+        totalSpan.textContent = numberFormat(total) + ' FCFA';
 
         if (feeAmount > 0 && total > 0 && Math.abs(total - feeAmount) > 0.01) {
             mismatch.style.display = 'block';
@@ -545,7 +545,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const card = input.closest('[data-cat-idx]');
         const badge = card.querySelector('.cat-total-badge');
         const val = parseFloat(input.value) || 0;
-        badge.textContent = numberFormat(val) + ' XAF';
+        badge.textContent = numberFormat(val) + ' FCFA';
         updateBreakdownSummary(card);
     };
 
@@ -558,7 +558,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 total += parseFloat(inp.value) || 0;
             }
         });
-        grandTotalVal.textContent = numberFormat(total) + ' XAF';
+        grandTotalVal.textContent = numberFormat(total) + ' FCFA';
     };
 
     // ===== Update Save Button (need at least 1 selected with amount) =====

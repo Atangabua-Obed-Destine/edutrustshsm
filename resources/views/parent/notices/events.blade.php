@@ -16,7 +16,7 @@
                 <div class="pp-card" style="padding:18px; display:flex; gap:14px; align-items:flex-start;">
                     <div style="min-width:58px; text-align:center; background:#f0fdfa; border-radius:8px; padding:8px 4px;">
                         <div style="font-size:1.15rem; font-weight:800; color:#0d9488; line-height:1;">{{ $event->starts_on->format('j') }}</div>
-                        <div style="font-size:0.6rem; color:#0d9488; text-transform:uppercase;">{{ $event->starts_on->format('M') }}</div>
+                        <div style="font-size:0.6rem; color:#0d9488; text-transform:uppercase;">{{ $event->starts_on->translatedFormat('M') }}</div>
                     </div>
                     <div style="min-width:0; flex:1;">
                         <div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">

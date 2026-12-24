@@ -79,7 +79,7 @@ class IncomeController extends Controller implements HasMiddleware
             'date' => ['label' => __('Date'), 'sort' => 'incomes.date', 'value' => fn ($i) => $i->date],
             // Newest entered first, as before: a back-dated entry still shows at the top just after it is saved. Sort only, never exported.
             'added' => ['label' => __('Date'), 'sort' => 'incomes.id'],
-            'method' => ['label' => __('Method'), 'sort' => 'incomes.payment_method', 'value' => fn ($i) => $i->payment_method],
+            'method' => ['label' => __('Method'), 'sort' => 'incomes.payment_method', 'value' => fn ($i) => say_code($i->payment_method, '')],
             'account' => ['label' => __('Account'),
                 'sort' => fn ($q, $dir) => $q->orderBy(PaymentAccount::select('title')->whereColumn('payment_accounts.id', 'incomes.payment_account_id')->limit(1), $dir),
                 'value' => fn ($i) => $i->paymentAccount?->title ?? __('Unlinked')],

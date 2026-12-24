@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
 @endphp
 
 <div class="space-y-6">
@@ -31,12 +31,12 @@
         <div class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('As of') }}</label>
-                <input type="date" name="as_of" value="{{ $asOf }}" class="rounded-lg border-gray-300 text-sm">
+                <input type="date" name="as_of" value="{{ $asOf }}" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
             </div>
             @if(($kind ?? null) === 'student' && isset($forms))
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Class') }}</label>
-                <select name="form_id" class="rounded-lg border-gray-300 text-sm">
+                <select name="form_id" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     <option value="">{{ __('All forms') }}</option>
                     @foreach($forms as $form)
                     <option value="{{ $form->id }}" @selected(request('form_id') == $form->id)>{{ $form->name }}</option>

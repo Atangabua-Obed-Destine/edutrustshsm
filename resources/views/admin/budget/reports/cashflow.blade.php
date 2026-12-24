@@ -3,7 +3,7 @@
 @section('title', __('Budget Cash Flow'))
 @section('breadcrumb', __('Budgets > Reports > Cash Flow'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">

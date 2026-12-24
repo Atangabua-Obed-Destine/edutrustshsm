@@ -68,7 +68,7 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 font-mono text-gray-900">{{ $candidate->candidate_number ?? '—' }}</td>
                     <td class="px-4 py-3">
-                        <div class="font-medium text-gray-900 whitespace-nowrap">{{ $candidate->student?->last_name }} {{ $candidate->student?->first_name }}</div>
+                        <div class="font-medium text-gray-900 whitespace-nowrap">{{ $candidate->student?->full_name }}</div>
                         <div class="text-xs text-gray-400">{{ $candidate->student?->student_id }}</div>
                     </td>
                     <td class="px-4 py-3">

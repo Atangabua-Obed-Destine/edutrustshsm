@@ -69,7 +69,7 @@
 
                     @if($council->meeting_date || $council->chair)
                         <p class="text-xs text-gray-400 mt-3">
-                            @if($council->meeting_date){{ $council->meeting_date->format('d M Y') }}@endif
+                            @if($council->meeting_date){{ $council->meeting_date->format('d/m/Y') }}@endif
                             @if($council->chair) · {{ __('Chaired by :name', ['name' => $council->chair->first_name.' '.$council->chair->last_name]) }}@endif
                         </p>
                     @endif

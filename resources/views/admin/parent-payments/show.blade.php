@@ -3,7 +3,7 @@
 
 @section('content')
 @php
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
     $isImage = \Illuminate\Support\Str::endsWith(strtolower($submission->receipt_path), ['.jpg', '.jpeg', '.png']);
     $statusColors = [
         'pending' => ['bg-amber-100', 'text-amber-700'],
@@ -29,7 +29,7 @@
             <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
                 <div class="flex items-center justify-between mb-5">
                     <h3 class="text-base font-semibold text-gray-800">{{ __('Submission') }} #{{ $submission->id }}</h3>
-                    <span class="px-3 py-1 rounded-full {{ $sc[0] }} {{ $sc[1] }} text-xs font-semibold capitalize">{{ $submission->status }}</span>
+                    <span class="px-3 py-1 rounded-full {{ $sc[0] }} {{ $sc[1] }} text-xs font-semibold capitalize">{{ say_code($submission->status) }}</span>
                 </div>
 
                 <dl class="space-y-3">
@@ -42,7 +42,7 @@
                             __('Paying For') => $submission->studentFee ? ($submission->studentFee->feeCategory->name ?? __('Specific fee')) : __('Any outstanding fee (FIFO)'),
                             __('Amount') => format_amount($submission->amount) . ' ' . $currency,
                             __('Method') => \App\Models\Payment::methodLabel($submission->payment_method),
-                            __('Payment Date') => $submission->payment_date?->format('d M Y'),
+                            __('Payment Date') => $submission->payment_date?->format('d/m/Y'),
                             __('Reference') => $submission->transaction_ref ?: '—',
                             __('Bank') => $submission->bank_name ?: '—',
                         ];
@@ -126,7 +126,7 @@
                                     </select>
                                     @error('payment_account_id') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                                 </div>
-                                @include('partials.money-place', ['method' => $submission->payment_method, 'class' => 'mb-3 max-w-xl'])
+                                @include('partials.money-place', ['paidBy' => $submission->payment_method, 'class' => 'mb-3 max-w-xl'])
                             @endif
                             <x-fees.accept-credit :amount="$creditIfApproved" class="max-w-xl" />
                             @if($sameReference->isNotEmpty())
@@ -164,7 +164,7 @@
                 </div>
             @elseif($submission->status === 'approved' && $submission->payment)
                 <div class="bg-green-50 border border-green-200 rounded-xl p-5">
-                    <p class="text-sm text-green-800">{{ __('Approved by') }} {{ $submission->reviewedBy->full_name ?? '—' }} {{ __('on') }} {{ $submission->reviewed_at?->format('d M Y, H:i') }}.
+                    <p class="text-sm text-green-800">{{ __('Approved by') }} {{ $submission->reviewedBy->full_name ?? '—' }} {{ __('on') }} {{ $submission->reviewed_at?->format('d/m/Y H:i') }}.
                     {{ __('Receipt') }}: <a href="{{ route('admin.payments.show', $submission->payment) }}" class="font-mono font-bold underline">{{ $submission->payment->receipt_number }}</a></p>
                 </div>
             @elseif($submission->status === 'rejected')

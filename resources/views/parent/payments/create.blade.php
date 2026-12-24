@@ -3,7 +3,7 @@
 @section('heading', __('Submit a Payment'))
 
 @section('content')
-@php $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA'); @endphp
+@php $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA'); @endphp
 
 <div style="max-width: 640px;">
     <div class="pp-card" style="padding: 14px 18px; margin-bottom: 18px; background:#f0fdfa; border:1px solid #ccfbf1;">

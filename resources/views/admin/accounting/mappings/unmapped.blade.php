@@ -35,7 +35,7 @@
             <tbody class="divide-y divide-gray-200">
                 @forelse($transactions as $t)
                 <tr class="hover:bg-gray-50">
-                    <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700">{{ ucfirst(str_replace('_',' ',$t->type)) }}</span></td>
+                    <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700">{{ say_code($t->type) }}</span></td>
                     <td class="px-4 py-3 text-sm text-gray-800">{{ $t->label }}</td>
                     <td class="px-4 py-3 text-sm text-right">{{ format_amount($t->amount) }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $t->date ? \Illuminate\Support\Carbon::parse($t->date)->format('d/m/Y') : '—' }}</td>

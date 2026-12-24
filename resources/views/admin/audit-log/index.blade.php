@@ -18,21 +18,21 @@
     <form method="GET" class="bg-white rounded-xl shadow-sm border border-gray-200 p-4" data-auto-submit>
         @if(request('sort'))<input type="hidden" name="sort" value="{{ request('sort') }}"><input type="hidden" name="dir" value="{{ request('dir') }}">@endif
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            <select name="user_id" class="rounded-lg border-gray-300 text-sm">
+            <select name="user_id" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All users') }}</option>
                 @foreach($users as $u)
                 <option value="{{ $u->id }}" @selected(request('user_id') == $u->id)>{{ $u->first_name }} {{ $u->last_name }}</option>
                 @endforeach
             </select>
 
-            <select name="action" class="rounded-lg border-gray-300 text-sm">
+            <select name="action" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All actions') }}</option>
                 @foreach($actions as $a)
                 <option value="{{ $a }}" @selected(request('action') === $a)>{{ __(ucfirst(str_replace('_', ' ', $a))) }}</option>
                 @endforeach
             </select>
 
-            <select name="model" class="rounded-lg border-gray-300 text-sm">
+            <select name="model" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All records') }}</option>
                 @foreach($models as $key => $label)
                 <option value="{{ $key }}" @selected(request('model') === $key)>{{ $label }}</option>
@@ -40,13 +40,13 @@
             </select>
 
             <input type="date" name="from" value="{{ request('from') }}"
-                   class="rounded-lg border-gray-300 text-sm" aria-label="{{ __('From') }}">
+                   class="rounded-lg border border-gray-300 text-sm px-3 py-2" aria-label="{{ __('From') }}">
             <input type="date" name="to" value="{{ request('to') }}"
-                   class="rounded-lg border-gray-300 text-sm" aria-label="{{ __('To') }}">
+                   class="rounded-lg border border-gray-300 text-sm px-3 py-2" aria-label="{{ __('To') }}">
 
             <div class="flex gap-2">
                 <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Search values / IP') }}"
-                       class="rounded-lg border-gray-300 text-sm flex-1">
+                       class="rounded-lg border border-gray-300 text-sm flex-1 px-3 py-2">
                 <button type="submit" class="px-4 py-2 bg-slate-700 text-white rounded-lg text-sm font-medium hover:bg-slate-600">
                     {{ __('Filter') }}
                 </button>
@@ -93,7 +93,7 @@
                         </span>
                     </td>
                     <td class="px-6 py-3 text-gray-700">
-                        {{ class_basename($log->model_type ?? '') ?: '—' }}
+                        {{ say_code(class_basename($log->model_type ?? '')) }}
                         @if($log->model_id)<span class="text-gray-400">#{{ $log->model_id }}</span>@endif
                     </td>
                     <td class="px-6 py-3 text-gray-500">{{ $log->ip_address ?? '—' }}</td>

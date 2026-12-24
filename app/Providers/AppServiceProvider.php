@@ -47,6 +47,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // One word for one thing in English; a string with no French says so
+        // to the coverage test, not to the screen.
+        \Illuminate\Support\Facades\Lang::handleMissingKeysUsing(fn (string $key, array $replace, ?string $locale) => $locale === 'en' ? \App\Support\HouseWords::say($key) : $key);
+
         $this->trustTheTunnel();
 
         // PDFs embed only the letters they use. DejaVu (which draws French

@@ -155,7 +155,7 @@ class GeneralLedgerController extends Controller implements HasMiddleware
         if ($validated['format'] === 'pdf') {
             return \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.accounting.reports.pdf.statement', [
                 'report' => $report, 'title' => $title, 'period' => $period, 'data' => $data,
-                'school' => $school, 'currency' => $school?->currency ?? 'FCFA',
+                'school' => $school, 'currency' => $school?->money_name ?? 'FCFA',
             ])->setPaper('a4', 'portrait')->download($filename.'.pdf');
         }
 

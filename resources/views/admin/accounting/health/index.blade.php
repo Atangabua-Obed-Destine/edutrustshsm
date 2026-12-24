@@ -197,7 +197,7 @@
 <script>
 (function () {
     if (typeof Chart === 'undefined') return;
-    const money = (v) => Number(v).toLocaleString();
+    const money = (v) => Number(v).toLocaleString('fr-FR');
     new Chart(document.getElementById('chart-trend'), {
         data: {
             labels: @json(array_column($months, 'label')),

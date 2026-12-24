@@ -288,7 +288,7 @@ class AdmissionDeskTest extends TestCase
         $this->seat($this->pupil('TS260001', ['birth_certificate' => 'b.pdf', 'primary_certificate' => 'p.pdf']), $this->class);
 
         $list(['owes' => 'birth_certificate'])->assertSee('Nobody still has to bring this.')->assertDontSee('Begin by admitting');
-        $list(['search' => 'Zeno'])->assertSee('No pupil fits all of this.')->assertDontSee('Begin by admitting');
+        $list(['search' => 'Zeno'])->assertSee('No student fits all of this.')->assertDontSee('Begin by admitting');
     }
 
     public function test_a_paper_on_the_wrong_pupil_can_be_taken_off(): void

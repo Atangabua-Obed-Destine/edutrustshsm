@@ -61,8 +61,8 @@
             @endforeach
         </div>
     </div>
-    @else
-    <!-- No streams message -->
+    @elseif($form->has_streams)
+    <!-- Said only of a class that should have streams: a primary class has none. -->
     <div class="bg-amber-50 border border-amber-200 text-amber-700 px-4 py-3 rounded-lg mb-4 text-sm">
         <strong>{{ __('No streams assigned.') }}</strong> {{ __('Subjects will be enrolled directly to this form without stream grouping.') }}
         <a href="{{ route('admin.forms.edit', $form) }}" class="underline ml-1">{{ __('Manage form streams') }}</a>

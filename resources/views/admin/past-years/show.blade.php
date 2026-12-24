@@ -21,7 +21,7 @@
 
     {{-- Step 1: where each of this year's pupils was --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="px-5 py-3 border-b bg-gray-50">
+        <div class="px-5 py-3 border-b border-gray-200 bg-gray-50">
             <h3 class="font-semibold text-gray-700 text-sm">{{ __('1. Where was each pupil in :year?', ['year' => $year->name]) }}</h3>
             <p class="text-xs text-gray-500">{{ __('Open each class of this year and confirm the class each pupil was in.') }}</p>
         </div>
@@ -38,7 +38,7 @@
 
     {{-- Step 2: the results, class by class, term by term --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="px-5 py-3 border-b bg-gray-50">
+        <div class="px-5 py-3 border-b border-gray-200 bg-gray-50">
             <h3 class="font-semibold text-gray-700 text-sm">{{ __('2. Results, from the mark sheets') }}</h3>
             <p class="text-xs text-gray-500">{{ __('One sheet per class and term. Entered, then verified by someone else against the paper.') }}</p>
         </div>

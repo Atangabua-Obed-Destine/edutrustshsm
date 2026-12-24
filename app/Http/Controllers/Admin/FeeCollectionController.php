@@ -17,7 +17,7 @@ use App\Models\PaymentPlan;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Services\PaymentRecorder;
-use App\Support\Search;
+use App\Support\FamilyAtDesk;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -67,23 +67,25 @@ class FeeCollectionController extends Controller implements HasMiddleware
             ? ClassSection::where('form_id', $formId)->where('is_active', true)->orderBy('name')->get()
             : collect();
 
-        // One pupil, by name or matricule, whichever class they are in and
-        // whether or not they are still in school (round 4, M8).
+        // One pupil, by name, matricule or the parent's phone, whichever class
+        // they are in and whether or not they are still in school (round 4,
+        // M8), and their brothers and sisters: a parent pays for all of them.
         $words = trim((string) $request->input('pupil'));
-        $notBilled = collect();
+        $notBilled = $kin = $found = collect();
 
         if ($words !== '') {
             $loaded = true;
-            $found = Search::apply(Student::query(), $words, ['student_id', 'first_name', 'last_name', 'other_names'])
-                ->orderBy('last_name')->orderBy('first_name')->limit(50)->get();
+            $found = FamilyAtDesk::find($words);
+            $kin = FamilyAtDesk::kin($found);
+            $everyone = $found->concat($kin)->values();
 
             // All of this year, and whatever is still owed from any other.
             $studentFees = StudentFee::with(self::ROW)
-                ->whereHas('enrollment', fn ($q) => $q->whereIn('student_id', $found->pluck('id')))
+                ->whereHas('enrollment', fn ($q) => $q->whereIn('student_id', $everyone->pluck('id')))
                 ->where(fn ($q) => $q->where('balance', '>', 0)
                     ->when($sessionId, fn ($q) => $q->orWhereHas('enrollment', fn ($q) => $q->where('academic_session_id', $sessionId))))
                 ->get()
-                ->sortBy(fn (StudentFee $f) => [$found->search(fn ($s) => $s->id === $f->enrollment->student_id), (string) $f->enrollment->academicSession?->start_date, $f->id])->values();
+                ->sortBy(fn (StudentFee $f) => [$everyone->search(fn ($s) => $s->id === $f->enrollment->student_id), (string) $f->enrollment->academicSession?->start_date, $f->id])->values();
             $notBilled = $found->reject(fn ($s) => $studentFees->contains(fn ($f) => $f->enrollment->student_id === $s->id))->values();
         } elseif ($request->has('form_id') || $request->has('session_id')) {
             $loaded = true;
@@ -170,6 +172,18 @@ class FeeCollectionController extends Controller implements HasMiddleware
             ->whereHas('enrollment', fn ($q) => $q->whereIn('student_id', $studentFees->pluck('enrollment.student_id')->unique()))
             ->get()->groupBy('enrollment.student_id');
 
+        // One card for each child of the family, with one amount for all they owe.
+        $family = $found->isEmpty() || $found->count() > FamilyAtDesk::FAMILY ? collect() : $found->concat($kin)
+            ->map(function (Student $child) use ($owedByStudent, $kin) {
+                $place = $child->payingEnrollment();
+
+                return [
+                    'id' => $child->id, 'name' => $child->full_name, 'matricule' => $child->student_id,
+                    'class' => $child->hasLeft() ? __('Left the school') : $place?->classSection?->name,
+                    'owes' => (float) ($owedByStudent[$child->id] ?? 0), 'kin' => $kin->contains($child),
+                ];
+            });
+
         // The cash box or bank account each payment goes into.
         $paymentAccounts = PaymentAccount::active()->orderBy('title')->get(['id', 'title']);
 
@@ -178,7 +192,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
             'sessionId', 'formId', 'streamId', 'sectionId', 'categoryId', 'status',
             'studentFees', 'loaded', 'words', 'notBilled', 'when',
             'totalExpected', 'totalPaid', 'totalBalance', 'outstandingByEnrollment',
-            'paymentAccounts', 'waiting'
+            'paymentAccounts', 'waiting', 'family'
         ));
     }
 
@@ -247,7 +261,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
                 'progress' => $plan->progress,
                 'nextNum' => $nextInst?->installment_number,
                 'nextAmount' => $nextInst ? (float) $nextInst->amount - (float) $nextInst->paid_amount : 0,
-                'nextDue' => $nextInst?->due_date?->format('d M Y'),
+                'nextDue' => $nextInst?->due_date?->format('d/m/Y'),
             ];
         }
 

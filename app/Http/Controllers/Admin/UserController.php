@@ -73,7 +73,7 @@ class UserController extends Controller implements HasMiddleware
     {
         return new \App\Support\Listing($request, 'users', __('Staff Management'), [
             'name' => ['label' => __('Staff Member'), 'sort' => ['users.last_name', 'users.first_name'],
-                'value' => fn ($u) => trim($u->last_name.' '.$u->first_name)],
+                'value' => fn ($u) => $u->full_name],
             'phone' => ['label' => __('Phone'), 'value' => fn ($u) => $u->phone],
             'email' => ['label' => __('Email'), 'sort' => 'users.email', 'value' => fn ($u) => $u->email],
             'role' => ['label' => __('Role'), 'sort' => 'users.role', 'value' => fn ($u) => $this->roleLabel((string) $u->role)],
@@ -88,7 +88,7 @@ class UserController extends Controller implements HasMiddleware
         return [
             'super_admin' => __('Super Admin'), 'admin' => __('Admin'), 'accountant' => __('Accountant'),
             'teacher' => __('Teacher'), 'staff' => __('Staff'),
-        ][$role] ?? ucfirst(str_replace('_', ' ', $role));
+        ][$role] ?? say_code($role);
     }
 
     public function create()
@@ -137,7 +137,7 @@ class UserController extends Controller implements HasMiddleware
         $user->giveRoles($validated['roles']);
         $user->joinWorkingBranch();
 
-        return redirect()->route('admin.users.index')->with('success', 'Staff member created successfully.');
+        return redirect()->route('admin.users.index')->with('success', __('Staff member created successfully.'));
     }
 
     public function edit(User $user)
@@ -186,7 +186,7 @@ class UserController extends Controller implements HasMiddleware
 
         // Protect super_admin: cannot strip the super_admin role from a super_admin user.
         if ($user->role === 'super_admin' && !$selectedRoles->contains('name', 'super_admin')) {
-            return back()->withInput()->with('error', 'You cannot remove the Super Admin role from a Super Admin user.');
+            return back()->withInput()->with('error', __('You cannot remove the Super Admin role from a Super Admin user.'));
         }
 
         $primaryRole = $user->role === 'super_admin'
@@ -209,7 +209,7 @@ class UserController extends Controller implements HasMiddleware
         }
         $user->giveRoles($validated['roles']);
 
-        return redirect()->route('admin.users.index')->with('success', 'Staff member updated successfully.');
+        return redirect()->route('admin.users.index')->with('success', __('Staff member updated successfully.'));
     }
 
     /**
@@ -225,15 +225,14 @@ class UserController extends Controller implements HasMiddleware
     {
         // Prevent deactivating self
         if ($user->id === auth()->id()) {
-            return back()->with('error', 'You cannot deactivate your own account.');
+            return back()->with('error', __('You cannot deactivate your own account.'));
         }
         if ($why = $this->accountRefusal($user)) {
             return back()->with('error', $why);
         }
 
         $user->update(['is_active' => !$user->is_active]);
-        $status = $user->is_active ? 'activated' : 'deactivated';
 
-        return back()->with('success', "Staff member {$status} successfully.");
+        return back()->with('success', $user->is_active ? __(':name can sign in again.', ['name' => $user->full_name]) : __(':name can no longer sign in.', ['name' => $user->full_name]));
     }
 }

@@ -15,14 +15,14 @@
         <p class="text-sm font-semibold text-red-800">{{ __('This payment has been reversed') }}</p>
         <p class="text-sm text-red-700 mt-1">{{ $payment->reversal_reason }}</p>
         <p class="text-xs text-red-600 mt-1">
-            {{ __('Reversed on :date by :user', ['date' => $payment->reversed_at?->format('d M Y, H:i') ?? '—', 'user' => $payment->reversedBy?->full_name ?? '—']) }}
+            {{ __('Reversed on :date by :user', ['date' => $payment->reversed_at?->format('d/m/Y H:i') ?? '—', 'user' => $payment->reversedBy?->full_name ?? '—']) }}
         </p>
     </div>
     @endif
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 {{ $payment->isReversed() ? 'opacity-75' : '' }}" id="receipt">
         {{-- Receipt Header --}}
-        <div class="text-center border-b pb-4 mb-4">
+        <div class="text-center border-b border-gray-200 pb-4 mb-4">
             @include('admin.documents._letterhead', ['forPdf' => false, 'compact' => true])
             <p class="text-xs text-gray-500 mt-1">{{ __('Payment Receipt') }}</p>
             <p class="text-sm font-mono font-bold text-blue-700 mt-2">{{ $payment->receipt_number }}</p>
@@ -53,11 +53,11 @@
             <div class="grid grid-cols-2 gap-3 text-sm">
                 <div>
                     <p class="text-xs text-gray-500">{{ __('Amount Paid') }}</p>
-                    <p class="text-xl font-bold text-green-700 font-mono">{{ format_amount($payment->amount) }} XAF</p>
+                    <p class="text-xl font-bold text-green-700 font-mono">{{ format_amount($payment->amount) }} FCFA</p>
                 </div>
                 <div>
                     <p class="text-xs text-gray-500">{{ __('Payment Date') }}</p>
-                    <p class="font-medium">{{ $payment->payment_date->format('d M Y') }}</p>
+                    <p class="font-medium">{{ $payment->payment_date->format('d/m/Y') }}</p>
                 </div>
                 <div>
                     <p class="text-xs text-gray-500">{{ __('Payment Method') }}</p>
@@ -106,13 +106,13 @@
         @endif
 
         @if($payment->notes)
-        <div class="text-sm text-gray-500 border-t pt-3 mt-3">
+        <div class="text-sm text-gray-500 border-t border-gray-200 pt-3 mt-3">
             <strong>{{ __('Notes:') }}</strong> {{ $payment->notes }}
         </div>
         @endif
 
-        <div class="text-center text-xs text-gray-400 mt-4 border-t pt-3">
-            {{ __('Printed on') }} {{ now()->format('d M Y, h:i A') }}
+        <div class="text-center text-xs text-gray-400 mt-4 border-t border-gray-200 pt-3">
+            {{ __('Printed on') }} {{ now()->format('d/m/Y H:i') }}
         </div>
     </div>
 

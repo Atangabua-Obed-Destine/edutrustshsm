@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
     $student = $credit->enrollment?->student;
     $tones = [
         'requested' => 'bg-amber-100 text-amber-800',
@@ -139,9 +139,9 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Paid From') }}</label>
-                        <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm">
-                            <option value="">{{ __('Not from a payment account') }}</option>
+                        <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Paid From') }} @if($accounts->isNotEmpty())<span class="text-red-600">*</span>@endif</label>
+                        <select name="payment_account_id" @required($accounts->isNotEmpty()) style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm">
+                            <option value="">{{ $accounts->isEmpty() ? __('Not from a payment account') : '—' }}</option>
                             @foreach($accounts as $account)
                             <option value="{{ $account->id }}">{{ $account->title }} ({{ format_amount((float) $account->current_balance) }})</option>
                             @endforeach

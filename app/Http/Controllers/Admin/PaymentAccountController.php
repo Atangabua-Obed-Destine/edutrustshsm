@@ -174,7 +174,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'date' => ['label' => __('Date'), 'value' => fn ($t) => $t->transaction_date],
             'description' => ['label' => __('Description'), 'value' => fn ($t) => $t->title],
             'source' => ['label' => __('Source'), 'value' => $sourceLabel],
-            'method' => ['label' => __('Method'), 'value' => fn ($t) => $t->payment_method],
+            'method' => ['label' => __('Method'), 'value' => fn ($t) => say_code($t->payment_method, '')],
             'debit' => ['label' => __('Debit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'debit' ? $t->amount : null],
             'credit' => ['label' => __('Credit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'credit' ? $t->amount : null],
             'balance' => ['label' => __('Balance'), 'money' => true, 'value' => fn ($t) => $t->balance_after],

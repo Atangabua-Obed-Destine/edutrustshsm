@@ -375,4 +375,25 @@ class TaxRemittanceTest extends TestCase
 
         $this->actingAs($clerk)->get(route('admin.tax-remittances.index'))->assertForbidden();
     }
+
+    /** The ledger fell and the bank in the cash book did not, or another box did. */
+    public function test_the_box_goes_with_the_ledger_account_it_is_paid_from(): void
+    {
+        $this->paidPayroll($this->month(1));
+        $box = fn (string $title, string $slug, ?string $code) => PaymentAccount::create(['title' => $title, 'account_type_id' => PaymentAccountType::firstOrCreate(['slug' => $slug], ['title' => $title, 'status' => true])->id,
+            'chart_of_account_id' => $code ? $this->accounts[$code]->id : null, 'opening_balance' => 0, 'current_balance' => 500000, 'status' => true]);
+        $bank = $box('Union Bank', 'bank-account', '521');
+        $till = $box('Bursary till', 'cash-box', '571');
+        $pay = fn (array $more) => $this->post(route('admin.tax-remittances.store'), $more + ['reviewed' => 1, 'liability_account_id' => $this->accounts['441']->id, 'salary_month' => $this->month(1),
+            'amount' => 30000, 'payment_date' => today()->toDateString(), 'source_account_id' => $this->accounts['521']->id]);
+
+        $pay([])->assertSessionHas('error', fn ($why) => str_contains($why, 'Union Bank'));
+        $pay(['payment_account_id' => $till->id])->assertSessionHas('error', fn ($why) => str_contains($why, 'Union Bank'));
+        $this->assertSame(0, TaxRemittance::count());
+
+        ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '52', 'account_name' => 'Banks', 'class_number' => 5, 'account_type' => 'asset', 'account_category' => 'heading', 'normal_balance' => 'debit', 'is_active' => true]);
+        $this->get(route('admin.tax-remittances.index'))->assertOk()->assertSee('data-ledger="'.$this->accounts['521']->id.'"', false)->assertDontSee('52 — Banks');
+        $pay(['payment_account_id' => $bank->id])->assertSessionHas('success');
+        $this->assertEquals([470000, 500000], [(float) $bank->fresh()->current_balance, (float) $till->fresh()->current_balance]);
+    }
 }

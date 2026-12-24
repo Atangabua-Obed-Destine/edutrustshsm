@@ -36,7 +36,7 @@ class DaybookMonthSheet implements FromArray, WithTitle, WithColumnWidths, WithE
                 $row['ref'],
                 $row['description'],
                 $row['party'] ?? '',
-                $row['method'] ?? '',
+                say_code($row['method'] ?? '', ''),
                 $row['heading'],
                 $row['unanalysed'] > 0 ? trim(($row['analysis'] ?? '').' · '.__('not on the sheet'), ' ·') : ($row['analysis'] ?? ''),
                 $row['direction'] === DaybookService::IN ? (float) $row['amount'] : null,

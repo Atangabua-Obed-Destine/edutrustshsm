@@ -138,7 +138,7 @@
                             <tr class="hover:bg-gray-50">
                                 <td class="px-5 py-3 text-gray-400">{{ $i + 1 }}</td>
                                 <td class="px-5 py-3">
-                                    <span class="font-medium text-gray-800">{{ $p['student']->last_name }} {{ $p['student']->first_name }}</span>
+                                    <span class="font-medium text-gray-800">{{ $p['student']->full_name }}</span>
                                     <span class="block text-xs text-gray-400">{{ $p['student']->student_id }}</span>
                                 </td>
                                 <td class="px-5 py-3">

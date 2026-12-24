@@ -80,7 +80,7 @@ class ConfigurationHealthTest extends TestCase
         $report = $this->report();
         $titles = $this->titles($report['errors']);
 
-        $this->assertStringContainsString('No current academic year', $titles);
+        $this->assertStringContainsString('No current school year', $titles);
         $this->assertStringContainsString('No terms configured', $titles);
         $this->assertStringContainsString('No active classes', $titles);
         // The mail server of the tests is all there is.
@@ -97,7 +97,7 @@ class ConfigurationHealthTest extends TestCase
         ]);
 
         $this->assertStringContainsString(
-            'More than one current academic year',
+            'More than one current school year',
             $this->titles($this->report()['errors'])
         );
     }
@@ -274,7 +274,7 @@ class ConfigurationHealthTest extends TestCase
         $this->configure();
         \App\Models\Batch::query()->delete();
 
-        $this->assertStringContainsString('No intake batch', $this->titles($this->report()['errors']));
+        $this->assertStringContainsString('No intake', $this->titles($this->report()['errors']));
     }
 
     public function test_a_fully_configured_school_reports_healthy(): void

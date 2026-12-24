@@ -242,7 +242,7 @@
                         </td>
                         <td style="padding: 10px 16px; text-align: center; font-size: 0.875rem; color: #6b7280;">{{ $idx + 1 }}</td>
                         <td style="padding: 10px 16px; font-size: 0.875rem; color: #111827; font-weight: 500;">{{ $result->enrollment->student->student_id }}</td>
-                        <td style="padding: 10px 16px; font-size: 0.875rem; color: #111827;">{{ $result->enrollment->student->last_name }} {{ $result->enrollment->student->first_name }}</td>
+                        <td style="padding: 10px 16px; font-size: 0.875rem; color: #111827;">{{ $result->enrollment->student->full_name }}</td>
                         <td style="padding: 10px 16px; font-size: 0.875rem; color: #6b7280;">{{ $result->enrollment->classSection->name ?? '—' }}</td>
                         @unless($nurseryClass ?? false)
                         <td style="padding: 10px 16px; text-align: center; font-size: 0.875rem; font-weight: 700; color: {{ $result->term_average === null ? '#6b7280' : ($result->term_average >= $result->passMark() ? '#15803d' : '#dc2626') }};">

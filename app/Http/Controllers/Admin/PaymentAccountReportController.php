@@ -69,7 +69,7 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
                 'sort' => fn ($q, $dir) => $q->orderBy(PaymentAccount::select('title')->whereColumn('payment_accounts.id', 'payment_account_transactions.payment_account_id')->limit(1), $dir),
                 'value' => fn ($t) => $t->paymentAccount?->title],
             'description' => ['label' => __('Description'), 'sort' => 'payment_account_transactions.title', 'value' => fn ($t) => $t->title],
-            'method' => ['label' => __('Method'), 'sort' => 'payment_account_transactions.payment_method', 'value' => fn ($t) => $t->payment_method],
+            'method' => ['label' => __('Method'), 'sort' => 'payment_account_transactions.payment_method', 'value' => fn ($t) => say_code($t->payment_method, '')],
             'debit' => ['label' => __('Debit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'debit' ? $t->amount : null],
             'credit' => ['label' => __('Credit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'credit' ? $t->amount : null],
             'balance' => ['label' => __('Balance'), 'money' => true, 'value' => fn ($t) => $t->balance_after],
@@ -80,7 +80,7 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
             __('From') => $request->date_from,
             __('To') => $request->date_to,
             __('Type') => match ($request->transaction_type) { 'credit' => __('Credit'), 'debit' => __('Debit'), default => $request->transaction_type },
-            __('Method') => $request->payment_method,
+            __('Method') => say_code($request->payment_method, '') ?: null,
         ]);
 
         if ($download = $list->export($query)) {

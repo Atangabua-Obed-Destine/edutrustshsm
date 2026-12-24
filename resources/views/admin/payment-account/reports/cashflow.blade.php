@@ -3,7 +3,7 @@
 @section('title', __('Cash Flow Report'))
 @section('breadcrumb', __('Payment Accounts > Reports > Cash Flow'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">
@@ -91,7 +91,7 @@
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->transaction_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->paymentAccount?->title }}</td>
                     <td class="px-4 py-3 text-sm text-gray-700">{{ $txn->title ?? '—' }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->payment_method ?? '—' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">{{ say_code($txn->payment_method) }}</td>
                     <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? format_amount($txn->amount) : '' }}</td>
                     <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? format_amount($txn->amount) : '' }}</td>
                     <td class="px-4 py-3 text-sm text-right text-gray-900">{{ format_amount($txn->balance_after) }}</td>

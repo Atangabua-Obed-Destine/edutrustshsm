@@ -36,7 +36,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Category') }}</label>
-                <select name="fixed_asset_category_id" required class="w-full rounded-lg border-gray-300 text-sm {{ $posted ? 'bg-gray-100 pointer-events-none' : '' }}">
+                <select name="fixed_asset_category_id" required class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100 pointer-events-none' : '' }} px-3 py-2">
                     @foreach($categories as $category)
                     <option value="{{ $category->id }}" @selected(old('fixed_asset_category_id', $asset->fixed_asset_category_id) == $category->id)>{{ $category->name }}</option>
                     @endforeach
@@ -44,34 +44,34 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Asset Code') }}</label>
-                <input type="text" name="code" value="{{ old('code', $asset->code) }}" required maxlength="40" class="w-full rounded-lg border-gray-300 text-sm">
+                <input type="text" name="code" value="{{ old('code', $asset->code) }}" required maxlength="40" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
             </div>
             <div class="lg:col-span-2">
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Name') }}</label>
-                <input type="text" name="name" value="{{ old('name', $asset->name) }}" required maxlength="150" class="w-full rounded-lg border-gray-300 text-sm">
+                <input type="text" name="name" value="{{ old('name', $asset->name) }}" required maxlength="150" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
             </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired') }}</label>
-                <input type="date" name="acquisition_date" value="{{ old('acquisition_date', $asset->acquisition_date?->toDateString()) }}" required {{ $locked }} class="w-full rounded-lg border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }}">
+                <input type="date" name="acquisition_date" value="{{ old('acquisition_date', $asset->acquisition_date?->toDateString()) }}" required {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Cost') }}</label>
-                <input type="number" step="0.01" name="cost" value="{{ old('cost', (float) $asset->cost) }}" required min="0.01" {{ $locked }} class="w-full rounded-lg border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }}">
+                <input type="number" step="0.01" name="cost" value="{{ old('cost', (float) $asset->cost) }}" required min="0.01" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Salvage Value') }}</label>
-                <input type="number" step="0.01" name="salvage_value" value="{{ old('salvage_value', (float) $asset->salvage_value) }}" min="0" {{ $locked }} class="w-full rounded-lg border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }}">
+                <input type="number" step="0.01" name="salvage_value" value="{{ old('salvage_value', (float) $asset->salvage_value) }}" min="0" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Useful Life (years)') }}</label>
-                <input type="number" name="useful_life_years" value="{{ old('useful_life_years', $asset->useful_life_years) }}" required min="1" max="100" {{ $locked }} class="w-full rounded-lg border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }}">
+                <input type="number" name="useful_life_years" value="{{ old('useful_life_years', $asset->useful_life_years) }}" required min="1" max="100" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Method') }}</label>
-                <select name="method" class="w-full rounded-lg border-gray-300 text-sm {{ $posted ? 'bg-gray-100 pointer-events-none' : '' }}">
+                <select name="method" class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100 pointer-events-none' : '' }} px-3 py-2">
                     <option value="straight_line" @selected(old('method', $asset->method) === 'straight_line')>{{ __('Straight line') }}</option>
                     <option value="declining" @selected(old('method', $asset->method) === 'declining')>{{ __('Declining balance') }}</option>
                 </select>
@@ -81,15 +81,15 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Declining Rate (%)') }}</label>
-                <input type="number" step="0.01" name="declining_rate" value="{{ old('declining_rate', $asset->declining_rate !== null ? (float) $asset->declining_rate : '') }}" min="0.01" max="100" {{ $locked }} class="w-full rounded-lg border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }}">
+                <input type="number" step="0.01" name="declining_rate" value="{{ old('declining_rate', $asset->declining_rate !== null ? (float) $asset->declining_rate : '') }}" min="0.01" max="100" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Location') }}</label>
-                <input type="text" name="location" value="{{ old('location', $asset->location) }}" maxlength="150" class="w-full rounded-lg border-gray-300 text-sm">
+                <input type="text" name="location" value="{{ old('location', $asset->location) }}" maxlength="150" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Description') }}</label>
-                <input type="text" name="description" value="{{ old('description', $asset->description) }}" maxlength="255" class="w-full rounded-lg border-gray-300 text-sm">
+                <input type="text" name="description" value="{{ old('description', $asset->description) }}" maxlength="255" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
             </div>
         </div>
 

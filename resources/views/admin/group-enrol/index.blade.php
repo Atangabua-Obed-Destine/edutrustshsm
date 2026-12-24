@@ -159,7 +159,7 @@
                             <td style="padding: 10px 16px; text-align: center;">
                                 <span style="padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600;
                                     {{ $enr->student->gender === 'male' ? 'background: #dbeafe; color: #1d4ed8;' : 'background: #fce7f3; color: #be185d;' }}">
-                                    {{ ucfirst($enr->student->gender) }}
+                                    {{ say_code($enr->student->gender) }}
                                 </span>
                             </td>
                             <td style="padding: 10px 16px; text-align: center;">
@@ -306,6 +306,7 @@
 
 @push('scripts')
 <script>
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 document.addEventListener('DOMContentLoaded', function () {
     // ─── Source cascading: Form → Section ───
     const srcForm = document.getElementById('srcForm');
@@ -409,7 +410,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     card.innerHTML = `
                         <span style="padding:2px 7px; border-radius:4px; font-size:0.7rem; font-weight:700; letter-spacing:0.5px;
                             background:${isCore ? '#2563eb' : '#f59e0b'}; color:#fff;">${isCore ? '{{ __("CORE") }}' : '{{ __("ELECTIVE") }}'}</span>
-                        <span style="font-size:0.8rem; font-weight:500; color:#111827; flex:1;">${sub.name}</span>
+                        <span style="font-size:0.8rem; font-weight:500; color:#111827; flex:1;">${esc(sub.name)}</span>
                         <span style="font-size:0.75rem; color:#6b7280;">×${parseFloat(sub.coefficient).toFixed(1)}</span>
                     `;
                     grid.appendChild(card);
@@ -472,7 +473,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const checked = document.querySelectorAll('.studentCb:checked');
             if (checked.length === 0) {
                 e.preventDefault();
-                alert('{{ __("Please select at least one student.") }}');
+                window.toast(@json(__('Please select at least one student.')), 'warning');
                 return;
             }
             checked.forEach(cb => {
@@ -543,15 +544,15 @@ document.addEventListener('selectionChanged', function () {
     const summary = document.getElementById('enrolSummary');
     if (summary) {
         if (selected > 0 && tgtOk) {
-            summary.textContent = `Ready to enrol ${selected} student(s)`;
+            summary.textContent = `{{ __('Ready to enrol') }} ${selected} {{ __('student(s)') }}`;
             summary.style.color = '#16a34a';
             summary.style.fontWeight = '600';
         } else if (selected > 0) {
-            summary.textContent = `${selected} selected — fill all target fields`;
+            summary.textContent = `${selected} {{ __('selected — fill all target fields') }}`;
             summary.style.color = '#f59e0b';
             summary.style.fontWeight = '500';
         } else {
-            summary.textContent = 'Select students above and fill target enrolment';
+            summary.textContent = @json(__('Select students above and fill target enrolment'));
             summary.style.color = '#6b7280';
             summary.style.fontWeight = '400';
         }

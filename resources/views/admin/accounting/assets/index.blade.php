@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
 @endphp
 
 <div class="space-y-6">
@@ -130,7 +130,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Category') }}</label>
-                    <select name="fixed_asset_category_id" required class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="fixed_asset_category_id" required class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         @foreach($categories as $category)
                         <option value="{{ $category->id }}">{{ $category->name }}</option>
                         @endforeach
@@ -139,12 +139,12 @@
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Asset Code') }}</label>
                     <input type="text" name="code" value="{{ old('code') }}" required maxlength="40"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div class="lg:col-span-2">
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Name') }}</label>
                     <input type="text" name="name" value="{{ old('name') }}" required maxlength="150"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
             </div>
 
@@ -152,26 +152,26 @@
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired') }}</label>
                     <input type="date" name="acquisition_date" value="{{ old('acquisition_date') }}" required
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Cost') }}</label>
                     <input type="number" step="0.01" name="cost" value="{{ old('cost') }}" required min="0.01"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Salvage Value') }}</label>
                     <input type="number" step="0.01" name="salvage_value" value="{{ old('salvage_value', 0) }}" min="0"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Useful Life (years)') }}</label>
                     <input type="number" name="useful_life_years" value="{{ old('useful_life_years', 5) }}" required min="1" max="100"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Method') }}</label>
-                    <select name="method" class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="method" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="straight_line">{{ __('Straight line') }}</option>
                         <option value="declining">{{ __('Declining balance') }}</option>
                     </select>
@@ -184,12 +184,12 @@
                         {{ __('Declining Rate (%)') }} <span class="text-gray-400">({{ __('declining only') }})</span>
                     </label>
                     <input type="number" step="0.01" name="declining_rate" value="{{ old('declining_rate') }}" min="0.01" max="100"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Location') }}</label>
                     <input type="text" name="location" value="{{ old('location') }}" maxlength="150"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
             </div>
 

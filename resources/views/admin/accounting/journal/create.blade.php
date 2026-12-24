@@ -17,7 +17,7 @@
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Journal Type') }} <span class="text-red-500">*</span></label>
                 <select name="journal_type" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none">
-                    @foreach(['general','sales','purchase','cash','bank','adjustment','opening'] as $t)<option value="{{ $t }}" {{ old('journal_type') === $t ? 'selected' : '' }}>{{ ucfirst($t) }}</option>@endforeach
+                    @foreach(['general','sales','purchase','cash','bank','adjustment','opening'] as $t)<option value="{{ $t }}" {{ old('journal_type') === $t ? 'selected' : '' }}>{{ say_code($t) }}</option>@endforeach
                 </select>
             </div>
             <div>
@@ -67,11 +67,12 @@
 @push('scripts')
 <script>
     const accounts = @json($accounts->map(fn($a) => ['id' => $a->id, 'label' => $a->account_code.' — '.$a->account_name]));
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
     const body = document.getElementById('lines-body');
     let idx = 0;
 
     function accountOptions() {
-        return '<option value="">{{ __('Select account') }}</option>' + accounts.map(a => `<option value="${a.id}">${a.label}</option>`).join('');
+        return '<option value="">{{ __('Select account') }}</option>' + accounts.map(a => `<option value="${a.id}">${esc(a.label)}</option>`).join('');
     }
     function addLine() {
         const i = idx++;

@@ -3,7 +3,7 @@
 @section('title', __('Income List'))
 @section('breadcrumb', __('Income & Expense > Income'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">
@@ -68,7 +68,7 @@
                     <td class="px-4 py-3 text-sm text-gray-500">{{ $income->invoice_id ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-right font-medium text-green-700">{{ format_amount($income->amount) }} {{ $currency }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $income->date->format('d/m/Y') }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-600">{{ $income->payment_method ?? '—' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">{{ say_code($income->payment_method) }}</td>
                     <td class="px-4 py-3 text-sm">
                         @if($income->paymentAccount)
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">{{ $income->paymentAccount->title }}</span>

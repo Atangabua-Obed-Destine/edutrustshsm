@@ -3,7 +3,7 @@
 
 @section('content')
 @php
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
     $statusColors = [
         'pending' => ['bg-amber-100', 'text-amber-700'],
         'approved' => ['bg-green-100', 'text-green-700'],
@@ -53,7 +53,7 @@
                     @forelse($submissions as $s)
                         @php $sc = $statusColors[$s->status] ?? ['bg-gray-100', 'text-gray-600']; @endphp
                         <tr class="hover:bg-gray-50">
-                            <td class="px-6 py-4 text-gray-600">{{ $s->created_at?->format('d M Y, H:i') }}</td>
+                            <td class="px-6 py-4 text-gray-600">{{ $s->created_at?->format('d/m/Y H:i') }}</td>
                             <td class="px-6 py-4">
                                 <div class="font-medium text-gray-800">{{ $s->guardian->display_name ?? '—' }}</div>
                                 <div class="text-xs text-gray-400">{{ $s->enrollment->student->full_name ?? '—' }} · {{ $s->enrollment->classSection->name ?? '' }}</div>
@@ -64,7 +64,7 @@
                             <td class="px-6 py-4 text-gray-600">{{ \App\Models\Payment::methodLabel($s->payment_method) }}</td>
                             <td class="px-6 py-4 text-right font-semibold text-gray-800">{{ format_amount($s->amount) }} {{ $currency }}</td>
                             <td class="px-6 py-4 text-center">
-                                <span class="px-2.5 py-1 rounded-full {{ $sc[0] }} {{ $sc[1] }} text-xs font-medium capitalize">{{ $s->status }}</span>
+                                <span class="px-2.5 py-1 rounded-full {{ $sc[0] }} {{ $sc[1] }} text-xs font-medium capitalize">{{ say_code($s->status) }}</span>
                             </td>
                             <td class="px-6 py-4 text-right">
                                 <a href="{{ route('admin.parent-payments.show', $s) }}" class="text-sm text-teal-600 font-medium hover:text-teal-700">{{ __('Review') }} →</a>

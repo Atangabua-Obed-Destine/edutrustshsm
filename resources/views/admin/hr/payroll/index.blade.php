@@ -64,8 +64,8 @@
         @if($requireApproval)@can('payroll.approve')<button type="submit" name="action" value="approve" class="bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-2 rounded-lg">{{ __('Approve') }}</button>@endcan @endif
         @can('payroll.pay')
             <div><label class="block text-xs text-gray-500 mb-1">{{ __('Method') }}</label>
-                <select name="payment_method" style="appearance:auto;-webkit-appearance:menulist;" class="px-3 py-2 border border-gray-300 rounded-lg">@foreach(['Bank','Cash','MTN Mobile Money','Orange Money'] as $m)<option value="{{ $m }}">{{ $m }}</option>@endforeach</select></div>
-            <div><label class="block text-xs text-gray-500 mb-1">{{ __('Paid from') }}</label>
+                <select name="payment_method" style="appearance:auto;-webkit-appearance:menulist;" class="px-3 py-2 border border-gray-300 rounded-lg">@foreach(['Bank','Cash','MTN Mobile Money','Orange Money'] as $m)<option value="{{ $m }}">{{ __($m) }}</option>@endforeach</select></div>
+            <div><label class="block text-xs text-gray-500 mb-1">{{ __('Paid from') }} @if($paymentAccounts->isNotEmpty())<span class="text-red-600">*</span>@endif</label>
                 <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="px-3 py-2 border border-gray-300 rounded-lg"><option value="">—</option>@foreach($paymentAccounts as $a)<option value="{{ $a->id }}">{{ $a->title }}</option>@endforeach</select></div>
             <div><label class="block text-xs text-gray-500 mb-1">{{ __('Pay Date') }}</label><input type="date" name="pay_date" value="{{ now()->toDateString() }}" class="px-3 py-2 border border-gray-300 rounded-lg"></div>
             <button type="submit" name="action" value="pay" class="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-lg"

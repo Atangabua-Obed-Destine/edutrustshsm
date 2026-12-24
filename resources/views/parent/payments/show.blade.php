@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
     $statusColors = [
         'pending' => ['#fef9c3', '#ca8a04', __('Pending Review')],
         'approved' => ['#dcfce7', '#16a34a', __('Approved')],
@@ -53,10 +53,10 @@
                 __('Child') => ($submission->enrollment->student->full_name ?? '—'),
                 __('For Fee') => $submission->studentFee ? ($submission->studentFee->feeCategory->name ?? __('Specific fee')) : __('General payment'),
                 __('Payment Method') => \App\Models\Payment::methodLabel($submission->payment_method),
-                __('Payment Date') => $submission->payment_date?->format('d M Y'),
+                __('Payment Date') => $submission->payment_date?->format('d/m/Y'),
                 __('Reference') => $submission->transaction_ref ?: '—',
                 __('Bank') => $submission->bank_name ?: '—',
-                __('Submitted') => $submission->created_at?->format('d M Y, H:i'),
+                __('Submitted') => $submission->created_at?->format('d/m/Y H:i'),
             ];
         @endphp
         @foreach($rows as $label => $value)

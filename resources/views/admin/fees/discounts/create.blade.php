@@ -31,7 +31,7 @@
             {{-- Student --}}
             <div>
                 <label class="block text-sm font-medium text-gray-700">{{ __('Student') }} *</label>
-                <select name="student_enrollment_id" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                <select name="student_enrollment_id" required class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
                     <option value="">{{ __('Select a student...') }}</option>
                     @foreach($enrollments as $e)
                         <option value="{{ $e->id }}" {{ old('student_enrollment_id') == $e->id ? 'selected' : '' }}>
@@ -44,7 +44,7 @@
             {{-- Reason --}}
             <div>
                 <label class="block text-sm font-medium text-gray-700">{{ __('Reason') }} *</label>
-                <select name="reason" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                <select name="reason" required class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
                     <option value="">{{ __('Select reason...') }}</option>
                     <option value="scholarship" {{ old('reason') == 'scholarship' ? 'selected' : '' }}>{{ __('Scholarship') }}</option>
                     <option value="staff_child" {{ old('reason') == 'staff_child' ? 'selected' : '' }}>{{ __('Staff Child') }}</option>
@@ -59,14 +59,14 @@
             <div class="grid grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Discount Type') }} *</label>
-                    <select name="discount_type" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <select name="discount_type" required class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
                         <option value="percentage" {{ old('discount_type') == 'percentage' ? 'selected' : '' }}>{{ __('Percentage (%)') }}</option>
                         <option value="fixed" {{ old('discount_type') == 'fixed' ? 'selected' : '' }}>{{ __('Fixed Amount (XAF)') }}</option>
                     </select>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Value') }} *</label>
-                    <input type="number" step="0.01" name="value" value="{{ old('value') }}" required min="0.01" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500" placeholder="{{ __('e.g. 25 for 25% or 50000 for XAF') }}">
+                    <input type="number" step="0.01" name="value" value="{{ old('value') }}" required min="0.01" class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2" placeholder="{{ __('e.g. 25 for 25% or 50000 for XAF') }}">
                 </div>
             </div>
 
@@ -85,7 +85,7 @@
                 </div>
                 <p class="mt-2 text-xs text-gray-500">{{ __('A percentage comes off each fee. A fixed amount is taken once from the whole bill: off tuition first, then the largest fee.') }}</p>
                 <div id="category-select" class="{{ old('apply_to') == 'specific_category' ? '' : 'hidden' }} mt-3">
-                    <select name="fee_category_id" class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <select name="fee_category_id" class="block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
                         <option value="">{{ __('Select category...') }}</option>
                         @foreach($categories as $cat)
                             <option value="{{ $cat->id }}" {{ old('fee_category_id') == $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
@@ -97,11 +97,11 @@
             {{-- Description --}}
             <div>
                 <label class="block text-sm font-medium text-gray-700">{{ __('Description / Notes') }}</label>
-                <textarea name="description" rows="3" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500" placeholder="{{ __('Additional details about this discount...') }}">{{ old('description') }}</textarea>
+                <textarea name="description" rows="3" class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2" placeholder="{{ __('Additional details about this discount...') }}">{{ old('description') }}</textarea>
             </div>
         </div>
 
-        <div class="px-6 py-4 bg-gray-50 border-t rounded-b-xl flex justify-end gap-3">
+        <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 rounded-b-xl flex justify-end gap-3">
             <a href="{{ route('admin.fee-discounts.index') }}" class="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm font-medium">{{ __('Cancel') }}</a>
             <button type="submit" class="px-6 py-2.5 bg-[#1e293b] text-white rounded-lg hover:bg-[#334155] text-sm font-medium">{{ __('Apply Discount') }}</button>
         </div>

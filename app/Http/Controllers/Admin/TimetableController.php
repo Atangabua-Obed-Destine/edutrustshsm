@@ -61,7 +61,7 @@ class TimetableController extends Controller implements HasMiddleware
 
         TimetableSlot::create($request->only('period_number', 'start_time', 'end_time', 'type', 'label'));
 
-        return redirect()->route('admin.timetable.slots')->with('success', 'Period slot added successfully.');
+        return redirect()->route('admin.timetable.slots')->with('success', __('Period slot added successfully.'));
     }
 
     public function updateSlot(Request $request, TimetableSlot $slot)
@@ -76,13 +76,13 @@ class TimetableController extends Controller implements HasMiddleware
 
         $slot->update($request->only('period_number', 'start_time', 'end_time', 'type', 'label'));
 
-        return redirect()->route('admin.timetable.slots')->with('success', 'Period slot updated.');
+        return redirect()->route('admin.timetable.slots')->with('success', __('Period slot updated.'));
     }
 
     public function destroySlot(TimetableSlot $slot)
     {
         $slot->delete();
-        return redirect()->route('admin.timetable.slots')->with('success', 'Period slot deleted.');
+        return redirect()->route('admin.timetable.slots')->with('success', __('Period slot deleted.'));
     }
 
     /**
@@ -223,7 +223,7 @@ class TimetableController extends Controller implements HasMiddleware
             'form_id' => $section->form_id,
             'class_section_id' => $sectionId,
             'day' => $day,
-        ])->with('success', 'Schedule for ' . ucfirst($day) . ' saved successfully.');
+        ])->with('success', __('Timetable for :day saved.', ['day' => __(ucfirst($day))]));
     }
 
     public function destroyEntry(TimetableEntry $entry)
@@ -231,7 +231,7 @@ class TimetableController extends Controller implements HasMiddleware
         $classSectionId = $entry->class_section_id;
         $entry->delete();
         return redirect()->route('admin.timetable.class-schedule', ['class_section_id' => $classSectionId])
-            ->with('success', 'Entry removed.');
+            ->with('success', __('Entry removed.'));
     }
 
     /**

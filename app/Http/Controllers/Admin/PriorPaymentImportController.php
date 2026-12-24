@@ -137,7 +137,7 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
                     $problems[] = __('date ":value" is not a past date (use DD/MM/YYYY)', ['value' => $get('date')]);
                 }
 
-                $name = $student ? trim($student->last_name.' '.$student->first_name) : $matricule;
+                $name = $student ? $student->full_name : $matricule;
 
                 if (! $problems && $enrollment) {
                     $owed = (float) StudentFee::where('student_enrollment_id', $enrollment->id)->sum('balance');

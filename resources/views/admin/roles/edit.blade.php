@@ -109,11 +109,11 @@
         {{-- Permission Groups Grid --}}
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-8" id="permissionGroupsContainer">
             @foreach($permissionGroups as $groupName => $permissions)
-            <div class="permission-group bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden" data-group="{{ strtolower($groupName) }}">
+            <div class="permission-group bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden" data-group="{{ mb_strtolower($groupName.' '.__($groupName)) }}">
                 {{-- Group Header --}}
                 <div class="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-200">
                     <div class="flex items-center gap-2">
-                        <h3 class="text-sm font-semibold text-gray-800">{{ $groupName }}</h3>
+                        <h3 class="text-sm font-semibold text-gray-800">{{ __($groupName) }}</h3>
                         <span class="group-count inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold bg-[#0ea5e9] text-white">{{ count($permissions) }}</span>
                     </div>
                     <button type="button" class="group-select-all text-xs font-medium text-[#0ea5e9] hover:text-[#0284c7] transition"
@@ -124,12 +124,12 @@
                 {{-- Permission Checkboxes --}}
                 <div class="px-4 py-3 space-y-2">
                     @foreach($permissions as $permission)
-                    <label class="permission-item flex items-center gap-3 py-1 px-2 rounded-lg hover:bg-gray-50 cursor-pointer transition" data-name="{{ strtolower($permission['display_name'] . ' ' . $permission['name']) }}">
+                    <label class="permission-item flex items-center gap-3 py-1 px-2 rounded-lg hover:bg-gray-50 cursor-pointer transition" data-name="{{ mb_strtolower(__($permission['display_name']) . ' ' . $permission['display_name'] . ' ' . $permission['name']) }}">
                         <input type="checkbox" name="permissions[]" value="{{ $permission['id'] }}"
                                class="perm-checkbox w-4 h-4 text-[#0ea5e9] border-gray-300 rounded focus:ring-[#0ea5e9] focus:ring-offset-0"
                                data-group="{{ $groupName }}"
                                {{ in_array($permission['id'], old('permissions', $rolePermissionIds)) ? 'checked' : '' }}>
-                        <span class="text-sm text-gray-700">{{ $permission['display_name'] }}</span>
+                        <span class="text-sm text-gray-700">{{ __($permission['display_name']) }}</span>
                     </label>
                     @endforeach
                 </div>

@@ -64,7 +64,7 @@
                             <select name="class_teacher_id" {{ $canEdit ? '' : 'disabled' }} style="appearance:auto;" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white">
                                 <option value="">{{ __('— None —') }}</option>
                                 @foreach($teachers as $t)
-                                    <option value="{{ $t->id }}" @selected($section->class_teacher_id === $t->id)>{{ $t->last_name }} {{ $t->first_name }}</option>
+                                    <option value="{{ $t->id }}" @selected($section->class_teacher_id === $t->id)>{{ $t->full_name }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -85,7 +85,7 @@
                                     <select name="subjects[{{ $subject->id }}]" {{ $canEdit ? '' : 'disabled' }} style="appearance:auto;" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white">
                                         <option value="">{{ $primary ? __('The class teacher') : __('— Not assigned —') }}</option>
                                         @foreach($teachers as $t)
-                                            <option value="{{ $t->id }}" @selected((int) $mine->get($subject->id) === $t->id)>{{ $t->last_name }} {{ $t->first_name }}</option>
+                                            <option value="{{ $t->id }}" @selected((int) $mine->get($subject->id) === $t->id)>{{ $t->full_name }}</option>
                                         @endforeach
                                     </select>
                                 </div>

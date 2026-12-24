@@ -20,7 +20,7 @@
                 <p class="text-sm text-gray-500">
                     {{ $student->student_id }}
                     @if($student->currentEnrollment?->classSection) · {{ $student->currentEnrollment->classSection->name }} @endif
-                    @if($student->admission_date) · {{ __('Admitted :date', ['date' => \Illuminate\Support\Carbon::parse($student->admission_date)->format('d M Y')]) }} @endif
+                    @if($student->admission_date) · {{ __('Admitted :date', ['date' => \Illuminate\Support\Carbon::parse($student->admission_date)->format('d/m/Y')]) }} @endif
                 </p>
             </div>
         </div>

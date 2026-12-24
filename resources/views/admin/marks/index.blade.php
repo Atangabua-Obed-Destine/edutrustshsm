@@ -342,7 +342,7 @@
                             <td class="px-4 py-2.5 text-gray-400 font-medium">{{ $i + 1 }}</td>
                             <td class="hidden sm:table-cell px-4 py-2.5 text-gray-500 font-mono text-xs">{{ $enrollment->student->student_id }}</td>
                             <td class="px-4 py-2.5 font-medium text-gray-800">
-                                {{ $enrollment->student->last_name }} {{ $enrollment->student->first_name }}
+                                {{ $enrollment->student->full_name }}
                             </td>
                             <td class="px-4 py-2.5 text-center">
                                 {{-- Rows keyed by pupil: a pupil joining or leaving the class
@@ -357,7 +357,7 @@
                                        class="w-24 px-2 py-1.5 border border-gray-300 rounded text-center text-sm focus:ring-2 focus:ring-blue-500 outline-none score-input"
                                        data-row="{{ $enrollment->id }}"
                                        placeholder="0 - {{ number_format($maxMark, 0) }}"
-                                       aria-label="{{ __('Mark for :name', ['name' => $enrollment->student->last_name.' '.$enrollment->student->first_name]) }}"
+                                       aria-label="{{ __('Mark for :name', ['name' => $enrollment->student->full_name]) }}"
                                        {{ $isLocked ? 'disabled' : '' }}
                                        {{ $absent ? 'disabled' : '' }}>
                                 @if($conflict)
@@ -405,7 +405,7 @@
                             <td class="px-4 py-2.5 text-center">
                                 <button type="button" data-correct
                                         data-enrollment="{{ $enrollment->id }}"
-                                        data-name="{{ $enrollment->student->last_name }} {{ $enrollment->student->first_name }}"
+                                        data-name="{{ $enrollment->student->full_name }}"
                                         data-score="{{ $mark && ! $mark->is_absent ? $mark->score : '' }}"
                                         data-absent="{{ $mark && $mark->is_absent ? '1' : '0' }}"
                                         class="text-xs font-medium text-amber-700 hover:text-amber-900 underline">{{ __('Correct') }}</button>

@@ -171,8 +171,8 @@ class MarksWorkflowService
             ->when($term, fn ($q) => $q->inTerm($term, (int) $submission->academic_session_id), fn ($q) => $q->onRoll((int) $submission->academic_session_id))
             ->whereHas('studentSubjects', fn ($q) => $q->where('subject_id', $submission->subject_id))
             ->whereNotIn('student_enrollments.id', $done)
-            ->with('student:id,first_name,last_name')->get()
-            ->map(fn ($e) => trim(($e->student?->last_name ?? '').' '.($e->student?->first_name ?? '')))->sort()->values();
+            ->with('student:id,first_name,other_names,last_name')->get()
+            ->map(fn ($e) => (string) $e->student?->full_name)->sort()->values();
     }
 
     /**

@@ -3,7 +3,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'XAF';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
     $money = fn ($v) => format_amount((float) $v);
 @endphp
 
@@ -35,7 +35,7 @@
         @if(request('sort'))<input type="hidden" name="sort" value="{{ request('sort') }}"><input type="hidden" name="dir" value="{{ request('dir') }}">@endif
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Session') }}</label>
-            <select name="session_id" class="w-full rounded-lg border-gray-300 text-sm">
+            <select name="session_id" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All') }}</option>
                 @foreach($sessions as $session)
                 <option value="{{ $session->id }}" @selected((int) $sessionId === $session->id)>{{ $session->name }}</option>
@@ -44,7 +44,7 @@
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Class') }}</label>
-            <select name="class_section_id" class="w-full rounded-lg border-gray-300 text-sm">
+            <select name="class_section_id" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All') }}</option>
                 @foreach($sections as $section)
                 <option value="{{ $section->id }}" @selected((string) request('class_section_id') === (string) $section->id)>{{ $section->name }}</option>
@@ -53,7 +53,7 @@
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Fee Category') }}</label>
-            <select name="fee_category_id" class="w-full rounded-lg border-gray-300 text-sm">
+            <select name="fee_category_id" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All') }}</option>
                 @foreach($categories as $category)
                 <option value="{{ $category->id }}" @selected((string) request('fee_category_id') === (string) $category->id)>{{ $category->name }}</option>
@@ -62,7 +62,7 @@
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Search') }}</label>
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Name or student ID') }}" class="w-full rounded-lg border-gray-300 text-sm">
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Name or student ID') }}" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
         </div>
         <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
     </form>

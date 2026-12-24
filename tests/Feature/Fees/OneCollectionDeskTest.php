@@ -253,4 +253,52 @@ class OneCollectionDeskTest extends TestCase
         $this->pay($this->bihFee, ['transaction_ref' => '677123456'])->assertJsonValidationErrorFor('transaction_ref')->assertSee('looks like a phone number');
         $this->assertSame(0, Payment::count());
     }
+
+    /** Round 4 review, section 5, 2: at the counter the bursar has a parent, not a class. */
+    public function test_a_parent_is_found_by_phone_with_all_their_children(): void
+    {
+        $family = $this->bih->student->guardian;
+        $family->update(['guardian_phone' => '+237 677 12 34 56', 'emergency_contact_phone' => '699000000']);
+        $dina = $this->pupil('Dina', 'NGWA', 'TS260003');
+        $dina->student->update(['guardian_id' => $family->id]);
+        $dinaFee = $this->fee($dina, 40000);
+        $old = $this->fee($this->place($dina->student, 'last', 'promoted'), 5000);
+
+        foreach (['677123456', '677 12 34 56', '237677123456'] as $typed) {
+            $this->find($typed)->assertViewHas('family', fn ($f) => $f->pluck('matricule')->sort()->values()->all() === ['TS260001', 'TS260003']);
+        }
+
+        // Found by name: the pupil first, then the brothers and sisters, with their fees.
+        $this->find('Bih')
+            ->assertViewHas('family', fn ($f) => $f->map(fn ($c) => [$c['name'], $c['owes'], $c['kin']])->all() === [['Bih NGWA', 60000.0, false], ['Dina NGWA', 45000.0, true]])
+            ->assertViewHas('studentFees', fn ($fees) => $fees->pluck('id')->all() === [$this->bihFee->id, $old->id, $dinaFee->id])
+            ->assertSee(__('Same parent'))->assertSee('data-family-pay', false)->assertDontSee('Che FRU');
+
+        // A child who left and owes nothing is not shown; one who left owing is.
+        $dina->student->update(['status' => 'withdrawn']);
+        $this->find('Bih')->assertViewHas('family', fn ($f) => $f->count() === 2);
+        StudentFee::whereKey([$dinaFee->id, $old->id])->update(['balance' => 0]);
+        $this->find('Bih')->assertViewHas('family', fn ($f) => $f->pluck('matricule')->all() === ['TS260001']);
+    }
+
+    public function test_one_amount_settles_the_oldest_fee_first(): void
+    {
+        $old = $this->fee($this->place($this->bih->student, 'last', 'promoted'), 20000);
+
+        // What the screen sends for "Take a payment": the first fee listed, and one amount for all.
+        $first = $this->find('Bih')->viewData('studentFees')->first();
+        $this->assertTrue($first->is($old));
+        $this->pay($first, ['payment_method' => 'cash', 'amount' => 50000])->assertSuccessful()->assertJsonPath('pupil_owes', 30000);
+        $this->assertSame([0.0, 30000.0], [(float) $old->fresh()->balance, (float) $this->bihFee->fresh()->balance]);
+    }
+
+    public function test_a_common_name_does_not_bring_in_families(): void
+    {
+        foreach (range(3, 9) as $n) {
+            $this->pupil('Mary', 'NAME'.$n, 'TS26000'.$n);
+        }
+        $this->find('Mary')->assertViewHas('family', fn ($f) => $f->isEmpty());
+        // Digits too short to be a phone are a matricule.
+        $this->find('0002')->assertViewHas('family', fn ($f) => $f->pluck('matricule')->all() === ['TS260002']);
+    }
 }

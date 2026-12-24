@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
     $class = $enrollment?->classSection?->name ?? $enrollment?->classSection?->form?->name ?? __('Not enrolled');
     $teacher = $enrollment?->classSection?->classTeacher;
 @endphp
@@ -27,7 +27,7 @@
                 @endif
             </div>
         </div>
-        <span style="font-size:0.72rem; font-weight:600; padding:5px 12px; border-radius:99px; background:{{ $studentModel->status === 'active' ? 'rgba(34,197,94,0.2)' : 'rgba(148,163,184,0.2)' }}; color:{{ $studentModel->status === 'active' ? '#86efac' : '#cbd5e1' }}; text-transform:capitalize;">{{ $studentModel->status }}</span>
+        <span style="font-size:0.72rem; font-weight:600; padding:5px 12px; border-radius:99px; background:{{ $studentModel->status === 'active' ? 'rgba(34,197,94,0.2)' : 'rgba(148,163,184,0.2)' }}; color:{{ $studentModel->status === 'active' ? '#86efac' : '#cbd5e1' }}; text-transform:capitalize;">{{ say_code($studentModel->status) }}</span>
     </div>
 </div>
 
@@ -57,7 +57,7 @@
         <h3 style="font-size:0.95rem; font-weight:700; color:#0f172a; margin-bottom:16px;">{{ __('Personal Details') }}</h3>
         @php
             $details = [
-                __('Date of Birth') => $studentModel->date_of_birth?->format('d M Y'),
+                __('Date of Birth') => $studentModel->date_of_birth?->format('d/m/Y'),
                 __('Gender') => ucfirst($studentModel->gender ?? '—'),
                 __('Place of Birth') => $studentModel->place_of_birth,
                 __('Nationality') => $studentModel->nationality,
@@ -91,7 +91,7 @@
                                 {{ $h->classSection->name ?? $h->classSection->form->name ?? '—' }}
                                 @if($h->stream) · {{ $h->stream->name }} @endif
                             </div>
-                            <span style="display:inline-block; margin-top:4px; font-size:0.68rem; font-weight:600; padding:2px 8px; border-radius:99px; background:#f1f5f9; color:#475569; text-transform:capitalize;">{{ $h->status }}</span>
+                            <span style="display:inline-block; margin-top:4px; font-size:0.68rem; font-weight:600; padding:2px 8px; border-radius:99px; background:#f1f5f9; color:#475569; text-transform:capitalize;">{{ say_code($h->status) }}</span>
                         </div>
                     </div>
                 @endforeach

@@ -117,7 +117,7 @@
                     @foreach($forms as $form)
                     <option value="{{ $form->id }}"
                             data-has-streams="{{ $form->has_streams ? '1' : '0' }}"
-                            data-level="{{ $form->level }}"
+                            data-level="{{ say_code($form->level) }}"
                             {{ old('form_id') == $form->id ? 'selected' : '' }}>
                         {{ $form->name }}
                     </option>
@@ -319,7 +319,7 @@
                 </div>
                 <div class="form-group">
                     <label class="form-label">{{ __('Relationship') }}</label>
-                    <input type="text" name="guardian_relationship" value="{{ old('guardian_relationship') }}" class="form-input" placeholder="e.g. Uncle, Aunt">
+                    <input type="text" name="guardian_relationship" value="{{ old('guardian_relationship') }}" class="form-input" placeholder="{{ __('e.g. Uncle, Aunt') }}">
                 </div>
                 <div class="form-group">
                     <label class="form-label">{{ __('Phone') }}</label>
@@ -347,7 +347,7 @@
                 </div>
                 <div class="form-group">
                     <label class="form-label">{{ __('Relationship') }}</label>
-                    <input type="text" name="emergency_contact_relationship" value="{{ old('emergency_contact_relationship') }}" class="form-input" placeholder="e.g. Parent, Uncle">
+                    <input type="text" name="emergency_contact_relationship" value="{{ old('emergency_contact_relationship') }}" class="form-input" placeholder="{{ __('e.g. Parent, Uncle') }}">
                 </div>
             </div>
         </div>

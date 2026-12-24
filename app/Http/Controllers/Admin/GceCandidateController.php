@@ -43,7 +43,7 @@ class GceCandidateController extends Controller implements HasMiddleware
     public function index(Request $request, GceRegistrationSession $session)
     {
         $candidates = $session->candidates()
-            ->with(['student:id,student_id,first_name,last_name', 'subjects:id,code,name'])
+            ->with(['student:id,student_id,first_name,other_names,last_name', 'subjects:id,code,name'])
             ->when($request->input('status'), fn ($q, $status) => $q->where('status', $status))
             ->get()
             ->sortBy('candidate_number')

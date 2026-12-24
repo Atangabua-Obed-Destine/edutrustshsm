@@ -114,7 +114,7 @@
                         style="padding: 12px 24px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; border: none; background: transparent; cursor: pointer; border-bottom: 2px solid {{ $day === $activeDay ? '#0ea5e9' : 'transparent' }}; color: {{ $day === $activeDay ? '#0ea5e9' : '#64748b' }}; {{ $day === $activeDay ? 'background: rgba(14,165,233,0.05);' : '' }} transition: all .15s;"
                         onmouseover="if(!this.classList.contains('active-tab')){this.style.color='#334155'; this.style.borderBottomColor='#cbd5e1';}"
                         onmouseout="if(!this.classList.contains('active-tab')){this.style.color='#64748b'; this.style.borderBottomColor='transparent';}">
-                    {{ strtoupper($day) }}
+                    {{ mb_strtoupper(say_code($day)) }}
                     @if($filtered)
                         @php $dayCount = isset($entries[$day]) ? $entries[$day]->count() : 0; @endphp
                         @if($dayCount > 0)
@@ -323,7 +323,7 @@
         const sectionVal = document.getElementById('sectionSelect').value;
 
         if (!sessionVal || !formVal || !sectionVal) {
-            alert('{{ __("Please select Session, Form, and Section using the filter above before saving.") }}');
+            window.toast(@json(__('Please select Session, Form, and Section using the filter above before saving.')), 'warning');
             return false;
         }
 

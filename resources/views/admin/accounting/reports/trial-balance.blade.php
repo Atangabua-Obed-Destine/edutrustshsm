@@ -3,7 +3,7 @@
 @section('title', __('Trial Balance'))
 @section('breadcrumb', __('Accounting > Reports > Trial Balance'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'FCFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 @php($balanced = abs($totals['closing_debit'] - $totals['closing_credit']) < 0.01)
 
 @section('content')

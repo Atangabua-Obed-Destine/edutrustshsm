@@ -114,7 +114,7 @@ class AttendanceController extends Controller implements HasMiddleware
                 'class_section_id' => $request->input('class_section_id'),
                 'date' => $request->input('date'),
             ])
-            ->with('success', 'Attendance saved successfully for ' . $request->input('date'));
+            ->with('success', __('Attendance saved for :date.', ['date' => format_date($request->input('date'))]));
     }
 
     public function report(Request $request)

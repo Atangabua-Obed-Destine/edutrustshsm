@@ -89,7 +89,7 @@
                     </td>
                     <td class="px-5 py-3">
                         @if($room->type)
-                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">{{ $room->type }}</span>
+                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">{{ say_code($room->type) }}</span>
                         @else
                         <span class="text-gray-300">—</span>
                         @endif

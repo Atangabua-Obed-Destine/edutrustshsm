@@ -189,7 +189,7 @@ class AccountingReportsController extends Controller implements HasMiddleware
                 'asOf' => $asOf,
                 'student' => $student,
                 'school' => SchoolSetting::current(),
-                'currency' => SchoolSetting::current()?->currency ?? 'FCFA',
+                'currency' => SchoolSetting::current()?->money_name ?? 'FCFA',
             ])->setPaper('a4', $student ? 'landscape' : 'portrait')->download($filename.'.pdf');
         }
 
@@ -269,7 +269,7 @@ class AccountingReportsController extends Controller implements HasMiddleware
                 'report' => $report,
                 'comparative' => $comparative,
                 'school' => SchoolSetting::current(),
-                'currency' => SchoolSetting::current()?->currency ?? 'FCFA',
+                'currency' => SchoolSetting::current()?->money_name ?? 'FCFA',
             ])->setPaper('a4', 'portrait')->download($filename.'.pdf');
         }
 

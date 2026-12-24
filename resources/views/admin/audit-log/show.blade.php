@@ -33,7 +33,7 @@
             <div>
                 <dt class="text-gray-500">{{ __('Record') }}</dt>
                 <dd class="font-medium text-gray-900">
-                    {{ class_basename($log->model_type ?? '') ?: '—' }}@if($log->model_id) #{{ $log->model_id }}@endif
+                    {{ say_code(class_basename($log->model_type ?? '')) }}@if($log->model_id) #{{ $log->model_id }}@endif
                 </dd>
             </div>
             <div>

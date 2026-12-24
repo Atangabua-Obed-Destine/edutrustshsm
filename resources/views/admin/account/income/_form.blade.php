@@ -21,7 +21,7 @@
             @error('title') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         </div>
         <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Amount') }} ({{ \App\Models\SchoolSetting::current()->currency ?? 'CFA' }}) <span class="text-red-500">*</span></label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Amount') }} ({{ \App\Models\SchoolSetting::current()->money_name ?? 'FCFA' }}) <span class="text-red-500">*</span></label>
             <input type="number" step="0.01" min="0.01" name="amount" value="{{ old('amount', $income?->amount) }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
             @error('amount') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         </div>

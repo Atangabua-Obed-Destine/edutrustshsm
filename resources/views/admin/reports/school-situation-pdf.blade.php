@@ -50,7 +50,7 @@
 <div class="muted">
     {{ $term->name }}
     @if($report['session']) · {{ $report['session']->name }} @endif
-    · {{ $report['window']['from']->format('d M Y') }} – {{ $report['window']['to']->format('d M Y') }}
+    · {{ $report['window']['from']->format('d/m/Y') }} – {{ $report['window']['to']->format('d/m/Y') }}
 </div>
 
 @if(count($report['highlights']))
@@ -188,7 +188,7 @@
 
 <div class="foot">
     {{ __('Prepared :date from the school register. Academic figures cover :coverage% of pupils on the roll.', [
-        'date' => now()->format('d M Y'),
+        'date' => now()->format('d/m/Y'),
         'coverage' => $academics['coverage'] ?? 0,
     ]) }}
 </div>

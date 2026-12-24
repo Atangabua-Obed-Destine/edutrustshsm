@@ -3,7 +3,7 @@
 @section('title', __('Payroll Report'))
 @section('breadcrumb', __('Human Resources > Payroll Reports'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 @php($months = [1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'])
 
 @section('content')

@@ -39,7 +39,7 @@ class Payment extends Model
             'student_credit' => __('Student Credit'),
             'prior_system' => __('Paid before the switch'),
             null, '' => '—',
-            default => ucfirst(str_replace('_', ' ', $method)),
+            default => say_code($method),
         };
     }
 

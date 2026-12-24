@@ -15,7 +15,7 @@
                     @if($entry->is_system_generated)<span class="inline-flex px-2.5 py-0.5 rounded-full text-xs bg-blue-50 text-blue-600">{{ __('Auto-generated') }}</span>@endif
                     @if($entry->is_reversed)<span class="inline-flex px-2.5 py-0.5 rounded-full text-xs bg-slate-200 text-slate-700">{{ __('Reversed') }}</span>@endif
                 </div>
-                <p class="text-sm text-gray-500 mt-1">{{ $entry->entry_date->format('d/m/Y') }} · {{ ucfirst($entry->journal_type) }} · {{ $entry->description }}</p>
+                <p class="text-sm text-gray-500 mt-1">{{ $entry->entry_date->format('d/m/Y') }} · {{ say_code($entry->journal_type) }} · {{ $entry->description }}</p>
                 @if($entry->reversedEntry)<p class="text-xs text-gray-500 mt-1">{{ __('Reverses') }} <a href="{{ route('admin.journal-entries.show', $entry->reversedEntry) }}" class="font-mono text-slate-700 hover:underline">{{ $entry->reversedEntry->entry_number }}</a></p>@endif
             </div>
             <div class="flex gap-2">

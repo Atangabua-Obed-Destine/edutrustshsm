@@ -35,7 +35,7 @@
                 @if($locked && $council->concluded_at)
                     <p class="text-xs text-gray-400 mt-1">
                         {{ __('Concluded :when by :who', [
-                            'when' => $council->concluded_at->format('d M Y, H:i'),
+                            'when' => $council->concluded_at->format('d/m/Y H:i'),
                             'who' => $council->concludedBy ? $council->concludedBy->first_name.' '.$council->concludedBy->last_name : '—',
                         ]) }}
                     </p>
@@ -282,7 +282,7 @@
                 @foreach($council->signatures as $signature)
                     <span class="inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-gray-50 border border-gray-200 text-sm">
                         <span class="text-gray-800">{{ $signature->name }}</span>
-                        @if($signature->role)<span class="text-xs text-gray-400">{{ $signature->role }}</span>@endif
+                        @if($signature->role)<span class="text-xs text-gray-400">{{ say_code($signature->role) }}</span>@endif
                         @unless($locked)
                             <form method="POST" action="{{ route('admin.councils.signatures.destroy', [$council, $signature]) }}" data-ask="{{ __('Remove this signature?') }}">
                                 @csrf @method('DELETE')

@@ -155,7 +155,7 @@
                 </span>
             </div>
             <p style="font-size: 1.2rem; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 8px;">{{ format_amount($totalAssigned) }}</p>
-            <p style="font-size: 0.7rem; color: #94a3b8;">XAF</p>
+            <p style="font-size: 0.7rem; color: #94a3b8;">FCFA</p>
         </div>
 
         {{-- Net Amount --}}
@@ -167,7 +167,7 @@
                 </span>
             </div>
             <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;">{{ format_amount($totalNet) }}</p>
-            <p style="font-size: 0.7rem; color: #86efac;">XAF</p>
+            <p style="font-size: 0.7rem; color: #86efac;">FCFA</p>
         </div>
 
         {{-- Outstanding Balance --}}
@@ -179,7 +179,7 @@
                 </span>
             </div>
             <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;">{{ format_amount($totalBalance) }}</p>
-            <p style="font-size: 0.7rem; color: #fca5a5;">XAF</p>
+            <p style="font-size: 0.7rem; color: #fca5a5;">FCFA</p>
         </div>
     </div>
 
@@ -282,7 +282,7 @@
                         </td>
                         <td style="padding: 12px 14px; text-align: center; font-size: 0.8rem; {{ $isOverdue ? 'color: #dc2626; font-weight: 600;' : 'color: #64748b;' }}">
                             @if($hasDueDate)
-                                {{ $fee->due_date->format('d M Y') }}
+                                {{ $fee->due_date->format('d/m/Y') }}
                                 @if($isOverdue)
                                 <span style="display: block; font-size: 0.68rem; color: #ef4444;">{{ __('Overdue') }}</span>
                                 @endif
@@ -291,7 +291,7 @@
                             @endif
                         </td>
                         <td style="padding: 12px 14px; text-align: center; font-size: 0.78rem; color: #64748b;">
-                            {{ $fee->created_at->format('d M Y') }}
+                            {{ $fee->created_at->format('d/m/Y') }}
                             <span style="display: block; font-size: 0.68rem; color: #94a3b8;">{{ $fee->created_at->format('h:i A') }}</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: center;">

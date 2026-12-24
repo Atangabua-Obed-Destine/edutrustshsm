@@ -94,7 +94,7 @@
             </div>
             <div style="display: flex; align-items: center; gap: 12px;">
                 <span style="font-family: monospace; font-weight: 700; color: #15803d; font-size: 0.9rem; background: #f0fdf4; padding: 4px 14px; border-radius: 6px; border: 1px solid #bbf7d0;">
-                    {{ format_amount($items->sum('amount')) }} XAF
+                    {{ format_amount($items->sum('amount')) }} FCFA
                 </span>
                 <svg class="grp-chevron" style="width: 18px; height: 18px; color: #94a3b8; transition: transform .2s; transform: rotate(0deg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </div>

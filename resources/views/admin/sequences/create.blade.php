@@ -20,7 +20,7 @@
             <div>
                 <label for="name" class="block text-sm font-medium text-gray-700 mb-1">{{ __('Sequence Name') }} <span class="text-red-500">*</span></label>
                 <input type="text" name="name" id="name" value="{{ old('name') }}" placeholder="{{ __('e.g., 1st Sequence') }}" required
-                    class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
                 @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
 

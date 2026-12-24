@@ -3,7 +3,7 @@
 @section('title', __('Account Book'))
 @section('breadcrumb', __('Payment Accounts > Account Book'))
 
-@php $currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA'; @endphp
+@php $currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA'; @endphp
 
 @section('content')
 <div class="space-y-4">
@@ -53,7 +53,7 @@
                     <td class="px-4 py-3 text-sm">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600">{{ $txn->reference_type ? str_replace('_', ' ', $txn->reference_type) : 'manual' }}</span>
                     </td>
-                    <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->payment_method ?? '—' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">{{ say_code($txn->payment_method) }}</td>
                     <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? format_amount($txn->amount) : '' }}</td>
                     <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? format_amount($txn->amount) : '' }}</td>
                     <td class="px-4 py-3 text-sm text-right font-medium text-gray-900">{{ format_amount($txn->balance_after) }}</td>

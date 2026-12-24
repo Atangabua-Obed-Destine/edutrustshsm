@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ __('Report Card') }} — {{ $termResult->enrollment->student->last_name }} {{ $termResult->enrollment->student->first_name }}</title>
+    <title>{{ __('Report Card') }} — {{ $termResult->enrollment->student->full_name }}</title>
     <style>
         @page { size: A4; margin: 12mm; }
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -81,7 +81,7 @@
     @unless(isset($pdfMode) && $pdfMode)
     {{-- Print toolbar --}}
     <div class="print-bar no-print">
-        <span>{{ __('Report Card Preview') }} — {{ $termResult->enrollment->student->last_name }} {{ $termResult->enrollment->student->first_name }}</span>
+        <span>{{ __('Report Card Preview') }} — {{ $termResult->enrollment->student->full_name }}</span>
         <div style="display:flex; gap:10px; align-items:center;">
             <a href="{{ route('admin.report-cards.index', ['class_section_id' => $termResult->enrollment->class_section_id, 'term_id' => $termResult->term_id]) }}" style="color:#94a3b8; text-decoration:none; font-size:12px;">&larr; {{ __('Back to List') }}</a>
             <button onclick="window.print()">{{ __('Print Report Card') }}</button>
@@ -106,7 +106,7 @@
         <div class="student-info">
             <div class="col">
                 <div class="label">{{ __('Full Name') }}</div>
-                <div class="value">{{ $student->last_name }} {{ $student->first_name }} {{ $student->other_names ?? '' }}</div>
+                <div class="value">{{ $student->full_name }} {{ $student->other_names ?? '' }}</div>
             </div>
             <div class="col">
                 <div class="label">{{ __('Matricule') }}</div>

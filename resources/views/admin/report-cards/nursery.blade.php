@@ -17,7 +17,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ __('Nursery Progress Report') }} — {{ $student->last_name }} {{ $student->first_name }}</title>
+    <title>{{ __('Nursery Progress Report') }} — {{ $student->full_name }}</title>
     <style>
         @page { size: A4; margin: 12mm; }
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -79,7 +79,7 @@
 <body>
     @unless(isset($pdfMode) && $pdfMode)
     <div class="print-bar no-print">
-        <span>{{ __('Nursery Progress Report') }} — {{ $student->last_name }} {{ $student->first_name }}</span>
+        <span>{{ __('Nursery Progress Report') }} — {{ $student->full_name }}</span>
         <div style="display:flex; gap:10px; align-items:center;">
             <a href="{{ $backUrl }}" style="color:#94a3b8; text-decoration:none; font-size:12px;">&larr; {{ __('Back to List') }}</a>
             <button onclick="window.print()">{{ __('Print') }}</button>
@@ -96,7 +96,7 @@
 
         <table class="info">
             <tr>
-                <td><div class="label">{{ __('Full Name') }}</div><div class="value">{{ $student->last_name }} {{ $student->first_name }} {{ $student->other_names ?? '' }}</div></td>
+                <td><div class="label">{{ __('Full Name') }}</div><div class="value">{{ $student->full_name }} {{ $student->other_names ?? '' }}</div></td>
                 <td><div class="label">{{ __('Matricule') }}</div><div class="value">{{ $student->student_id }}</div></td>
                 <td><div class="label">{{ __('Class') }}</div><div class="value">{{ $classSection->name }}</div></td>
                 <td><div class="label">{{ __('Academic Year') }}</div><div class="value">{{ $termResult->enrollment->academicSession->name ?? $currentSession->name ?? '' }}</div></td>

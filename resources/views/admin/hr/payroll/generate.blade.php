@@ -3,7 +3,7 @@
 @section('title', __('Generate Payroll'))
 @section('breadcrumb', __('Human Resources > Payroll > Generate'))
 
-@php $currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA'; @endphp
+@php $currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA'; @endphp
 
 @section('content')
 <div class="space-y-4">
@@ -84,7 +84,7 @@
             </div>
         @endif
         @if($existing->status)
-            <p class="text-sm text-gray-600">{{ __('Paid on') }} {{ optional($existing->pay_date)->format('d/m/Y') }} · {{ $existing->payment_method }} · {{ __('Net') }} {{ format_amount($existing->net_salary) }}
+            <p class="text-sm text-gray-600">{{ __('Paid on') }} {{ optional($existing->pay_date)->format('d/m/Y') }} · {{ say_code($existing->payment_method) }} · {{ __('Net') }} {{ format_amount($existing->net_salary) }}
                 @if($existing->payslip_emailed_at) · {{ __('Emailed :date', ['date' => $existing->payslip_emailed_at->format('d/m/Y')]) }} @endif</p>
             @can('payroll.pay')
                 <form method="POST" action="{{ route('admin.payroll.email', $existing) }}" class="mt-2 inline-block">@csrf<button class="border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-lg text-sm">{{ __('Email payslip') }}</button></form>
@@ -99,11 +99,11 @@
                 @csrf
                 <div><label class="block text-xs text-gray-500 mb-1">{{ __('Method') }}</label>
                     <select name="payment_method" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
-                        @foreach(['Cash','Bank','MTN Mobile Money','Orange Money'] as $m)<option value="{{ $m }}">{{ $m }}</option>@endforeach
+                        @foreach(['Cash','Bank','MTN Mobile Money','Orange Money'] as $m)<option value="{{ $m }}">{{ __($m) }}</option>@endforeach
                     </select>
                 </div>
-                <div><label class="block text-xs text-gray-500 mb-1">{{ __('Paid from') }}</label>
-                    <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                <div><label class="block text-xs text-gray-500 mb-1">{{ __('Paid from') }} @if($paymentAccounts->isNotEmpty())<span class="text-red-600">*</span>@endif</label>
+                    <select name="payment_account_id" @required($paymentAccounts->isNotEmpty()) style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                         <option value="">—</option>
                         @foreach($paymentAccounts as $a)<option value="{{ $a->id }}">{{ $a->title }}</option>@endforeach
                     </select>
@@ -163,12 +163,12 @@
         const deduct = sum('#deduct-rows .amt');
         const bonus = parseFloat(document.getElementById('bonus').value || 0);
         const gross = basic + allow + bonus - deduct;
-        document.getElementById('c-allow').textContent = Math.round(allow).toLocaleString();
-        document.getElementById('c-deduct').textContent = Math.round(deduct).toLocaleString();
-        document.getElementById('c-gross').textContent = Math.round(gross).toLocaleString();
+        document.getElementById('c-allow').textContent = Math.round(allow).toLocaleString('fr-FR');
+        document.getElementById('c-deduct').textContent = Math.round(deduct).toLocaleString('fr-FR');
+        document.getElementById('c-gross').textContent = Math.round(gross).toLocaleString('fr-FR');
         // Tax preview held at base figures; server re-computes on save.
-        document.getElementById('c-net').textContent = Math.round(gross - empTax).toLocaleString();
-        document.getElementById('c-cost').textContent = Math.round(gross + emprTax).toLocaleString();
+        document.getElementById('c-net').textContent = Math.round(gross - empTax).toLocaleString('fr-FR');
+        document.getElementById('c-cost').textContent = Math.round(gross + emprTax).toLocaleString('fr-FR');
     }
 
     // Start from the lines worked out on the server: this payslip's own,

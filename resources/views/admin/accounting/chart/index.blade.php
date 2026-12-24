@@ -3,7 +3,7 @@
 @section('title', __('Chart of Accounts'))
 @section('breadcrumb', __('Accounting > Chart of Accounts'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'FCFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">

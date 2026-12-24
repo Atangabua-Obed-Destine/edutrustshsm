@@ -3,7 +3,7 @@
 @section('title', __('Budgets'))
 @section('breadcrumb', __('Budgets'))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 
 @section('content')
 <div class="space-y-4">
@@ -21,7 +21,7 @@
             <select name="type" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                 <option value="">{{ __('All') }}</option>
                 @foreach(['annual','departmental','project'] as $t)
-                    <option value="{{ $t }}" {{ request('type') === $t ? 'selected' : '' }}>{{ ucfirst($t) }}</option>
+                    <option value="{{ $t }}" {{ request('type') === $t ? 'selected' : '' }}>{{ say_code($t) }}</option>
                 @endforeach
             </select>
         </div>
@@ -30,7 +30,7 @@
             <select name="status" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                 <option value="">{{ __('All') }}</option>
                 @foreach(['draft','pending_approval','approved','active','closed','cancelled'] as $s)
-                    <option value="{{ $s }}" {{ request('status') === $s ? 'selected' : '' }}>{{ ucfirst(str_replace('_',' ',$s)) }}</option>
+                    <option value="{{ $s }}" {{ request('status') === $s ? 'selected' : '' }}>{{ say_code($s) }}</option>
                 @endforeach
             </select>
         </div>
@@ -83,7 +83,7 @@
                     <td class="px-4 py-3 text-sm text-gray-500">{{ $budget->id }}</td>
                     <td class="px-4 py-3 text-sm font-mono text-gray-700">{{ $budget->budget_code }}</td>
                     <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $budget->title }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-600 capitalize">{{ $budget->type }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600 capitalize">{{ say_code($budget->type) }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $budget->fiscal_year }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $budget->department?->name ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-right text-gray-900">{{ format_amount($budget->total_amount) }}</td>
@@ -96,7 +96,7 @@
                         </div>
                     </td>
                     <td class="px-4 py-3">
-                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium {{ $budget->status_badge }}">{{ ucfirst(str_replace('_',' ',$budget->status)) }}</span>
+                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium {{ $budget->status_badge }}">{{ say_code($budget->status) }}</span>
                     </td>
                     <td class="px-4 py-3 text-right">
                         <a href="{{ route('admin.budget.show', $budget) }}" class="text-blue-600 hover:text-blue-800 text-sm font-medium">{{ __('View') }}</a>

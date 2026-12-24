@@ -41,11 +41,11 @@
         <div class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Year') }}</label>
-                <input type="number" name="year" value="{{ $year }}" class="rounded-lg border-gray-300 text-sm w-28">
+                <input type="number" name="year" value="{{ $year }}" class="rounded-lg border border-gray-300 text-sm w-28 px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Staff') }}</label>
-                <select name="user_id" class="rounded-lg border-gray-300 text-sm">
+                <select name="user_id" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     <option value="">{{ __('All staff') }}</option>
                     @foreach($staff as $person)
                     <option value="{{ $person->id }}" @selected(request('user_id') == $person->id)>
@@ -56,7 +56,7 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Type') }}</label>
-                <select name="leave_type_id" class="rounded-lg border-gray-300 text-sm">
+                <select name="leave_type_id" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     <option value="">{{ __('All types') }}</option>
                     @foreach($types as $type)
                     <option value="{{ $type->id }}" @selected(request('leave_type_id') == $type->id)>{{ $type->title }}</option>
@@ -65,7 +65,7 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Status') }}</label>
-                <select name="status" class="rounded-lg border-gray-300 text-sm">
+                <select name="status" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                     <option value="">{{ __('All') }}</option>
                     @foreach(['pending', 'approved', 'rejected'] as $s)
                     <option value="{{ $s }}" @selected(request('status') === $s)>{{ __(ucfirst($s)) }}</option>
@@ -155,7 +155,7 @@
                             @csrf
                             <input type="text" name="review_notes" required maxlength="500"
                                    placeholder="{{ __('Reason for rejection') }}"
-                                   class="flex-1 rounded-lg border-gray-300 text-sm">
+                                   class="flex-1 rounded-lg border border-gray-300 text-sm px-3 py-2">
                             <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-500">
                                 {{ __('Confirm Rejection') }}
                             </button>
@@ -184,7 +184,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Staff') }}</label>
-                    <select name="user_id" required class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="user_id" required class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="">{{ __('Select staff') }}</option>
                         @foreach($staff as $person)
                         <option value="{{ $person->id }}" @selected(old('user_id') == $person->id)>
@@ -195,7 +195,7 @@
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Type') }}</label>
-                    <select name="leave_type_id" required class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="leave_type_id" required class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="">{{ __('Select') }}</option>
                         @foreach($types as $type)
                         <option value="{{ $type->id }}" @selected(old('leave_type_id') == $type->id)>
@@ -207,16 +207,16 @@
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('From') }}</label>
                     <input type="date" name="from_date" value="{{ old('from_date') }}" required
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('To') }}</label>
                     <input type="date" name="to_date" value="{{ old('to_date') }}" required
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Pay') }}</label>
-                    <select name="pay_type" class="w-full rounded-lg border-gray-300 text-sm">
+                    <select name="pay_type" class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                         <option value="paid">{{ __('Paid') }}</option>
                         <option value="unpaid">{{ __('Unpaid') }}</option>
                     </select>
@@ -227,14 +227,14 @@
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Reason') }}</label>
                     <input type="text" name="reason" value="{{ old('reason') }}" maxlength="1000"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">
                         {{ __('Attachment') }} <span class="text-gray-400">({{ __('optional') }})</span>
                     </label>
                     <input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png"
-                           class="w-full rounded-lg border-gray-300 text-sm">
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
             </div>
 

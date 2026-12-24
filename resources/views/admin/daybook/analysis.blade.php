@@ -15,7 +15,7 @@
     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
             <h3 class="text-lg font-semibold text-gray-700">{{ __('Trends & Analysis') }} · {{ $year['label'] }}</h3>
-            <p class="text-sm text-gray-500">{{ __(':start to :end. A month of the book says what happened; this says whether the year is going well, in the order a meeting asks.', ['start' => $year['start']->format('d M Y'), 'end' => $year['end']->format('d M Y')]) }}</p>
+            <p class="text-sm text-gray-500">{{ __(':start to :end. A month of the book says what happened; this says whether the year is going well, in the order a meeting asks.', ['start' => $year['start']->format('d/m/Y'), 'end' => $year['end']->format('d/m/Y')]) }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('admin.daybook.analysis', ['month' => $previousYear]) }}" class="text-sm border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg" aria-label="{{ __('Previous year') }}">←</a>
@@ -355,7 +355,7 @@
 <script>
 (function () {
     const months = @json(collect($a['months'])->pluck('short'));
-    const money = (v) => Number(v).toLocaleString();
+    const money = (v) => Number(v).toLocaleString('fr-FR');
     const charts = {};
     const base = { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + money(c.parsed.y ?? c.parsed.x) } } } };
 

@@ -88,12 +88,12 @@ class PeopleListsTest extends TestCase
         $this->assertStringNotContainsString('$2y$', $content, 'no password hash in an export');
         $rows = $this->csv($response);
         $this->assertCount(1, $rows);
-        $this->assertSame('Zulu Zed', $rows[0][0]);
+        $this->assertSame('Zed Zulu', $rows[0][0], 'the name as the screen shows it');
         $this->assertContains(__('Teacher'), $rows[0]);
 
         $rows = $this->csv($this->get(route('admin.users.index', ['status' => 'inactive', 'export' => 'csv'])));
         $this->assertCount(1, $rows);
-        $this->assertSame('Cole Cat', $rows[0][0]);
+        $this->assertSame('Cat Cole', $rows[0][0]);
         $this->assertContains(__('Inactive'), $rows[0]);
     }
 

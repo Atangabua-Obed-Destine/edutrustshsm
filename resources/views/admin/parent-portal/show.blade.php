@@ -3,7 +3,7 @@
 
 @section('content')
 @php
-    $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA');
+    $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
     $subStatus = [
         'pending' => ['bg-amber-100', 'text-amber-700'],
         'approved' => ['bg-green-100', 'text-green-700'],
@@ -234,13 +234,13 @@
                             @foreach($submissions as $s)
                                 @php $sc = $subStatus[$s->status] ?? ['bg-gray-100','text-gray-600']; @endphp
                                 <tr class="hover:bg-gray-50">
-                                    <td class="px-5 py-3 text-gray-600">{{ $s->created_at->format('d M Y') }}</td>
+                                    <td class="px-5 py-3 text-gray-600">{{ $s->created_at->format('d/m/Y') }}</td>
                                     <td class="px-5 py-3">
                                         <div class="text-gray-800">{{ $s->enrollment->student->first_name ?? '—' }}</div>
                                         <div class="text-xs text-gray-400">{{ $s->studentFee->feeCategory->name ?? __('General') }}</div>
                                     </td>
                                     <td class="px-5 py-3 text-right font-medium text-gray-800">{{ number_format($s->amount, 0) }} {{ $currency }}</td>
-                                    <td class="px-5 py-3 text-center"><span class="px-2 py-0.5 rounded-full {{ $sc[0] }} {{ $sc[1] }} text-xs capitalize">{{ $s->status }}</span></td>
+                                    <td class="px-5 py-3 text-center"><span class="px-2 py-0.5 rounded-full {{ $sc[0] }} {{ $sc[1] }} text-xs capitalize">{{ say_code($s->status) }}</span></td>
                                 </tr>
                             @endforeach
                         </tbody>

@@ -38,7 +38,7 @@ class AgingReportService
         $fees = StudentFee::query()
             ->with([
                 'feeCategory:id,name',
-                'enrollment.student:id,student_id,first_name,last_name',
+                'enrollment.student:id,student_id,first_name,other_names,last_name',
                 'enrollment.classSection:id,name,form_id',
                 'enrollment.classSection.form:id,name',
                 'paymentPlan.installments',

@@ -43,10 +43,10 @@
             @if(request('sort'))<input type="hidden" name="sort" value="{{ request('sort') }}"><input type="hidden" name="dir" value="{{ request('dir') }}">@endif
             <div class="sm:col-span-2">
                 <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Search by name or email...') }}"
-                       class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 text-sm">
+                       class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 text-sm px-3 py-2">
             </div>
             <div>
-                <select name="role" class="w-full rounded-lg border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 text-sm">
+                <select name="role" class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 text-sm px-3 py-2">
                     <option value="">{{ __('All Roles') }}</option>
                     @foreach($roles as $rKey => $rLabel)
                     <option value="{{ $rKey }}" {{ request('role') === $rKey ? 'selected' : '' }}>{{ $rLabel }}</option>
@@ -84,7 +84,7 @@
                                     {{ strtoupper(substr($u->first_name, 0, 1) . substr($u->last_name, 0, 1)) }}
                                 </div>
                                 <div>
-                                    <div class="text-sm font-medium text-gray-900">{{ $u->last_name }} {{ $u->first_name }}</div>
+                                    <div class="text-sm font-medium text-gray-900">{{ $u->full_name }}</div>
                                     @if($u->phone)
                                     <div class="text-xs text-gray-400">{{ $u->phone }}</div>
                                     @endif
@@ -102,7 +102,7 @@
                                 ];
                             @endphp
                             <span class="inline-flex px-2.5 py-0.5 text-xs font-medium rounded-full {{ $roleColors[$u->role] ?? 'bg-gray-100 text-gray-700' }}">
-                                {{ ucfirst(str_replace('_', ' ', $u->role)) }}
+                                {{ say_code($u->role) }}
                             </span>
                         </td>
                         <td class="px-6 py-4 text-center">

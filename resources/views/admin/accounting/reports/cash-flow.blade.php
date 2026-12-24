@@ -4,7 +4,7 @@
 @section('breadcrumb', __('Accounting > Reports > Cash Flow Statement'))
 
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
     $current = $comparative ? $report['current'] : $report;
     $previous = $comparative ? $report['previous'] : null;
     $money = fn ($v) => format_amount((float) $v, true);

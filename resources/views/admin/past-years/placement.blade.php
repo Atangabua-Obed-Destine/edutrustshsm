@@ -34,7 +34,7 @@
             @endforelse
         </div>
         @if($rows->isNotEmpty())
-            <div class="flex justify-end gap-3 px-5 py-4 bg-gray-50 border-t">
+            <div class="flex justify-end gap-3 px-5 py-4 bg-gray-50 border-t border-gray-200">
                 <a href="{{ route('admin.past-years.show', $year) }}" class="px-4 py-2 text-sm text-gray-600">{{ __('Cancel') }}</a>
                 <button class="px-6 py-2 rounded-lg bg-[#1e293b] text-white text-sm font-medium hover:bg-[#334155]">{{ __('Save') }}</button>
             </div>

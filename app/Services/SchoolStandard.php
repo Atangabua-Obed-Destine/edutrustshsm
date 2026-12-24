@@ -193,12 +193,20 @@ class SchoolStandard
                 ? __('The year after :year, with its twelve months.', ['year' => $last->name])
                 : __('This year, with its twelve months, for the accounts to be kept in.')];
         }
-        if (! PaymentAccount::exists() && $this->account(self::CASH)) {
+        // A school set up before the accounting module has no chart at all, and
+        // without one nothing below could be offered: it read "nothing is missing".
+        $chart = ChartOfAccount::withTrashed()->exists();
+        if (! $chart) {
+            $parts['chart'] = ['label' => __('Chart of accounts'), 'adds' => __('The OHADA accounts a school uses. The cash box and the mappings below need it.')];
+        }
+        if (! PaymentAccount::exists() && (! $chart || $this->account(self::CASH))) {
             $parts['cash_box'] = ['label' => __('Cash box'), 'adds' => __('One cash box, empty, linked to the cash account of the ledger.')];
         }
-        if ($rules = $this->rulesToAdd()) {
+        if (! $chart) {
+            $parts['mappings'] = ['label' => __('Account mappings'), 'adds' => __('The usual accounts for the fees and for each kind of income and expense.')];
+        } elseif ($rules = $this->rulesToAdd()) {
             $parts['mappings'] = ['label' => __('Account mappings'), 'adds' => __('The usual accounts for: :names', ['names' => collect($rules)->pluck('title')->implode(', ')])];
-        } elseif ((isset($parts['income']) || isset($parts['expense'])) && ChartOfAccount::exists()) {
+        } elseif (isset($parts['income']) || isset($parts['expense'])) {
             $parts['mappings'] = ['label' => __('Account mappings'), 'adds' => __('The usual accounts for the kinds of income and expense added here.')];
         }
 
@@ -220,6 +228,9 @@ class SchoolStandard
                 if ($part === 'mappings' || ($only !== null && ! in_array($part, $only, true))) {
                     continue;
                 }
+                if ($part === 'cash_box' && ! $this->account(self::CASH)) {
+                    continue; // The chart was not ticked: a cash box outside the ledger would be worse than none.
+                }
                 match ($part) {
                     'year' => $this->addYear(),
                     'terms' => $this->addTerms(),
@@ -229,6 +240,7 @@ class SchoolStandard
                     'expense' => $this->addKinds(ExpenseCategory::class, array_keys(self::EXPENSE)),
                     'designations' => $this->addKinds(Designation::class, self::DESIGNATIONS),
                     'fiscal_year' => $this->addFiscalYear($accountingYear),
+                    'chart' => (new \Database\Seeders\OhadaChartOfAccountsSeeder)->run(),
                     'cash_box' => $this->addCashBox(),
                 };
                 $added[] = $part;

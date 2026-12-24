@@ -79,7 +79,7 @@ class ExpenseController extends Controller implements HasMiddleware
             'date' => ['label' => __('Date'), 'sort' => 'expenses.date', 'value' => fn ($e) => $e->date],
             // Newest entered first, as before: a back-dated entry still shows at the top just after it is saved. Sort only, never exported.
             'added' => ['label' => __('Date'), 'sort' => 'expenses.id'],
-            'method' => ['label' => __('Method'), 'sort' => 'expenses.payment_method', 'value' => fn ($e) => $e->payment_method],
+            'method' => ['label' => __('Method'), 'sort' => 'expenses.payment_method', 'value' => fn ($e) => say_code($e->payment_method, '')],
             'account' => ['label' => __('Account'),
                 'sort' => fn ($q, $dir) => $q->orderBy(PaymentAccount::select('title')->whereColumn('payment_accounts.id', 'expenses.payment_account_id')->limit(1), $dir),
                 'value' => fn ($e) => $e->paymentAccount?->title ?? __('Unlinked')],

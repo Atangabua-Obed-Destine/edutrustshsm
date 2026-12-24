@@ -121,7 +121,7 @@
                 <tr class="role-row hover:bg-gray-50 transition" data-search="{{ strtolower($role->display_name . ' ' . $role->name . ' ' . $role->description) }}">
                     <td class="px-6 py-4 text-gray-500 font-medium">{{ $idx + 1 }}</td>
                     <td class="px-6 py-4">
-                        <div class="font-semibold text-gray-900">{{ $role->display_name }}</div>
+                        <div class="font-semibold text-gray-900">{{ __($role->display_name) }}</div>
                         @if($role->description)
                             <div class="text-xs text-gray-400 mt-0.5 max-w-md truncate">{{ $role->description }}</div>
                         @endif

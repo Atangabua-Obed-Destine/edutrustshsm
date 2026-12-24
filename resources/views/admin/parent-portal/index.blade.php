@@ -73,7 +73,7 @@
                             <td class="px-6 py-4">
                                 <div class="font-medium text-gray-800">{{ $guardian->display_name }}</div>
                                 @if($guardian->guardian_relationship)
-                                    <div class="text-xs text-gray-400">{{ ucfirst($guardian->guardian_relationship) }}</div>
+                                    <div class="text-xs text-gray-400">{{ say_code($guardian->guardian_relationship) }}</div>
                                 @endif
                             </td>
                             <td class="px-6 py-4 text-gray-600">

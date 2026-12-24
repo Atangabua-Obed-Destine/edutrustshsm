@@ -11,7 +11,7 @@
             <p class="text-sm text-gray-500">{{ __('Every franc in and out, in date order, from what is already recorded: fees, incomes, expenses, salaries, suppliers paid, advances to staff, and what was deposited or withdrawn. Nothing here is typed twice. Transfers between the school\'s own accounts are left out: nothing came in or went out.') }}</p>
         </div>
         <div class="flex items-center gap-2 text-sm">
-            <a href="{{ route('admin.daybook.analysis', ['month' => $month->format('Y-m')]) }}" class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg">{{ __('Trends & Analysis') }}</a>
+            <a href="{{ route('admin.daybook.analysis', ['month' => $month->format('Y-m')]) }}" class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg whitespace-nowrap">{{ __('Trends & Analysis') }}</a>
             @can('daybook.export')
             <a href="{{ route('admin.daybook.pdf', ['month' => $month->format('Y-m')]) }}" class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg">PDF</a>
             <a href="{{ route('admin.daybook.csv', ['month' => $month->format('Y-m')]) }}" class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg">CSV</a>
@@ -32,7 +32,7 @@
         </div>
         <p class="text-sm text-gray-500">
             <span class="font-medium text-gray-700">{{ $month->translatedFormat('F Y') }}</span>
-            · {{ __('Year :label, from :start', ['label' => $year['label'], 'start' => $year['start']->format('d M Y')]) }}
+            · {{ __('Year :label, from :start', ['label' => $year['label'], 'start' => $year['start']->format('d/m/Y')]) }}
         </p>
     </div>
 
@@ -104,7 +104,7 @@
                         <td class="px-4 py-2">
                             <span class="text-gray-800">{{ $row['description'] }}</span>
                             @if($row['party'])<span class="text-xs text-gray-400"> · {{ $row['party'] }}</span>@endif
-                            @if($row['method'])<span class="text-xs text-gray-400"> · {{ ucwords(str_replace('_', ' ', $row['method'])) }}</span>@endif
+                            @if($row['method'])<span class="text-xs text-gray-400"> · {{ say_code($row['method']) }}</span>@endif
                         </td>
                         <td class="px-4 py-2 text-gray-600">
                             {{ $row['heading'] }}

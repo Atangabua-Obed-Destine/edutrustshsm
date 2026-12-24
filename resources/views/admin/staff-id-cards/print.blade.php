@@ -67,7 +67,7 @@
                     @endif
                 </div>
                 <div class="card-details">
-                    <div class="staff-name">{{ $member->last_name }} {{ $member->first_name }}</div>
+                    <div class="staff-name">{{ $member->full_name }}</div>
                     <div class="detail-row"><span class="detail-label">{{ __('Designation') }}:</span><span class="detail-value">{{ $member->designation?->title ?? '—' }}</span></div>
                     <div class="detail-row"><span class="detail-label">{{ __('Department') }}:</span><span class="detail-value">{{ $member->department?->name ?? '—' }}</span></div>
                     <div class="detail-row"><span class="detail-label">{{ __('Joined') }}:</span><span class="detail-value">{{ $member->joining_date?->format('d/m/Y') ?? '—' }}</span></div>

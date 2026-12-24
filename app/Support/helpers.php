@@ -87,7 +87,7 @@ if (! function_exists('format_currency')) {
     function format_currency(int|float|string|null $value, bool $brackets = false): string
     {
         // once(): one settings read per request, however many figures print.
-        $currency = once(fn () => \App\Models\SchoolSetting::current()?->currency ?: 'FCFA');
+        $currency = once(fn () => \App\Models\SchoolSetting::current()?->money_name ?: 'FCFA');
 
         $amount = format_amount($value, $brackets);
 
@@ -111,5 +111,31 @@ if (! function_exists('format_date')) {
         $date = $value instanceof \DateTimeInterface ? \Illuminate\Support\Carbon::instance($value) : \Illuminate\Support\Carbon::parse($value);
 
         return $date->format($withTime ? 'd/m/Y H:i' : 'd/m/Y');
+    }
+}
+
+if (! function_exists('say_code')) {
+    /**
+     * A word kept in the database as a person reads it, in the language of the
+     * screen: "under_review" is "Under review" or « En cours d'examen »,
+     * "StudentFee" is "Student fee". Printed as they were, a French page said
+     * "active" and "paid" (round 4 review, section 5, 7).
+     */
+    function say_code(mixed $code, string $none = '—'): string
+    {
+        $code = trim((string) $code);
+        if ($code === '') {
+            return $none;
+        }
+        $names = ['bank_transfer' => 'Bank Transfer', 'mtn_momo' => 'MTN Mobile Money', 'orange_money' => 'Orange Money', 'edutrustpay' => 'EduTrustPay',
+            'student_credit' => 'Student Credit', 'prior_system' => 'Paid before the switch', 'super_admin' => 'Super Admin'];
+        if (! isset($names[$code]) && preg_match('/^([A-Z][a-z]+){2,}$/', $code)) {
+            $code = \Illuminate\Support\Str::snake($code);
+        }
+        $word = $names[$code] ?? preg_replace(['/^Pta\b/', '/^Gce\b/', '/^Edutrust pay\b/'], ['PTA', 'GCE', 'EduTrustPay'],
+            \Illuminate\Support\Str::ucfirst(str_replace('_', ' ', $code)));
+        $said = __($word);
+
+        return is_string($said) ? $said : $word;
     }
 }

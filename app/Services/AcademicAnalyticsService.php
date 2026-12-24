@@ -85,7 +85,7 @@ class AcademicAnalyticsService
             ->when($classSectionId, fn ($q) => $q->whereHas('enrollment', fn ($e) => $e->where('class_section_id', $classSectionId)))
             ->when($formId && ! $classSectionId, fn ($q) => $q->whereHas('enrollment.classSection', fn ($c) => $c->where('form_id', $formId)))
             ->with([
-                'enrollment.student:id,first_name,last_name,student_id',
+                'enrollment.student:id,first_name,other_names,last_name,student_id',
                 'enrollment.classSection:id,name,form_id',
                 'enrollment.classSection.form:id,name',
                 'subjectResults.subject:id,name',

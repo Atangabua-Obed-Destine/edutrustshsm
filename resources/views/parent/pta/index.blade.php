@@ -3,7 +3,7 @@
 @section('heading', __('Parent-Teacher Association'))
 
 @section('content')
-@php $currency = (\App\Models\SchoolSetting::current()->currency ?? 'FCFA'); @endphp
+@php $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA'); @endphp
 
 {{-- Next meeting --}}
 @if($nextMeeting)
@@ -12,7 +12,7 @@
         <div>
             <div style="font-size:0.68rem; color:#5eead4; text-transform:uppercase; letter-spacing:0.06em;">{{ __('Next PTA Meeting') }}</div>
             <div style="font-size:1.1rem; font-weight:700; color:#fff; margin-top:4px;">{{ $nextMeeting->title }}</div>
-            <div style="font-size:0.82rem; color:#cbd5e1; margin-top:3px;">{{ $nextMeeting->meeting_date->format('l, d M Y · H:i') }}@if($nextMeeting->venue) · {{ $nextMeeting->venue }}@endif</div>
+            <div style="font-size:0.82rem; color:#cbd5e1; margin-top:3px;">{{ $nextMeeting->meeting_date->translatedFormat('l d/m/Y · H:i') }}@if($nextMeeting->venue) · {{ $nextMeeting->venue }}@endif</div>
         </div>
         <a href="{{ route('parent.pta.meetings') }}" style="background:rgba(255,255,255,0.12); color:#fff; padding:8px 16px; border-radius:8px; font-size:0.8rem; font-weight:600;">{{ __('All meetings') }} →</a>
     </div>

@@ -61,7 +61,7 @@ class TermResultCalculator
             // overwrite them with blanks: such a class has no one to compute.
             ->whereHas('academicSession', fn ($q) => $q->where('is_recorded', false))
             ->with([
-                'student:id,student_id,first_name,last_name',
+                'student:id,student_id,first_name,other_names,last_name',
                 'studentSubjects.subject.forms' => fn ($q) => $q->where('form_id', $classSection->form_id),
             ])
             ->get();

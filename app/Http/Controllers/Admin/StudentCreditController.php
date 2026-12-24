@@ -36,7 +36,7 @@ class StudentCreditController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $query = StudentCredit::with([
-            'enrollment.student:id,student_id,first_name,last_name',
+            'enrollment.student:id,student_id,first_name,other_names,last_name',
             'enrollment.classSection:id,name',
             'payment:id,receipt_number',
         ])
@@ -186,9 +186,9 @@ class StudentCreditController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'method' => ['required', 'in:'.implode(',', array_keys(StudentCreditRefund::METHODS))],
             'reference' => ['nullable', 'string', 'max:100'],
-            'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
+            'payment_account_id' => \App\Services\PaymentRecorder::accountRules(),
             'note' => ['nullable', 'string', 'max:500'],
-        ]);
+        ], \App\Services\PaymentRecorder::paidFromMessages());
 
         try {
             $result = $refunds->process(

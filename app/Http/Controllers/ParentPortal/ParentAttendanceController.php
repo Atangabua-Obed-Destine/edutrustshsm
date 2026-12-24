@@ -38,7 +38,7 @@ class ParentAttendanceController extends Controller
                 ->groupBy(fn ($r) => Carbon::parse($r->date)->format('Y-m'))
                 ->map(function ($group, $key) {
                     return (object) [
-                        'label'   => Carbon::createFromFormat('Y-m', $key)->format('M Y'),
+                        'label'   => Carbon::createFromFormat('Y-m', $key)->translatedFormat('M Y'),
                         'present' => $group->where('status', 'present')->count(),
                         'absent'  => $group->where('status', 'absent')->count(),
                         'late'    => $group->where('status', 'late')->count(),

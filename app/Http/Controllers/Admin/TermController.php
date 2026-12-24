@@ -92,7 +92,7 @@ class TermController extends Controller implements HasMiddleware
         Term::create($validated);
 
         return redirect()->route('admin.terms.index')
-            ->with('success', 'Term created successfully.');
+            ->with('success', __('Term created successfully.'));
     }
 
     public function edit(Term $term)
@@ -164,6 +164,6 @@ class TermController extends Controller implements HasMiddleware
         $term->delete();
 
         return redirect()->route('admin.terms.index')
-            ->with('success', 'Term deleted successfully.');
+            ->with('success', __('Term deleted successfully.'));
     }
 }

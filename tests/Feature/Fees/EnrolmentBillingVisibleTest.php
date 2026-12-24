@@ -107,7 +107,7 @@ class EnrolmentBillingVisibleTest extends TestCase
         $this->assertStringContainsString('Ada PUPIL', $warning);
         $this->assertStringContainsString('Che PUPIL', $warning);
         $this->assertStringContainsString('Form 2', $warning);
-        $this->assertStringContainsString('2 pupil', $warning);
+        $this->assertStringContainsString('2 students', $warning);
     }
 
     public function test_a_pupil_billed_normally_raises_no_warning(): void
@@ -158,7 +158,7 @@ class EnrolmentBillingVisibleTest extends TestCase
         $this->enrolByHand(array_map(fn ($i) => ['Pupil'.$i, $this->unpriced], range(1, 12)));
 
         $warning = (string) session('warning');
-        $this->assertStringContainsString('12 pupils enrolled but not billed', $warning);
+        $this->assertStringContainsString('12 students enrolled but not billed', $warning);
         $this->assertSame(1, substr_count($warning, 'No fee structure for Form 2'), 'the reason once, not twelve times');
         $this->assertStringContainsString('Pupil10 PUPIL', $warning);
         $this->assertStringNotContainsString('Pupil11 PUPIL', $warning);

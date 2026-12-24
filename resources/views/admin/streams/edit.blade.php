@@ -57,7 +57,7 @@
                 </div>
             </div>
 
-            <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t">
+            <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-gray-200">
                 <a href="{{ route('admin.streams.index') }}" class="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition text-sm">{{ __('Cancel') }}</a>
                 <button type="submit" class="px-6 py-2 bg-[#1e293b] text-white rounded-lg hover:bg-[#334155] transition text-sm font-medium">{{ __('Update Stream') }}</button>
             </div>

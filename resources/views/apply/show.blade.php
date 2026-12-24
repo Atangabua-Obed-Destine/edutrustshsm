@@ -66,7 +66,7 @@
         <table style="width: 100%; font-size: 0.82rem;">
             <tr><td style="padding: 5px 0; color: #64748b; width: 40%;">{{ __('Full Name') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->full_name }}</td></tr>
             <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Date of Birth') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->date_of_birth?->format('d/m/Y') ?? '—' }}</td></tr>
-            <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Gender') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500; text-transform: capitalize;">{{ $application->gender ?? '—' }}</td></tr>
+            <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Gender') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500; text-transform: capitalize;">{{ say_code($application->gender) }}</td></tr>
             <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Blood Group') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->blood_group ?? '—' }}</td></tr>
             <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Nationality') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->nationality ?? '—' }}</td></tr>
             <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Place of Birth') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->place_of_birth ?? '—' }}</td></tr>
@@ -103,7 +103,7 @@
             @if($application->guardian_name)
             <tr><td colspan="2" style="padding: 8px 0 4px; color: #0ea5e9; font-weight: 600; font-size: 0.78rem;">{{ __('GUARDIAN') }}</td></tr>
             <tr><td style="padding: 4px 0; color: #64748b;">{{ __('Name') }}</td><td style="padding: 4px 0; color: #0f172a;">{{ $application->guardian_name }}</td></tr>
-            <tr><td style="padding: 4px 0; color: #64748b;">{{ __('Relationship') }}</td><td style="padding: 4px 0; color: #0f172a;">{{ $application->guardian_relationship ?? '—' }}</td></tr>
+            <tr><td style="padding: 4px 0; color: #64748b;">{{ __('Relationship') }}</td><td style="padding: 4px 0; color: #0f172a;">{{ say_code($application->guardian_relationship) }}</td></tr>
             <tr><td style="padding: 4px 0; color: #64748b;">{{ __('Phone') }}</td><td style="padding: 4px 0; color: #0f172a;">{{ $application->guardian_phone ?? '—' }}</td></tr>
             @endif
             <tr><td colspan="2" style="padding: 8px 0 4px; color: #ef4444; font-weight: 600; font-size: 0.78rem;">{{ __('EMERGENCY CONTACT') }}</td></tr>

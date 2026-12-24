@@ -46,7 +46,7 @@ class FeeCategoryDeleteTest extends TestCase
         $fee = StudentFee::create(['branch_id' => $branch->id, 'student_enrollment_id' => $enrolment->id, 'fee_category_id' => $trip->id,
             'original_amount' => 15000, 'discount_amount' => 0, 'waiver_amount' => 0, 'net_amount' => 15000, 'paid_amount' => 0, 'balance' => 15000, 'status' => 'unpaid']);
 
-        $this->delete(route('admin.fee-categories.destroy', $trip))->assertSessionHas('error', fn ($m) => str_contains($m, '1 pupil fee'));
+        $this->delete(route('admin.fee-categories.destroy', $trip))->assertSessionHas('error', fn ($m) => str_contains($m, '1 student fee'));
         $this->assertNotNull($trip->fresh());
         $this->assertNotNull($fee->fresh(), 'the pupil\'s fee is still there');
 

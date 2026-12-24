@@ -205,7 +205,7 @@ class ReviewDryRunTest extends TestCase
 
         // Tax paid over, then voided.
         $remit = ['liability_account_id' => $this->a['447']->id, 'salary_month' => '2026-03', 'amount' => 20000,
-            'payment_date' => '2026-04-10', 'source_account_id' => $this->a['521']->id, 'reference' => 'DGI-1'];
+            'payment_date' => '2026-04-10', 'source_account_id' => $this->a['521']->id, 'payment_account_id' => $this->bank->id, 'reference' => 'DGI-1'];
         $this->assertRefusedThenDone('POST', route('admin.tax-remittances.store'), $remit, fn () => TaxRemittance::count() === 1);
         $this->assertRefusedThenDone('POST', route('admin.tax-remittances.void', TaxRemittance::firstOrFail()), ['void_reason' => 'Wrong office'],
             fn () => TaxRemittance::firstOrFail()->isVoided());

@@ -16,17 +16,17 @@
         <div class="p-6 space-y-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700">{{ __('Category Name') }} *</label>
-                <input type="text" name="name" value="{{ old('name', $feeCategory->name) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                <input type="text" name="name" value="{{ old('name', $feeCategory->name) }}" required class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
                 @error('name') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700">{{ __('Code') }} *</label>
-                <input type="text" name="code" value="{{ old('code', $feeCategory->code) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 uppercase font-mono">
+                <input type="text" name="code" value="{{ old('code', $feeCategory->code) }}" required class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 uppercase font-mono px-3 py-2">
                 @error('code') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700">{{ __('Description') }}</label>
-                <textarea name="description" rows="3" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">{{ old('description', $feeCategory->description) }}</textarea>
+                <textarea name="description" rows="3" class="mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500 px-3 py-2">{{ old('description', $feeCategory->description) }}</textarea>
             </div>
             <div class="flex items-center gap-8 flex-wrap">
                 <label class="flex items-center gap-2">
@@ -56,7 +56,7 @@
                 </label>
             </div>
         </div>
-        <div class="px-6 py-4 bg-gray-50 border-t rounded-b-xl flex justify-end gap-3">
+        <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 rounded-b-xl flex justify-end gap-3">
             <a href="{{ route('admin.fee-categories.index') }}" class="px-4 py-2 text-gray-600 hover:text-gray-800 text-sm font-medium">{{ __('Cancel') }}</a>
             <button type="submit" class="px-6 py-2.5 bg-[#1e293b] text-white rounded-lg hover:bg-[#334155] text-sm font-medium">{{ __('Update Category') }}</button>
         </div>

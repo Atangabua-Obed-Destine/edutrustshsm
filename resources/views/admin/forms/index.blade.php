@@ -40,7 +40,7 @@
                             {{ \App\Support\LevelContext::labels()[$form->school_level] ?? ucfirst(str_replace('_', ' ', $form->school_level)) }}
                         </span>
                     </td>
-                    <td class="px-6 py-4 text-sm text-gray-600 capitalize">{{ str_replace('_', ' ', $form->level) }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600 capitalize">{{ say_code($form->level) }}</td>
                     <td class="px-6 py-4 text-sm">
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ $form->education_system === 'english' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700' }}">
                             {{ $form->education_system === 'english' ? __('English') : __('French') }}

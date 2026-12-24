@@ -23,7 +23,7 @@
         <form class="flex flex-wrap items-end gap-4">
             <div class="flex-1 min-w-[200px]">
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Academic Session') }}</label>
-                <select name="from_session_id" class="w-full rounded-lg border-gray-300 shadow-sm text-sm">
+                <select name="from_session_id" class="w-full rounded-lg border border-gray-300 shadow-sm text-sm px-3 py-2">
                     @foreach($sessions as $s)
                         <option value="{{ $s->id }}" {{ $fromSessionId == $s->id ? 'selected' : '' }}>{{ $s->name }}</option>
                     @endforeach
@@ -31,7 +31,7 @@
             </div>
             <div class="flex-1 min-w-[200px]">
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Class') }}</label>
-                <select name="class_section_id" class="w-full rounded-lg border-gray-300 shadow-sm text-sm">
+                <select name="class_section_id" class="w-full rounded-lg border border-gray-300 shadow-sm text-sm px-3 py-2">
                     <option value="">{{ __('Select a class...') }}</option>
                     @foreach($classSections as $cs)
                         <option value="{{ $cs->id }}" {{ $classSectionId == $cs->id ? 'selected' : '' }}>{{ $cs->name }} ({{ $cs->form->name }})</option>
@@ -98,7 +98,7 @@
                             <td class="px-4 py-3 text-gray-400">{{ $i + 1 }}</td>
                             <td class="px-4 py-3">
                                 <input type="hidden" name="decisions[{{ $i }}][enrollment_id]" value="{{ $enrollment->id }}">
-                                <div class="font-medium text-gray-900">{{ $enrollment->student->last_name }} {{ $enrollment->student->first_name }}</div>
+                                <div class="font-medium text-gray-900">{{ $enrollment->student->full_name }}</div>
                                 <div class="text-xs text-gray-400">{{ $enrollment->student->student_id }}</div>
                             </td>
                             <td class="px-4 py-3 text-center">
@@ -161,7 +161,7 @@
                                 </div>
                             </td>
                             <td class="px-4 py-3">
-                                <select name="decisions[{{ $i }}][target_class_id]" id="target-{{ $enrollment->id }}" class="w-full rounded-lg border-gray-300 text-xs shadow-sm">
+                                <select name="decisions[{{ $i }}][target_class_id]" id="target-{{ $enrollment->id }}" class="w-full rounded-lg border border-gray-300 text-xs shadow-sm px-3 py-2">
                                     <option value="">{{ __('-- Select --') }}</option>
                                     @foreach($targetClasses as $tc)
                                         <option value="{{ $tc->id }}">{{ $tc->name }} ({{ $tc->form->name }})</option>
@@ -175,7 +175,7 @@
             </div>
             <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-between bg-gray-50">
                 <p class="text-xs text-gray-500">
-                    <strong>P</strong> = Promote &middot; <strong>R</strong> = Repeat &middot; <strong>G</strong> = {{ __('Graduate (last class of a level only)') }} &middot; <strong>S</strong> = {{ __('Not yet: no decision') }}
+                    <strong>P</strong> = {{ __('Promote') }} &middot; <strong>R</strong> = {{ __('Repeat') }} &middot; <strong>G</strong> = {{ __('Graduate (last class of a level only)') }} &middot; <strong>S</strong> = {{ __('Not yet: no decision') }}
                 </p>
                 @if($nextSession)
                 <button type="submit" class="px-6 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium transition">
@@ -209,7 +209,7 @@
                             <form method="POST" action="{{ route('admin.promotion.undo', $done) }}" class="inline-flex items-center gap-2"
                                   data-ask="{{ __('Undo the decision for :name? They go back to awaiting a decision in :year.', ['name' => $done->student?->full_name, 'year' => $done->academicSession?->name]) }}">
                                 @csrf
-                                <input type="text" name="reason" required minlength="5" placeholder="{{ __('Why') }}" class="rounded-lg border-gray-300 text-xs w-48">
+                                <input type="text" name="reason" required minlength="5" placeholder="{{ __('Why') }}" class="rounded-lg border border-gray-300 text-xs w-48 px-3 py-2">
                                 <button type="submit" class="text-xs text-red-700 hover:underline">{{ __('Undo') }}</button>
                             </form>
                         </td>

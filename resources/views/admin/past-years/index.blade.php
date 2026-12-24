@@ -22,7 +22,7 @@
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="px-5 py-3 border-b bg-gray-50"><h3 class="font-semibold text-gray-700 text-sm">{{ __('Recorded years') }}</h3></div>
+        <div class="px-5 py-3 border-b border-gray-200 bg-gray-50"><h3 class="font-semibold text-gray-700 text-sm">{{ __('Recorded years') }}</h3></div>
         @forelse($years as $year)
             <a href="{{ route('admin.past-years.show', $year) }}" class="flex items-center justify-between px-5 py-3 border-b border-gray-100 last:border-0 hover:bg-gray-50">
                 <span class="font-medium text-gray-800">{{ $year->name }}</span>

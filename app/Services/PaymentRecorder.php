@@ -146,7 +146,8 @@ class PaymentRecorder
     }
 
     /**
-     * The validation rule for "Paid into" on every screen that takes a fee.
+     * The validation rule for "Paid into" on every screen that takes a fee,
+     * and for "Paid from" where a salary, a loan or a refund goes out.
      *
      * Required as soon as the school has an active cash box or bank account,
      * so the cash book matches the till without anyone linking receipts by
@@ -161,6 +162,12 @@ class PaymentRecorder
             'integer',
             Rule::exists('payment_accounts', 'id')->where('status', true),
         ];
+    }
+
+    /** @return array<string, string> The same, for a screen where money is paid out. */
+    public static function paidFromMessages(): array
+    {
+        return ['payment_account_id.required' => __('Choose the cash box or bank account the money is paid from.')];
     }
 
     /**

@@ -311,4 +311,21 @@ class PayrollParityTest extends TestCase
         $this->assertTrue((bool) setting('payroll.require_approval'));
         $this->assertSame(['name', 'amount'], setting('payroll.bank_file_columns'));
     }
+
+    /** The screen offered 31 December on the 24th, and then refused it as a day to come. */
+    public function test_the_pay_date_offered_can_be_used(): void
+    {
+        $offered = function (int $month) {
+            $this->post(route('admin.payroll.store', $this->staff), ['salary_month' => sprintf('2026-%02d', $month)])->assertSessionHas('success');
+            preg_match('/name="pay_date" value="([^"]+)"/', $this->get(route('admin.payroll.generate', ['staff' => $this->staff->id, 'month' => $month, 'year' => 2026]))->assertOk()->getContent(), $found);
+
+            return $found[1] ?? null;
+        };
+        \Illuminate\Support\Carbon::setTestNow('2026-04-24 10:00:00');
+        $this->assertSame('2026-04-24', $offered(4));
+        $this->assertSame('2026-03-31', $offered(3));
+        \App\Models\AccountingPeriod::whereDate('start_date', '2026-03-01')->update(['is_closed' => true]);
+        $this->assertSame('2026-04-24', $offered(3));
+        \Illuminate\Support\Carbon::setTestNow();
+    }
 }

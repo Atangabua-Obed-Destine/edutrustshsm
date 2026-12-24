@@ -34,7 +34,7 @@
     @include('admin.documents._letterhead')
     <div class="header">
         <div class="title">{{ __('Income & Expenditure') }} — {{ $budget->fiscal_year }}</div>
-        <div class="period">{{ $budget->start_date->format('d M Y') }} — {{ $budget->end_date->format('d M Y') }} · {{ str_replace('_', ' ', $budget->status) }} · {{ __('Printed :date', ['date' => now()->format('d M Y')]) }}</div>
+        <div class="period">{{ $budget->start_date->format('d/m/Y') }} — {{ $budget->end_date->format('d/m/Y') }} · {{ say_code($budget->status) }} · {{ __('Printed :date', ['date' => now()->format('d/m/Y')]) }}</div>
     </div>
 
     @include('admin.budget-sheet._table', ['print' => true, 'editable' => false])

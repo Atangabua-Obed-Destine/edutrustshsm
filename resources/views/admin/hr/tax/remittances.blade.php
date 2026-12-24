@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
+    $currency = \App\Models\SchoolSetting::current()?->money_name ?? 'FCFA';
     $money = fn ($v) => format_amount((float) $v);
     $tones = [
         'undeclared' => 'bg-red-100 text-red-700',
@@ -119,7 +119,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Paid from (ledger)') }}</label>
-                                    <select name="source_account_id" required style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm">
+                                    <select name="source_account_id" required onchange="const box = this.form.payment_account_id; const goes = [...box.options].filter(o => o.dataset.ledger === this.value); box.value = goes.length === 1 ? goes[0].value : ''" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm">
                                         @foreach($sourceAccounts as $account)<option value="{{ $account->id }}">{{ $account->account_code }} — {{ $account->account_name }}</option>@endforeach
                                     </select>
                                 </div>
@@ -127,7 +127,7 @@
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Payment account') }}</label>
                                     <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm">
                                         <option value="">{{ __('Not from a payment account') }}</option>
-                                        @foreach($paymentAccounts as $account)<option value="{{ $account->id }}">{{ $account->title }} ({{ $money($account->current_balance) }})</option>@endforeach
+                                        @foreach($paymentAccounts as $account)<option value="{{ $account->id }}" data-ledger="{{ $account->chart_of_account_id }}" @selected($account->chart_of_account_id && $account->chart_of_account_id === $sourceAccounts->first()?->id && $paymentAccounts->where('chart_of_account_id', $account->chart_of_account_id)->count() === 1)>{{ $account->title }} ({{ $money($account->current_balance) }})</option>@endforeach
                                     </select>
                                 </div>
                                 <div>

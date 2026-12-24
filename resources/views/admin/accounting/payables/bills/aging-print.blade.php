@@ -28,7 +28,7 @@
 @include('admin.documents._letterhead', ['forPdf' => false])
 
 <h1>{{ __('Supplier aging') }}</h1>
-<p class="muted">{{ __('As of :date', ['date' => format_date($aging['as_of'])]) }} · {{ __('Printed :when', ['when' => format_date(now())]) }} · {{ __('Amounts in :currency.', ['currency' => \App\Models\SchoolSetting::current()?->currency ?: 'FCFA']) }}</p>
+<p class="muted">{{ __('As of :date', ['date' => format_date($aging['as_of'])]) }} · {{ __('Printed :when', ['when' => format_date(now())]) }} · {{ __('Amounts in :currency.', ['currency' => \App\Models\SchoolSetting::current()?->money_name ?: 'FCFA']) }}</p>
 
 @include('admin.accounting.payables.bills._aging-table', ['links' => false, 'detail' => true])
 

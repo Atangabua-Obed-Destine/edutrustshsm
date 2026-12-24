@@ -396,4 +396,20 @@ class BetweenYearsTest extends TestCase
         $this->get(route('admin.students.index', ['status' => 'withdrawn', 'class_section_id' => $this->f2->id]))->assertViewHas('students', fn ($s) => $s->total() === 0);
         $this->get(route('admin.students.index', ['status' => 'active']))->assertViewHas('students', fn ($s) => $s->total() === 0);
     }
+
+    /** Next year made current too early, then the change undone: it was called "past" and closed to admissions. */
+    public function test_a_year_still_to_come_is_not_past_after_a_mistake(): void
+    {
+        $this->post(route('admin.sessions.activate', $this->next))->assertSessionHas('success', '2026/2027 is now the current school year.');
+        $this->assertSame(['past', 'past', 'active'], [$this->last->fresh()->status, $this->year->fresh()->status, $this->next->fresh()->status]);
+
+        $this->post(route('admin.sessions.activate', $this->year))->assertSessionHas('success');
+        $this->assertSame(['past', 'active', 'upcoming'], [$this->last->fresh()->status, $this->year->fresh()->status, $this->next->fresh()->status]);
+        $this->assertSame([$this->year->id, $this->next->id], AcademicSession::openForAdmission()->modelKeys());
+
+        // A school that did it before this was put right.
+        $this->next->update(['status' => 'past']);
+        $this->assertSame([$this->year->id, $this->next->id], AcademicSession::openForAdmission()->modelKeys());
+        $this->get(route('admin.sessions.index'))->assertOk()->assertSeeInOrder(['2026/2027', 'Upcoming', '2025/2026', 'Active', '2024/2025', 'Past']);
+    }
 }

@@ -115,7 +115,7 @@
 {{-- Exemptions modal --}}
 <div id="exempt-modal" class="hidden fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-lg w-full max-w-lg">
-        <div class="px-5 py-3 border-b flex items-center justify-between"><h4 class="font-semibold text-gray-700" id="exempt-title">{{ __('Manage Exemptions') }}</h4><button onclick="closeExemptions()" class="text-gray-400 hover:text-gray-600">&times;</button></div>
+        <div class="px-5 py-3 border-b border-gray-200 flex items-center justify-between"><h4 class="font-semibold text-gray-700" id="exempt-title">{{ __('Manage Exemptions') }}</h4><button onclick="closeExemptions()" class="text-gray-400 hover:text-gray-600">&times;</button></div>
         <div class="p-5 space-y-3">
             <form method="POST" id="exempt-form" action="">
                 @csrf
@@ -128,7 +128,7 @@
                 <p class="text-xs text-gray-400 mt-1">{{ __('Leave custom values blank for a full exemption.') }}</p>
                 <button type="submit" class="mt-3 bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Exemption') }}</button>
             </form>
-            <div id="exempt-list" class="text-sm text-gray-600 border-t pt-3"></div>
+            <div id="exempt-list" class="text-sm text-gray-600 border-t border-gray-200 pt-3"></div>
         </div>
     </div>
 </div>
@@ -139,13 +139,14 @@
         document.getElementById('depends-on').classList.toggle('hidden', !e.target.checked);
     });
     const exemptBase = "{{ url('admin/tax-settings') }}";
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
     function openExemptions(id) {
         document.getElementById('exempt-form').action = `${exemptBase}/${id}/exemptions`;
         fetch(`${exemptBase}/${id}/exemptions`).then(r => r.json()).then(d => {
             document.getElementById('exempt-title').textContent = '{{ __('Exemptions') }} — ' + d.setting.title;
-            document.getElementById('exempt-staff').innerHTML = '<option value="">{{ __('Select staff') }}</option>' + d.staff.map(s => `<option value="${s.id}">${s.label}</option>`).join('');
+            document.getElementById('exempt-staff').innerHTML = '<option value="">{{ __('Select staff') }}</option>' + d.staff.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('');
             document.getElementById('exempt-list').innerHTML = d.exemptions.length
-                ? d.exemptions.map(e => `<div class="flex justify-between py-1"><span>${e.staff} ${e.custom ? '('+e.custom+')' : '(full)'} ${e.expires_at ? '· exp '+e.expires_at : ''}</span></div>`).join('')
+                ? d.exemptions.map(e => `<div class="flex justify-between py-1"><span>${esc(e.staff)} ${e.custom ? '('+esc(e.custom)+')' : '(full)'} ${e.expires_at ? '· exp '+esc(e.expires_at) : ''}</span></div>`).join('')
                 : '{{ __('No exemptions') }}';
             document.getElementById('exempt-modal').classList.remove('hidden');
         });

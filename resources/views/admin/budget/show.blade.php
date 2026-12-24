@@ -3,7 +3,7 @@
 @section('title', __('Budget Detail'))
 @section('breadcrumb', __('Budgets > :code', ['code' => $budget->budget_code]))
 
-@php($currency = \App\Models\SchoolSetting::current()->currency ?? 'CFA')
+@php($currency = \App\Models\SchoolSetting::current()->money_name ?? 'FCFA')
 @php($uColor = ['green'=>'#22c55e','yellow'=>'#eab308','amber'=>'#f59e0b','red'=>'#ef4444'][$budget->utilization_color])
 @php($locked = $budget->allocationsLocked())
 
@@ -15,9 +15,9 @@
             <div>
                 <div class="flex items-center gap-3">
                     <h3 class="text-lg font-semibold text-gray-800">{{ $budget->title }}</h3>
-                    <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium {{ $budget->status_badge }}">{{ ucfirst(str_replace('_',' ',$budget->status)) }}</span>
+                    <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium {{ $budget->status_badge }}">{{ say_code($budget->status) }}</span>
                 </div>
-                <p class="text-sm text-gray-500 mt-1">{{ $budget->budget_code }} · {{ ucfirst($budget->type) }} · {{ __('FY') }} {{ $budget->fiscal_year }}
+                <p class="text-sm text-gray-500 mt-1">{{ $budget->budget_code }} · {{ say_code($budget->type) }} · {{ __('FY') }} {{ $budget->fiscal_year }}
                     @if($budget->department) · {{ $budget->department->name }} @endif
                     · {{ $budget->start_date->format('d/m/Y') }} → {{ $budget->end_date->format('d/m/Y') }}</p>
             </div>
@@ -112,7 +112,7 @@
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Period') }}</label>
                 <select name="period" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                     @foreach(['yearly','q1','q2','q3','q4','semester1','semester2'] as $p)
-                        <option value="{{ $p }}">{{ ucfirst($p) }}</option>
+                        <option value="{{ $p }}">{{ say_code($p) }}</option>
                     @endforeach
                 </select>
             </div>
@@ -146,7 +146,7 @@
                     <tr class="hover:bg-gray-50">
                         <td class="px-3 py-2 text-sm font-medium text-gray-900">{{ $a->title }}</td>
                         <td class="px-3 py-2 text-sm text-gray-600">{{ $a->expenseCategory?->title }}</td>
-                        <td class="px-3 py-2 text-sm text-gray-600">{{ ucfirst($a->period) }}</td>
+                        <td class="px-3 py-2 text-sm text-gray-600">{{ say_code($a->period) }}</td>
                         <td class="px-3 py-2 text-sm text-right text-gray-900">{{ format_amount($a->allocated_amount) }}</td>
                         <td class="px-3 py-2 text-sm text-right text-red-700">{{ format_amount($a->spent_amount) }}</td>
                         <td class="px-3 py-2 text-sm text-right text-green-700">{{ format_amount($a->remaining_amount) }}</td>

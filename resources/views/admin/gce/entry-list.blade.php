@@ -50,7 +50,7 @@
             <td class="num">{{ $loop->iteration }}</td>
             <td class="code">{{ $candidate->candidate_number ?? '—' }}</td>
             <td>{{ $candidate->student?->student_id }}</td>
-            <td>{{ $candidate->student?->last_name }} {{ $candidate->student?->first_name }}</td>
+            <td>{{ $candidate->student?->full_name }}</td>
             <td>{{ $candidate->enrollment?->classSection?->name ?? '—' }}</td>
             <td class="num">{{ $candidate->subjects->count() }}</td>
             <td class="code">{{ $candidate->subjects->pluck('code')->join(' ') }}</td>
@@ -70,7 +70,7 @@
     <tr>
         <td>{{ __('Candidates') }}: <strong>{{ $candidates->count() }}</strong></td>
         <td>{{ __('Subject Entries') }}: <strong>{{ $candidates->sum(fn ($c) => $c->subjects->count()) }}</strong></td>
-        <td>{{ __('Fees Due') }}: <strong>{{ number_format($candidates->sum(fn ($c) => (float) $c->fee_amount), 0, '.', ' ') }} {{ $school?->currency ?? 'XAF' }}</strong></td>
+        <td>{{ __('Fees Due') }}: <strong>{{ number_format($candidates->sum(fn ($c) => (float) $c->fee_amount), 0, '.', ' ') }} {{ $school?->money_name ?? 'FCFA' }}</strong></td>
     </tr>
 </table>
 

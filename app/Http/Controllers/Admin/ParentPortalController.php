@@ -102,7 +102,7 @@ class ParentPortalController extends Controller implements HasMiddleware
                     "COALESCE(NULLIF(guardians.guardian_name, ''), NULLIF(guardians.father_name, ''), NULLIF(guardians.mother_name, ''), NULLIF(guardians.emergency_contact_name, '')) "
                     .($dir === 'desc' ? 'desc' : 'asc')),
                 'value' => fn ($g) => $g->display_name],
-            'relationship' => ['label' => __('Relationship'), 'value' => fn ($g) => $g->guardian_relationship ? ucfirst($g->guardian_relationship) : null],
+            'relationship' => ['label' => __('Relationship'), 'value' => fn ($g) => say_code($g->guardian_relationship, '') ?: null],
             'email' => ['label' => __('Email'), 'value' => fn ($g) => $g->primary_email],
             'phone' => ['label' => __('Phone'), 'value' => fn ($g) => $g->primary_phone],
             'children' => ['label' => __('Children'), 'sort' => 'students_count',

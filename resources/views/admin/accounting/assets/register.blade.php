@@ -21,11 +21,11 @@
     <form method="GET" class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-wrap items-end gap-3">
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('As of') }}</label>
-            <input type="date" name="as_of" value="{{ $asOf }}" class="rounded-lg border-gray-300 text-sm">
+            <input type="date" name="as_of" value="{{ $asOf }}" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Category') }}</label>
-            <select name="category_id" class="rounded-lg border-gray-300 text-sm">
+            <select name="category_id" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All') }}</option>
                 @foreach($categories as $category)
                 <option value="{{ $category->id }}" @selected((string) request('category_id') === (string) $category->id)>{{ $category->name }}</option>
@@ -34,7 +34,7 @@
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Status') }}</label>
-            <select name="status" class="rounded-lg border-gray-300 text-sm">
+            <select name="status" class="rounded-lg border border-gray-300 text-sm px-3 py-2">
                 <option value="">{{ __('All') }}</option>
                 @foreach(['active', 'disposed', 'written_off'] as $status)
                 <option value="{{ $status }}" @selected(request('status') === $status)>{{ __(ucfirst(str_replace('_', ' ', $status))) }}</option>
