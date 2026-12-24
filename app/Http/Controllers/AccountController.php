@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Support\Passwords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rules\Password;
 
 /**
  * My account: who I am signed in as, and my own password (round 4, P2).
@@ -34,7 +33,7 @@ class AccountController extends Controller
         $guard = $this->guard($request);
         $request->validate([
             'current_password' => ['required', 'current_password:'.$guard],
-            'password' => ['required', 'confirmed', 'different:current_password', Password::min(8)],
+            'password' => ['required', 'different:current_password', ...Passwords::rules(Passwords::knownOf(Auth::guard($guard)->user()))],
         ], [
             'current_password.current_password' => __('This is not your present password.'),
             'password.different' => __('Choose a password other than the present one.'),

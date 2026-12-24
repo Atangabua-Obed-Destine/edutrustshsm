@@ -613,7 +613,7 @@ Route::middleware('auth')->group(function () {
          * wrong value here stops reporting with no visible error at this end —
          * from the body's console the school simply goes quiet.
          */
-        Route::get('edutrustpay', [EdutrustPayController::class, 'index'])->name('edutrustpay.index');
+        Route::get('edutrustpay', [EdutrustPayController::class, 'index'])->middleware('permission:edutrustpay-reporting.view')->name('edutrustpay.index');
         Route::put('edutrustpay/{branch}', [EdutrustPayController::class, 'update'])->name('edutrustpay.update');
         Route::post('edutrustpay/{branch}/test', [EdutrustPayController::class, 'test'])->name('edutrustpay.test');
         Route::post('edutrustpay/send-now', [EdutrustPayController::class, 'sendNow'])->name('edutrustpay.send-now');
@@ -695,7 +695,6 @@ Route::middleware('auth')->group(function () {
         Route::post('payment-plans', [PaymentPlanController::class, 'store'])->name('payment-plans.store');
         Route::get('payment-plans/{paymentPlan}', [PaymentPlanController::class, 'show'])->name('payment-plans.show');
         Route::patch('payment-plans/{paymentPlan}/cancel', [PaymentPlanController::class, 'cancel'])->name('payment-plans.cancel');
-        Route::post('payment-plans/{paymentPlan}/pay', [PaymentPlanController::class, 'pay'])->name('payment-plans.pay');
 
         // Bulk Student Upload
         Route::get('bulk-upload', [BulkUploadController::class, 'index'])->name('bulk-upload.index');

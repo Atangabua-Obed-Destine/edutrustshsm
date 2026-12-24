@@ -260,6 +260,28 @@ class User extends Authenticatable
         'admin.budget.index', 'admin.journal-entries.index', 'admin.payroll.index', 'admin.staff.index',
         'admin.announcements.index', 'admin.events.index', 'admin.parent-portal.index', 'admin.timetable.class-schedule',
         'admin.fee-reports.index', 'admin.reports.index', 'admin.audit-log.index',
+        // Then every other screen of the menu, for a role made around one of them.
+        'admin.sessions.index', 'admin.terms.index', 'admin.sequences.index', 'admin.forms.index', 'admin.streams.index',
+        'admin.subjects.index', 'admin.class-sections.index', 'admin.rooms.index', 'admin.batches.index',
+        'admin.subject-enrollments.index', 'admin.sequence-enrollments.index', 'admin.past-years.index',
+        'admin.admissions.id-cards.index', 'admin.students.archive', 'admin.group-enrol.index',
+        'admin.subject-add-drop.index', 'admin.bulk-upload.index',
+        'admin.exam-schedules.index', 'admin.exam-publishing.index', 'admin.analytics.index', 'admin.councils.index',
+        'admin.gce.sessions.index', 'admin.attendance.report', 'admin.promotion.index',
+        'admin.payments.index', 'admin.payment-plans.index', 'admin.quick-assign.create', 'admin.assignment-history.index',
+        'admin.fee-structures.index', 'admin.fee-categories.index', 'admin.fee-discounts.index', 'admin.fee-fines.index',
+        'admin.student-credits.index', 'admin.parent-payments.index', 'admin.parent-portal.duplicates', 'admin.pta.index',
+        'admin.account.outcome.index', 'admin.account.income-category.index', 'admin.account.expense-category.index',
+        'admin.payment-account-transfer.index', 'admin.payment-account-report.summary',
+        'admin.budget-sheet.index', 'admin.budget-line.index', 'admin.budget-report.performance',
+        'admin.chart-of-accounts.index', 'admin.fiscal-years.index', 'admin.supplier-bills.index', 'admin.suppliers.index',
+        'admin.bank-reconciliations.index', 'admin.recurring-entries.index', 'admin.accounting-reports.general-ledger',
+        'admin.account-mappings.index', 'admin.accounting-reports.index', 'admin.fixed-assets.index',
+        'admin.leaves.index', 'admin.leave-types.index', 'admin.staff-attendance.index', 'admin.payroll.report',
+        'admin.staff-loans.index', 'admin.payroll-settings.index', 'admin.work-shifts.index', 'admin.designations.index',
+        'admin.allowance-types.index', 'admin.deduction-types.index', 'admin.tax-groups.index', 'admin.tax-settings.index',
+        'admin.tax-report.index', 'admin.tax-remittances.index', 'admin.timetable.teacher-schedule',
+        'admin.roles.index', 'admin.settings.index', 'admin.edutrustpay.index',
     ];
 
     /**

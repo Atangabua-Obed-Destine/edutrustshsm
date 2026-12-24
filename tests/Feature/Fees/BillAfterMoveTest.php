@@ -22,6 +22,7 @@ use App\Models\StudentSubject;
 use App\Models\Subject;
 use App\Models\Term;
 use App\Models\User;
+use App\Services\BillReview;
 use App\Services\PaymentRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -375,5 +376,33 @@ class BillAfterMoveTest extends TestCase
             ->assertViewHas('lines', fn ($lines) => $lines[$this->tuition->id]['net'] === ['keep' => 30000.0, 'share' => 45000.0, 'new' => 45000.0]
                 && $lines[$this->boarding->id]['net']['new'] === 75000.0)
             ->assertSee('data-bill-after', false)->assertSee(format_amount(120000))->assertSee(format_amount(100000));
+    }
+
+
+    /** Second review: nobody can pay 73 333 francs in coins. */
+    public function test_a_year_shared_by_terms_comes_out_in_coins(): void
+    {
+        $this->assertSame(73325.0, BillReview::share(60000, 80000, 2, collect($this->terms)));
+        $this->assertSame(80000.0, BillReview::share(60000, 90000, 2, collect($this->terms)));
+        $this->assertSame(66675.0, BillReview::share(60000, 80000, 3, collect($this->terms)));
+        // A price that is not in coins itself is left alone.
+        $this->assertSame(90010.0, BillReview::share(60000, 90010, 1, collect($this->terms)));
+    }
+
+    /** Second review: the discount is for the school fees, not for a broken window. */
+    public function test_the_discount_can_be_kept_off_a_charge_added_by_hand(): void
+    {
+        $this->halfOffAll();
+        $window = $this->category('Broken window');
+        $this->get(route('admin.quick-assign.create'))->assertOk()->assertSee('name="with_discount"', false);
+        $this->post(route('admin.quick-assign.store'), ['student_enrollment_id' => $this->place->id, 'fee_category_id' => $window->id, 'amount' => 10000, 'with_discount' => '0'])
+            ->assertSessionHas('success', fn ($m) => ! str_contains($m, 'discount'));
+        $this->assertEquals(10000, $this->fee($window)->balance);
+
+        // It stays off when the amount is corrected and when another discount goes.
+        app(\App\Services\FeeAdjustment::class)->correctAmount($this->fee($window), 12000, 'The bill of the glazier');
+        $this->assertEquals([12000, 0], [(float) $this->fee($window)->net_amount, (float) $this->fee($window)->discount_amount]);
+        $this->halfOffAll();
+        $this->assertEquals(12000, $this->fee($window)->net_amount);
     }
 }

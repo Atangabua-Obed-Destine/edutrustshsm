@@ -25,7 +25,7 @@ class ScreenAccess
      * one is already in, or ask for the permission in the controller.
      */
     private const DECIDE_THEMSELVES = [
-        'admin.level-context.switch', 'admin.files.show', 'admin.review.dry-run', 'admin.edutrustpay.*',
+        'admin.level-context.switch', 'admin.branch-context.switch', 'admin.files.show', 'admin.review.dry-run', 'admin.edutrustpay.*',
     ];
 
     /** @param  array<int, string>  $roles  the roles the route's group admits */
@@ -74,8 +74,8 @@ class ScreenAccess
 
     /**
      * The menu without the links that would answer "forbidden" to this
-     * person. Each group of the menu shows when one of its screens is open,
-     * and used to show the closed ones with it.
+     * person, and without the groups that have no link left. The routes alone
+     * say what is open: a list of rights kept beside each group forgot some.
      */
     public static function openLinks(string $menu, ?User $user): string
     {
@@ -85,11 +85,15 @@ class ScreenAccess
         $screens = Routes::getRoutes()->get('GET');
         $root = rtrim(url('/'), '/').'/';
 
-        return preg_replace_callback('~<a\s+href="([^"]+)"[^>]*>.*?</a>~s', function (array $link) use ($screens, $root, $user) {
+        $menu = preg_replace_callback('~<a\s+href="([^"]+)"[^>]*>.*?</a>~s', function (array $link) use ($screens, $root, $user) {
             $path = strtok(str_replace($root, '', html_entity_decode($link[1])), '?#');
             $name = ($screens[$path] ?? null)?->getName();
 
             return $name === null || self::may($user, $name) ? $link[0] : '';
         }, $menu) ?? $menu;
+
+        // A group with nothing left in it goes too.
+        return preg_replace_callback('~<div class="sidebar-group">.*?<div id="[^"]*" class="sidebar-submenu[^"]*">(.*?)</div>\s*</div>~s',
+            fn (array $group) => str_contains($group[1], '<a ') ? $group[0] : '', $menu) ?? $menu;
     }
 }

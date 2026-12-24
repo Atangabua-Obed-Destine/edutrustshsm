@@ -13,7 +13,7 @@ class StudentFee extends Model
     protected $fillable = [
         'branch_id',
         'student_enrollment_id', 'fee_category_id',
-        'original_amount', 'discount_amount', 'waiver_amount', 'fine_amount',
+        'original_amount', 'discount_amount', 'waiver_amount', 'fine_amount', 'full_price',
         'net_amount', 'paid_amount', 'balance', 'status',
         'due_date', 'last_reminded_at', 'notes',
     ];
@@ -25,12 +25,25 @@ class StudentFee extends Model
             'discount_amount' => 'decimal:2',
             'waiver_amount' => 'decimal:2',
             'fine_amount' => 'decimal:2',
+            'full_price' => 'boolean',
             'net_amount' => 'decimal:2',
             'paid_amount' => 'decimal:2',
             'balance' => 'decimal:2',
             'due_date' => 'date',
             'last_reminded_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // A discount or a correction: the agreement on the fee follows. Money
+        // that comes in or goes back is put on the plan by whoever records it.
+        static::updated(function (StudentFee $fee) {
+            if ($fee->wasChanged('net_amount')) {
+                PaymentPlan::where('student_fee_id', $fee->id)->where('status', 'active')->get()
+                    ->each(fn (PaymentPlan $plan) => $plan->fitTo((float) $fee->balance));
+            }
+        });
     }
 
     /**
@@ -144,6 +157,7 @@ class StudentFee extends Model
 
     public function paymentPlan()
     {
-        return $this->hasOne(PaymentPlan::class);
+        // The last one made: a fee whose first plan was cancelled has two.
+        return $this->hasOne(PaymentPlan::class)->latestOfMany();
     }
 }

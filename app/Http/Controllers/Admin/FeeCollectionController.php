@@ -227,7 +227,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
 
         $studentFee->refresh();
 
-        $plan = PaymentPlan::where('student_fee_id', $studentFee->id)->first();
+        $plan = PaymentPlan::where('student_fee_id', $studentFee->id)->where('status', 'active')->first();
 
         // Plan snapshot for the JSON response.
         $planInfo = null;

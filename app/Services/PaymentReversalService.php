@@ -218,7 +218,7 @@ class PaymentReversalService
             if ($share >= (float) $instalment->amount - 0.01) {
                 $instalment->status = 'paid';
             } else {
-                $instalment->status = $share > 0 ? 'partial' : ($instalment->due_date?->isPast() ? 'overdue' : 'pending');
+                $instalment->status = $share > 0 ? 'partial' : 'pending';
                 $instalment->paid_date = null;
             }
 

@@ -45,6 +45,7 @@ class FeeQuickAssignController extends Controller implements HasMiddleware
             'amount' => 'required|numeric|min:1',
             'due_date' => 'nullable|date',
             'notes' => 'nullable|string|max:500',
+            'with_discount' => 'nullable|boolean',
         ]);
 
         // Check if this fee is already assigned
@@ -81,6 +82,8 @@ class FeeQuickAssignController extends Controller implements HasMiddleware
             'fee_category_id' => $validated['fee_category_id'],
             'original_amount' => $validated['amount'],
             'waiver_amount' => 0,
+            // Unticked: a broken window is owed in full by a scholar too.
+            'full_price' => $request->has('with_discount') && ! $request->boolean('with_discount'),
             'paid_amount' => 0,
             'due_date' => $validated['due_date'] ?? null,
             'notes' => $validated['notes'] ?? null,

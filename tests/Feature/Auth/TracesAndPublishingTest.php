@@ -149,7 +149,7 @@ class TracesAndPublishingTest extends TestCase
         $draft = Announcement::sole();
         $this->assertNull($draft->published_at);
         $this->assertStringContainsString('draft', session('success'));
-        $this->get(route('admin.announcements.create'))->assertOk()->assertDontSee('name="publish"', false)->assertSee('data-draft-only', false);
+        $this->get(route('admin.announcements.create'))->assertOk()->assertDontSee('name="publish"', false)->assertSee('data-draft-only', false)->assertSee('Save draft')->assertDontSee('Post Notice');
 
         $this->actingAs($this->owner)->post(route('admin.announcements.toggle', $draft));
         $this->assertNotNull($draft->fresh()->published_at);

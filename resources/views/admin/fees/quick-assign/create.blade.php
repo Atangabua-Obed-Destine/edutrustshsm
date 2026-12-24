@@ -74,6 +74,7 @@
             <input type="hidden" name="amount" value="{{ old('amount') }}">
             <input type="hidden" name="due_date" value="{{ old('due_date') }}">
             <input type="hidden" name="notes" value="{{ old('notes') }}">
+            <input type="hidden" name="with_discount" value="{{ old('with_discount', '1') }}">
             <input type="hidden" name="override" value="1">
             <button type="submit"
                     style="padding: 8px 20px; background: #f59e0b; color: #fff; border: none; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;"
@@ -227,6 +228,16 @@
                            onfocus="this.style.borderColor='#0ea5e9'; this.style.boxShadow='0 0 0 3px rgba(14,165,233,0.1)'"
                            onblur="this.style.borderColor='#d1d5db'; this.style.boxShadow='none'">
                 </div>
+            </div>
+
+            {{-- The pupil's discounts --}}
+            <div style="margin-bottom: 24px;">
+                <input type="hidden" name="with_discount" value="0">
+                <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 0.85rem; color: #374151; cursor: pointer;">
+                    <input type="checkbox" name="with_discount" value="1" @checked(old('with_discount', '1') === '1') style="margin-top: 3px;">
+                    <span>{{ __('Take the pupil\'s discount off this fee too') }}
+                        <span style="display: block; font-size: 0.72rem; color: #64748b;">{{ __('Untick it for damage, a fine or anything a scholar pays in full.') }}</span></span>
+                </label>
             </div>
 
             {{-- Divider --}}

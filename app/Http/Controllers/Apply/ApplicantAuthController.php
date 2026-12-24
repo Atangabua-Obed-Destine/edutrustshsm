@@ -7,7 +7,6 @@ use App\Models\Applicant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
 
 class ApplicantAuthController extends Controller
 {
@@ -33,7 +32,7 @@ class ApplicantAuthController extends Controller
             'last_name'  => ['required', 'string', 'max:100'],
             'email'      => ['required', 'email', 'max:150', 'unique:applicants,email'],
             'phone'      => ['nullable', 'string', 'max:20'],
-            'password'   => ['required', 'confirmed', Password::min(8)],
+            'password'   => ['required', ...\App\Support\Passwords::rules([$request->input('email'), $request->input('phone')])],
         ]);
 
         $applicant = Applicant::create([

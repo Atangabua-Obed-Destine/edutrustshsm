@@ -116,8 +116,8 @@ class PaymentRecorder
             'payment_method' => ['required', 'in:cash,bank_transfer,mtn_momo,orange_money,edutrustpay'],
             'payment_date' => ['required', 'date', 'before_or_equal:today'],
             'transaction_ref' => ['nullable', 'required_unless:payment_method,cash', 'string', 'max:100', function ($attribute, $value, $fail) {
-                if (request('payment_method') !== 'cash' && ! PaymentReference::isOne($value)) {
-                    $fail(__('":typed" is not a reference. Enter the transaction ID in the mobile-money message, or the number on the bank slip.', ['typed' => $value]));
+                if (request('payment_method') !== 'cash' && ($why = PaymentReference::whyNot($value))) {
+                    $fail($why);
                 }
             }],
             'request_key' => ['nullable', 'string', 'max:64'],
@@ -345,10 +345,18 @@ class PaymentRecorder
         if (! $first) {
             return null;
         }
+        // Reversed since: this window cannot answer for it any more.
+        if ($first->verification_status !== 'verified') {
+            throw ValidationException::withMessages(['amount' => __('What was sent from this window was recorded as receipt :r, which has been reversed since. Close the window and open it again to take the payment.', ['r' => $first->receipt_number])]);
+        }
         // Changed before it was pressed again: which of the two is meant is
         // for the cashier to say.
+        $account = in_array($data['payment_method'], Payment::NON_CASH_METHODS, true) ? null : ($data['payment_account_id'] ?? null);
         if (round((float) $first->amount, 2) !== round((float) $data['amount'], 2) || $first->payment_method !== $data['payment_method']
-            || (int) $first->student_enrollment_id !== (int) $data['student_enrollment_id']) {
+            || (int) $first->student_enrollment_id !== (int) $data['student_enrollment_id']
+            || $first->payment_date?->toDateString() !== \Carbon\Carbon::parse($data['payment_date'])->toDateString()
+            || PaymentReference::key($first->transaction_ref) !== PaymentReference::key($data['transaction_ref'] ?? null)
+            || ($account !== null && (int) $first->payment_account_id !== (int) $account)) {
             throw ValidationException::withMessages(['amount' => __('What was sent from this window first is already recorded: receipt :r, :amount for :name. Close the window and look at it before taking another payment.', [
                 'r' => $first->receipt_number, 'amount' => format_amount((float) $first->amount).' FCFA', 'name' => $first->enrollment?->student?->full_name,
             ])]);

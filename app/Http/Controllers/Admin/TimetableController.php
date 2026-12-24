@@ -32,7 +32,8 @@ class TimetableController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('class-schedule.view', ['slots', 'classSchedule', 'getSectionsByForm', 'teacherSchedule']),
+            static::can('class-schedule.view', ['slots', 'classSchedule', 'getSectionsByForm']),
+            static::can('teacher-routine.view|class-schedule.view', ['teacherSchedule']),
             static::can('class-schedule.create', ['storeSlot', 'saveDaySchedule']),
             static::can('class-schedule.edit', ['updateSlot']),
             static::can('class-schedule.delete', ['destroySlot', 'destroyEntry']),

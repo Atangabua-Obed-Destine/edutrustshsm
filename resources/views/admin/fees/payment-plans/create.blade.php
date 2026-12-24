@@ -36,7 +36,7 @@
         <div style="background: #ffffff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; padding: 24px; margin-bottom: 20px;">
             <h3 style="font-size: 0.95rem; font-weight: 600; color: #334155; margin-bottom: 16px;">{{ __('Student & Fee Selection') }}</h3>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
                 {{-- Student --}}
                 <div>
                     <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Student') }} <span style="color: #dc2626;">*</span></label>
@@ -63,23 +63,26 @@
         {{-- Fee Details Card (hidden until fee selected) --}}
         <div id="feeDetailsCard" style="display: none; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; padding: 24px; margin-bottom: 20px;">
             <h3 style="font-size: 0.95rem; font-weight: 600; color: #334155; margin-bottom: 16px;">{{ __('Fee Details') }}</h3>
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px;">
                 <div>
                     <span style="display: block; font-size: 0.75rem; color: #64748b; margin-bottom: 4px;">{{ __('Fee Amount') }}</span>
-                    <span id="feeAmount" style="font-size: 1rem; font-weight: 700; color: #1e293b;">0.00</span>
+                    <span id="feeAmount" style="font-size: 1rem; font-weight: 700; color: #1e293b;">0</span>
                 </div>
                 <div>
                     <span style="display: block; font-size: 0.75rem; color: #64748b; margin-bottom: 4px;">{{ __('Discount') }}</span>
-                    <span id="feeDiscount" style="font-size: 1rem; font-weight: 700; color: #dc2626;">0.00</span>
+                    <span id="feeDiscount" style="font-size: 1rem; font-weight: 700; color: #dc2626;">0</span>
                 </div>
                 <div>
                     <span style="display: block; font-size: 0.75rem; color: #64748b; margin-bottom: 4px;">{{ __('Fine') }}</span>
-                    <span id="feeFine" style="font-size: 1rem; font-weight: 700; color: #f59e0b;">0.00</span>
+                    <span id="feeFine" style="font-size: 1rem; font-weight: 700; color: #b45309;">0</span>
                 </div>
                 <div>
-                    <span style="display: block; font-size: 0.75rem; color: #64748b; margin-bottom: 4px;">{{ __('Total Amount') }}</span>
-                    <span id="feeTotalAmount" style="font-size: 1.1rem; font-weight: 700; color: #059669;">0.00</span>
-                    <span id="feeAlreadyPaid" style="display: none; font-size: 0.75rem; color: #64748b; margin-left: 6px;"></span>
+                    <span style="display: block; font-size: 0.75rem; color: #64748b; margin-bottom: 4px;">{{ __('Already paid') }}</span>
+                    <span id="feeAlreadyPaid" style="font-size: 1rem; font-weight: 700; color: #059669;">0</span>
+                </div>
+                <div>
+                    <span style="display: block; font-size: 0.75rem; color: #64748b; margin-bottom: 4px;">{{ __('Still owed') }}</span>
+                    <span id="feeTotalAmount" style="font-size: 1rem; font-weight: 700; color: #1e293b;">0</span>
                 </div>
             </div>
         </div>
@@ -88,20 +91,10 @@
         <div id="planConfigCard" style="display: none; background: #ffffff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; padding: 24px; margin-bottom: 20px;">
             <h3 style="font-size: 0.95rem; font-weight: 600; color: #334155; margin-bottom: 16px;">{{ __('Plan Configuration') }}</h3>
 
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px;">
+            <div style="display: grid; grid-template-columns: minmax(0, 260px); gap: 16px; margin-bottom: 20px;">
                 <div>
                     <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Number of Instalments') }} <span style="color: #dc2626;">*</span></label>
                     <input type="number" name="number_of_installments" id="numInstallments" min="2" max="24" value="{{ old('number_of_installments', 3) }}"
-                           style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; outline: none; background: #fff;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Late Fee Percentage (%)') }}</label>
-                    <input type="number" name="late_fee_percentage" id="lateFee" min="0" max="100" step="0.01" value="{{ old('late_fee_percentage', 0) }}"
-                           style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; outline: none; background: #fff;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Grace Period (Days)') }}</label>
-                    <input type="number" name="grace_period_days" id="gracePeriod" min="0" max="365" value="{{ old('grace_period_days', 7) }}"
                            style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; outline: none; background: #fff;">
                 </div>
             </div>
@@ -112,8 +105,6 @@
                 {{ __('Generate Schedule') }}
             </button>
         </div>
-
-        <input type="hidden" name="total_amount" id="totalAmountInput" value="0">
 
         {{-- Installment Schedule (hidden until generated) --}}
         <div id="scheduleCard" style="display: none; background: #ffffff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; padding: 24px; margin-bottom: 20px;">
@@ -173,8 +164,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const scheduleCard   = document.getElementById('scheduleCard');
     const generateBtn    = document.getElementById('generateBtn');
     const installmentBody = document.getElementById('installmentBody');
-    const totalAmountInput = document.getElementById('totalAmountInput');
     const baseUrl = @json(url('admin/payment-plans'));
+
+    // Sent back with an error: the agreement as it was typed.
+    let typed = @json($typed);
+    const PLAN_T = {!! json_encode([
+        'owes' => __('Still owed'),
+        'between' => __('Instalments must be between 2 and 24.'),
+        'nothing' => __('Nothing is owed on this fee.'),
+        'over' => __('Over by'),
+        'under' => __('Under by'),
+        'order' => __('Each instalment must be due after the one before it.'),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 
     let selectedFee = null;
     let feesData = [];
@@ -202,16 +203,22 @@ document.addEventListener('DOMContentLoaded', function () {
             feesData = data;
             let html = '<option value="">{{ __("-- Select Fee --") }}</option>';
             data.forEach(f => {
-                html += '<option value="' + f.id + '">' + escapeHtml(f.label) + ' — Balance: ' + numberFormat(f.balance) + ' XAF</option>';
+                html += '<option value="' + f.id + '">' + escapeHtml(f.label) + ' (' + escapeHtml(PLAN_T.owes) + ': ' + numberFormat(f.balance) + ' FCFA)</option>';
             });
             feeSelect.innerHTML = html;
+            if (typed) {
+                feeSelect.value = typed.fee;
+                feeSelect.dispatchEvent(new Event('change'));
+                if (selectedFee && typed.lines.length) showLines(typed.lines);
+                typed = null;
+            }
         })
         .catch(() => {
             feeSelect.innerHTML = '<option value="">{{ __("Error loading fees") }}</option>';
         });
     });
 
-    // Fee changed: show fee details
+    // Fee changed: show what it is made of and what is still owed
     feeSelect.addEventListener('change', function () {
         scheduleCard.style.display = 'none';
         const feeId = parseInt(this.value);
@@ -223,20 +230,12 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        document.getElementById('feeAmount').textContent = numberFormat(selectedFee.net_amount);
-        document.getElementById('feeDiscount').textContent = numberFormat(selectedFee.discount_amount);
-        document.getElementById('feeFine').textContent = '0.00';
+        document.getElementById('feeAmount').textContent = numberFormat(selectedFee.original_amount);
+        document.getElementById('feeDiscount').textContent = numberFormat(selectedFee.discount_amount + selectedFee.waiver_amount);
+        document.getElementById('feeFine').textContent = numberFormat(selectedFee.fine_amount);
+        document.getElementById('feeAlreadyPaid').textContent = numberFormat(selectedFee.paid_amount);
         document.getElementById('feeTotalAmount').textContent = numberFormat(selectedFee.balance);
 
-        const alreadyPaidEl = document.getElementById('feeAlreadyPaid');
-        if (selectedFee.paid_amount > 0) {
-            alreadyPaidEl.textContent = '(Already paid: ' + numberFormat(selectedFee.paid_amount) + ')';
-            alreadyPaidEl.style.display = 'inline';
-        } else {
-            alreadyPaidEl.style.display = 'none';
-        }
-
-        totalAmountInput.value = selectedFee.balance;
         feeDetailsCard.style.display = 'block';
         planConfigCard.style.display = 'block';
     });
@@ -246,37 +245,43 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!selectedFee) return;
 
         const n = parseInt(document.getElementById('numInstallments').value) || 3;
-        if (n < 2 || n > 24) { alert('{{ __("Instalments must be between 2 and 24.") }}'); return; }
+        if (n < 2 || n > 24) { alert(PLAN_T.between); return; }
 
         const totalAmount = parseFloat(selectedFee.balance);
-        if (totalAmount <= 0) { alert('{{ __("No balance to plan.") }}'); return; }
+        if (totalAmount <= 0) { alert(PLAN_T.nothing); return; }
 
-        const perInstallment = Math.floor((totalAmount / n) * 100) / 100;
-        const remainder = Math.round((totalAmount - perInstallment * n) * 100) / 100;
-
-        let html = '';
+        // Amounts a family can count out; the last instalment takes what is left.
+        const each = Math.floor(totalAmount / n / 25) * 25 || Math.floor(totalAmount / n);
         const today = new Date();
+        const lines = [];
         for (let i = 0; i < n; i++) {
-            const amt = (i === n - 1) ? (perInstallment + remainder).toFixed(2) : perInstallment.toFixed(2);
-            const dueDate = new Date(today);
-            dueDate.setMonth(dueDate.getMonth() + i + 1);
-            const dueDateStr = dueDate.toISOString().split('T')[0];
-
-            html += '<tr style="border-bottom: 1px solid #f1f5f9;">';
-            html += '<td style="padding: 10px 14px; text-align: center; font-weight: 600; color: #475569;">' + (i + 1) + '</td>';
-            html += '<td style="padding: 10px 14px;"><input type="number" name="installments[' + i + '][amount]" value="' + amt + '" min="0" step="0.01" class="inst-amount" data-index="' + i + '" style="width: 160px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.85rem; outline: none; background: #fff;"></td>';
-            html += '<td style="padding: 10px 14px;"><input type="date" name="installments[' + i + '][due_date]" value="' + dueDateStr + '" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.85rem; outline: none; background: #fff;"></td>';
-            html += '</tr>';
+            // The same day of each month, or the month's last when it is shorter.
+            const month = new Date(today.getFullYear(), today.getMonth() + i + 1, 1);
+            const last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+            const day = Math.min(today.getDate(), last);
+            lines.push({
+                amount: i === n - 1 ? Math.round((totalAmount - each * (n - 1)) * 100) / 100 : each,
+                due_date: month.getFullYear() + '-' + String(month.getMonth() + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'),
+            });
         }
-        installmentBody.innerHTML = html;
+        showLines(lines);
+    });
+
+    function showLines(lines) {
+        installmentBody.innerHTML = lines.map((line, i) =>
+            '<tr style="border-bottom: 1px solid #f1f5f9;">'
+            + '<td style="padding: 10px 14px; text-align: center; font-weight: 600; color: #475569;">' + (i + 1) + '</td>'
+            + '<td style="padding: 10px 14px;"><input type="number" name="installments[' + i + '][amount]" min="1" step="any" required class="inst-amount" style="width: 160px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.85rem; background: #fff;"></td>'
+            + '<td style="padding: 10px 14px;"><input type="date" name="installments[' + i + '][due_date]" required class="inst-date" style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.85rem; background: #fff;"></td>'
+            + '</tr>').join('');
+        const amounts = document.querySelectorAll('.inst-amount');
+        const dates = document.querySelectorAll('.inst-date');
+        lines.forEach((line, i) => { amounts[i].value = line.amount ?? ''; dates[i].value = line.due_date ?? ''; });
+        [...amounts, ...dates].forEach(input => input.addEventListener('input', recalcTotal));
+        document.getElementById('numInstallments').value = lines.length;
         scheduleCard.style.display = 'block';
         recalcTotal();
-
-        // Listen for amount changes
-        document.querySelectorAll('.inst-amount').forEach(input => {
-            input.addEventListener('input', recalcTotal);
-        });
-    });
+    }
 
     function recalcTotal() {
         let sum = 0;
@@ -287,21 +292,28 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const target = parseFloat(selectedFee.balance);
         const cell = document.getElementById('validationCell');
-        if (Math.abs(sum - target) < 0.02) {
+        const days = [...document.querySelectorAll('.inst-date')].map(input => input.value);
+        const inOrder = days.every((day, i) => i === 0 || !day || day > days[i - 1]);
+        if (Math.abs(sum - target) < 0.02 && inOrder) {
             cell.innerHTML = '<span style="display: inline-flex; align-items: center; gap: 4px; color: #059669; font-size: 0.85rem; font-weight: 600;"><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg> {{ __("Total matches fee amount") }}</span>';
             document.getElementById('submitBtn').disabled = false;
             document.getElementById('submitBtn').style.opacity = '1';
         } else {
-            const diff = (sum - target).toFixed(2);
-            const label = sum > target ? '{{ __("Over by") }} ' + numberFormat(Math.abs(diff)) : '{{ __("Under by") }} ' + numberFormat(Math.abs(diff));
+            const label = escapeHtml(Math.abs(sum - target) < 0.02 ? PLAN_T.order
+                : (sum > target ? PLAN_T.over : PLAN_T.under) + ' ' + numberFormat(Math.abs(sum - target)));
             cell.innerHTML = '<span style="display: inline-flex; align-items: center; gap: 4px; color: #dc2626; font-size: 0.85rem; font-weight: 600;"><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg> ' + label + '</span>';
             document.getElementById('submitBtn').disabled = true;
             document.getElementById('submitBtn').style.opacity = '0.5';
         }
     }
 
+    if (typed) {
+        studentSelect.value = typed.student;
+        studentSelect.dispatchEvent(new Event('change'));
+    }
+
     function numberFormat(num) {
-        return parseFloat(num).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return parseFloat(num).toLocaleString('en', { maximumFractionDigits: 2 });
     }
 
     function escapeHtml(str) {

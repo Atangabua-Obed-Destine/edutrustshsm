@@ -113,13 +113,21 @@ class BillReview
         return max(0, $price - $discount - min((float) $fee->waiver_amount, $price) + ($price > 0 ? (float) $fee->fine_amount : 0));
     }
 
+    /** The smallest coin a family is likely to have. */
+    private const COIN = 25;
+
     /** The old price for the terms before $fromTerm, the new one from there on. */
     public static function share(float $now, float $new, int $fromTerm, Collection $terms): float
     {
         $count = max(1, $terms->count());
         $before = $terms->filter(fn (Term $t) => (int) $t->term_number < $fromTerm)->count();
 
-        return round($now * $before / $count + $new * ($count - $before) / $count);
+        // One price for the whole year needs no rounding, whatever it is.
+        return match (true) {
+            $before === 0 => $new,
+            $before === $count => $now,
+            default => round(($now * $before / $count + $new * ($count - $before) / $count) / self::COIN) * self::COIN,
+        };
     }
 
     /**

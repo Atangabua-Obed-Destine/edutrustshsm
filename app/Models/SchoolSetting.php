@@ -37,6 +37,33 @@ class SchoolSetting extends Model
      */
     public static function current(): ?self
     {
+        // Every page asks a dozen times or more: once per request is enough.
+        // Not in a queue worker, whose one "request" lasts for days.
+        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            return static::read();
+        }
+        $kept = request()->attributes;
+        $key = 'school-setting:'.(BranchContext::isActive() && ! BranchContext::isAllBranches() ? BranchContext::current() : 'any');
+        if (! $kept->has($key)) {
+            $kept->set($key, static::read());
+        }
+
+        return $kept->get($key);
+    }
+
+    protected static function booted(): void
+    {
+        $changed = function () {
+            foreach (request()->attributes->keys() as $key) {
+                str_starts_with($key, 'school-setting:') && request()->attributes->remove($key);
+            }
+        };
+        static::saved($changed);
+        static::deleted($changed);
+    }
+
+    private static function read(): ?self
+    {
         if (BranchContext::isActive() && ! BranchContext::isAllBranches()) {
             $branchId = BranchContext::current();
             if ($branchId) {

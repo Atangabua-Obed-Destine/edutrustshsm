@@ -275,4 +275,29 @@ class AccessTest extends TestCase
             $this->assertSame(200, $this->actingAs($clerk->fresh())->get(route($screen))->status(), $screen);
         }
     }
+
+
+    /** Second review: long enough is not enough. */
+    public function test_a_password_anybody_would_guess_is_refused(): void
+    {
+        $clerk = $this->person('ngwa', ['receptionist']);
+        $clerk->update(['phone' => '677 12 34 56']);
+        $this->actingAs($clerk);
+        foreach (['12345678', 'password', 'Motdepasse', 'azertyuiop', 'aaaaaaaa', 'ngwa@example.test', '677123456', 'TestSchool', 'test-school'] as $weak) {
+            $this->put(route('account.password'), ['current_password' => 'first-password', 'password' => $weak, 'password_confirmation' => $weak])->assertSessionHasErrors('password');
+        }
+        $this->put(route('account.password'), ['current_password' => 'first-password', 'password' => 'mangoes at noon', 'password_confirmation' => 'mangoes at noon'])->assertSessionHasNoErrors();
+    }
+
+    public function test_a_role_of_the_school_changes_branch_like_everybody_else(): void
+    {
+        $other = Branch::create(['code' => 'TWO', 'name' => 'Second campus', 'is_active' => true]);
+        $role = $this->schoolsOwnRole('Secretary', ['student.view']);
+        $clerk = $this->person('clerk', []);
+        $clerk->roles()->sync([$role->id]);
+        $clerk->branches()->attach($other->id);
+
+        $this->actingAs($clerk->fresh())->get(route('admin.students.index'))->assertOk()->assertSee(route('admin.branch-context.switch'));
+        $this->post(route('admin.branch-context.switch'), ['branch' => (string) $other->id])->assertRedirect();
+    }
 }

@@ -30,19 +30,28 @@ class PaymentReference
         return $key === '' ? null : $key;
     }
 
-    /**
-     * Whether what was typed can be a reference at all. "momo", "0000" and a
-     * phone number are what people type to get past the box; the same phone
-     * number would then stop the next payment of the same family.
-     */
     public static function isOne(?string $reference): bool
     {
-        $key = (string) self::key($reference);
+        return self::whyNot($reference) === null;
+    }
 
-        return mb_strlen($key) >= self::SHORTEST
-            && preg_match('/[1-9]/', $key) === 1
-            && preg_match('/^(.)\1+$/u', $key) !== 1
-            && preg_match('/^(?:(?:00)?237)?6\d{8}$/', $key) !== 1;
+    /**
+     * Why what was typed cannot be a reference, or null when it can. "momo",
+     * "0000", the date and a phone number are what people type to get past the
+     * box; the same phone number would then stop the next payment of the same
+     * family.
+     */
+    public static function whyNot(?string $reference): ?string
+    {
+        $key = (string) self::key($reference);
+        $typed = ['typed' => trim((string) $reference)];
+
+        return match (true) {
+            preg_match('/^(?:(?:00)?237)?6\d{8}$/', $key) === 1 => __('":typed" looks like a phone number. Enter the transaction ID in the mobile-money message, or the number on the bank slip.', $typed),
+            preg_match('#^\s*(?:\d{1,2}[/. -]\d{1,2}[/. -]\d{2,4}|\d{4}[/. -]\d{1,2}[/. -]\d{1,2})\s*$#', (string) $reference) === 1 => __('":typed" is a date. Enter the transaction ID in the mobile-money message, or the number on the bank slip.', $typed),
+            mb_strlen($key) < self::SHORTEST, preg_match('/[1-9]/', $key) !== 1, preg_match('/^(.)\1+$/u', $key) === 1 => __('":typed" is not a reference. Enter the transaction ID in the mobile-money message, or the number on the bank slip.', $typed),
+            default => null,
+        };
     }
 
     /**

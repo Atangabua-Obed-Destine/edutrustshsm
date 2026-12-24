@@ -38,6 +38,29 @@ class PaymentPlanInstallment extends Model
         return $this->belongsTo(Payment::class);
     }
 
+    public function scopeUnpaid($query)
+    {
+        return $query->whereIn('status', ['pending', 'partial', 'overdue']);
+    }
+
+    /**
+     * How it stands today. "Overdue" is read from the date, never waited for:
+     * nothing used to set it, so an instalment of October was still "pending"
+     * at Christmas.
+     */
+    public function getStateAttribute(): string
+    {
+        if (in_array($this->status, ['paid', 'cancelled'], true)) {
+            return $this->status;
+        }
+
+        return match (true) {
+            $this->due_date?->copy()->endOfDay()->isPast() => 'overdue',
+            (float) $this->paid_amount > 0 => 'partial',
+            default => 'pending',
+        };
+    }
+
     public function getBalanceAttribute(): float
     {
         return (float) $this->amount - (float) $this->paid_amount;

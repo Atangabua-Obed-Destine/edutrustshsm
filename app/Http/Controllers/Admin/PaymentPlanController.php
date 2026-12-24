@@ -8,7 +8,6 @@ use App\Models\PaymentPlan;
 use App\Models\PaymentPlanInstallment;
 use App\Models\Student;
 use App\Models\StudentFee;
-use App\Services\PaymentRecorder;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -27,7 +26,6 @@ class PaymentPlanController extends Controller implements HasMiddleware
         return [
             static::can('payment-plan.view', ['studentFees']),
             static::can('payment-plan.cancel', ['cancel']),
-            static::can('fee-collection.collect', ['pay']),
         ];
     }
 
@@ -41,7 +39,9 @@ class PaymentPlanController extends Controller implements HasMiddleware
             'installments',
         ]);
 
-        if ($request->filled('status')) {
+        if ($request->status === 'overdue') {
+            $query->overdue();
+        } elseif ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
@@ -95,6 +95,7 @@ class PaymentPlanController extends Controller implements HasMiddleware
             'remaining' => ['label' => __('Remaining'), 'sort' => $remaining,'money' => true, 'value' => fn ($p) => $p->remaining_amount],
             'progress' => ['label' => __('Progress'), 'value' => fn ($p) => $p->progress.'%'],
             'status' => ['label' => __('Status'), 'sort' => 'payment_plans.status', 'value' => fn ($p) => __(ucfirst((string) $p->status))],
+            'overdue' => ['label' => __('Overdue'), 'money' => true, 'value' => fn ($p) => $p->overdue_amount],
             // Newest first, as the list always opened.
             'created' => ['label' => __('Created'), 'sort' => 'payment_plans.created_at', 'value' => fn ($p) => $p->created_at],
         ], default: 'created', defaultDir: 'desc');
@@ -106,7 +107,14 @@ class PaymentPlanController extends Controller implements HasMiddleware
             ->orderBy('first_name')
             ->get(['id', 'student_id', 'first_name', 'last_name', 'other_names']);
 
-        return view('admin.fees.payment-plans.create', compact('students'));
+        // Sent back with an error: the agreement as it was typed.
+        $typed = ($fee = StudentFee::with('enrollment')->find(old('student_fee_id'))) ? [
+            'student' => $fee->enrollment?->student_id,
+            'fee' => $fee->id,
+            'lines' => array_values((array) old('installments')),
+        ] : null;
+
+        return view('admin.fees.payment-plans.create', compact('students', 'typed'));
     }
 
     /**
@@ -134,6 +142,7 @@ class PaymentPlanController extends Controller implements HasMiddleware
                 'original_amount' => (float) $fee->original_amount,
                 'discount_amount' => (float) $fee->discount_amount,
                 'waiver_amount'   => (float) $fee->waiver_amount,
+                'fine_amount'     => (float) $fee->fine_amount,
                 'net_amount'      => (float) $fee->net_amount,
                 'paid_amount'     => (float) $fee->paid_amount,
                 'balance'         => (float) $fee->balance,
@@ -145,44 +154,44 @@ class PaymentPlanController extends Controller implements HasMiddleware
     {
         $request->validate([
             'student_fee_id'          => 'required|exists:student_fees,id',
-            'total_amount'            => 'required|numeric|min:1',
-            'number_of_installments'  => 'required|integer|min:2|max:24',
-            'late_fee_percentage'     => 'nullable|numeric|min:0|max:100',
-            'grace_period_days'       => 'nullable|integer|min:0|max:365',
             'notes'                   => 'nullable|string|max:1000',
-            'installments'            => 'required|array|min:2',
-            'installments.*.amount'   => 'required|numeric|min:0',
+            'installments'            => 'required|array|min:2|max:24',
+            'installments.*.amount'   => 'required|numeric|min:1',
             'installments.*.due_date' => 'required|date',
         ]);
 
         // Verify the fee still qualifies
         $fee = StudentFee::findOrFail($request->student_fee_id);
-        $existingActive = PaymentPlan::where('student_fee_id', $fee->id)
-            ->where('status', 'active')
-            ->exists();
-        if ($existingActive) {
-            return back()->withInput()->withErrors(['student_fee_id' => 'An active payment plan already exists for this fee.']);
+        if (PaymentPlan::where('student_fee_id', $fee->id)->where('status', 'active')->exists()) {
+            return back()->withInput()->withErrors(['student_fee_id' => __('This fee already has a payment plan. Cancel it before making another.')]);
+        }
+        if ((float) $fee->balance <= 0) {
+            return back()->withInput()->withErrors(['student_fee_id' => __('Nothing is owed on this fee.')]);
         }
 
-        // Validate total matches
-        $installmentTotal = collect($request->installments)->sum('amount');
-        if (abs($installmentTotal - $request->total_amount) > 0.01) {
-            return back()->withInput()->withErrors(['installments' => 'Installment amounts must equal the total amount.']);
+        // An agreement is about what is owed, neither more nor less.
+        $lines = collect($request->installments)->values();
+        if (abs($lines->sum('amount') - (float) $fee->balance) > 0.01) {
+            return back()->withInput()->withErrors(['installments' => __('The instalments add up to :sum, and this fee still owes :owed.', [
+                'sum' => format_amount((float) $lines->sum('amount')).' FCFA', 'owed' => format_amount((float) $fee->balance).' FCFA',
+            ])]);
+        }
+        $dates = $lines->map(fn ($line) => \Carbon\Carbon::parse($line['due_date'])->startOfDay());
+        if ($dates->sliding(2)->contains(fn ($pair) => $pair->last()->lte($pair->first()))) {
+            return back()->withInput()->withErrors(['installments' => __('Each instalment must be due after the one before it.')]);
         }
 
-        DB::transaction(function () use ($request, $fee) {
+        DB::transaction(function () use ($request, $fee, $lines) {
             $plan = PaymentPlan::create([
                 'student_fee_id'         => $fee->id,
-                'total_amount'           => $request->total_amount,
-                'number_of_installments' => $request->number_of_installments,
-                'late_fee_percentage'    => $request->late_fee_percentage ?? 0,
-                'grace_period_days'      => $request->grace_period_days ?? 0,
+                'total_amount'           => $fee->balance,
+                'number_of_installments' => $lines->count(),
                 'notes'                  => $request->notes,
                 'status'                 => 'active',
                 'created_by'             => Auth::id(),
             ]);
 
-            foreach ($request->installments as $i => $inst) {
+            foreach ($lines as $i => $inst) {
                 PaymentPlanInstallment::create([
                     'payment_plan_id'    => $plan->id,
                     'installment_number' => $i + 1,
@@ -193,7 +202,7 @@ class PaymentPlanController extends Controller implements HasMiddleware
         });
 
         return redirect()->route('admin.payment-plans.index')
-            ->with('success', 'Payment plan created successfully.');
+            ->with('success', __('The payment plan is made.'));
     }
 
     public function show(PaymentPlan $paymentPlan)
@@ -211,77 +220,19 @@ class PaymentPlanController extends Controller implements HasMiddleware
         return view('admin.fees.payment-plans.show', compact('paymentPlan'));
     }
 
-    /**
-     * Pay a specific instalment.
-     *
-     * There was no way to do this: instalments only advanced as a side effect
-     * of a payment recorded elsewhere, so a parent settling instalment 2 had to
-     * be handled as a general fee payment and hope the allocation landed right.
-     *
-     * The payment is still recorded against the plan's FEE — that is where the
-     * money is owed — and PaymentRecorder advances the instalments from there,
-     * so there is one path and one set of rules.
-     */
-    public function pay(Request $request, PaymentPlan $paymentPlan, PaymentRecorder $recorder)
-    {
-        $validated = $request->validate([
-            'installment_id' => ['required', 'exists:payment_plan_installments,id'],
-        ] + PaymentRecorder::counterRules(), PaymentRecorder::counterMessages());
-
-        if ($paymentPlan->status !== 'active') {
-            return back()->with('error', __('This payment plan is not active.'));
-        }
-
-        $installment = $paymentPlan->installments()->whereKey($validated['installment_id'])->first();
-
-        if (! $installment) {
-            return back()->with('error', __('That instalment does not belong to this plan.'));
-        }
-
-        if (in_array($installment->status, ['paid', 'cancelled'], true)) {
-            return back()->with('error', __('That instalment is already settled or cancelled.'));
-        }
-
-        $fee = $paymentPlan->studentFee;
-
-        if (! $fee) {
-            return back()->with('error', __('The fee behind this plan no longer exists.'));
-        }
-
-        $payment = $recorder->record([
-            'student_enrollment_id' => $fee->student_enrollment_id,
-            'target_fee_id'         => $fee->id,
-            'amount'                => $validated['amount'],
-            'payment_method'        => $validated['payment_method'],
-            'payment_date'          => $validated['payment_date'],
-            'payer_name'            => $validated['payer_name'] ?? null,
-            'payer_phone'           => $validated['payer_phone'] ?? null,
-            'transaction_ref'       => $validated['transaction_ref'] ?? null,
-            'payment_account_id'    => $validated['payment_account_id'] ?? null,
-            'accept_credit'         => $request->boolean('accept_credit'),
-            'reference_checked'     => $request->boolean('reference_checked'),
-            'notes'                 => __('Instalment :n of plan :code', [
-                'n' => $installment->installment_number,
-                'code' => $paymentPlan->id,
-            ]),
-        ]);
-
-        return back()->with('success', __('Instalment paid. Receipt: :r', ['r' => $payment->receipt_number]));
-    }
-
     public function cancel(PaymentPlan $paymentPlan)
     {
         if ($paymentPlan->status !== 'active') {
-            return back()->with('error', 'Only active plans can be cancelled.');
+            return back()->with('error', __('Only an active plan can be cancelled.'));
         }
 
         DB::transaction(function () use ($paymentPlan) {
             $paymentPlan->update(['status' => 'cancelled']);
             $paymentPlan->installments()
-                ->whereIn('status', ['pending', 'overdue'])
+                ->whereIn('status', ['pending', 'partial', 'overdue'])
                 ->update(['status' => 'cancelled']);
         });
 
-        return back()->with('success', 'Payment plan cancelled.');
+        return back()->with('success', __('The payment plan is cancelled. The fee is owed as before.'));
     }
 }

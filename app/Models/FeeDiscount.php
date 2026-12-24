@@ -41,7 +41,8 @@ class FeeDiscount extends Model
      * null when none concerns it. Also for a fee billed after the discount
      * was given: half off all fees is half off the next one too. A sum off
      * "all fees" was given on the fees of that day, and is not given again on
-     * a fee billed later.
+     * a fee billed later. A charge owed in full (full_price) is touched by a
+     * discount on its own category alone.
      *
      * @param  \Illuminate\Support\Collection<int, FeeDiscount>|null  $given  the enrolment's discounts, when already at hand
      */
@@ -50,7 +51,7 @@ class FeeDiscount extends Model
         $given = ($given ?? static::where('student_enrollment_id', $fee->student_enrollment_id)->get())
             ->filter(fn (FeeDiscount $d) => $d->apply_to === 'specific_category'
                 ? (int) $d->fee_category_id === (int) $fee->fee_category_id
-                : $d->discount_type === 'percentage' || ($fee->created_at && $fee->created_at <= $d->created_at));
+                : ! $fee->full_price && ($d->discount_type === 'percentage' || ($fee->created_at && $fee->created_at <= $d->created_at)));
 
         return $given->isEmpty() ? null : min($price, (float) $given->sum(fn (FeeDiscount $d) => $d->amountOn($price)));
     }

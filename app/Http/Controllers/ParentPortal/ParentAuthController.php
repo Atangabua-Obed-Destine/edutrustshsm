@@ -7,7 +7,6 @@ use App\Models\Guardian;
 use App\Support\ParentContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rules\Password;
 
 class ParentAuthController extends Controller
 {
@@ -96,7 +95,7 @@ class ParentAuthController extends Controller
         $validated = $request->validate([
             'token'    => ['required', 'string'],
             'email'    => ['required', 'email', 'max:150'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', ...\App\Support\Passwords::rules([$request->input('email')])],
         ]);
 
         $guardian = Guardian::withoutBranchScope()

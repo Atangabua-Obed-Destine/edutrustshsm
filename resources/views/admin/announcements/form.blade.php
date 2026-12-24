@@ -119,7 +119,7 @@
         <div class="flex items-center justify-end space-x-3">
             <a href="{{ route('admin.announcements.index') }}" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">{{ __('Cancel') }}</a>
             <button type="submit" class="bg-[#1e293b] hover:bg-[#334155] text-white px-6 py-2 rounded-lg text-sm font-medium">
-                {{ $announcement->exists ? __('Save Notice') : __('Post Notice') }}
+                {{ $announcement->exists ? __('Save Notice') : (auth()->user()->can('announcement.publish') ? __('Post Notice') : __('Save draft')) }}
             </button>
         </div>
     </form>

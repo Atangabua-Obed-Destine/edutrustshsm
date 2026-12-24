@@ -130,7 +130,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
         // Refuse it here; the excess has to go back as a credit, which is a
         // deliberate act, not a side effect.
         $targets = StudentFee::where('student_enrollment_id', $validated['student_enrollment_id'])
-            ->when($validated['apply_to'] === 'specific_category', fn ($q) => $q->where('fee_category_id', $validated['fee_category_id']))
+            ->when($validated['apply_to'] === 'specific_category', fn ($q) => $q->where('fee_category_id', $validated['fee_category_id']), fn ($q) => $q->where('full_price', false))
             ->get();
         foreach ($targets as $fee) {
             $cut = (new FeeDiscount($validated))->amountOn((float) $fee->original_amount);
@@ -151,6 +151,8 @@ class FeeDiscountController extends Controller implements HasMiddleware
             $query = StudentFee::where('student_enrollment_id', $validated['student_enrollment_id']);
             if ($validated['apply_to'] === 'specific_category') {
                 $query->where('fee_category_id', $validated['fee_category_id']);
+            } else {
+                $query->where('full_price', false);
             }
 
             foreach ($query->get() as $fee) {

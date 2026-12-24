@@ -40,9 +40,9 @@
                         style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; outline: none; appearance: auto; -webkit-appearance: menulist; background: #fff;">
                     <option value="">{{ __('All Statuses') }}</option>
                     <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>{{ __('Active') }}</option>
+                    <option value="overdue" {{ request('status') == 'overdue' ? 'selected' : '' }}>{{ __('Overdue') }}</option>
                     <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>{{ __('Completed') }}</option>
                     <option value="cancelled" {{ request('status') == 'cancelled' ? 'selected' : '' }}>{{ __('Cancelled') }}</option>
-                    <option value="defaulted" {{ request('status') == 'defaulted' ? 'selected' : '' }}>{{ __('Defaulted') }}</option>
                 </select>
             </div>
 
@@ -102,7 +102,6 @@
                                 'active'    => ['bg' => '#ecfdf5', 'text' => '#065f46', 'dot' => '#10b981'],
                                 'completed' => ['bg' => '#eff6ff', 'text' => '#1e40af', 'dot' => '#3b82f6'],
                                 'cancelled' => ['bg' => '#fef2f2', 'text' => '#991b1b', 'dot' => '#ef4444'],
-                                'defaulted' => ['bg' => '#fff7ed', 'text' => '#9a3412', 'dot' => '#f97316'],
                             ];
                             $sc = $statusColors[$plan->status] ?? $statusColors['active'];
 
@@ -136,8 +135,11 @@
                             <td style="padding: 12px 16px; text-align: center;">
                                 <span style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; background: {{ $sc['bg'] }}; color: {{ $sc['text'] }};">
                                     <span style="width: 6px; height: 6px; border-radius: 50%; background: {{ $sc['dot'] }};"></span>
-                                    {{ ucfirst($plan->status) }}
+                                    {{ __(ucfirst($plan->status)) }}
                                 </span>
+                                @if($plan->overdue_amount > 0)
+                                    <div style="margin-top: 4px; font-size: 0.75rem; font-weight: 600; color: #b91c1c; white-space: nowrap;">{{ __('Overdue') }}: {{ format_amount($plan->overdue_amount) }}</div>
+                                @endif
                             </td>
                             <td style="padding: 12px 16px; text-align: center;">
                                 <div style="display: flex; align-items: center; gap: 6px; justify-content: center;">
@@ -146,7 +148,7 @@
                                        onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='#eff6ff'">
                                         <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                     </a>
-                                    @if($plan->status === 'active')
+                                    @if($plan->status === 'active' && auth()->user()->can('payment-plan.cancel'))
                                         <form method="POST" action="{{ route('admin.payment-plans.cancel', $plan) }}" data-ask="{{ __('Cancel this payment plan?') }}" style="display:inline;">
                                             @csrf
                                             @method('PATCH')

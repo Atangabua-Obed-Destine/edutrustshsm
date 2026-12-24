@@ -227,4 +227,30 @@ class OneCollectionDeskTest extends TestCase
         $sent->update(['status' => 'rejected']);
         $this->find('TS260001')->assertDontSee('data-proof-waiting', false);
     }
+
+
+    /** Second review: what the window sends again after the receipt was reversed, or corrected. */
+    public function test_a_window_does_not_answer_for_a_receipt_that_was_reversed_or_for_a_correction(): void
+    {
+        $cash = ['payment_method' => 'cash', 'request_key' => 'window-1'];
+        $first = $this->pay($this->bihFee, $cash)->assertSuccessful()->json('receipt_number');
+
+        foreach ([['payment_date' => now()->subDay()->toDateString()], ['payment_method' => 'mtn_momo', 'transaction_ref' => '8267433902']] as $corrected) {
+            $this->pay($this->bihFee, $corrected + $cash)->assertJsonValidationErrorFor('amount')->assertSee($first);
+        }
+
+        app(PaymentReversalService::class)->reverse(Payment::sole(), 'Wrong pupil');
+        $this->pay($this->bihFee, $cash)->assertJsonValidationErrorFor('amount')->assertSee('reversed');
+        $this->assertSame(1, Payment::count());
+        $this->pay($this->bihFee, ['request_key' => 'window-2'] + $cash)->assertSuccessful()->assertJson(['already' => false]);
+    }
+
+    public function test_a_date_is_no_reference_and_a_phone_number_is_named_as_one(): void
+    {
+        foreach (['12/12/2026', '12-12-26', '12.12.2026', '2026-12-12'] as $date) {
+            $this->pay($this->bihFee, ['transaction_ref' => $date])->assertJsonValidationErrorFor('transaction_ref')->assertSee('is a date');
+        }
+        $this->pay($this->bihFee, ['transaction_ref' => '677123456'])->assertJsonValidationErrorFor('transaction_ref')->assertSee('looks like a phone number');
+        $this->assertSame(0, Payment::count());
+    }
 }

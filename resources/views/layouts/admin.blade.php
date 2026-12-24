@@ -81,9 +81,11 @@
                 {{-- Everything below is shown by permission. A teacher who also holds
                      another role (bursar, front desk) gets that role's sections after
                      their own; the school-wide academic screens stay with administrators. --}}
+                {{-- The groups are not guarded here: ScreenAccess::openLinks takes out
+                     the links that would refuse this person, then the groups with
+                     nothing left in them. --}}
                 @unless($teachingOnly)
                 <!-- Academic Config -->
-                @if(auth()->user()->canAny(['academic-session.view', 'term.view', 'exam-sequence.view', 'form.view', 'stream.view', 'subject.view', 'class-section.view', 'classroom.view', 'batch.view', 'subject-enrollment.view', 'sequence-enrollment.view']))
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('academic-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                         <span class="flex items-center">
@@ -110,12 +112,10 @@
                         <a href="{{ route('admin.batches.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.batches.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Batches') }}</a>
                     </div>
                 </div>
-                @endif
 
                 @endunless
 
                 <!-- Admissions -->
-                @if(auth()->user()->canAny(['admission.view', 'id-card.view']))
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('admissions-portal-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                         <span class="flex items-center">
@@ -129,10 +129,9 @@
                         <a href="{{ route('admin.admissions.id-cards.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.admissions.id-cards.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('ID Cards') }}</a>
                     </div>
                 </div>
-                @endif
 
                 <!-- Students -->
-                @if(auth()->user()->canAny(['student.view', 'group-enrol.view', 'subject-add-drop.view', 'bulk-upload.view']) && (! $teachingOnly || auth()->user()->can('student.create')))
+                @if(! $teachingOnly || auth()->user()->can('student.create'))
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('admissions-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                         <span class="flex items-center">
@@ -147,7 +146,7 @@
                         @endcan
                         <a href="{{ route('admin.students.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.students.index') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Student List') }}</a>
                         <a href="{{ route('admin.class-list.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.class-list.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Class List') }}</a>
-                        @if(app(\App\Services\OutOfScopeService::class)->hasAny())
+                        @if(auth()->user()->can('student.view') && app(\App\Services\OutOfScopeService::class)->hasAny())
                         <a href="{{ route('admin.students.out-of-scope') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.students.out-of-scope') ? 'text-white bg-white/10' : 'text-amber-300 hover:text-white' }}">{{ __('Outside this level') }}</a>
                         @endif
                         @can('student-exit.view')
@@ -168,7 +167,7 @@
                 @endif
 
                 <!-- Examinations -->
-                @if(! $teachingOnly && auth()->user()->canAny(['exam-schedule.view', 'marks-entry.view', 'exam-publishing.view', 'report-card.view', 'academic-analytics.view', 'class-council.view', 'gce-registration.view']))
+                @if(! $teachingOnly)
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('exams-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                         <span class="flex items-center">
@@ -205,7 +204,6 @@
                 @endif
 
                 <!-- Fees Collection -->
-                @if(auth()->user()->canAny(['fee-collection.view', 'payment-plan.view', 'quick-assign-fee.view', 'assignment-history.view', 'fee-structure.view', 'fee-category.view', 'payment.view', 'fee-discount.view', 'fee-report.view']))
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('fees-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                         <span class="flex items-center">
@@ -237,11 +235,9 @@
                     </div>
                 </div>
 
-                @endif
 
                 @unless($teachingOnly)
                 <!-- Attendance -->
-                @if(auth()->user()->canAny(['attendance.view', 'attendance.mark', 'attendance.report']))
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('attendance-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                         <span class="flex items-center">
@@ -256,7 +252,6 @@
                     </div>
                 </div>
 
-                @endif
 
                 <!-- Boarding -->
                 @if(auth()->user()->canAny(['boarding.view']))
@@ -267,7 +262,6 @@
                 @endif
 
                 <!-- Routines -->
-                @if(auth()->user()->canAny(['class-schedule.view', 'teacher-routine.view']))
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('routines-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                         <span class="flex items-center">
@@ -286,7 +280,6 @@
                     </div>
                 </div>
 
-                @endif
 
                 <!-- Promotion -->
                 @if(auth()->user()->canAny(['promotion.view']))
@@ -304,7 +297,6 @@
                 </a>
                 @endcan
 
-                @if(auth()->user()->canAny(['staff.view', 'role-and-permission.view']))
                 <!-- User Accounts -->
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('user-accounts-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
@@ -334,7 +326,7 @@
                         @can('parent-portal.merge')
                         <a href="{{ route('admin.parent-portal.duplicates') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.parent-portal.duplicates') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Duplicate Parents') }}</a>
                         @endcan
-                        @php($pendingPayments = \App\Models\ParentPaymentSubmission::where('status', 'pending')->count())
+                        @php($pendingPayments = auth()->user()->can('parent-payment.view') ? \App\Models\ParentPaymentSubmission::where('status', 'pending')->count() : 0)
                         <a href="{{ route('admin.parent-payments.index') }}" class="flex items-center justify-between px-3 py-2 rounded text-sm {{ request()->routeIs('admin.parent-payments.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">
                             <span>{{ __('Payment Submissions') }}</span>
                             @if($pendingPayments > 0)
@@ -350,12 +342,10 @@
                         @endcan
                     </div>
                 </div>
-                @endif
 
                 @endunless
 
                 <!-- Income & Expense -->
-                @if(auth()->user()->canAny(['daybook.view', 'income.view', 'expense.view', 'outcome.view', 'payment-account.view', 'fund-transfer.view', 'budget.view', 'chart-of-accounts.view', 'journal-entry.view', 'general-ledger.view', 'payroll.view']))
             <div class="sidebar-group">
                 <button onclick="toggleSubmenu('accounts-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
                     <span class="flex items-center">
@@ -434,6 +424,11 @@
                         @can('supplier-bill.view')
                         <a href="{{ route('admin.supplier-bills.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.supplier-bills.*', 'admin.supplier-payments.*', 'admin.suppliers.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Supplier Bills') }}</a>
                         @endcan
+                        {{-- Suppliers, leave types and tax brackets are opened from another
+                             screen; whoever may not open that one gets the link here. --}}
+                        @if(auth()->user()->can('supplier.view') && ! auth()->user()->can('supplier-bill.view'))
+                        <a href="{{ route('admin.suppliers.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.suppliers.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Suppliers') }}</a>
+                        @endif
                         @can('bank-reconciliation.view')
                         <a href="{{ route('admin.bank-reconciliations.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.bank-reconciliations.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Bank Reconciliation') }}</a>
                         @endcan
@@ -469,6 +464,9 @@
                         @can('staff-leave.view')
                         <a href="{{ route('admin.leaves.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.leaves.*') || request()->routeIs('admin.leave-types.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff Leave') }}</a>
                         @endcan
+                        @if(auth()->user()->can('leave-type.view') && ! auth()->user()->can('staff-leave.view'))
+                        <a href="{{ route('admin.leave-types.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.leave-types.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Leave Types') }}</a>
+                        @endif
                         @can('staff-attendance.view')
                         <a href="{{ route('admin.staff-attendance.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff-attendance.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff Attendance') }}</a>
                         @endcan
@@ -489,12 +487,14 @@
                         <a href="{{ route('admin.deduction-types.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.deduction-types.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Deduction Type') }}</a>
                         <a href="{{ route('admin.tax-groups.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.tax-groups.*', 'admin.tax-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Tax Groups') }}</a>
                         <a href="{{ route('admin.tax-report.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.tax-report.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Tax Distribution Report') }}</a>
+                        @if(auth()->user()->can('tax-setting.view') && ! auth()->user()->can('tax-group.view'))
+                        <a href="{{ route('admin.tax-settings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.tax-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Tax Settings / Brackets') }}</a>
+                        @endif
                         @can('tax-remittance.view')
                         <a href="{{ route('admin.tax-remittances.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.tax-remittances.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Tax Remittances') }}</a>
                         @endcan
                     </div>
                 </div>
-                @endif
 
                 {{-- Every member of staff: their own paid payslips, when the school allows it. --}}
                 @if(setting('payroll.staff_payslips_enabled', false))
@@ -506,7 +506,6 @@
             </nav>
 
             <!-- System Settings -->
-            @if(auth()->user()->canAny(['school-settings.view', 'branch.view', 'parent-portal.view', 'pta.view', 'announcement.view', 'event.view', 'edutrustpay-reporting.view']))
             <div class="px-3 pb-2">
                 <div class="sidebar-group">
                     <button onclick="toggleSubmenu('system-settings-menu')" class="sidebar-link w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5">
@@ -541,19 +540,19 @@
                     </div>
                 </div>
             </div>
-            @endif
 
             <!-- User Info at bottom -->
             <div class="border-t border-slate-600 px-4 py-3">
-                <div class="flex items-center">
+                <a href="{{ route('account.show') }}" class="flex items-center rounded-lg hover:bg-white/5" title="{{ __('My account') }}">
                     <div class="w-8 h-8 rounded-full bg-slate-500 flex items-center justify-center text-sm font-bold">
                         {{ strtoupper(substr(auth()->user()->first_name, 0, 1)) }}{{ strtoupper(substr(auth()->user()->last_name, 0, 1)) }}
                     </div>
                     <div class="ml-3 flex-1 min-w-0">
                         <p class="text-sm font-medium truncate">{{ auth()->user()->full_name }}</p>
                         <p class="text-xs text-gray-400">{{ collect(auth()->user()->roleNames())->map(fn ($r) => __(\Illuminate\Support\Str::headline($r)))->join(' · ') }}</p>
+                        <p class="text-xs text-gray-300 underline underline-offset-2">{{ __('My account') }}</p>
                     </div>
-                </div>
+                </a>
             </div>
             <?php echo \App\Support\ScreenAccess::openLinks(ob_get_clean(), auth()->user()); ?>
         </aside>
@@ -591,7 +590,7 @@
                             <label for="global-pupil-search" class="sr-only">{{ __('Find a pupil') }}</label>
                             <input id="global-pupil-search" type="search" name="search" value="{{ request()->routeIs('admin.students.index') ? request('search') : '' }}"
                                    placeholder="{{ __('Find a pupil — name or matricule') }}"
-                                   class="w-56 lg:w-72 text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-teal-400 focus:border-teal-400 outline-none">
+                                   style="width: clamp(10rem, 21vw, 18rem)" class="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-teal-400 focus:border-teal-400 outline-none">
                         </form>
                         @endcan
 
@@ -644,8 +643,6 @@
                             <a href="{{ route('lang.switch', 'fr') }}"
                                class="px-2 py-1 {{ app()->getLocale() === 'fr' ? 'bg-slate-800 text-white' : 'text-gray-600 hover:bg-gray-100' }}">FR</a>
                         </div>
-
-                        <a href="{{ route('account.show') }}" class="text-sm text-gray-600 hover:text-blue-600 transition p-1" title="{{ auth()->user()->full_name }}">{{ __('My account') }}</a>
 
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
