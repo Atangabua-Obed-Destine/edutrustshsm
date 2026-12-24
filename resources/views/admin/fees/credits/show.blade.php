@@ -113,9 +113,13 @@
                 @if($refund->status === 'requested')
                 @can('student-credit.approve-refund')
                 <div class="flex flex-wrap gap-2">
+                    @if((int) $refund->requested_by === (int) auth()->id() && ! auth()->user()->isAdmin())
+                    <p class="text-sm text-amber-800">{{ __('You asked for this refund: someone else approves it.') }}</p>
+                    @else
                     <form method="POST" action="{{ route('admin.student-credits.refunds.approve', $refund) }}">@csrf
                         <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm">{{ __('Approve') }}</button>
                     </form>
+                    @endif
                     <form method="POST" action="{{ route('admin.student-credits.refunds.reject', $refund) }}" class="flex gap-2" data-ask="{{ __('Reject this refund request?') }}">@csrf
                         <input type="text" name="rejection_reason" required minlength="5" maxlength="500" placeholder="{{ __('Why is it rejected?') }}"
                                class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">

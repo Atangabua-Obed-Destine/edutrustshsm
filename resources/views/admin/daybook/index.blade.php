@@ -8,7 +8,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h3 class="text-lg font-semibold text-gray-700">{{ __('Cash Book') }}</h3>
-            <p class="text-sm text-gray-500">{{ __('Every franc in and out, in date order, from the fees, incomes, expenses and salaries already recorded. Nothing here is typed twice.') }}</p>
+            <p class="text-sm text-gray-500">{{ __('Every franc in and out, in date order, from what is already recorded: fees, incomes, expenses, salaries, suppliers paid, advances to staff, and what was deposited or withdrawn. Nothing here is typed twice. Transfers between the school\'s own accounts are left out: nothing came in or went out.') }}</p>
         </div>
         <div class="flex items-center gap-2 text-sm">
             <a href="{{ route('admin.daybook.analysis', ['month' => $month->format('Y-m')]) }}" class="border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg">{{ __('Trends & Analysis') }}</a>
@@ -41,6 +41,15 @@
             <p class="flex-1">{{ trans_choice('{1} :count entry worth :amount has no budget line. It happened and the book has it, but the Income & Expenditure sheet cannot report it.|[2,*] :count entries worth :amount have no budget line. They happened and the book has them, but the Income & Expenditure sheet cannot report them.', $book['unanalysed']['count'], ['count' => $book['unanalysed']['count'], 'amount' => format_amount($book['unanalysed']['amount'])]) }}</p>
             @can('budget-line.edit')
                 <a href="{{ route('admin.budget-line.index') }}" class="font-medium underline underline-offset-2 whitespace-nowrap">{{ __('Point the categories at lines') }}</a>
+            @endcan
+        </div>
+    @endif
+
+    @if($book['unlinked']['count'] > 0)
+        <div class="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-blue-800 flex flex-col sm:flex-row sm:items-center gap-3">
+            <p class="flex-1">{{ trans_choice('{1} :count entry worth :amount names no cash box or bank. It is in this book, and no account balance moved with it.|[2,*] :count entries worth :amount name no cash box or bank. They are in this book, and no account balance moved with them.', $book['unlinked']['count'], ['count' => $book['unlinked']['count'], 'amount' => format_amount($book['unlinked']['amount'])]) }}</p>
+            @can('payment-account-report.view')
+                <a href="{{ route('admin.payment-account-report.unlinked') }}" class="font-medium underline underline-offset-2 whitespace-nowrap">{{ __('Say which account') }}</a>
             @endcan
         </div>
     @endif
@@ -85,7 +94,7 @@
                     <tr class="bg-gray-50/60 text-gray-500 italic">
                         <td class="px-4 py-2">{{ $month->copy()->startOfMonth()->format('d/m/Y') }}</td>
                         <td class="px-4 py-2"></td>
-                        <td class="px-4 py-2" colspan="4">{{ __('Balance brought forward') }}</td>
+                        <td class="px-4 py-2" colspan="5">{{ __('Balance brought forward') }}</td>
                         <td class="px-4 py-2 text-right font-medium {{ $book['brought_forward'] < 0 ? 'text-red-700' : '' }}">{{ format_amount($book['brought_forward']) }}</td>
                     </tr>
                     @forelse($book['rows'] as $row)
@@ -110,13 +119,13 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-10 text-center text-gray-500">{{ __('No money moved this month.') }}</td>
+                        <td colspan="8" class="px-4 py-10 text-center text-gray-500">{{ __('No money moved this month.') }}</td>
                     </tr>
                     @endforelse
                 </tbody>
                 <tfoot class="bg-gray-50 border-t border-gray-200 font-semibold">
                     <tr>
-                        <td colspan="4" class="px-4 py-3 text-gray-700">{{ __('Totals for :month', ['month' => $month->translatedFormat('F Y')]) }}</td>
+                        <td colspan="5" class="px-4 py-3 text-gray-700">{{ __('Totals for :month', ['month' => $month->translatedFormat('F Y')]) }}</td>
                         <td class="px-4 py-3 text-right text-emerald-700">{{ format_amount($book['total_in']) }}</td>
                         <td class="px-4 py-3 text-right text-red-700">{{ format_amount($book['total_out']) }}</td>
                         <td class="px-4 py-3 text-right {{ $book['closing'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ format_amount($book['closing']) }}</td>

@@ -19,7 +19,7 @@ class ParentFeesController extends Controller
 
         if ($enrollment) {
             $fees = StudentFee::owedOn($enrollment)
-                ->with(['feeCategory', 'enrollment.academicSession'])
+                ->with(['feeCategory', 'enrollment.academicSession', 'paymentPlan.installments'])
                 ->orderBy('id')
                 ->get();
 

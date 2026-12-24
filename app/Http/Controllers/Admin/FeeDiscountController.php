@@ -122,7 +122,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
         ]);
 
         if ($validated['discount_type'] === 'percentage' && $validated['value'] > 100) {
-            return back()->withInput()->withErrors(['value' => 'Percentage discount cannot exceed 100%.']);
+            return back()->withInput()->withErrors(['value' => __('Percentage discount cannot exceed 100%.')]);
         }
 
         // A discount that would bring a fee below what has already been paid
@@ -132,6 +132,15 @@ class FeeDiscountController extends Controller implements HasMiddleware
         $targets = StudentFee::where('student_enrollment_id', $validated['student_enrollment_id'])
             ->when($validated['apply_to'] === 'specific_category', fn ($q) => $q->where('fee_category_id', $validated['fee_category_id']), fn ($q) => $q->where('full_price', false))
             ->get();
+        // One sum off the whole bill is one sum, not that much off every fee.
+        $shares = null;
+        if ($validated['discount_type'] === 'fixed' && $validated['apply_to'] === 'all_fees') {
+            [$shares, $over] = FeeDiscount::shareOut(round((float) $validated['value'], 0), $targets->load('feeCategory'));
+            if ($over > 0) {
+                return back()->withInput()->with('error', __('This pupil has :left left to pay, less than the discount. Give a smaller sum; what was already paid can be given back as a refund.', ['left' => format_amount(round((float) $validated['value'], 0) - $over).' FCFA']));
+            }
+            $targets = collect();
+        }
         foreach ($targets as $fee) {
             $cut = (new FeeDiscount($validated))->amountOn((float) $fee->original_amount);
             if ((float) $fee->net_amount - $cut < (float) $fee->paid_amount - 0.5) {
@@ -142,9 +151,9 @@ class FeeDiscountController extends Controller implements HasMiddleware
             }
         }
 
-        DB::transaction(function () use ($validated) {
+        $given = DB::transaction(function () use ($validated, $shares) {
             $discount = FeeDiscount::create(array_merge($validated, [
-                'approved_by' => auth()->id(),
+                'approved_by' => auth()->id(), 'shares' => $shares,
             ]));
 
             // Apply discount to student fees
@@ -155,16 +164,22 @@ class FeeDiscountController extends Controller implements HasMiddleware
                 $query->where('full_price', false);
             }
 
-            foreach ($query->get() as $fee) {
-                $discountAmount = (new FeeDiscount($validated))->amountOn((float) $fee->original_amount);
-
-                $fee->discount_amount = $fee->discount_amount + $discountAmount;
+            $given = [];
+            foreach ($query->with('feeCategory')->get() as $fee) {
+                $off = $shares === null ? $discount->amountOn((float) $fee->original_amount) : ($shares[$fee->id] ?? 0);
+                if ($off <= 0) {
+                    continue;
+                }
+                $fee->discount_amount = $fee->discount_amount + $off;
                 $fee->recalculate()->save();
+                $given[] = __(':amount off :fee', ['amount' => format_amount($off), 'fee' => $fee->feeCategory?->name]);
             }
+
+            return $given;
         });
 
         return redirect()->route('admin.fee-discounts.index')
-            ->with('success', 'Discount applied successfully.');
+            ->with('success', __('Discount applied successfully.').($given ? ' '.implode(', ', $given).'.' : ''));
     }
 
     public function destroy(FeeDiscount $feeDiscount)

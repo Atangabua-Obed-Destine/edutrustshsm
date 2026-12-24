@@ -219,8 +219,11 @@ class PastYearRecorder
         $default = $categories->firstWhere('is_tuition', true) ?? $categories->first();
         $saved = 0;
         $errors = [];
+        // What the file says of one fee, line after line: a school that owes
+        // its arrears term by term writes several.
+        $inFile = [];
 
-        DB::transaction(function () use ($year, $headers, $rows, $categories, $default, &$saved, &$errors) {
+        DB::transaction(function () use ($year, $headers, $rows, $categories, $default, &$saved, &$errors, &$inFile) {
             foreach ($rows as $line => $row) {
                 $r = SchoolCsv::combine($headers, $row);
                 if (implode('', $r) === '') {
@@ -254,6 +257,12 @@ class PastYearRecorder
                     continue;
                 }
 
+                $key = $enrollment->id.'|'.$category->id;
+                $inFile[$key]['lines'][] = $line;
+                $inFile[$key]['name'] = $student->full_name;
+                $inFile[$key]['fee'] = $category->name;
+                $amount = $inFile[$key]['total'] = ($inFile[$key]['total'] ?? 0) + $amount;
+
                 $fee->fill([
                     'branch_id' => $student->branch_id,
                     'original_amount' => $amount, 'discount_amount' => 0, 'waiver_amount' => 0, 'fine_amount' => 0,
@@ -261,9 +270,17 @@ class PastYearRecorder
                     'notes' => __('Unpaid at the switch, from the :year books', ['year' => $year->name]),
                 ]);
                 $fee->recalculate()->save();
-                $saved++;
+                $saved += count($inFile[$key]['lines']) === 1 ? 1 : 0;
             }
         });
+
+        foreach ($inFile as $entry) {
+            if (count($entry['lines']) > 1) {
+                $errors[] = __('Lines :lines (:name): added together, :total owed on :fee. If one of them is a repeat, take it out and send the file again.', [
+                    'lines' => implode(', ', $entry['lines']), 'name' => $entry['name'], 'total' => number_format($entry['total']), 'fee' => $entry['fee'],
+                ]);
+            }
+        }
 
         if ($saved > 0) {
             AuditLog::log('past_year_arrears_imported', AcademicSession::class, $year->id, null, ['saved' => $saved]);

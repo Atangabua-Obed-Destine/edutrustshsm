@@ -85,7 +85,7 @@
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse($fees as $fee)
-                @php $overdue = $fee->due_date && $fee->due_date->isPast(); @endphp
+                @php $overdue = $fee->due_date && $fee->due_date->lt(today()); @endphp
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3">
                         <div class="font-medium text-gray-800">{{ $fee->enrollment?->student?->full_name }}</div>

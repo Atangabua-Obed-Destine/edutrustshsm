@@ -252,7 +252,7 @@
                             default => ucfirst($fee->status),
                         };
                         $hasDueDate = $fee->due_date !== null;
-                        $isOverdue = $hasDueDate && $fee->due_date->isPast() && in_array($fee->status, ['unpaid', 'partial']);
+                        $isOverdue = $hasDueDate && $fee->due_date->lt(today()) && in_array($fee->status, ['unpaid', 'partial']);
                     @endphp
                     <tr class="history-row" style="border-top: 1px solid #f1f5f9;"
                         data-search="{{ strtolower(($student->student_id ?? '') . ' ' . ($student->full_name ?? '') . ' ' . ($fee->feeCategory->name ?? '') . ' ' . ($classSection->name ?? '')) }}"

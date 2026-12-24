@@ -300,6 +300,7 @@ class StudentEnrollment extends Model
                 'original_amount'       => $structure->amount,
                 'waiver_amount'         => 0,
                 'paid_amount'           => 0,
+                'instalments'           => \App\Support\FeeCalendar::from($structure->instalments, $this),
                 'notes'                 => 'Auto-assigned from fee structure',
             ]);
             // The discounts the pupil already holds.

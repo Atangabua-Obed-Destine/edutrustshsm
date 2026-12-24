@@ -317,6 +317,7 @@
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 600; color: {{ $balanceVal > 0 ? '#dc2626' : ($balanceVal < 0 ? '#0369a1' : '#16a34a') }};">
                             {{ format_amount($fee->balance) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
+                            @include('partials.fee-days', ['fee' => $fee, 'first' => true])
                         </td>
                         <td style="padding: 12px 14px; text-align: center;">
                             <span style="display: inline-block; padding: 3px 12px; font-size: 0.72rem; font-weight: 600; border-radius: 9999px; background: {{ $sc['bg'] }}; color: {{ $sc['text'] }}; border: 1px solid {{ $sc['border'] }};">

@@ -175,7 +175,7 @@ class PaymentController extends Controller implements HasMiddleware
         $enrollment = $student->payingEnrollment()?->load('classSection.form');
 
         $fees = $enrollment
-            ? StudentFee::with('feeCategory')->where('student_enrollment_id', $enrollment->id)->get()
+            ? StudentFee::with(['feeCategory', 'paymentPlan.installments'])->where('student_enrollment_id', $enrollment->id)->get()
             : collect();
 
         // Every receipt of the school year, whichever term it was taken in (U9).
@@ -192,7 +192,7 @@ class PaymentController extends Controller implements HasMiddleware
         $totalBalance = $fees->sum('balance');
 
         // Last year's unpaid fees are still owed after promotion.
-        $arrears = StudentFee::with(['feeCategory', 'enrollment.academicSession'])
+        $arrears = StudentFee::with(['feeCategory', 'enrollment.academicSession', 'paymentPlan.installments'])
             ->arrearsOf($student->id, $enrollment?->academic_session_id)
             ->get();
         $totalArrears = (float) $arrears->sum('balance');

@@ -10,7 +10,7 @@ class RolesAndPermissionsSeeder extends Seeder
 {
     /**
      * What the accountant prepares but the admin authorises (paxhitestbed
-     * parity); kept in step with migration 2026_11_25_400000.
+     * parity); kept in step with migrations 2026_11_25_400000 and 2026_12_24_200000.
      */
     public const SECOND_PAIR_OF_EYES = [
         'payroll.approve',
@@ -19,6 +19,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'bank-reconciliation.complete',
         'fiscal-year.close', 'fiscal-year.delete',
         'tax-remittance.void',
+        'student-credit.approve-refund',
     ];
 
     public function run(): void

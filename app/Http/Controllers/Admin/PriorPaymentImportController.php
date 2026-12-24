@@ -96,6 +96,7 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
         $total = 0.0;
         $skipped = [];
         $errors = [];
+        $seen = [];
         $lineNum = null;
 
         DB::beginTransaction();
@@ -127,8 +128,12 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
                     $problems[] = __('amount ":value" is not a number of francs', ['value' => $get('amount')]);
                 }
 
-                $date = $get('date') !== '' ? SchoolCsv::date($get('date')) : now();
-                if (! $date || $date->isFuture()) {
+                // Never taken for today: the same line sent again tomorrow, in a
+                // corrected file, would be a second payment.
+                $date = SchoolCsv::date($get('date'));
+                if ($get('date') === '') {
+                    $problems[] = __('the date is missing').' ('.__('write the day it was paid, DD/MM/YYYY; if nobody knows it, the first day of the school year').')';
+                } elseif (! $date || $date->isFuture()) {
                     $problems[] = __('date ":value" is not a past date (use DD/MM/YYYY)', ['value' => $get('date')]);
                 }
 
@@ -151,6 +156,15 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
                 // The same old receipt (or the same amount on the same day)
                 // must not be recorded twice when the file is sent again.
                 $oldReceipt = $get('old_receipt');
+                $same = $student->id.'|'.($oldReceipt !== '' ? 'r'.$oldReceipt : $amount.'|'.$date->toDateString());
+                if (isset($seen[$same])) {
+                    $errors[] = __('Line :line (:name): :problems', ['line' => $lineNum, 'name' => $name, 'problems' => $oldReceipt !== ''
+                        ? __('the same old receipt as line :line', ['line' => $seen[$same]])
+                        : __('the same amount on the same day as line :line', ['line' => $seen[$same]]).'. '.__('If it is a second payment, write its old receipt number')]);
+                    continue;
+                }
+                $seen[$same] = $lineNum;
+
                 $already = Payment::where('payment_method', 'prior_system')->where('verification_status', 'verified')
                     ->whereHas('enrollment', fn ($q) => $q->where('student_id', $student->id)->where('academic_session_id', $session->id))
                     ->when($oldReceipt !== '',

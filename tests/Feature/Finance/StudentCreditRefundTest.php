@@ -457,4 +457,46 @@ class StudentCreditRefundTest extends TestCase
     {
         $this->get(route('admin.account-mappings.index'))->assertSuccessful()->assertSee('credit_refund', false);
     }
+
+    public function test_whoever_asks_for_a_refund_does_not_approve_it(): void
+    {
+        $credit = $this->credit();
+        $role = \App\Models\Role::create(['name' => 'bursar', 'display_name' => 'Bursar']);
+        $role->permissions()->sync(collect(['student-credit.view', 'student-credit.request-refund', 'student-credit.approve-refund', 'student-credit.process-refund'])
+            ->map(fn ($name) => \App\Models\Permission::firstOrCreate(['name' => $name], ['display_name' => $name, 'group_name' => 'Student Credit'])->id));
+        $bursar = fn (string $email) => tap(User::create(['first_name' => 'Bo', 'last_name' => 'Bursar', 'email' => $email, 'password' => 'password', 'role' => 'bursar', 'is_active' => true]),
+            fn ($user) => $user->branches()->attach($this->branch->id, ['is_default' => true]));
+        [$asks, $other] = [$bursar('one@example.test'), $bursar('two@example.test')];
+
+        $this->actingAs($asks);
+        $refund = $this->refunds()->request($credit, 3000, 'The family moved away');
+        $this->post(route('admin.student-credits.refunds.approve', $refund))->assertSessionHas('error');
+        $this->assertSame('requested', $refund->fresh()->status);
+
+        $this->actingAs($other);
+        $this->post(route('admin.student-credits.refunds.approve', $refund))->assertSessionHas('success');
+        $this->assertSame('approved', $refund->fresh()->status);
+
+        // The bursar who asked hands out the money: two people were in it.
+        $this->actingAs($asks);
+        $this->post(route('admin.student-credits.refunds.process', $refund), ['method' => 'cash', 'reviewed' => 1])->assertSessionHas('success');
+        $this->assertSame('processed', $refund->fresh()->status);
+    }
+
+    public function test_a_head_who_runs_the_school_alone_may_do_it_and_it_is_marked(): void
+    {
+        $refund = $this->refunds()->approve($this->refunds()->request($this->credit(), 3000, 'The family moved away'));
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'approved_own_refund', 'model_id' => $refund->id]);
+    }
+
+    public function test_the_accountant_prepares_refunds_and_the_admin_approves_them(): void
+    {
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $names = fn (string $role) => \App\Models\Role::where('name', $role)->sole()->permissions()->pluck('name');
+
+        $this->assertTrue($names('accountant')->contains('student-credit.request-refund'));
+        $this->assertFalse($names('accountant')->contains('student-credit.approve-refund'));
+        $this->assertTrue($names('admin')->contains('student-credit.approve-refund'));
+    }
 }

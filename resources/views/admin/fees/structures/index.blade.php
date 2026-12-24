@@ -139,6 +139,10 @@
                                             <span style="display: inline-block; padding: 1px 7px; font-size: 0.63rem; font-weight: 600; border-radius: 9999px; background: #fefce8; color: #ca8a04; border: 1px solid #fef08a;">{{ __('Boarding') }}</span>
                                         @endif
                                     </div>
+                                    <div style="font-size: 0.75rem; color: #64748b; margin-top: 4px;">{{ $item->instalments ? \App\Support\FeeCalendar::inWords($item->instalments) : __('No day to pay by: never late') }}</div>
+                                    @if($n = $otherPrice[$item->id] ?? 0)
+                                        <a href="{{ route('admin.fee-structures.edit', $item) }}" style="font-size: 0.75rem; font-weight: 600; color: #b45309; text-decoration: underline;">{{ trans_choice('{1} :count pupil is billed another price|[2,*] :count pupils are billed another price', $n, ['count' => $n]) }}</a>
+                                    @endif
                                 </div>
                             </div>
                         </td>

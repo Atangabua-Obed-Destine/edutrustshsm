@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Payroll;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
+use App\Models\StaffLoan;
 use App\Services\PaymentAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -91,19 +92,23 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
         return view('admin.payment-account.reports.cashflow', compact('accounts', 'transactions', 'summary', 'list'));
     }
 
-    /** Single-account statement for a date range. */
+    /**
+     * Single-account statement for a date range: what the account held the
+     * day before, every line by its own date, and what it held on the last
+     * day, so that opening, in and out always make the closing.
+     */
     public function statement(Request $request, PaymentAccount $payment_account)
     {
-        $from = $request->input('date_from', now()->startOfMonth()->toDateString());
-        $to = $request->input('date_to', now()->toDateString());
+        $request->validate(['date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from']]);
+        $from = $request->input('date_from') ?: now()->startOfMonth()->toDateString();
+        $to = $request->input('date_to') ?: now()->toDateString();
 
-        $opening = PaymentAccountTransaction::where('payment_account_id', $payment_account->id)
-            ->whereDate('transaction_date', '<', $from)
-            ->orderByDesc('transaction_date')->orderByDesc('id')
-            ->value('balance_after') ?? $payment_account->opening_balance;
+        // Back from what it holds now, so the statement up to today always ends
+        // on the balance every other screen shows.
+        $since = PaymentAccountTransaction::where('payment_account_id', $payment_account->id)->whereDate('transaction_date', '>=', $from);
+        $opening = bcsub((string) $payment_account->current_balance, PaymentAccountTransaction::net(clone $since), 2);
 
-        $transactions = PaymentAccountTransaction::where('payment_account_id', $payment_account->id)
-            ->whereBetween('transaction_date', [$from, $to])
+        $transactions = $since->whereDate('transaction_date', '<=', $to)
             ->orderBy('transaction_date')->orderBy('id')
             ->get();
 
@@ -114,7 +119,7 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
             'account' => $payment_account,
             'transactions' => $transactions,
             'opening' => $opening,
-            'closing' => $payment_account->current_balance,
+            'closing' => bcadd($opening, bcsub((string) $periodCredit, (string) $periodDebit, 2), 2),
             'periodCredit' => $periodCredit,
             'periodDebit' => $periodDebit,
             'from' => $from,
@@ -129,7 +134,7 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
         $to = $request->input('date_to', now()->toDateString());
 
         $rows = PaymentAccount::with('accountType')->orderBy('title')->get()->map(function ($acc) use ($from, $to) {
-            $txns = $acc->transactions()->whereBetween('transaction_date', [$from, $to])->get();
+            $txns = $acc->transactions()->whereDate('transaction_date', '>=', $from)->whereDate('transaction_date', '<=', $to)->get();
             $credit = $txns->where('transaction_type', 'credit')->sum('amount');
             $debit = $txns->where('transaction_type', 'debit')->sum('amount');
             return (object) [
@@ -171,11 +176,16 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
             ->whereNull('payment_account_id')->with('user')->get()
             ->map(fn ($r) => $this->row(
                 PaymentAccountTransaction::REF_PAYROLL, $r->id, $r->pay_date, $r->net_salary,
-                __('Salary').' '.$r->salary_month.' - '.($r->user?->full_name ?? ''),
+                $this->salaryTitle($r),
                 'debit', $r->payment_method, null
             ));
 
-        $merged = $incomes->concat($expenses)->concat($fees)->concat($payrolls)
+        $loans = StaffLoan::where('status', StaffLoan::STATUS_ACTIVE)->whereNull('payment_account_id')->with('user')->get()
+            ->map(fn ($r) => $this->row(
+                PaymentAccountTransaction::REF_STAFF_LOAN, $r->id, $r->given_on, $r->amount, $this->loanTitle($r), 'debit', null, null
+            ));
+
+        $merged = $incomes->concat($expenses)->concat($fees)->concat($payrolls)->concat($loans)
             ->sortByDesc('date')->values();
 
         $page = (int) $request->input('page', 1);
@@ -193,7 +203,8 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
     public function link(Request $request)
     {
         $validated = $request->validate([
-            'record_type'        => ['required', 'in:income,expense,fee_payment'],
+            // Every kind the list shows: one that cannot be linked must not be on it.
+            'record_type'        => ['required', 'in:income,expense,fee_payment,payroll,staff_loan'],
             'record_id'          => ['required', 'integer'],
             'payment_account_id' => ['required', 'exists:payment_accounts,id'],
         ]);
@@ -255,7 +266,31 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
                 }
                 return [$r, $r->amount, $r->payment_date, 'Fee Receipt ' . $r->receipt_number, 'credit', $r->payment_method, $r->transaction_ref];
             })(),
+            PaymentAccountTransaction::REF_PAYROLL => (function () use ($id) {
+                $r = Payroll::lockForUpdate()->findOrFail($id);
+                if (! $r->isPaid()) {
+                    throw new RuntimeException(__('This salary is not paid yet: no money has left. Pay it, and name the account there.'));
+                }
+                return [$r, $r->net_salary, $r->pay_date, $this->salaryTitle($r), 'debit', $r->payment_method, null];
+            })(),
+            PaymentAccountTransaction::REF_STAFF_LOAN => (function () use ($id) {
+                $r = StaffLoan::lockForUpdate()->findOrFail($id);
+                if ($r->status !== StaffLoan::STATUS_ACTIVE) {
+                    throw new RuntimeException(__('This loan was cancelled: no money left for it.'));
+                }
+                return [$r, $r->amount, $r->given_on, $this->loanTitle($r), 'debit', null, null];
+            })(),
         };
+    }
+
+    private function salaryTitle(Payroll $payslip): string
+    {
+        return __('Salary').' '.$payslip->salary_month.' - '.($payslip->user?->full_name ?? '');
+    }
+
+    private function loanTitle(StaffLoan $loan): string
+    {
+        return __(':kind to :name', ['kind' => __(StaffLoan::KINDS[$loan->kind] ?? 'Loan'), 'name' => $loan->user?->full_name ?? '']);
     }
 
     private function row(string $type, int $id, $date, $amount, $title, string $direction, $method, $ref): array

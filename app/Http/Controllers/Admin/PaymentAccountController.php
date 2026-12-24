@@ -82,7 +82,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             if ((float) $validated['opening_balance'] > 0) {
                 $this->accounts->credit($account, $validated['opening_balance'], [
                     'transaction_date' => now()->toDateString(),
-                    'title'            => 'Opening Balance',
+                    'title'            => PaymentAccountTransaction::OPENING_TITLE,
                     'reference_type'   => PaymentAccountTransaction::REF_DEPOSIT,
                 ]);
             }

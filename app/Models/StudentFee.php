@@ -15,7 +15,7 @@ class StudentFee extends Model
         'student_enrollment_id', 'fee_category_id',
         'original_amount', 'discount_amount', 'waiver_amount', 'fine_amount', 'full_price',
         'net_amount', 'paid_amount', 'balance', 'status',
-        'due_date', 'last_reminded_at', 'notes',
+        'due_date', 'instalments', 'last_reminded_at', 'notes',
     ];
 
     protected function casts(): array
@@ -30,6 +30,7 @@ class StudentFee extends Model
             'paid_amount' => 'decimal:2',
             'balance' => 'decimal:2',
             'due_date' => 'date',
+            'instalments' => 'array',
             'last_reminded_at' => 'datetime',
         ];
     }
@@ -64,6 +65,12 @@ class StudentFee extends Model
         $this->net_amount = max(0, round($net, 2));
         $this->balance = max(0, round((float) $this->net_amount - (float) $this->paid_amount, 2));
 
+        // The day shown on the fee is that of the first part not yet paid; on
+        // a settled fee, that of the last.
+        if ($this->instalments) {
+            $this->due_date = $this->partsLeft()[0]['due'] ?? max(array_column($this->instalments, 'due'));
+        }
+
         $this->status = match (true) {
             (float) $this->balance > 0 && (float) $this->paid_amount > 0 => 'partial',
             (float) $this->balance > 0 => 'unpaid',
@@ -74,6 +81,71 @@ class StudentFee extends Model
         };
 
         return $this;
+    }
+
+    /** The class's days, for what this pupil owes after discounts. Fines are apart. */
+    public function calendarOnTheBill(): array
+    {
+        return \App\Support\FeeCalendar::spread($this->instalments, max(0, (float) $this->net_amount - (float) $this->fine_amount)) ?? [];
+    }
+
+    /** @return list<array{due: string, amount: float}> the parts not paid yet */
+    private function partsLeft(): array
+    {
+        $paid = (float) $this->paid_amount;
+        $left = [];
+        foreach ($this->calendarOnTheBill() as $part) {
+            $unpaid = round($part['amount'] - min($paid, $part['amount']), 2);
+            $paid = max(0, $paid - $part['amount']);
+            if ($unpaid > 0.005) {
+                $left[] = ['due' => $part['due'], 'amount' => $unpaid];
+            }
+        }
+
+        return $left;
+    }
+
+    /**
+     * What is left to pay and by when, oldest first; together, the balance.
+     * One definition for reminders, ageing and what the family is shown.
+     *
+     * A payment plan comes before the class's days: it is what was agreed
+     * with this family. What the plan does not cover, a fine or a fee raised
+     * since, is due with the fee itself. A part with no day is never late.
+     *
+     * @return list<array{due: ?\Illuminate\Support\Carbon, amount: float}>
+     */
+    public function unpaidParts(): array
+    {
+        $balance = (float) $this->balance;
+        if ($balance <= 0.005) {
+            return [];
+        }
+
+        $plan = $this->paymentPlan?->status === 'active' ? $this->paymentPlan : null;
+        $parts = $plan
+            ? $plan->installments->whereNotIn('status', ['paid', 'cancelled'])->sortBy('due_date')
+                ->map(fn ($i) => ['due' => $i->due_date, 'amount' => round($i->balance, 2)])->filter(fn ($p) => $p['amount'] > 0.005)->values()->all()
+            : array_map(fn ($p) => ['due' => \Illuminate\Support\Carbon::parse($p['due']), 'amount' => $p['amount']], $this->partsLeft());
+
+        $rest = round($balance - array_sum(array_column($parts, 'amount')), 2);
+        if ($rest > 0.005) {
+            if ($this->instalments && ! $plan && $parts) {
+                $parts[0]['amount'] = round($parts[0]['amount'] + $rest, 2);
+            } else {
+                $parts[] = ['due' => $plan ? null : $this->due_date, 'amount' => $rest];
+            }
+        }
+
+        return $parts;
+    }
+
+    /** How much of the balance should already have been paid on a day. */
+    public function lateAmount(?\Carbon\CarbonInterface $on = null): float
+    {
+        $on = ($on ?? now())->toDateString();
+
+        return round(array_sum(array_column(array_filter($this->unpaidParts(), fn ($p) => $p['due'] && $p['due']->toDateString() < $on), 'amount')), 2);
     }
 
     /**

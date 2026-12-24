@@ -86,6 +86,8 @@ class FeeQuickAssignController extends Controller implements HasMiddleware
             'full_price' => $request->has('with_discount') && ! $request->boolean('with_discount'),
             'paid_amount' => 0,
             'due_date' => $validated['due_date'] ?? null,
+            // No day typed: the class's own days for this fee, when it has them.
+            'instalments' => ($validated['due_date'] ?? null) ? null : \App\Support\FeeCalendar::forPlace(StudentEnrollment::findOrFail($validated['student_enrollment_id']), (int) $validated['fee_category_id']),
             'notes' => $validated['notes'] ?? null,
         ]);
         // The discounts the pupil already holds, and said so.

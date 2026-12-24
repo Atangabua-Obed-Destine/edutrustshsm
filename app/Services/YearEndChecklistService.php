@@ -134,7 +134,7 @@ class YearEndChecklistService
     /** Facts dated in the year with no active ledger posting. */
     private function unmappedIn(string $from, string $to): int
     {
-        $mapped = fn (string $type) => TransactionMapping::where('transaction_type', $type)
+        $mapped = fn (string ...$types) => TransactionMapping::whereIn('transaction_type', $types)
             ->where('status', 'active')->select('transaction_id');
 
         $incomes = Income::whereBetween('date', [$from, $to])->whereNotIn('id', $mapped('income'))->count();
@@ -145,7 +145,9 @@ class YearEndChecklistService
             ->where('verification_status', 'verified')
             ->whereBetween('payment_date', [$from, $to])
             ->whereNotIn('payment_method', \App\Models\Payment::NON_CASH_METHODS))
-            ->whereNotIn('id', $mapped('fee_payment'))
+            // An earlier year's fee is collected against the receivable and
+            // posted under its own type.
+            ->whereNotIn('id', $mapped('fee_payment', 'arrears_collected'))
             ->count();
 
         return $incomes + $expenses + $allocations;

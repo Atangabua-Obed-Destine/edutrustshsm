@@ -41,6 +41,7 @@ class AgingReportService
                 'enrollment.student:id,student_id,first_name,last_name',
                 'enrollment.classSection:id,name,form_id',
                 'enrollment.classSection.form:id,name',
+                'paymentPlan.installments',
             ])
             ->where('balance', '>', 0)
             ->when($formId, fn ($q) => $q->whereHas(
@@ -49,21 +50,23 @@ class AgingReportService
             ))
             ->get();
 
-        $rows = $fees->map(function (StudentFee $fee) use ($asOf) {
+        // A line for each part of a fee, aged from its own day: the last third
+        // of the year's fee is not late because the first is.
+        $rows = $fees->flatMap(fn (StudentFee $fee) => collect($fee->unpaidParts())->map(function (array $part) use ($fee, $asOf) {
             // A fee with no due date is not yet overdue by any measure, so it
             // sits in the current bucket rather than being guessed at.
-            $days = $fee->due_date ? $this->daysOverdue($fee->due_date, $asOf) : 0;
+            $days = $part['due'] ? $this->daysOverdue($part['due'], $asOf) : 0;
 
             return (object) [
                 'student' => $fee->enrollment?->student,
                 'class' => $fee->enrollment?->classSection?->name,
                 'category' => $fee->feeCategory?->name,
-                'due_date' => $fee->due_date,
-                'balance' => (float) $fee->balance,
+                'due_date' => $part['due'],
+                'balance' => $part['amount'],
                 'days_overdue' => $days,
                 'bucket' => $this->bucketFor($days),
             ];
-        })->sortByDesc('days_overdue')->values();
+        }))->sortByDesc('days_overdue')->values();
 
         return [
             'rows' => $rows,

@@ -126,6 +126,14 @@
             <td class="right muted">—</td>
             <td class="right">—</td>
         </tr>
+        @foreach([[__('Fees received this term'), 'fees_received'], [__('Other income this term'), 'other_income'], [__('Staff cost this term'), 'staff_cost'], [__('Expenses and suppliers paid this term'), 'other_spending']] as [$label, $key])
+        <tr>
+            <td>{{ $label }}</td>
+            <td class="right"><strong>{{ number_format($finance[$key], 0) }}</strong></td>
+            <td class="right muted">—</td>
+            <td class="right">—</td>
+        </tr>
+        @endforeach
         <tr>
             <td>{{ __('Staff share of income') }}</td>
             <td class="right"><strong>{{ $finance['staff_share'] !== null ? $finance['staff_share'].'%' : '—' }}</strong></td>

@@ -277,15 +277,28 @@ class FinancialHealth
             ->leftJoinSub($settled, 'x', 'x.student_fee_id', '=', 'sf.id')
             ->where('se.academic_session_id', $session->id)
             ->where('sf.status', '!=', 'waived')
-            ->where('sf.net_amount', '>', 0)
+            ->where('sf.net_amount', '>', 0);
+
+        // A fee paid in parts counts for the parts whose day has come: what was
+        // asked for by then, and what was received of it.
+        $inParts = (clone $row)->whereNotNull('sf.instalments')
+            ->get(['sf.net_amount', 'sf.instalments', DB::raw('COALESCE(x.settled, 0) as settled')])
+            ->map(function ($fee) use ($asOf) {
+                $asked = (float) collect(\App\Support\FeeCalendar::spread(json_decode($fee->instalments, true), (float) $fee->net_amount))
+                    ->filter(fn ($part) => $part['due'] <= $asOf)->sum('amount');
+
+                return ['asked' => $asked, 'settled' => max(0, min((float) $fee->settled, $asked))];
+            })->filter(fn ($fee) => $fee['asked'] > 0);
+
+        $row = $row->whereNull('sf.instalments')
             ->whereRaw('COALESCE(sf.due_date, s.start_date) <= ?', [$asOf])
             ->selectRaw('COUNT(*) as fees, COALESCE(SUM(sf.net_amount), 0) as billed,
                 COALESCE(SUM(CASE WHEN COALESCE(x.settled, 0) <= 0 THEN 0
                     WHEN x.settled > sf.net_amount THEN sf.net_amount ELSE x.settled END), 0) as collected')
             ->first();
 
-        $billed = round((float) $row->billed, 2);
-        $collected = round((float) $row->collected, 2);
+        $billed = round((float) $row->billed + $inParts->sum('asked'), 2);
+        $collected = round((float) $row->collected + $inParts->sum('settled'), 2);
 
         return [
             'billed' => $billed,
@@ -293,7 +306,7 @@ class FinancialHealth
             'outstanding' => round($billed - $collected, 2),
             'rate' => $billed > 0 ? round($collected / $billed * 100, 1) : null,
             'session' => $session->name,
-            'fees' => (int) $row->fees,
+            'fees' => (int) $row->fees + $inParts->count(),
         ];
     }
 

@@ -69,6 +69,7 @@
                     <td class="px-4 py-2 font-medium text-gray-700">
                         {{ $fee->feeCategory->name }}
                         @if($isArrear)<span class="block text-xs text-red-600">{{ __('Arrears :year', ['year' => $fee->enrollment?->academicSession?->name]) }}</span>@endif
+                        @include('partials.fee-days', ['fee' => $fee])
                     </td>
                     <td class="px-4 py-2 text-right font-mono">{{ format_amount($fee->original_amount) }}</td>
                     <td class="px-4 py-2 text-right font-mono text-orange-600">{{ $fee->discount_amount > 0 ? format_amount($fee->discount_amount) : '—' }}</td>

@@ -83,6 +83,7 @@
                         <span class="text-sm text-gray-700">{{ __('Specific category only') }}</span>
                     </label>
                 </div>
+                <p class="mt-2 text-xs text-gray-500">{{ __('A percentage comes off each fee. A fixed amount is taken once from the whole bill: off tuition first, then the largest fee.') }}</p>
                 <div id="category-select" class="{{ old('apply_to') == 'specific_category' ? '' : 'hidden' }} mt-3">
                     <select name="fee_category_id" class="block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                         <option value="">{{ __('Select category...') }}</option>

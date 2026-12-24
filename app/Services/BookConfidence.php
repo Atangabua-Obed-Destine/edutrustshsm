@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Budget;
+use App\Models\PaymentAccount;
 use App\Models\Payroll;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -20,13 +21,16 @@ class BookConfidence
 {
     /**
      * @param  array{amount: float, count: int}  $unanalysed  from DaybookService::analysis()
+     * @param  array{amount: float, count: int}|null  $unlinked  from DaybookService::analysis()
      * @return array<int, array{key: string, ok: bool, label: string, detail: string, route: ?string}>
      */
-    public function checks(Carbon $from, Carbon $to, ?Budget $sheet, array $unanalysed): array
+    public function checks(Carbon $from, Carbon $to, ?Budget $sheet, array $unanalysed, ?array $unlinked = null): array
     {
         $checks = [
             $this->sheet($from, $to, $sheet),
             $this->unanalysed($unanalysed),
+            // A school that keeps no cash box or bank here has none to name.
+            ...($unlinked !== null && PaymentAccount::active()->exists() ? [$this->unlinked($unlinked)] : []),
             $this->waitingReceipts($from, $to),
             $this->unpaidSalaries($from, $to),
             $this->ledgerBalances(),
@@ -61,6 +65,19 @@ class BookConfidence
                 ? __('Every franc in the book is on the Income & Expenditure sheet.')
                 : trans_choice('{1} :count movement worth :amount is on no budget line, so the sheet leaves it out.|[2,*] :count movements worth :amount are on no budget line, so the sheet leaves them out.', $unanalysed['count'], ['count' => $unanalysed['count'], 'amount' => number_format($unanalysed['amount'], 0)]),
             'route' => $unanalysed['count'] === 0 ? null : 'admin.account-mappings.index',
+        ];
+    }
+
+    private function unlinked(array $unlinked): array
+    {
+        return [
+            'key' => 'unlinked',
+            'ok' => $unlinked['count'] === 0,
+            'label' => __('Every movement names the cash box or bank it moved'),
+            'detail' => $unlinked['count'] === 0
+                ? __('The balances of the accounts moved with every line of the book.')
+                : trans_choice('{1} :count movement worth :amount names no account, so no balance moved with it. If that money was typed again as a deposit, the book has it twice.|[2,*] :count movements worth :amount name no account, so no balance moved with them. If that money was typed again as a deposit, the book has it twice.', $unlinked['count'], ['count' => $unlinked['count'], 'amount' => number_format($unlinked['amount'], 0)]),
+            'route' => $unlinked['count'] === 0 ? null : 'admin.payment-account-report.unlinked',
         ];
     }
 

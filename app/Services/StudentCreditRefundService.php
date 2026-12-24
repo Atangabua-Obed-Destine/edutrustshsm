@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\DefaultAccountMapping;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
@@ -80,11 +81,22 @@ class StudentCreditRefundService
                 ]));
             }
 
+            // Two people for money handed back: whoever asked does not also
+            // say yes. A head who runs the school alone may, and it is marked
+            // so that it can be found (round 4, M12).
+            $own = $refund->requested_by && (int) $refund->requested_by === (int) auth()->id();
+            if ($own && ! auth()->user()?->isAdmin()) {
+                throw new RuntimeException(__('You asked for this refund: someone else approves it.'));
+            }
+
             $refund->update([
                 'status' => StudentCreditRefund::STATUS_APPROVED,
                 'reviewed_by' => auth()->id(),
                 'reviewed_at' => now(),
             ]);
+            if ($own) {
+                AuditLog::log('approved_own_refund', StudentCreditRefund::class, $refund->id, null, ['amount' => (float) $refund->amount]);
+            }
 
             return $refund;
         });

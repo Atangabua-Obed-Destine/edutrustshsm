@@ -219,22 +219,25 @@
         @endif
 
         {{-- ── Staff cost against income ───────────────────────────── --}}
-        @if($finance['staff_share'] !== null)
+        @if($finance['income'] > 0 || $finance['expense'] > 0)
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
                 <h3 class="text-sm font-semibold text-gray-700 mb-3">{{ __('What the term cost') }}</h3>
                 <div class="flex items-center gap-4 flex-wrap">
                     <div>
                         <p class="text-[0.65rem] uppercase tracking-wide text-gray-400">{{ __('Income') }}</p>
                         <p class="text-lg font-bold text-gray-800">{{ number_format($finance['income'], 0) }}</p>
+                        <p class="text-xs text-gray-500">{{ __('Fees received: :fees. Other income: :other.', ['fees' => number_format($finance['fees_received'], 0), 'other' => number_format($finance['other_income'], 0)]) }}</p>
                     </div>
                     <div>
                         <p class="text-[0.65rem] uppercase tracking-wide text-gray-400">{{ __('Spending') }}</p>
                         <p class="text-lg font-bold text-gray-800">{{ number_format($finance['expense'], 0) }}</p>
+                        <p class="text-xs text-gray-500">{{ __('Staff, expenses and suppliers paid.') }}</p>
                     </div>
                     <div>
                         <p class="text-[0.65rem] uppercase tracking-wide text-gray-400">{{ __('Of which staff') }}</p>
                         <p class="text-lg font-bold text-gray-800">{{ number_format($finance['staff_cost'], 0) }}</p>
                     </div>
+                    @if($finance['staff_share'] !== null)
                     <div class="flex-1 min-w-48">
                         <div class="flex justify-between text-[0.65rem] text-gray-400 mb-1">
                             <span>{{ __('Staff share of income') }}</span>
@@ -245,6 +248,7 @@
                                  style="width: {{ min(100, $finance['staff_share']) }}%"></div>
                         </div>
                     </div>
+                    @endif
                 </div>
             </div>
         @endif

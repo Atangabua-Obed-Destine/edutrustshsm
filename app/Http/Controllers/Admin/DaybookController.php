@@ -189,7 +189,7 @@ class DaybookController extends Controller implements HasMiddleware
             ->orderByDesc('start_date')
             ->first();
 
-        $checks = app(BookConfidence::class)->checks($year['start'], $year['end'], $sheet, $analysis['unanalysed']);
+        $checks = app(BookConfidence::class)->checks($year['start'], $year['end'], $sheet, $analysis['unanalysed'], $analysis['unlinked']);
 
         return [
             'year' => $year,

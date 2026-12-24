@@ -49,16 +49,19 @@ class SendFeeReminders extends Command
 
         $fees = StudentFee::query()
             ->where('balance', '>', 0.005)
-            ->whereNotNull('due_date')
-            ->whereDate('due_date', '<=', $cutoff)
+            // Due by the class's days, or by those of the family's own plan.
+            ->where(fn ($q) => $q->whereDate('due_date', '<=', $cutoff)->orWhereHas('paymentPlan', fn ($p) => $p->where('status', 'active')))
             // Not chased recently. A daily schedule would otherwise mail the
             // same parent every morning until they paid.
             ->where(fn ($q) => $q->whereNull('last_reminded_at')->orWhere('last_reminded_at', '<=', $interval))
             ->with([
                 'enrollment.student.guardian',
                 'feeCategory:id,name',
+                'paymentPlan.installments',
             ])
-            ->get();
+            ->get()
+            ->filter(fn (StudentFee $fee) => $this->due($fee, $cutoff)->isNotEmpty())
+            ->values();
 
         if ($fees->isEmpty()) {
             $this->info('Nothing outstanding to chase.');
@@ -90,7 +93,7 @@ class SendFeeReminders extends Command
                 continue;
             }
 
-            $lines = $this->lines($guardianFees);
+            $lines = $this->lines($guardianFees, $cutoff);
 
             $this->line(sprintf(
                 '%s%s — %d fee(s), %s outstanding',
@@ -142,17 +145,26 @@ class SendFeeReminders extends Command
         return self::SUCCESS;
     }
 
+    /** The parts of a fee that should have been paid by now. */
+    private function due(StudentFee $fee, \Carbon\CarbonInterface $cutoff): Collection
+    {
+        return collect($fee->unpaidParts())->filter(fn ($part) => $part['due'] && $part['due']->lte($cutoff))->values();
+    }
+
     /**
+     * A line a fee, for what is due of it: the rest of the year's fee is not
+     * asked for before its day.
+     *
      * @param  Collection<int, StudentFee>  $fees
      * @return Collection<int, object>
      */
-    private function lines(Collection $fees): Collection
+    private function lines(Collection $fees, \Carbon\CarbonInterface $cutoff): Collection
     {
         return $fees->map(fn (StudentFee $fee) => (object) [
             'student' => $fee->enrollment?->student?->full_name ?? '—',
             'category' => $fee->feeCategory?->name ?? __('School fees'),
-            'due_date' => $fee->due_date?->format('d/m/Y'),
-            'balance' => (float) $fee->balance,
+            'due_date' => $this->due($fee, $cutoff)[0]['due']->format('d/m/Y'),
+            'balance' => (float) $this->due($fee, $cutoff)->sum('amount'),
         ])->values();
     }
 }

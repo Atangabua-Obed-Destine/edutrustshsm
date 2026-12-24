@@ -10,9 +10,11 @@ use App\Models\Expense;
 use App\Models\Income;
 use App\Models\Payroll;
 use App\Models\Student;
+use App\Models\StudentCreditRefund;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Models\Term;
+use App\Support\FeeReceipts;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -134,9 +136,16 @@ class SchoolSituationReportService
     /**
      * Money for the term's window.
      *
-     * Fees are measured against the session rather than the term, because a
-     * fee is billed for the year and paid whenever the family can — cutting
-     * it at a term boundary would report a collection rate nobody recognises.
+     * What was billed and collected is measured against the session rather
+     * than the term, because a fee is billed for the year and paid whenever
+     * the family can — cutting it at a term boundary would report a collection
+     * rate nobody recognises.
+     *
+     * Income and spending are the term's own: the fees received in it less
+     * what was refunded, and the other income; the expenses and suppliers
+     * paid, and what the staff cost for its months. Staff are counted at their
+     * full cost, taxes and contributions included, so what is paid over to the
+     * tax office is not counted again.
      *
      * @return array<string, mixed>
      */
@@ -152,22 +161,37 @@ class SchoolSituationReportService
         $billed = (float) ($fees->billed ?? 0);
         $collected = (float) ($fees->collected ?? 0);
 
-        $income = (float) Income::where('status', true)
-            ->whereBetween('date', [$from->toDateString(), $to->toDateString()])->sum('amount');
-        $expense = (float) Expense::where('status', true)
-            ->whereBetween('date', [$from->toDateString(), $to->toDateString()])->sum('amount');
+        $between = fn ($query, string $column) => (float) $query
+            ->whereDate($column, '>=', $from->toDateString())
+            ->whereDate($column, '<=', $to->toDateString())
+            ->sum('amount');
+
+        $feesReceived = (float) DB::table('payments as p')
+            ->joinSub(FeeReceipts::moved($from->toDateString(), $to->toDateString()), 'm', 'm.id', '=', 'p.id')
+            ->sum(DB::raw('p.amount * m.sign'))
+            - $between(DB::table('student_credit_refunds')->where('status', StudentCreditRefund::STATUS_PROCESSED), 'processed_at');
+
+        $otherIncome = $between(Income::where('status', true), 'date');
+        $otherSpending = $between(Expense::where('status', true)->where('approval_status', '!=', 'rejected'), 'date')
+            + $between(DB::table('supplier_payments')->whereNull('voided_at'), 'payment_date');
 
         // Payroll is stamped with a month, not a date, so it is matched on the
         // months the term actually covers.
         $staffCost = (float) Payroll::whereIn('salary_month', $this->monthsIn($from, $to))
-            ->where('status', 'paid')
+            ->where('status', Payroll::STATUS_PAID)
             ->sum('total_cost');
+
+        $income = $feesReceived + $otherIncome;
+        $expense = $otherSpending + $staffCost;
 
         return [
             'billed' => $billed,
             'collected' => $collected,
             'outstanding' => max(0, $billed - $collected),
             'collection_rate' => $billed > 0 ? round(($collected / $billed) * 100, 1) : null,
+            'fees_received' => $feesReceived,
+            'other_income' => $otherIncome,
+            'other_spending' => $otherSpending,
             'income' => $income,
             'expense' => $expense,
             'surplus' => $income - $expense,

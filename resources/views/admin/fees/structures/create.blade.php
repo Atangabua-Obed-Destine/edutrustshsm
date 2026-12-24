@@ -40,7 +40,7 @@
     @php $__confirm1 = [
               'title' => __('Save these fees?'),
               'warning' => __('Saving bills every student already in this class for the year, and every student who joins it later. Check each amount now.'),
-              'amountLabel' => __('Total for one student'), 'amountFn' => 'feeStructureTotal',
+              'amountLabel' => __('Total for one student'), 'amountFn' => 'feeStructureTotal', 'check' => 'feeStructureCheck',
               'rows' => [[__('Class'), 'field:form_id'], [__('Stream'), 'field:stream_id']],
               'tick' => __('I have checked every amount against the school\'s approved fees.'),
               'confirm' => __('Yes, save and bill'),
@@ -186,6 +186,32 @@ document.addEventListener('DOMContentLoaded', function() {
 
     let categoriesData = [];
     let existingData = {};
+    let whoIsBilled = { pupils: 0, billed: {} };
+
+    // Read back before saving: how many pupils this bills, a compulsory fee
+    // left without a price, and prices the class was already billed otherwise.
+    window.feeStructureCheck = function() {
+        const T = {
+            pupils: @json(__('Pupils in this class now')),
+            missing: @json(__('No price for :fee, a compulsory fee: nobody in this class is billed it.')),
+            changed: @json(__(':fee was :old and becomes :new. The :n already billed keep the old price. To change their bills too, use Edit on the list of fee structures.')),
+        };
+        const issues = [];
+        document.querySelectorAll('[data-cat-idx]').forEach(card => {
+            const cat = categoriesData[card.getAttribute('data-cat-idx')];
+            const price = card.querySelector('.cat-toggle').checked ? parseFloat(card.querySelector('.fee-amount-input').value) || 0 : 0;
+            if (price <= 0) {
+                if (cat.is_mandatory && !cat.is_boarding && !existingData[cat.id]) issues.push({ level: 'warn', text: T.missing.replace(':fee', cat.name) });
+                return;
+            }
+            const others = (whoIsBilled.billed[cat.id] || []).filter(row => row.price !== price);
+            const n = others.reduce((sum, row) => sum + row.pupils, 0);
+            if (n && existingData[cat.id] && parseFloat(existingData[cat.id].amount) !== price) {
+                issues.push({ level: 'warn', text: T.changed.replace(':fee', cat.name).replace(':old', numberFormat(others[0].price)).replace(':new', numberFormat(price)).replace(':n', n) });
+            }
+        });
+        return { rows: [[T.pupils, String(whoIsBilled.pupils)]], issues };
+    };
 
     // ===== Cascading: Form → Stream =====
     formSelect.addEventListener('change', async function() {
@@ -218,10 +244,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
         try {
             // Fetch categories and existing data in parallel
-            const [catRes, existRes] = await Promise.all([
+            const place = `form_id=${formSelect.value}&stream_id=${streamSelect ? streamSelect.value : ''}`;
+            const [catRes, existRes, whoRes] = await Promise.all([
                 fetch(`${baseUrl}/load-categories`),
-                fetch(`${baseUrl}/load-existing?form_id=${formSelect.value}&stream_id=${streamSelect ? streamSelect.value : ''}`)
+                fetch(`${baseUrl}/load-existing?${place}`),
+                fetch(`${baseUrl}/who-is-billed?${place}`)
             ]);
+            whoIsBilled = await whoRes.json();
 
             categoriesData = await catRes.json();
             existingData = await existRes.json();
@@ -547,7 +576,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // ===== Helper: Number format =====
     function numberFormat(n) {
-        return Math.round(n).toLocaleString('en-US');
+        return Math.round(n).toLocaleString('fr-FR');
     }
 
     // ===== Helper: Escape HTML =====

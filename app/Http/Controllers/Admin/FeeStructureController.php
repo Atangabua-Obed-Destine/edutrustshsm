@@ -10,6 +10,10 @@ use App\Models\FeeCategory;
 use App\Models\FeeStructure;
 use App\Models\Form;
 use App\Models\Stream;
+use App\Models\StudentEnrollment;
+use App\Models\StudentFee;
+use App\Services\FeeAdjustment;
+use App\Support\FeeCalendar;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -25,7 +29,7 @@ class FeeStructureController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('fee-structure.view', ['getStreamsByForm', 'loadCategories', 'loadExisting']),
+            static::can('fee-structure.view', ['getStreamsByForm', 'loadCategories', 'loadExisting', 'whoIsBilled']),
         ];
     }
 
@@ -57,7 +61,11 @@ class FeeStructureController extends Controller implements HasMiddleware
                 return $label;
             });
 
-        return view('admin.fees.structures.index', compact('structures', 'forms', 'streams', 'formId', 'streamId'));
+        // A price that changed after the class was billed stays in sight until
+        // somebody says what becomes of the bills.
+        $otherPrice = $structures->flatten()->mapWithKeys(fn (FeeStructure $s) => [$s->id => $s->billedAnotherPrice()->sum('pupils')])->filter();
+
+        return view('admin.fees.structures.index', compact('structures', 'forms', 'streams', 'formId', 'streamId', 'otherPrice'));
     }
 
     public function create()
@@ -98,6 +106,10 @@ class FeeStructureController extends Controller implements HasMiddleware
                     ],
                     ['amount' => $fee['amount']]
                 );
+                // The days stay; the parts follow the price.
+                if ($structure->instalments && abs(array_sum(array_column($structure->instalments, 'amount')) - (float) $fee['amount']) > 0.5) {
+                    $structure->update(['instalments' => FeeCalendar::spread($structure->instalments, (float) $fee['amount'])]);
+                }
 
                 // Sync breakdowns
                 $structure->breakdowns()->delete();
@@ -133,21 +145,73 @@ class FeeStructureController extends Controller implements HasMiddleware
     public function edit(FeeStructure $feeStructure)
     {
         $feeStructure->load(['feeCategory', 'form', 'stream', 'breakdowns']);
+        // What the class was billed, and which of those prices were this
+        // class's own: the others were agreed with a family.
+        $billed = $feeStructure->billedAt();
+        $had = $feeStructure->pricesItHad();
 
-        return view('admin.fees.structures.edit', compact('feeStructure'));
+        return view('admin.fees.structures.edit', compact('feeStructure', 'billed', 'had'));
     }
 
+    /**
+     * The price of a class, the days it is to be paid by, and, when pupils
+     * were already billed another price, what becomes of their bills. That is
+     * asked, never assumed: a price typed wrong is put right for everybody,
+     * one raised in the middle of the year may be for new pupils only.
+     */
     public function update(Request $request, FeeStructure $feeStructure)
     {
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0'],
+            'instalments' => ['nullable', 'array', 'max:'.FeeCalendar::PARTS],
+            'instalments.*.due' => ['nullable', 'date'],
+            'instalments.*.amount' => ['nullable', 'numeric', 'min:0'],
+            'every_class' => ['nullable', 'boolean'],
+            'billed' => ['nullable', 'in:keep,change'],
+            'prices' => ['nullable', 'array'],
+            'prices.*' => ['numeric'],
             'breakdowns' => ['nullable', 'array'],
             'breakdowns.*.name' => ['required_with:breakdowns', 'string', 'max:150'],
             'breakdowns.*.amount' => ['required_with:breakdowns', 'numeric', 'min:0'],
         ]);
 
-        DB::transaction(function () use ($validated, $feeStructure) {
-            $feeStructure->update(['amount' => $validated['amount']]);
+        $price = (float) $validated['amount'];
+        $days = $feeStructure->instalments;
+        if ($request->has('instalments')) {
+            [$days, $wrong] = FeeCalendar::read($validated['instalments'], $price);
+            if ($wrong) {
+                return back()->withInput()->withErrors(['instalments' => $wrong]);
+            }
+        } elseif ($days) {
+            $days = FeeCalendar::spread($days, $price);
+        }
+
+        $others = $feeStructure->billedAt()->reject(fn ($row) => $row['price'] === $price);
+        if ($price !== (float) $feeStructure->amount && $others->isNotEmpty() && empty($validated['billed'])) {
+            return back()->withInput()->withErrors(['billed' => trans_choice('{1} :count pupil is already billed another price. Say whether their bill changes too.|[2,*] :count pupils are already billed another price. Say whether their bills change too.', $others->sum('pupils'), ['count' => $others->sum('pupils')])]);
+        }
+
+        $changed = 0;
+        $left = [];
+        DB::transaction(function () use ($validated, $feeStructure, $request, $price, $days, &$changed, &$left) {
+            $before = $feeStructure->instalments;
+            $had = $feeStructure->pricesItHad();
+            $feeStructure->update(['amount' => $price, 'instalments' => $days]);
+
+            if (($validated['billed'] ?? null) === 'change') {
+                [$changed, $left] = $this->changeBills($feeStructure, isset($validated['prices']) ? array_map('floatval', $validated['prices']) : $had);
+            }
+            if ($feeStructure->wasChanged('instalments')) {
+                FeeCalendar::apply($feeStructure, $before);
+            }
+            if ($request->boolean('every_class')) {
+                foreach (FeeStructure::where('academic_session_id', $feeStructure->academic_session_id)
+                    ->where('fee_category_id', $feeStructure->fee_category_id)->whereKeyNot($feeStructure->id)->get() as $other) {
+                    $were = $other->instalments;
+                    $other->update(['instalments' => FeeCalendar::spread($days, (float) $other->amount)]);
+                    FeeCalendar::apply($other, $were);
+                }
+            }
 
             $feeStructure->breakdowns()->delete();
             if (!empty($validated['breakdowns'])) {
@@ -163,8 +227,43 @@ class FeeStructureController extends Controller implements HasMiddleware
             }
         });
 
-        return redirect()->route('admin.fee-structures.index')
-            ->with('success', __('Fee amount updated.'));
+        $said = redirect()->route('admin.fee-structures.index')
+            ->with('success', __('Fee amount updated.').($changed ? ' '.trans_choice('{1} :count bill changed to :price.|[2,*] :count bills changed to :price.', $changed, ['count' => $changed, 'price' => format_amount($price)]) : ''));
+
+        return $left ? $said->with('warning', __('These bills were not changed: :list', ['list' => implode('; ', $left)])) : $said;
+    }
+
+    /**
+     * Give the bills made at these prices the price of the class. What a
+     * family paid over a lower price goes to what else it owes, then to its
+     * credit. A fee on a payment plan is left as it is: its instalments would
+     * no longer add up.
+     *
+     * @param  list<float>  $prices
+     * @return array{0: int, 1: list<string>} bills changed, and those left with the reason
+     */
+    private function changeBills(FeeStructure $structure, array $prices): array
+    {
+        $adjust = app(FeeAdjustment::class);
+        $changed = 0;
+        $left = [];
+        $fees = $structure->billedFees()->with(['enrollment.student', 'feeCategory'])->orderBy('id')->get()
+            ->filter(fn (StudentFee $fee) => (float) $fee->original_amount !== (float) $structure->amount && in_array((float) $fee->original_amount, $prices, true));
+        foreach ($fees as $fee) {
+            if ($adjust->onActivePlan($fee)) {
+                $left[] = __(':pupil (on a payment plan)', ['pupil' => $fee->enrollment->student->full_name]);
+
+                continue;
+            }
+            try {
+                $adjust->reprice($fee, (float) $structure->amount, __('the price of the class changed'));
+                $changed++;
+            } catch (\RuntimeException $e) {
+                $left[] = $fee->enrollment->student->full_name.' ('.$e->getMessage().')';
+            }
+        }
+
+        return [$changed, $left];
     }
 
     public function destroy(FeeStructure $feeStructure)
@@ -210,5 +309,27 @@ class FeeStructureController extends Controller implements HasMiddleware
             ->keyBy('fee_category_id');
 
         return response()->json($existing);
+    }
+
+    /**
+     * Read back before saving: how many pupils of the class will be billed,
+     * and what they were billed already.
+     */
+    public function whoIsBilled(Request $request)
+    {
+        $data = $request->validate([
+            'form_id' => ['required', 'exists:forms,id'],
+            'stream_id' => ['nullable', 'exists:streams,id'],
+        ]);
+        $session = AcademicSession::current();
+
+        $pupils = $session ? StudentEnrollment::onRoll($session->id)->where('student_enrollments.status', '!=', 'completed')
+            ->whereHas('classSection', fn ($q) => $q->where('form_id', $data['form_id']))
+            ->when($data['stream_id'] ?? null, fn ($q, $stream) => $q->where('stream_id', $stream))
+            ->count() : 0;
+        $billed = FeeStructure::where('academic_session_id', $session?->id)->where('form_id', $data['form_id'])->where('stream_id', $data['stream_id'] ?? null)
+            ->get()->mapWithKeys(fn (FeeStructure $s) => [$s->fee_category_id => $s->billedAt()])->filter(fn ($rows) => $rows->isNotEmpty());
+
+        return response()->json(['pupils' => $pupils, 'billed' => (object) $billed->all()]);
     }
 }

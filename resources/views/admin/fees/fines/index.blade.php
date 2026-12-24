@@ -31,6 +31,13 @@
         {{ __('Penalties are recomputed nightly from these bands — never added up. Re-running accrual is safe, and deactivating a band removes its charges on the next run.') }}
     </div>
 
+    @if($undated && $fines->where('is_active', true)->isNotEmpty())
+    <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-900">
+        {{ trans_choice('{1} :count class fee of this year has no day to be paid by, so it is never late and never fined.|[2,*] :count class fees of this year have no day to be paid by, so they are never late and never fined.', $undated, ['count' => $undated]) }}
+        <a href="{{ route('admin.fee-structures.index') }}" class="font-semibold underline">{{ __('Set the days') }}</a>
+    </div>
+    @endif
+
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Bands') }}</p>

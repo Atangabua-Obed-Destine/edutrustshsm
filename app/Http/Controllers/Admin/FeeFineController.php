@@ -34,6 +34,8 @@ class FeeFineController extends Controller implements HasMiddleware
             'categories' => FeeCategory::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'accrued' => (float) StudentFee::where('fine_amount', '>', 0)->sum('fine_amount'),
             'feesCharged' => StudentFee::where('fine_amount', '>', 0)->count(),
+            // A fee with no day is never late, whatever the bands say.
+            'undated' => \App\Models\FeeStructure::where('academic_session_id', \App\Models\AcademicSession::current()?->id)->whereNull('instalments')->where('amount', '>', 0)->count(),
         ]);
     }
 

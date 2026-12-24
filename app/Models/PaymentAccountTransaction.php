@@ -42,6 +42,9 @@ class PaymentAccountTransaction extends Model
     public const REF_SUPPLIER_PAYMENT = 'supplier_payment';
     public const REF_ASSET_DISPOSAL = 'asset_disposal';
 
+    /** The first line of an account opened with money already in it. */
+    public const OPENING_TITLE = 'Opening Balance';
+
     /**
      * Source types whose transactions must NOT be hand-edited/deleted on the
      * account book (they're owned by the originating record).
@@ -55,6 +58,33 @@ class PaymentAccountTransaction extends Model
     public function isLinked(): bool
     {
         return in_array($this->reference_type, self::LINKED_REFS, true);
+    }
+
+    /**
+     * The lines of an account that come after a date, or after one line of
+     * that date: the order a statement is read in, whatever order they were
+     * typed in.
+     */
+    public static function laterThan(int $accountId, $date, ?int $id = null)
+    {
+        $date = \Illuminate\Support\Carbon::parse($date)->toDateString();
+
+        return static::withoutGlobalScopes()->where('payment_account_id', $accountId)
+            ->where(fn ($q) => $q->whereDate('transaction_date', '>', $date)
+                ->when($id, fn ($q) => $q->orWhere(fn ($same) => $same->whereDate('transaction_date', $date)->where('id', '>', $id))));
+    }
+
+    public function laterOnTheAccount()
+    {
+        return static::laterThan($this->payment_account_id, $this->transaction_date, $this->id);
+    }
+
+    /** What a set of lines adds to the balance: money in less money out. */
+    public static function net($query): string
+    {
+        $sums = $query->toBase()->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE -amount END), 0) as net")->value('net');
+
+        return number_format((float) $sums, 2, '.', '');
     }
 
     public function paymentAccount()

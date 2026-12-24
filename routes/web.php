@@ -410,6 +410,7 @@ Route::middleware('auth')->group(function () {
         Route::get('fee-structures/streams-by-form/{form}', [FeeStructureController::class, 'getStreamsByForm'])->name('fee-structures.streams-by-form');
         Route::get('fee-structures/load-categories', [FeeStructureController::class, 'loadCategories'])->name('fee-structures.load-categories');
         Route::get('fee-structures/load-existing', [FeeStructureController::class, 'loadExisting'])->name('fee-structures.load-existing');
+        Route::get('fee-structures/who-is-billed', [FeeStructureController::class, 'whoIsBilled'])->name('fee-structures.who-is-billed');
 
         // Payments
         Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');

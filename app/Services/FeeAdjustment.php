@@ -123,6 +123,10 @@ class FeeAdjustment
             $this->note($fee, __('Price changed from :old to :new: :reason', [
                 'old' => $this->francs((float) $fee->original_amount), 'new' => $this->francs($amount), 'reason' => $reason,
             ]));
+            // Another class may have other days.
+            if ($fee->instalments) {
+                $fee->instalments = \App\Support\FeeCalendar::forPlace($fee->enrollment, $fee->fee_category_id) ?? $fee->instalments;
+            }
             $fee->fill(['original_amount' => $amount, 'discount_amount' => $discount, 'waiver_amount' => $waiver, 'fine_amount' => $fine]);
             $fee->recalculate()->save();
         });
@@ -134,6 +138,7 @@ class FeeAdjustment
         $fee = new StudentFee([
             'branch_id' => $place->branch_id, 'student_enrollment_id' => $place->id, 'fee_category_id' => $category->id,
             'original_amount' => round($amount, 0), 'waiver_amount' => 0, 'paid_amount' => 0,
+            'instalments' => \App\Support\FeeCalendar::forPlace($place, $category->id),
         ]);
         // The discounts the pupil already holds.
         $fee->discount_amount = FeeDiscount::takenOff($fee, round($amount, 0)) ?? 0;
@@ -163,6 +168,8 @@ class FeeAdjustment
 
         $old = $fee->due_date?->format('d/m/Y') ?? '—';
         $fee->due_date = $date;
+        // A day agreed with this family takes the place of the class's days.
+        $fee->instalments = null;
         $this->note($fee, __('Due date changed from :old to :new: :reason', [
             'old' => $old, 'new' => $fee->due_date?->format('d/m/Y') ?? '—', 'reason' => $reason,
         ]));

@@ -6,7 +6,9 @@ use App\Models\AcademicSession;
 use App\Models\Budget;
 use App\Models\BudgetAllocation;
 use App\Models\BudgetLine;
+use App\Models\PaymentAccountTransaction;
 use App\Models\Payroll;
+use App\Models\StaffLoan;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use App\Support\FeeReceipts;
@@ -20,8 +22,11 @@ use Illuminate\Support\Facades\DB;
  * row each, in date order, with a running balance and a monthly total under
  * each heading. Nothing in it is typed twice. Every row already exists
  * somewhere in the system — a fee receipt, an income, an expense, a salary
- * paid — and this presents them in the shape the bursar already keeps on
- * paper.
+ * paid, a supplier's payment, an advance to staff, an asset sold — and this
+ * presents them in the shape the bursar already keeps on paper. What a cash
+ * box or bank was given or lost with no record of its own, a deposit or a
+ * withdrawal typed on the account, is in the book too. A transfer between two
+ * of the school's accounts is not: nothing came in and nothing went out.
  *
  * Only money that moved is in the book. A receipt settled from a pupil's
  * credit brought no cash, a payment still waiting for the accountant's
@@ -33,14 +38,21 @@ use Illuminate\Support\Facades\DB;
  * The analysis headings are the system's own categories — fee categories and
  * income categories on the way in, expense categories and salaries on the way
  * out — so there is no mapping to maintain and no row that cannot be placed.
+ *
+ * What an account held on the day it was opened here is in the book, so that
+ * the book agrees with the box, but it is a balance and not money received:
+ * the year's figures start from it and never add it to the income.
  */
 class DaybookService
 {
     public const IN = 'in';
     public const OUT = 'out';
 
-    /** Receipts paid from a pupil's credit balance move no cash. */
-    private const NON_CASH_METHODS = \App\Models\Payment::NON_CASH_METHODS;
+    /** What an account already held when it was opened: a balance, not income. */
+    public const OPENING = 'opening';
+
+    /** Records that move a cash box or bank only when they name one. */
+    private const MAY_NAME_NO_ACCOUNT = ['payment', 'income', 'expense', 'payroll', 'refund', 'remittance', 'loan'];
 
     /**
      * Every cash movement between two dates, in date order.
@@ -48,7 +60,7 @@ class DaybookService
      * @return Collection<int, array{
      *   date: string, ref: string, description: string, party: ?string,
      *   method: ?string, direction: string, amount: float,
-     *   heading: string, heading_key: string, source: string, source_id: int,
+     *   heading: string, source: string, source_id: int, account_id: ?int,
      *   split: array<string, float>
      * }>
      */
@@ -61,6 +73,10 @@ class DaybookService
             ->merge($this->payrollRows($from, $to))
             ->merge($this->refundRows($from, $to))
             ->merge($this->remittanceRows($from, $to))
+            ->merge($this->supplierRows($from, $to))
+            ->merge($this->loanRows($from, $to))
+            ->merge($this->assetSaleRows($from, $to))
+            ->merge($this->accountRows($from, $to))
             ->sortBy([['date', 'asc'], ['source', 'asc'], ['source_id', 'asc']])
             ->values();
     }
@@ -296,7 +312,8 @@ class DaybookService
      *
      * @return array{
      *   rows: Collection, brought_forward: float, total_in: float, total_out: float,
-     *   closing: float, headings: array{in: array<string, float>, out: array<string, float>}
+     *   closing: float, headings: array{in: array<string, float>, out: array<string, float>},
+     *   unlinked: array{count: int, amount: float}
      * }
      */
     public function book(Carbon $month, Carbon $yearStart): array
@@ -338,6 +355,8 @@ class DaybookService
 
         return [
             'rows' => $rows,
+            // Money the book has and no cash box or bank balance moved with.
+            'unlinked' => $this->unlinkedSummary($rows),
             'brought_forward' => $broughtForward,
             'total_in' => $in,
             'total_out' => $out,
@@ -362,7 +381,8 @@ class DaybookService
      */
     public function year(Carbon $yearStart, Carbon $yearEnd): array
     {
-        $rows = $this->rows($yearStart->toDateString(), $yearEnd->toDateString());
+        [$openings, $rows] = $this->rows($yearStart->toDateString(), $yearEnd->toDateString())
+            ->partition(fn (array $row) => $row['source'] === self::OPENING);
 
         $months = [];
         foreach (CarbonPeriod::create($yearStart->copy()->startOfMonth(), '1 month', $yearEnd) as $start) {
@@ -394,7 +414,7 @@ class DaybookService
             }
         }
 
-        $balance = 0.0;
+        $balance = (float) $openings->sum('amount');
         foreach ($months as $i => $m) {
             $months[$i]['net'] = $m['in'] - $m['out'];
             $balance += $months[$i]['net'];
@@ -426,8 +446,14 @@ class DaybookService
      */
     public function analysis(Carbon $yearStart, Carbon $yearEnd, ?Budget $sheet = null): array
     {
-        $rows = $this->analyse($this->rows($yearStart->toDateString(), $yearEnd->toDateString()));
-        $opening = (float) ($sheet?->opening_balance ?? 0);
+        [$openings, $rows] = $this->rows($yearStart->toDateString(), $yearEnd->toDateString())
+            ->partition(fn (array $row) => $row['source'] === self::OPENING);
+        $rows = $this->analyse($rows->values());
+
+        // The cash the year started with, as the sheet has it; without a
+        // sheet, what the accounts held when they were opened here. The two
+        // are the same money, so never both.
+        $opening = (float) ($sheet?->opening_balance ?? 0) ?: (float) $openings->sum('amount');
 
         $months = [];
         foreach (CarbonPeriod::create($yearStart->copy()->startOfMonth(), '1 month', $yearEnd) as $start) {
@@ -501,6 +527,7 @@ class DaybookService
             'movers' => $this->movers($months),
             'largest' => $rows->sortByDesc('amount')->take(10)->values(),
             'unanalysed' => $this->unanalysedSummary($rows),
+            'unlinked' => $this->unlinkedSummary($rows),
             'pacing' => $sheet ? $this->pacing($sheet, $rows) : null,
             'has_data' => $rows->isNotEmpty(),
         ];
@@ -648,6 +675,14 @@ class DaybookService
         ];
     }
 
+    /** @return array{count: int, amount: float} */
+    private function unlinkedSummary(Collection $rows): array
+    {
+        $unlinked = $rows->filter(fn (array $row) => ! $row['account_id'] && in_array($row['source'], self::MAY_NAME_NO_ACCOUNT, true));
+
+        return ['count' => $unlinked->count(), 'amount' => (float) $unlinked->sum(fn (array $row) => abs($row['amount']))];
+    }
+
     /**
      * The financial year the book is kept in.
      *
@@ -725,7 +760,7 @@ class DaybookService
             ->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
             ->join('students as s', 's.id', '=', 'e.student_id')
             ->joinSub(FeeReceipts::moved($from, $to), 'm', 'm.id', '=', 'p.id')
-            ->select('p.id', 'p.receipt_number', 'm.moved_on', 'm.sign', 'p.amount', 'p.payment_method', 'p.payer_name',
+            ->select('p.id', 'p.receipt_number', 'm.moved_on', 'm.sign', 'p.amount', 'p.payment_method', 'p.payer_name', 'p.payment_account_id',
                 's.first_name', 's.last_name', 's.student_id as matricule')
             ->get();
 
@@ -763,6 +798,7 @@ class DaybookService
                 'direction' => self::IN,
                 'amount' => (float) $p->amount * (int) $p->sign,
                 'heading' => count($split) === 1 ? array_key_first($split) : __('School fees'),
+                'account_id' => $p->payment_account_id,
                 'source' => 'payment',
                 'source_id' => (int) $p->id,
                 'split' => $split,
@@ -776,7 +812,7 @@ class DaybookService
             ->join('income_categories as c', 'c.id', '=', 'i.category_id')
             ->where('i.status', true)
             ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
-            ->select('i.id', 'i.title', 'i.date', 'i.amount', 'i.reference', 'i.payment_method', 'c.title as heading')
+            ->select('i.id', 'i.title', 'i.date', 'i.amount', 'i.reference', 'i.payment_method', 'i.payment_account_id', 'c.title as heading')
             ->get()
             ->map(fn ($i) => [
                 'date' => substr((string) $i->date, 0, 10),
@@ -787,6 +823,7 @@ class DaybookService
                 'direction' => self::IN,
                 'amount' => (float) $i->amount,
                 'heading' => $i->heading,
+                'account_id' => $i->payment_account_id,
                 'source' => 'income',
                 'source_id' => (int) $i->id,
                 'split' => [$i->heading => (float) $i->amount],
@@ -800,7 +837,7 @@ class DaybookService
             ->where('e.status', true)
             ->where('e.approval_status', '!=', 'rejected')
             ->whereDate('e.date', '>=', $from)->whereDate('e.date', '<=', $to)
-            ->select('e.id', 'e.title', 'e.date', 'e.amount', 'e.reference', 'e.payment_method', 'c.title as heading')
+            ->select('e.id', 'e.title', 'e.date', 'e.amount', 'e.reference', 'e.payment_method', 'e.payment_account_id', 'c.title as heading')
             ->get()
             ->map(fn ($e) => [
                 'date' => substr((string) $e->date, 0, 10),
@@ -811,6 +848,7 @@ class DaybookService
                 'direction' => self::OUT,
                 'amount' => (float) $e->amount,
                 'heading' => $e->heading,
+                'account_id' => $e->payment_account_id,
                 'source' => 'expense',
                 'source_id' => (int) $e->id,
                 'split' => [$e->heading => (float) $e->amount],
@@ -825,7 +863,7 @@ class DaybookService
             ->where('p.status', Payroll::STATUS_PAID)
             ->whereNotNull('p.pay_date')
             ->whereDate('p.pay_date', '>=', $from)->whereDate('p.pay_date', '<=', $to)
-            ->select('p.id', 'p.pay_date', 'p.net_salary', 'p.salary_month', 'p.payment_method', 'u.first_name', 'u.last_name')
+            ->select('p.id', 'p.pay_date', 'p.net_salary', 'p.salary_month', 'p.payment_method', 'p.payment_account_id', 'u.first_name', 'u.last_name')
             ->get()
             ->map(fn ($p) => [
                 'date' => substr((string) $p->pay_date, 0, 10),
@@ -836,6 +874,7 @@ class DaybookService
                 'direction' => self::OUT,
                 'amount' => (float) $p->net_salary,
                 'heading' => __('Salaries'),
+                'account_id' => $p->payment_account_id,
                 'source' => 'payroll',
                 'source_id' => (int) $p->id,
                 'split' => [__('Salaries') => (float) $p->net_salary],
@@ -853,7 +892,7 @@ class DaybookService
             ->where('r.status', 'processed')
             ->whereNotNull('r.processed_at')
             ->whereDate('r.processed_at', '>=', $from)->whereDate('r.processed_at', '<=', $to)
-            ->select('r.id', 'r.amount', 'r.processed_at', 'r.method', 'r.reference')
+            ->select('r.id', 'r.amount', 'r.processed_at', 'r.method', 'r.reference', 'r.payment_account_id')
             ->get()
             ->map(fn ($r) => [
                 'date' => substr((string) $r->processed_at, 0, 10),
@@ -864,6 +903,7 @@ class DaybookService
                 'direction' => self::OUT,
                 'amount' => (float) $r->amount,
                 'heading' => __('Refunds'),
+                'account_id' => $r->payment_account_id,
                 'source' => 'refund',
                 'source_id' => (int) $r->id,
                 'split' => [__('Refunds') => (float) $r->amount],
@@ -876,7 +916,7 @@ class DaybookService
         return DB::table('tax_remittances as t')
             ->whereNull('t.voided_at')
             ->whereDate('t.payment_date', '>=', $from)->whereDate('t.payment_date', '<=', $to)
-            ->select('t.id', 't.amount', 't.payment_date', 't.salary_month', 't.reference')
+            ->select('t.id', 't.amount', 't.payment_date', 't.salary_month', 't.reference', 't.payment_account_id')
             ->get()
             ->map(fn ($t) => [
                 'date' => substr((string) $t->payment_date, 0, 10),
@@ -887,9 +927,100 @@ class DaybookService
                 'direction' => self::OUT,
                 'amount' => (float) $t->amount,
                 'heading' => __('Taxes and contributions'),
+                'account_id' => $t->payment_account_id,
                 'source' => 'remittance',
                 'source_id' => (int) $t->id,
                 'split' => [__('Taxes and contributions') => (float) $t->amount],
             ])->all();
+    }
+
+    /** Suppliers' bills paid. The bill itself moved no cash; paying it does. */
+    private function supplierRows(string $from, string $to): array
+    {
+        return DB::table('supplier_payments as p')
+            ->join('suppliers as s', 's.id', '=', 'p.supplier_id')
+            ->whereNull('p.voided_at')
+            ->whereDate('p.payment_date', '>=', $from)->whereDate('p.payment_date', '<=', $to)
+            ->select('p.id', 'p.number', 'p.payment_date', 'p.amount', 'p.payment_method', 'p.reference', 'p.payment_account_id', 's.name as supplier')
+            ->get()
+            ->map(fn ($p) => $this->line(
+                'supplier', (int) $p->id, $p->payment_date, self::OUT, (float) $p->amount, __('Suppliers'), $p->number,
+                __('Supplier paid — :supplier', ['supplier' => $p->supplier]), $p->reference, $p->payment_method, $p->payment_account_id,
+            ))->all();
+    }
+
+    /** Loans and advances given to staff; their repayment is in the net salary. */
+    private function loanRows(string $from, string $to): array
+    {
+        return DB::table('staff_loans as l')
+            ->join('users as u', 'u.id', '=', 'l.user_id')
+            ->where('l.status', '!=', StaffLoan::STATUS_CANCELLED)
+            ->whereDate('l.given_on', '>=', $from)->whereDate('l.given_on', '<=', $to)
+            ->select('l.id', 'l.kind', 'l.given_on', 'l.amount', 'l.payment_account_id', 'u.first_name', 'u.last_name')
+            ->get()
+            ->map(fn ($l) => $this->line(
+                'loan', (int) $l->id, $l->given_on, self::OUT, (float) $l->amount, __('Loans and advances to staff'), __('LOAN-:id', ['id' => $l->id]),
+                __(':kind to :name', ['kind' => __(StaffLoan::KINDS[$l->kind] ?? 'Loan'), 'name' => trim($l->first_name.' '.$l->last_name)]),
+                account: $l->payment_account_id,
+            ))->all();
+    }
+
+    /** What was received for furniture or equipment sold. */
+    private function assetSaleRows(string $from, string $to): array
+    {
+        return DB::table('fixed_assets as a')
+            ->where('a.status', 'disposed')->where('a.disposal_amount', '>', 0)
+            ->whereDate('a.disposal_date', '>=', $from)->whereDate('a.disposal_date', '<=', $to)
+            ->select('a.id', 'a.code', 'a.name', 'a.disposal_date', 'a.disposal_amount')
+            ->get()
+            ->map(fn ($a) => $this->line(
+                'asset', (int) $a->id, $a->disposal_date, self::IN, (float) $a->disposal_amount, __('Assets sold'),
+                $a->code ?: __('ASSET-:id', ['id' => $a->id]), __('Sale of :asset', ['asset' => $a->name]),
+            ))->all();
+    }
+
+    /**
+     * What was typed on a cash box or bank itself, a deposit or a withdrawal,
+     * with no other record behind it. Whatever has its own record is in the
+     * book through that record, so nothing is counted twice.
+     */
+    private function accountRows(string $from, string $to): array
+    {
+        return DB::table('payment_account_transactions as t')
+            ->join('payment_accounts as a', 'a.id', '=', 't.payment_account_id')
+            ->where(fn ($q) => $q->whereNull('t.reference_type')->orWhereNotIn('t.reference_type', PaymentAccountTransaction::LINKED_REFS))
+            ->whereDate('t.transaction_date', '>=', $from)->whereDate('t.transaction_date', '<=', $to)
+            ->select('t.id', 't.transaction_type', 't.transaction_date', 't.amount', 't.title', 't.reference_type', 't.payment_method', 't.payment_reference', 't.payment_account_id', 'a.title as account')
+            ->get()
+            ->map(function ($t) {
+                $in = $t->transaction_type === 'credit';
+                $opening = $in && $t->reference_type === PaymentAccountTransaction::REF_DEPOSIT && $t->title === PaymentAccountTransaction::OPENING_TITLE;
+
+                return $this->line(
+                    $opening ? self::OPENING : 'account', (int) $t->id, $t->transaction_date, $in ? self::IN : self::OUT, (float) $t->amount,
+                    $opening ? __('Balances when the accounts were opened') : ($in ? __('Deposits') : __('Withdrawals')),
+                    $t->payment_reference ?: __('ACC-:id', ['id' => $t->id]),
+                    __($t->title ?: ($in ? 'Deposit' : 'Withdrawal')), $t->account, $t->payment_method, $t->payment_account_id,
+                );
+            })->all();
+    }
+
+    /** One line of the book under a single heading. */
+    private function line(string $source, int $id, $date, string $direction, float $amount, string $heading, string $ref, string $description, ?string $party = null, ?string $method = null, $account = null): array
+    {
+        return [
+            'date' => substr((string) $date, 0, 10),
+            'ref' => $ref,
+            'description' => $description,
+            'party' => $party,
+            'method' => $method,
+            'direction' => $direction,
+            'amount' => $amount,
+            'heading' => $heading,
+            'account_id' => $account,
+            'source' => $source,
+            'source_id' => $id,
+            'split' => [$heading => $amount],
+        ];
     }
 }

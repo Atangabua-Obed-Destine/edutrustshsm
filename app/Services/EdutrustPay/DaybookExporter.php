@@ -31,6 +31,12 @@ class DaybookExporter
         'payroll' => 'payroll',
         'refund' => 'refund',
         'remittance' => 'remittance',
+        'supplier' => 'expense',
+        // Money that is neither income nor a cost of the school.
+        'loan' => 'other',
+        'asset' => 'other',
+        'account' => 'other',
+        'opening' => 'other',
     ];
 
     public function __construct(private DaybookService $daybook)
@@ -95,6 +101,17 @@ class DaybookExporter
             'expense' => $owned('expenses', 'expense'),
             'payroll' => $owned('payrolls', 'payroll'),
             'remittance' => $owned('tax_remittances', 'remittance'),
+            'loan' => $owned('staff_loans', 'loan'),
+            'asset' => $owned('fixed_assets', 'asset'),
+            'account' => $owned('payment_account_transactions', 'account'),
+            'opening' => $owned('payment_account_transactions', 'opening'),
+            // A supplier's payment belongs to the school whose cash box paid it.
+            'supplier' => DB::table('supplier_payments as p')
+                ->join('payment_accounts as a', 'a.id', '=', 'p.payment_account_id')
+                ->whereIn('p.id', $ids('supplier'))
+                ->where('a.branch_id', $branchId)
+                ->pluck('p.id')
+                ->flip(),
             // A refund has no branch of its own: it belongs to the pupil's enrolment.
             'refund' => DB::table('student_credit_refunds as r')
                 ->join('student_credits as c', 'c.id', '=', 'r.student_credit_id')

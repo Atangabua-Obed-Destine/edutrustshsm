@@ -26,8 +26,56 @@
                        style="width: 100%; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; font-family: monospace; text-align: right; outline: none;"
                        onfocus="this.style.borderColor='#0ea5e9'; this.style.boxShadow='0 0 0 3px rgba(14,165,233,0.1)'"
                        onblur="this.style.borderColor='#d1d5db'; this.style.boxShadow='none'"
-                       oninput="updateBreakdownCheck()">
+                       oninput="updateBreakdownCheck(); updateParts()">
                 @error('amount') <p style="font-size: 0.75rem; color: #dc2626; margin-top: 4px;">{{ $message }}</p> @enderror
+            </div>
+
+            {{-- What becomes of the bills already made --}}
+            @if($billed->isNotEmpty())
+            <fieldset style="margin-bottom: 20px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                <legend style="font-size: 0.8rem; font-weight: 600; color: #374151; padding: 0 6px;">{{ __('Pupils already billed') }}</legend>
+                <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 0.82rem; color: #334155; margin-bottom: 8px;">
+                    <input type="radio" name="billed" value="keep" @checked(old('billed') === 'keep') style="margin-top: 3px;">
+                    <span>{{ __('Leave their bills as they are. The new price is for pupils who join from now on.') }}</span>
+                </label>
+                <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 0.82rem; color: #334155;">
+                    <input type="radio" name="billed" value="change" @checked(old('billed') === 'change') style="margin-top: 3px;">
+                    <span>{{ __('Change these bills to the new price. What a family has paid above it goes to what else they owe, then to their credit.') }}</span>
+                </label>
+                <div style="margin: 6px 0 0 26px; display: flex; flex-direction: column; gap: 4px;">
+                    <input type="hidden" name="prices[]" value="-1">
+                    @foreach($billed as $row)
+                    <label style="display: flex; gap: 8px; align-items: center; font-size: 0.8rem; color: #475569;">
+                        <input type="checkbox" name="prices[]" value="{{ $row['price'] }}" @checked(in_array($row['price'], old('prices') !== null ? array_map('floatval', old('prices')) : $had, true))>
+                        <span>{{ trans_choice('{1} :count pupil billed :price|[2,*] :count pupils billed :price', $row['pupils'], ['count' => $row['pupils'], 'price' => format_amount($row['price']).' FCFA']) }}@unless(in_array($row['price'], $had, true)) <span style="color: #b45309;">({{ __('never the price of the class: agreed with the family?') }})</span>@endunless</span>
+                    </label>
+                    @endforeach
+                </div>
+                @error('billed') <p style="font-size: 0.75rem; color: #dc2626; margin-top: 6px;">{{ $message }}</p> @enderror
+            </fieldset>
+            @endif
+
+            {{-- When it is to be paid --}}
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 4px;">{{ __('To be paid by') }}</label>
+                <p style="font-size: 0.75rem; color: #64748b; margin-bottom: 8px;">{{ __('One line for each part: a day and an amount. Together they make the fee. Late fees, reminders and the ageing report go by these days; with none, the fee is never late.') }}</p>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    @for($i = 0; $i < \App\Support\FeeCalendar::PARTS; $i++)
+                    <div style="display: grid; grid-template-columns: 1fr 160px; gap: 8px;">
+                        <input type="date" name="instalments[{{ $i }}][due]" value="{{ old("instalments.$i.due", $feeStructure->instalments[$i]['due'] ?? '') }}" aria-label="{{ __('Day of part :n', ['n' => $i + 1]) }}"
+                               style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.82rem;">
+                        <input type="number" name="instalments[{{ $i }}][amount]" value="{{ old("instalments.$i.amount", $feeStructure->instalments[$i]['amount'] ?? '') }}" min="0" step="1" aria-label="{{ __('Amount of part :n', ['n' => $i + 1]) }}"
+                               class="part-amount" oninput="updateParts()"
+                               style="padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.82rem; font-family: monospace; text-align: right;">
+                    </div>
+                    @endfor
+                </div>
+                <p id="partsLeft" style="display: none; font-size: 0.75rem; color: #b45309; margin-top: 6px;"></p>
+                @error('instalments') <p style="font-size: 0.75rem; color: #dc2626; margin-top: 6px;">{{ $message }}</p> @enderror
+                <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 0.8rem; color: #334155; margin-top: 10px;">
+                    <input type="checkbox" name="every_class" value="1" @checked(old('every_class')) style="margin-top: 2px;">
+                    <span>{{ __('Put the same days on :fee in every class. Each class pays its own price, in the same proportions.', ['fee' => $feeStructure->feeCategory->name]) }}</span>
+                </label>
             </div>
 
             {{-- Fee Breakdown --}}
@@ -82,7 +130,7 @@
                 <button type="submit"
                         style="padding: 10px 24px; background: #1e293b; color: #fff; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all .15s;"
                         onmouseover="this.style.backgroundColor='#334155'" onmouseout="this.style.backgroundColor='#1e293b'">
-                    {{ __('Update Amount') }}
+                    {{ __('Save') }}
                 </button>
             </div>
         </form>
@@ -141,7 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
         let total = 0;
         amounts.forEach(a => total += parseFloat(a.value) || 0);
         summary.style.display = 'block';
-        totalSpan.textContent = Math.round(total).toLocaleString('en-US') + ' XAF';
+        totalSpan.textContent = Math.round(total).toLocaleString('fr-FR') + ' XAF';
 
         if (feeAmount > 0 && total > 0 && Math.abs(total - feeAmount) > 0.01) {
             mismatch.style.display = 'block';
@@ -152,7 +200,17 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
+    // How far the parts are from the fee, while they are typed.
+    window.updateParts = function() {
+        const typed = Array.from(document.querySelectorAll('.part-amount')).filter(i => i.value !== '');
+        const said = document.getElementById('partsLeft');
+        const gap = Math.round((parseFloat(document.getElementById('feeAmountInput').value) || 0) - typed.reduce((sum, i) => sum + (parseFloat(i.value) || 0), 0));
+        said.style.display = typed.length && gap !== 0 ? 'block' : 'none';
+        said.textContent = (gap > 0 ? @json(__('Still to share out: :amount')) : @json(__('Too much by: :amount'))).replace(':amount', Math.abs(gap).toLocaleString('fr-FR') + ' FCFA');
+    };
+
     updateBreakdownCheck();
+    updateParts();
 });
 </script>
 @endpush

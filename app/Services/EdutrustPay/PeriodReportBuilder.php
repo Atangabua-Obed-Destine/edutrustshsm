@@ -227,18 +227,18 @@ class PeriodReportBuilder
         $buckets = array_fill_keys(['0_30', '31_60', '61_90', '90_plus'], '0.00');
 
         foreach ($rows as $fee) {
-            $days = $fee->due_date
-                ? max(0, Carbon::parse($fee->due_date)->diffInDays($asOfDate, false))
-                : 0;
+            foreach ($fee->unpaidParts() as $part) {
+                $days = $part['due'] ? max(0, $part['due']->diffInDays($asOfDate, false)) : 0;
 
-            $key = match ($this->ageing->bucketFor((int) $days)) {
-                '0-30' => '0_30',
-                '31-60' => '31_60',
-                '61-90' => '61_90',
-                default => '90_plus',
-            };
+                $key = match ($this->ageing->bucketFor((int) $days)) {
+                    '0-30' => '0_30',
+                    '31-60' => '31_60',
+                    '61-90' => '61_90',
+                    default => '90_plus',
+                };
 
-            $buckets[$key] = bcadd($buckets[$key], (string) $fee->balance, 2);
+                $buckets[$key] = bcadd($buckets[$key], number_format($part['amount'], 2, '.', ''), 2);
+            }
         }
 
         $money = array_map(fn (string $v) => Money::of($v), $buckets);

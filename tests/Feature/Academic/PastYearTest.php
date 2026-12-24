@@ -300,5 +300,24 @@ class PastYearTest extends TestCase
         $this->assertEquals(55000, (float) $thisYear->fresh()->balance);
         $this->assertEquals(15000, (float) JournalEntryLine::where('account_id', $receivable->id)->sum('credit'));
         $this->assertEquals(5000, (float) JournalEntryLine::where('account_id', $revenue->id)->sum('credit'));
+
+        // An arrear collected is in the ledger too: it does not stop the year
+        // from being closed (round 4, M10).
+        $checks = collect(app(\App\Services\YearEndChecklistService::class)->automatic($fy))->keyBy('key');
+        $this->assertTrue($checks['transactions_posted']['passed'], (string) $checks['transactions_posted']['detail']);
+    }
+
+    public function test_two_lines_for_one_fee_are_added_together_and_said(): void
+    {
+        $year = $this->lastYear();
+        $this->placeBoth($year);
+        $tuition = FeeCategory::create(['branch_id' => $this->branch->id, 'name' => 'Tuition', 'code' => 'TUI', 'is_tuition' => true, 'is_active' => true]);
+        $file = fn () => ['csv_file' => UploadedFile::fake()->createWithContent('owed.csv', "matricule;category;amount\r\nTS250001;;15 000\r\nTS250001;Tuition;10 000\r\n")];
+
+        foreach ([1, 2] as $time) {
+            $this->post(route('admin.past-years.arrears', $year), $file())->assertSessionHas('success');
+            $this->assertSame(25000.0, (float) StudentFee::where('fee_category_id', $tuition->id)->sole()->balance, "sent $time time(s)");
+        }
+        $this->assertStringContainsString('25,000', implode("\n", session('upload_errors')));
     }
 }

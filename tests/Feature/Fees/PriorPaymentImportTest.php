@@ -97,4 +97,27 @@ class PriorPaymentImportTest extends TestCase
         $this->assertSame(0, Payment::count());
         $this->assertStringContainsString('60,000', implode("\n", session('upload_errors')));
     }
+
+    public function test_a_line_with_no_date_is_refused_and_a_corrected_file_doubles_nothing(): void
+    {
+        // Dated today, the good line would be a new payment tomorrow (round 4, M9).
+        $this->upload("matricule,amount,date\nTS260001,20000,08/09/2026\nTS260001,10000,\n")->assertSessionHas('success');
+        $this->assertSame(1, Payment::count());
+        $this->assertStringContainsString(__('the date is missing'), implode("\n", session('upload_errors')));
+
+        $this->travel(1)->days();
+        $this->upload("matricule,amount,date\nTS260001,20000,08/09/2026\nTS260001,10000,09/09/2026\n");
+        $this->assertSame([10000.0, 20000.0], Payment::orderBy('amount')->pluck('amount')->map(fn ($a) => (float) $a)->all());
+    }
+
+    public function test_two_equal_payments_of_one_day_need_their_old_receipts(): void
+    {
+        $this->upload("matricule,amount,date\nTS260001,20000,08/09/2026\nTS260001,20000,08/09/2026\n");
+        $this->assertSame(1, Payment::count());
+        // Not "already recorded": it was never on the books.
+        $this->assertStringContainsString(__('the same amount on the same day as line :line', ['line' => 2]), implode("\n", session('upload_errors')));
+
+        $this->upload("matricule,amount,date,old_receipt\nTS260001,20000,08/09/2026,\nTS260001,20000,08/09/2026,0458\n");
+        $this->assertSame(2, Payment::count());
+    }
 }

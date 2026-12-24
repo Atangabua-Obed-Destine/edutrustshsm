@@ -23,12 +23,9 @@ class PaymentAccountService
      */
     public function credit(PaymentAccount $account, $amount, array $meta = []): PaymentAccountTransaction
     {
-        $new = bcadd((string) $account->current_balance, (string) $amount, 2);
+        $this->hold($account);
 
-        $txn = $this->writeTransaction($account, 'credit', $amount, $new, $meta);
-        $account->update(['current_balance' => $new]);
-
-        return $txn;
+        return $this->writeTransaction($account, 'credit', $amount, $meta);
     }
 
     /**
@@ -37,18 +34,15 @@ class PaymentAccountService
      */
     public function debit(PaymentAccount $account, $amount, array $meta = [], bool $guard = true): PaymentAccountTransaction
     {
+        $this->hold($account);
+
         if ($guard && bccomp((string) $account->current_balance, (string) $amount, 2) < 0) {
-            throw new RuntimeException(
-                'Insufficient balance in "' . $account->title . '". Available: ' . $account->current_balance
-            );
+            throw new RuntimeException(__('Insufficient balance in ":account". Available: :balance', [
+                'account' => $account->title, 'balance' => format_amount($account->current_balance),
+            ]));
         }
 
-        $new = bcsub((string) $account->current_balance, (string) $amount, 2);
-
-        $txn = $this->writeTransaction($account, 'debit', $amount, $new, $meta);
-        $account->update(['current_balance' => $new]);
-
-        return $txn;
+        return $this->writeTransaction($account, 'debit', $amount, $meta);
     }
 
     /**
@@ -60,11 +54,11 @@ class PaymentAccountService
         $account = $txn->paymentAccount;
 
         if ($account) {
-            $new = $txn->transaction_type === 'credit'
-                ? bcsub((string) $account->current_balance, (string) $txn->amount, 2)
-                : bcadd((string) $account->current_balance, (string) $txn->amount, 2);
+            $this->hold($account);
+            $back = $txn->transaction_type === 'credit' ? bcsub('0', (string) $txn->amount, 2) : (string) $txn->amount;
 
-            $account->update(['current_balance' => $new]);
+            $txn->laterOnTheAccount()->increment('balance_after', $back);
+            $account->update(['current_balance' => bcadd((string) $account->current_balance, $back, 2)]);
         }
 
         $txn->delete();
@@ -88,8 +82,31 @@ class PaymentAccountService
         return $txns->count();
     }
 
-    private function writeTransaction(PaymentAccount $account, string $type, $amount, string $balanceAfter, array $meta): PaymentAccountTransaction
+    /**
+     * Take the account for the length of the caller's transaction, at the
+     * balance it has now. Two people paying into or out of one cash box at the
+     * same moment would otherwise both start from the same balance, and one of
+     * the two amounts would be lost from it.
+     */
+    private function hold(PaymentAccount $account): void
     {
+        $now = PaymentAccount::withoutGlobalScopes()->whereKey($account->getKey())->lockForUpdate()->value('current_balance');
+
+        if ($now !== null) {
+            $account->current_balance = $now;
+            $account->syncOriginalAttribute('current_balance');
+        }
+    }
+
+    /**
+     * Write the line, and move the account's balance and the balance shown on
+     * every line dated after this one. A paper typed late takes its place by
+     * its date, so a statement reads down the page like a bank's.
+     */
+    private function writeTransaction(PaymentAccount $account, string $type, $amount, array $meta): PaymentAccountTransaction
+    {
+        $signed = $type === 'credit' ? (string) $amount : bcsub('0', (string) $amount, 2);
+
         // The cash book goes with the ledger: what falls in a closed month is
         // filed today by both, and the line says the date of the paper.
         [$date, $moved] = \App\Models\JournalEntry::fileDate((string) ($meta['transaction_date'] ?? now()->toDateString()));
@@ -97,7 +114,7 @@ class PaymentAccountService
             $meta['description'] = trim(($meta['description'] ?? '').' '.__('(dated :date, in a month that is closed)', ['date' => format_date($meta['transaction_date'])]));
         }
 
-        return PaymentAccountTransaction::create([
+        $txn = new PaymentAccountTransaction([
             'payment_account_id' => $account->id,
             'transaction_type'   => $type,
             'amount'             => $amount,
@@ -108,9 +125,18 @@ class PaymentAccountService
             'reference_id'       => $meta['reference_id'] ?? null,
             'payment_method'     => $meta['payment_method'] ?? null,
             'payment_reference'  => $meta['payment_reference'] ?? null,
-            'balance_after'      => $balanceAfter,
             'attach'             => $meta['attach'] ?? null,
             'created_by'         => auth()->id(),
         ]);
+
+        $later = PaymentAccountTransaction::laterThan($account->id, $txn->transaction_date);
+        $balance = bcadd((string) $account->current_balance, $signed, 2);
+        $txn->balance_after = bcsub($balance, PaymentAccountTransaction::net(clone $later), 2);
+        $later->increment('balance_after', $signed);
+        $txn->save();
+
+        $account->update(['current_balance' => $balance]);
+
+        return $txn;
     }
 }
