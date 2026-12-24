@@ -8,8 +8,10 @@ use App\Models\Income;
 use App\Models\IncomeCategory;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
+use App\Models\PtaLevyPayment;
 use App\Services\IncomeExpenseRecorder;
 use App\Services\PaymentAccountService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -137,6 +139,9 @@ class IncomeController extends Controller implements HasMiddleware
             // Only a change of money rewrites its line in the cash book:
             // take the old one out, then put it in again (no drift).
             $money = $income->movesMoney();
+            if ($money) {
+                $this->notAPtaPayment($income);
+            }
             $income->save();
             if ($money) {
                 $this->accounts->reverseFor(PaymentAccountTransaction::REF_INCOME, $income->id);
@@ -154,6 +159,7 @@ class IncomeController extends Controller implements HasMiddleware
 
     public function destroy(Income $income)
     {
+        $this->notAPtaPayment($income);
         $old = $income->toArray();
 
         DB::transaction(function () use ($income) {
@@ -167,6 +173,17 @@ class IncomeController extends Controller implements HasMiddleware
 
         return redirect()->route('admin.account.income.index')
             ->with('success', __('Income deleted successfully.'));
+    }
+
+    /**
+     * The school's side of a PTA levy payment follows that payment: changed
+     * here alone, the pupil would still be shown as having paid it.
+     */
+    private function notAPtaPayment(Income $income): void
+    {
+        if ($payment = PtaLevyPayment::where('income_id', $income->id)->first()) {
+            throw new HttpResponseException(back()->withInput()->with('error', __('This income is PTA receipt :receipt. Open the levy under PTA Management and take the payment back there; the income goes with it.', ['receipt' => $payment->receipt_ref])));
+        }
     }
 
     private function validateIncome(Request $request): array

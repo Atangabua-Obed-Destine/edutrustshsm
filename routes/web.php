@@ -114,6 +114,7 @@ use App\Http\Controllers\Admin\AcademicAnalyticsController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\PtaController;
+use App\Http\Controllers\Admin\PtaLevyController;
 use App\Http\Controllers\Admin\AuditLogController;
 use Illuminate\Support\Facades\Route;
 
@@ -555,6 +556,12 @@ Route::middleware('auth')->group(function () {
         Route::get('pta', [PtaController::class, 'index'])->name('pta.index');
         Route::post('pta/levies', [PtaController::class, 'storeLevy'])->name('pta.levies.store');
         Route::delete('pta/levies/{levy}', [PtaController::class, 'destroyLevy'])->name('pta.levies.destroy');
+        Route::get('pta/levies/{levy}', [PtaLevyController::class, 'show'])->name('pta.levies.show');
+        Route::put('pta/levies/{levy}', [PtaLevyController::class, 'update'])->name('pta.levies.update');
+        Route::get('pta/levies/{levy}/pay/{student}', [PtaLevyController::class, 'createPayment'])->name('pta.levies.payments.create');
+        Route::post('pta/levies/{levy}/pay/{student}', [PtaLevyController::class, 'storePayment'])->name('pta.levies.payments.store');
+        Route::get('pta/payments/{payment}/receipt', [PtaLevyController::class, 'receipt'])->whereNumber('payment')->name('pta.payments.receipt');
+        Route::delete('pta/payments/{payment}', [PtaLevyController::class, 'destroyPayment'])->name('pta.payments.destroy');
         Route::post('pta/announcements', [PtaController::class, 'storeAnnouncement'])->name('pta.announcements.store');
         Route::post('pta/announcements/{announcement}/toggle', [PtaController::class, 'togglePublishAnnouncement'])->name('pta.announcements.toggle');
         Route::delete('pta/announcements/{announcement}', [PtaController::class, 'destroyAnnouncement'])->name('pta.announcements.destroy');

@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\AnnouncementCategory;
 use App\Models\PtaLevy;
-use App\Models\PtaLevyPayment;
 use App\Models\PtaMeeting;
 use App\Support\ParentContext;
 
@@ -85,26 +84,19 @@ class ParentPtaController extends Controller
                 continue;
             }
 
-            $formId = optional($enrollment->classSection)->form_id;
-
-            // Form-specific levy takes precedence over the all-forms levy.
-            $levy = PtaLevy::where('academic_session_id', $enrollment->academic_session_id)
-                ->where(fn ($q) => $q->where('form_id', $formId)->orWhereNull('form_id'))
-                ->orderByRaw('form_id IS NULL ASC')
-                ->first();
+            $levy = PtaLevy::askedOf($enrollment);
 
             if (! $levy) {
                 continue;
             }
 
-            $paid = PtaLevyPayment::where('pta_levy_id', $levy->id)
-                ->where('student_id', $child->id)
-                ->where('status', 'verified')
-                ->sum('amount_paid');
+            $payments = $levy->payments()->received()->where('student_id', $child->id)->orderBy('payment_date')->orderBy('id')->get();
+            $paid = $payments->sum('amount_paid');
 
             $status[$child->id] = [
                 'student' => $child,
                 'levy'    => $levy,
+                'payments' => $payments,
                 'paid'    => (float) $paid,
                 'balance' => max(0, (float) $levy->amount - (float) $paid),
             ];

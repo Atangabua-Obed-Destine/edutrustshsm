@@ -8,9 +8,7 @@
 <div style="max-width:760px;">
     <div class="pp-card" style="padding:14px 18px; margin-bottom:18px; background:#f0fdfa; border:1px solid #ccfbf1;">
         <p style="font-size:0.82rem; color:#115e59; line-height:1.5;">
-            {{ __('The PTA levy supports school development projects. To pay, use the') }}
-            <a href="{{ route('parent.payments.index') }}" style="color:#0d9488; font-weight:700;">{{ __('payment submission') }}</a>
-            {{ __('feature and note "PTA Levy" — the school will verify and record it here.') }}
+            {{ __('The PTA levy supports school development projects. Pay it at the school or to the PTA treasurer: it is recorded here and you are given a receipt. It is separate from the school fees, so do not send it as a fee payment.') }}
         </p>
     </div>
 
@@ -39,6 +37,12 @@
                     <div style="height:7px; background:#f1f5f9; border-radius:99px; overflow:hidden;">
                         <div style="height:100%; width:{{ min(100,$pct) }}%; background:{{ $pct >= 100 ? '#16a34a' : '#14b8a6' }}; border-radius:99px;"></div>
                     </div>
+                    @foreach($row['payments'] as $payment)
+                        <div style="display:flex; justify-content:space-between; font-size:0.76rem; color:#475569; margin-top:8px;">
+                            <span>{{ format_date($payment->payment_date) }} · {{ __('Receipt') }} {{ $payment->receipt_ref }}</span>
+                            <span>{{ format_amount($payment->amount_paid) }} {{ $currency }}</span>
+                        </div>
+                    @endforeach
                 </div>
             @endforeach
         </div>

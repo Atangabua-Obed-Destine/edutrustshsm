@@ -38,7 +38,8 @@ class PtaController extends Controller implements HasMiddleware
         $tab = $request->query('tab', 'levies');
 
         $levies = PtaLevy::with(['academicSession', 'form'])
-            ->withCount('payments')
+            ->withCount(['payments' => fn ($q) => $q->received()])
+            ->withSum(['payments' => fn ($q) => $q->received()], 'amount_paid')
             ->orderByDesc('id')
             ->get();
 
@@ -59,8 +60,14 @@ class PtaController extends Controller implements HasMiddleware
         // Levy collection stats.
         $leviesPendingCount = PtaLevyPayment::where('status', 'pending')->count();
 
+        // A school may bill the levy with the class fees instead. Both at once
+        // asks the parents for it twice.
+        $billed = \App\Models\FeeStructure::where('academic_session_id', AcademicSession::current()?->id)->where('amount', '>', 0)
+            ->whereHas('feeCategory', fn ($q) => $q->where('code', 'PTA')->orWhere('name', 'like', '%PTA%')->orWhere('name', 'like', '% APE%'))
+            ->with('feeCategory')->first()?->feeCategory?->name;
+
         return view('admin.pta.index', compact(
-            'tab', 'levies', 'announcements', 'meetings', 'sessions', 'forms', 'leviesPendingCount'
+            'tab', 'levies', 'announcements', 'meetings', 'sessions', 'forms', 'leviesPendingCount', 'billed'
         ));
     }
 
@@ -71,10 +78,16 @@ class PtaController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'academic_session_id' => ['required', 'exists:academic_sessions,id'],
             'form_id'             => ['nullable', 'exists:forms,id'],
-            'amount'              => ['required', 'numeric', 'min:0'],
+            'amount'              => ['required', 'numeric', 'min:1', 'max:9999999999'],
             'due_date'            => ['nullable', 'date'],
             'description'         => ['nullable', 'string', 'max:255'],
         ]);
+
+        // A pupil is asked for one levy a year, their class's own or else the
+        // one for every class: a second would never be shown to anyone.
+        if (PtaLevy::where('academic_session_id', $validated['academic_session_id'])->where('form_id', $validated['form_id'] ?? null)->exists()) {
+            return back()->withInput()->withErrors(['form_id' => __('There is already a levy for this class that year. Open it to change its amount.')]);
+        }
 
         PtaLevy::create($validated);
 
@@ -83,6 +96,10 @@ class PtaController extends Controller implements HasMiddleware
 
     public function destroyLevy(PtaLevy $levy)
     {
+        // Its payments would go with it, and receipts were given for them.
+        if ($levy->payments()->exists()) {
+            return back()->with('error', __('Payments were recorded for this levy, so it is not deleted. Open it to change its amount, or take the payments back first.'));
+        }
         $levy->delete();
 
         return back()->with('success', __('PTA levy deleted.'));

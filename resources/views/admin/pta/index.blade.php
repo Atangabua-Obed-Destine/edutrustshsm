@@ -24,6 +24,10 @@
         <button @click="tab='meetings'" :class="tab==='meetings' ? 'bg-white shadow text-gray-900' : 'text-gray-500'" class="px-4 py-2 rounded-lg text-sm font-medium transition">{{ __('Meetings') }}</button>
     </div>
 
+    @if($billed)
+        <div class="mb-5 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900">{{ __('":fee" is already in the class fees of this year. Ask for it in one place only: a levy created here is asked for as well.', ['fee' => $billed]) }}</div>
+    @endif
+
     {{-- ── LEVIES ── --}}
     <div x-show="tab==='levies'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-1">
@@ -34,27 +38,27 @@
                     <div>
                         <label class="block text-xs font-medium text-gray-600 mb-1">{{ __('Session') }} *</label>
                         <select name="academic_session_id" required class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
-                            @foreach($sessions as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
+                            @foreach($sessions as $s)<option value="{{ $s->id }}" @selected((string) old('academic_session_id', $sessions->firstWhere('is_current', true)?->id) === (string) $s->id)>{{ $s->name }}</option>@endforeach
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 mb-1">{{ __('Class') }} ({{ __('blank = all') }})</label>
                         <select name="form_id" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
                             <option value="">{{ __('All forms') }}</option>
-                            @foreach($forms as $f)<option value="{{ $f->id }}">{{ $f->name }}</option>@endforeach
+                            @foreach($forms as $f)<option value="{{ $f->id }}" @selected((string) old('form_id') === (string) $f->id)>{{ $f->name }}</option>@endforeach
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 mb-1">{{ __('Amount') }} ({{ $currency }}) *</label>
-                        <input type="number" name="amount" step="any" min="0" required class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
+                        <input type="number" name="amount" step="any" min="1" required value="{{ old('amount') }}" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 mb-1">{{ __('Due Date') }}</label>
-                        <input type="date" name="due_date" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
+                        <input type="date" name="due_date" value="{{ old('due_date') }}" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-600 mb-1">{{ __('Description') }}</label>
-                        <input type="text" name="description" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
+                        <input type="text" name="description" value="{{ old('description') }}" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2">
                     </div>
                     <button type="submit" class="w-full bg-teal-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-teal-700">{{ __('Add Levy') }}</button>
                 </form>
@@ -63,10 +67,11 @@
         <div class="lg:col-span-2">
             <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
                 <div class="px-5 py-4 border-b border-gray-100"><h3 class="text-sm font-semibold text-gray-800">{{ __('PTA Levies') }}</h3></div>
+                <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead><tr class="text-left text-xs text-gray-500 uppercase border-b border-gray-100">
                         <th class="px-5 py-3">{{ __('Session') }}</th><th class="px-5 py-3">{{ __('Class') }}</th>
-                        <th class="px-5 py-3 text-right">{{ __('Amount') }}</th><th class="px-5 py-3 text-center">{{ __('Payments') }}</th><th class="px-5 py-3"></th>
+                        <th class="px-5 py-3 text-right">{{ __('Each pupil') }}</th><th class="px-5 py-3 text-right">{{ __('Received') }}</th><th class="px-5 py-3"></th>
                     </tr></thead>
                     <tbody class="divide-y divide-gray-50">
                         @forelse($levies as $levy)
@@ -74,12 +79,15 @@
                                 <td class="px-5 py-3 text-gray-700">{{ $levy->academicSession->name ?? '—' }}</td>
                                 <td class="px-5 py-3 text-gray-600">{{ $levy->form->name ?? __('All forms') }}</td>
                                 <td class="px-5 py-3 text-right font-semibold text-gray-800">{{ format_amount($levy->amount) }} {{ $currency }}</td>
-                                <td class="px-5 py-3 text-center text-gray-600">{{ $levy->payments_count }}</td>
-                                <td class="px-5 py-3 text-right">
-                                    <form method="POST" action="{{ route('admin.pta.levies.destroy', $levy) }}" data-ask="{{ __('Delete this levy?') }}">
+                                <td class="px-5 py-3 text-right text-gray-600">{{ format_amount($levy->payments_sum_amount_paid) }} {{ $currency }}</td>
+                                <td class="px-5 py-3 text-right whitespace-nowrap">
+                                    <a href="{{ route('admin.pta.levies.show', $levy) }}" class="text-sm font-medium text-teal-600 hover:text-teal-700">{{ __('Pupils and payments') }}</a>
+                                    @if(! $levy->payments_count && auth()->user()->can('pta.delete'))
+                                    <form method="POST" action="{{ route('admin.pta.levies.destroy', $levy) }}" class="inline ml-3" data-ask="{{ __('Delete this levy?') }}">
                                         @csrf @method('DELETE')
                                         <button class="text-xs text-red-600 hover:text-red-700">{{ __('Delete') }}</button>
                                     </form>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -87,6 +95,7 @@
                         @endforelse
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
     </div>
