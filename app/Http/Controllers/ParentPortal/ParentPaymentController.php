@@ -68,6 +68,7 @@ class ParentPaymentController extends Controller
         $selectedStudent = null;
         $fees = collect();
         $selectedFee = null;
+        $thisYear = \App\Models\AcademicSession::current();
 
         if ($studentId = $request->query('student_id')) {
             $selectedStudent = $children->firstWhere('id', (int) $studentId);
@@ -83,7 +84,7 @@ class ParentPaymentController extends Controller
             }
         }
 
-        return view('parent.payments.create', compact('children', 'selectedStudent', 'fees', 'selectedFee'));
+        return view('parent.payments.create', compact('children', 'selectedStudent', 'fees', 'selectedFee', 'thisYear'));
     }
 
     public function store(Request $request)

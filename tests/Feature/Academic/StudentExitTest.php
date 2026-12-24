@@ -208,16 +208,16 @@ class StudentExitTest extends TestCase
     {
         $this->recordExit();
 
-        $this->post(route('admin.students.readmit', $this->student))->assertRedirect();
+        $this->post(route('admin.students.readmit', $this->student), ['class_section_id' => $this->class->id, 'residence_type' => 'day'])->assertRedirect();
 
         $student = $this->student->fresh();
         $this->assertSame('active', $student->status);
         $this->assertNull($student->withdrawal_date);
         $this->assertNull($student->withdrawal_reason);
 
-        // Re-admission does not reopen the old enrolment — the class and year
-        // they return into are decisions, not a reversal.
-        $this->assertSame('withdrawn', $this->student->enrollments()->first()->status);
+        // Back in the class that was chosen, on this term's own enrolment: a
+        // pupil made active with no place was on no list (round 4).
+        $this->assertSame('active', $this->student->enrollments()->sole()->status);
     }
 
     public function test_an_active_pupil_cannot_be_re_admitted(): void

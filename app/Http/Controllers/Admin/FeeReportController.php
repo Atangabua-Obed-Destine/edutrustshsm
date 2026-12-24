@@ -297,6 +297,8 @@ class FeeReportController extends Controller implements HasMiddleware
             ->get()->groupBy('student_id')
             ->filter(fn ($years) => (float) $years->sum('owed') > 0);
 
+        $level = \App\Support\LevelContext::current();
+
         // The class to look for them in: this year's, or the last one they had.
         $places = \App\Models\StudentEnrollment::with(['student.guardian', 'classSection.form', 'academicSession'])
             ->latestOfYear()
@@ -305,7 +307,7 @@ class FeeReportController extends Controller implements HasMiddleware
             ->get()
             ->sortByDesc(fn ($e) => $e->academicSession?->start_date)->unique('student_id')
             ->filter(fn ($e) => $debts->has($e->student_id)
-                && $e->classSection?->form?->school_level === \App\Support\LevelContext::current()
+                && $e->classSection?->form?->school_level === $level
                 && (! $sectionId || (int) $e->class_section_id === $sectionId));
 
         $rows = $places

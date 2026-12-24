@@ -76,7 +76,12 @@ class OutOfScopeController extends Controller implements HasMiddleware
             $validated['destination_school'] ?? null
         );
 
-        return redirect()->route('admin.students.out-of-scope')
+        $back = redirect()->route('admin.students.out-of-scope');
+        if ($this->hidden->stillBilled !== []) {
+            $back->with('warning', __('Still on the bill for a year they will not start: :fees', ['fees' => implode(' ', $this->hidden->stillBilled)]));
+        }
+
+        return $back
             ->with('success', trans_choice(
                 '{0} Nobody was taken off the roll.|{1} :count pupil has been taken off the roll.|[2,*] :count pupils have been taken off the roll.',
                 $count, ['count' => $count]

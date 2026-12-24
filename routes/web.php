@@ -171,7 +171,7 @@ Route::prefix('parent')->name('parent.')->group(function () {
     Route::post('/logout', [ParentAuthController::class, 'logout'])->name('logout');
 
     // Protected (guardian must be logged in)
-    Route::middleware('auth:guardians')->group(function () {
+    Route::middleware(['auth:guardians', \App\Http\Middleware\PortalAccess::class])->group(function () {
         Route::get('/', [ParentDashboardController::class, 'index'])->name('dashboard');
         Route::get('/student/{student}', [ParentStudentController::class, 'show'])->name('student.show');
 
@@ -712,6 +712,7 @@ Route::middleware('auth')->group(function () {
         Route::post('students/out-of-scope/retire', [OutOfScopeController::class, 'retireClasses'])->name('students.out-of-scope.retire');
         Route::get('students/{student}/exit', [StudentExitController::class, 'create'])->name('students.exit');
         Route::post('students/{student}/exit', [StudentExitController::class, 'store'])->name('students.exit.store');
+        Route::get('students/{student}/readmit', [StudentExitController::class, 'returning'])->name('students.returning');
         Route::post('students/{student}/readmit', [StudentExitController::class, 'readmit'])->name('students.readmit');
         Route::get('students/{student}/leaving-certificate', [StudentExitController::class, 'certificate'])->name('students.leaving-certificate');
 

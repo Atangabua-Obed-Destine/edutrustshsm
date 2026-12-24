@@ -39,6 +39,11 @@ class PromotionUndo
             return [];
         }
 
+        // Undone, a pupil who has gone would be awaiting a decision for ever.
+        if ($enrollment->student?->hasLeft()) {
+            return [__('This pupil has left the school since. Bring them back first, then undo the decision.')];
+        }
+
         $placed = $this->placedNextYear($enrollment);
         $ids = $placed->pluck('id');
         $next = $placed->first()?->academicSession?->name ?? __('next year');
@@ -66,7 +71,7 @@ class PromotionUndo
 
         DB::transaction(function () use ($enrollment, $reason, $decision) {
             if ($decision === 'graduated') {
-                $this->exits->readmit($enrollment->student);
+                $this->exits->clearExit($enrollment->student);
             } else {
                 $placed = $this->placedNextYear($enrollment);
                 foreach (StudentFee::whereIn('student_enrollment_id', $placed->pluck('id'))->get() as $fee) {
@@ -88,9 +93,12 @@ class PromotionUndo
     {
         // Only the year's last enrolment carries the decision: an earlier
         // term's is "completed" too, and must not be reopened in its place.
-        if (! StudentEnrollment::whereKey($enrollment->id)->latestOfYear()->exists()) {
-            return null;
-        }
+        return StudentEnrollment::whereKey($enrollment->id)->latestOfYear()->exists() ? $this->decisionOn($enrollment) : null;
+    }
+
+    /** The same, for an enrolment already known to be the last of its year. */
+    public function decisionOn(StudentEnrollment $enrollment): ?string
+    {
         if (in_array($enrollment->status, ['promoted', 'repeated'], true)) {
             return $enrollment->status;
         }

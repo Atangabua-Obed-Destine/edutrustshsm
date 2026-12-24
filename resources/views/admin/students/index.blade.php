@@ -28,10 +28,12 @@
                 <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>{{ __('Active') }}</option>
                 <option value="graduated" {{ request('status') == 'graduated' ? 'selected' : '' }}>{{ __('Graduated') }}</option>
                 <option value="withdrawn" {{ request('status') == 'withdrawn' ? 'selected' : '' }}>{{ __('Withdrawn') }}</option>
+                <option value="expelled" {{ request('status') == 'expelled' ? 'selected' : '' }}>{{ __('Expelled') }}</option>
                 <option value="suspended" {{ request('status') == 'suspended' ? 'selected' : '' }}>{{ __('Suspended') }}</option>
             </select>
             <select name="class_section_id" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm">
                 <option value="">{{ __('All Classes') }}</option>
+                <option value="none" {{ request('class_section_id') === 'none' ? 'selected' : '' }}>{{ __('In no class') }}</option>
                 @foreach($classSections as $cs)
                     <option value="{{ $cs->id }}" {{ request('class_section_id') == $cs->id ? 'selected' : '' }}>{{ $cs->name }}</option>
                 @endforeach
@@ -71,8 +73,11 @@
                                 @unless($student->currentEnrollment)
                                     <span class="block text-xs text-amber-700" data-awaiting-promotion>{{ __('awaiting promotion from :year', ['year' => $student->openEnrollment->academicSession?->name]) }}</span>
                                 @endunless
-                            @elseif(! $student->nextEnrollment)
+                            @elseif(! $student->nextEnrollment && $student->hasLeft())
                                 {{ $student->lastEnrollment?->classSection?->name ?? '—' }}
+                            @elseif(! $student->nextEnrollment)
+                                <span class="text-amber-700" data-no-class>{{ __('In no class') }}</span>
+                                @can('student-exit.readmit')<a href="{{ route('admin.students.returning', $student) }}" class="block text-xs text-teal-600 hover:text-teal-700">{{ __('Put in a class') }}</a>@endcan
                             @endif
                             @include('admin.students._next-place')
                         </td>

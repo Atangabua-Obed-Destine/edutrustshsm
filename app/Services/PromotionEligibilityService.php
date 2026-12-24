@@ -36,14 +36,20 @@ class PromotionEligibilityService
         // the year says, in this class and with one of these statuses. Judging
         // by any row let a pupil who left in the last term onto the year's
         // roll through an earlier, completed term (round 4, A7).
-        return StudentEnrollment::where('class_section_id', $classSectionId)
+        $pupils = StudentEnrollment::where('class_section_id', $classSectionId)
             ->where('academic_session_id', $sessionId)
             ->latestOfYear()
             ->whereIn('status', $statuses)
             ->with('student:id,student_id,first_name,last_name')
-            ->get()
-            ->map(fn ($latest) => $this->assess($latest, $sessionId))
-            ->values();
+            ->get();
+
+        // The class's results and the school's rules read once, not per pupil.
+        $results = TermResult::with('enrollment:id,student_id')
+            ->whereHas('enrollment', fn ($q) => $q->whereIn('student_id', $pupils->pluck('student_id'))->where('academic_session_id', $sessionId))
+            ->get()->groupBy(fn (TermResult $r) => $r->enrollment->student_id);
+        $rules = $this->rules();
+
+        return $pupils->map(fn ($latest) => $this->assess($latest, $sessionId, $results->get($latest->student_id) ?? collect(), $rules))->values();
     }
 
     /**
@@ -55,12 +61,11 @@ class PromotionEligibilityService
      *     recommendation: string, reason: ?string
      * }
      */
-    public function assess(StudentEnrollment $enrollment, int $sessionId): object
+    public function assess(StudentEnrollment $enrollment, int $sessionId, ?Collection $results = null, ?array $rules = null): object
     {
-        $threshold = (float) (SchoolSetting::current()?->promotion_threshold ?? 10);
-        $expected = max(1, Term::count());
+        [$threshold, $expected] = $rules ?? $this->rules();
 
-        $results = $this->resultsFor($enrollment->student_id, $sessionId);
+        $results ??= $this->resultsFor($enrollment->student_id, $sessionId);
         $averages = $results->pluck('term_average')
             ->filter(fn ($v) => $v !== null)
             ->map(fn ($v) => (float) $v);
@@ -149,6 +154,12 @@ class PromotionEligibilityService
         return AcademicSession::where('start_date', '>', $session->end_date)
             ->orderBy('start_date')
             ->first();
+    }
+
+    /** @return array{0: float, 1: int} the pass threshold, and the terms in a year */
+    private function rules(): array
+    {
+        return [(float) (SchoolSetting::current()?->promotion_threshold ?? 10), max(1, Term::count())];
     }
 
     /** @return Collection<int, TermResult> */

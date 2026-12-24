@@ -35,6 +35,19 @@ class StudentCreditService
         // the credit was made on an earlier one.
         $enrollment = $enrollment->student?->payingEnrollment() ?? $enrollment;
 
+        // Looked at, spent and written in one go, with the pupil's enrolment
+        // and credits locked: two people using the same credit at the same
+        // moment both saw it available, and the fees were paid twice with it.
+        return DB::transaction(function () use ($enrollment, $targetFeeId, $amount) {
+            StudentEnrollment::whereKey($enrollment->id)->lockForUpdate()->first();
+            StudentCredit::ofPupil($enrollment->id)->lockForUpdate()->get();
+
+            return $this->applyLocked($enrollment, $targetFeeId, $amount);
+        });
+    }
+
+    private function applyLocked(StudentEnrollment $enrollment, ?int $targetFeeId, ?float $amount): Payment
+    {
         $available = StudentCredit::availableFor($enrollment->id);
 
         if ($available < 0.01) {
@@ -60,20 +73,22 @@ class StudentCreditService
             throw new RuntimeException(__('There is nothing to apply.'));
         }
 
-        return DB::transaction(function () use ($enrollment, $targetFeeId, $toApply) {
-            $payment = $this->recorder->record([
-                'student_enrollment_id' => $enrollment->id,
-                'target_fee_id' => $targetFeeId,
-                'amount' => $toApply,
-                'payment_method' => 'student_credit',
-                'payment_date' => now()->toDateString(),
-                'notes' => __('Applied from student credit'),
-            ]);
+        $payment = $this->recorder->record([
+            'student_enrollment_id' => $enrollment->id,
+            'target_fee_id' => $targetFeeId,
+            'amount' => $toApply,
+            'payment_method' => 'student_credit',
+            'payment_date' => now()->toDateString(),
+            'notes' => __('Applied from student credit'),
+        ]);
 
-            $this->drawDown($enrollment->id, $toApply);
+        // Less drawn than the receipt says: the credit was not there. Nothing
+        // is kept, receipt included.
+        if ($this->drawDown($enrollment->id, $toApply) < $toApply - 0.005) {
+            throw new RuntimeException(__('This credit has just been used by someone else. Open the pupil again to see what is left.'));
+        }
 
-            return $payment;
-        });
+        return $payment;
     }
 
     /**

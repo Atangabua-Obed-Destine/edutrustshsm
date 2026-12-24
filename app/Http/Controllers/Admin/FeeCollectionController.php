@@ -162,7 +162,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
             ->mapWithKeys(fn ($f) => [$f->student_enrollment_id => (float) ($owedByStudent[$f->enrollment?->student_id] ?? $f->balance)]);
 
         $shownYear = $sessions->firstWhere('id', (int) $sessionId);
-        $when = $studentFees->mapWithKeys(fn (StudentFee $f) => [$f->id => $this->whenOf($f, $shownYear)]);
+        $when = $studentFees->mapWithKeys(fn (StudentFee $f) => [$f->id => $f->whenFor($shownYear)]);
 
         // The cash box or bank account each payment goes into.
         $paymentAccounts = PaymentAccount::active()->orderBy('title')->get(['id', 'title']);
@@ -285,7 +285,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
         return response()->json([
             'lines' => collect($plan['lines'])->map(fn (array $line) => [
                 'fee' => $line['fee']->feeCategory?->name ?? __('Fee'),
-                'year' => ($when = $this->whenOf($line['fee'], $thisYear)) ? $line['fee']->enrollment?->academicSession?->name : null,
+                'year' => ($when = $line['fee']->whenFor($thisYear)) ? $line['fee']->enrollment?->academicSession?->name : null,
                 'when' => $when,
                 'amount' => $line['amount'],
                 'after' => $line['balance_after'],
@@ -293,17 +293,6 @@ class FeeCollectionController extends Controller implements HasMiddleware
             'allocated' => $plan['allocated'],
             'credit' => $plan['credit'],
         ]);
-    }
-
-    /** Another year's fee: 'arrears' for an earlier one, 'ahead' for one billed for a coming year. */
-    private function whenOf(StudentFee $fee, ?AcademicSession $year): ?string
-    {
-        $billedFor = $fee->enrollment?->academicSession;
-        if (! $year || ! $billedFor || $billedFor->is($year)) {
-            return null;
-        }
-
-        return $billedFor->start_date < $year->start_date ? 'arrears' : 'ahead';
     }
 
     /**

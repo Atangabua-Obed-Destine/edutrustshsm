@@ -87,11 +87,19 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Status') }} <span class="text-red-500">*</span></label>
+                    @if($student->hasLeft())
+                        <input type="hidden" name="status" value="{{ $student->status }}">
+                        <p class="px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm text-gray-700">{{ __(ucfirst($student->status)) }}@if($student->withdrawal_date) · {{ $student->withdrawal_date->format('d/m/Y') }}@endif</p>
+                        @can('student-exit.readmit')<a href="{{ route('admin.students.returning', $student) }}" class="text-xs text-teal-600 hover:text-teal-700">{{ __('Bring back into a class') }}</a>@endcan
+                    @else
                     <select name="status" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" required>
-                        @foreach(['active','graduated','withdrawn','suspended','expelled'] as $s)
-                            <option value="{{ $s }}" {{ old('status', $student->status) == $s ? 'selected' : '' }}>{{ ucfirst($s) }}</option>
+                        @foreach(['active','suspended'] as $s)
+                            <option value="{{ $s }}" {{ old('status', $student->status) == $s ? 'selected' : '' }}>{{ __(ucfirst($s)) }}</option>
                         @endforeach
                     </select>
+                    @can('student-exit.create')<a href="{{ route('admin.students.exit', $student) }}" class="text-xs text-teal-600 hover:text-teal-700">{{ __('Leaving the school? Record it here') }}</a>@endcan
+                    @endif
+                    @error('status') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
             </div>
         </div>

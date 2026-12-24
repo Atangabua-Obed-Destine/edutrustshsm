@@ -29,7 +29,7 @@
     {{-- What this does, said plainly before it is done --}}
     <div class="bg-amber-50 border border-amber-200 rounded-xl p-4">
         <p class="text-sm text-amber-800">
-            {{ __('Recording this closes their enrolment. They stop counting in class lists, fee reports and attendance figures from now on. Everything already recorded about them is kept.') }}
+            {{ __('Recording this closes their enrolment. They stop counting in class lists and attendance figures from now on. What they owe stays owed and stays on the fee reports. Everything already recorded about them is kept.') }}
         </p>
     </div>
 
@@ -45,7 +45,7 @@
 
     @php $__confirm1 = [
               'title' => __('Take this student off the roll?'),
-              'warning' => __('Their enrolment closes: they leave every class list, fee report and register, and their bed if they board. Everything recorded about them is kept, and they can be re-admitted.'),
+              'warning' => __('Their enrolment closes: they leave every class list and register, and their bed if they board. What they owe stays owed. Everything recorded about them is kept, and they can be re-admitted.'),
               'rows' => [[__('Student'), trim($student->first_name.' '.$student->last_name).' ('.$student->student_id.')'], [__('Why they are leaving'), 'field:type'], [__('Last day'), 'field:left_on'], [__('Transferring to'), 'field:destination_school']],
               'issues' => $balance > 0 ? [['level' => 'warn', 'text' => __('They still owe :amount. Leaving does not clear it.', ['amount' => number_format($balance, 0).' FCFA'])]] : [],
               'rules' => [['rule' => 'empty', 'field' => 'destination_school', 'when' => ['field' => 'type', 'is' => 'transferred'], 'text' => __('No receiving school is named for this transfer. It prints on the leaving certificate.')]],
@@ -55,7 +55,7 @@
     <form method="POST" action="{{ route('admin.students.exit.store', $student) }}"
           data-confirm='@json($__confirm1)'
           class="bg-white rounded-xl shadow-sm border border-gray-200 p-5"
-          x-data="{ type: '{{ old('type', 'graduated') }}' }">
+          x-data="{ type: '{{ old('type', 'graduated') }}', lastDay: '{{ old('left_on', now()->toDateString()) }}' }">
         @csrf
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -72,11 +72,26 @@
 
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Last day') }} <span class="text-red-500">*</span></label>
-                <input type="date" name="left_on" value="{{ old('left_on', now()->toDateString()) }}" required max="{{ now()->toDateString() }}"
+                <input type="date" name="left_on" x-model="lastDay" value="{{ old('left_on', now()->toDateString()) }}" required max="{{ now()->toDateString() }}"
                        class="w-full px-4 py-2 border border-gray-300 rounded-lg">
                 @error('left_on') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
+
+        {{-- Fees billed for a year not begun: named before anything is confirmed. --}}
+        @foreach($ahead as $place)
+        <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" x-show="lastDay < '{{ $place['starts'] }}'" data-billed-ahead>
+            <p class="font-medium">{{ __(':year has not begun for them. Their place there is given up, and these fees come off the bill:', ['year' => $place['year']]) }}</p>
+            <ul class="mt-2 space-y-1">
+                @foreach($place['fees'] as $fee)
+                    <li>{{ $fee['name'] }}: {{ format_amount($fee['net']) }} FCFA
+                        @if($fee['why_not'])<span class="block text-xs text-red-700">{{ __('This one stays on the bill.') }} {{ $fee['why_not'] }}</span>
+                        @elseif($fee['paid'] > 0)<span class="block text-xs">{{ __(':amount is already paid on it. That money first settles what they still owe; the rest is kept as their credit, to be refunded.', ['amount' => format_amount($fee['paid']).' FCFA']) }}</span>@endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+        @endforeach
 
         <div class="mt-4" x-show="type === 'transferred'" x-cloak>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Transferring to') }}</label>

@@ -61,10 +61,19 @@ class StudentController extends Controller implements HasMiddleware
         $classId = $request->input('class_section_id');
         $placed = fn (\Closure $where) => in_array($status, ['graduated', 'withdrawn', 'expelled'], true)
             ? $query->whereHas('lastEnrollment', $where) : $query->placedIn($where);
-        if ($classId) {
+        $inLevel = fn ($q) => $q->whereHas('classSection.form', fn ($q) => $q->where('school_level', $schoolLevel));
+        // In no class at all: of the level they were last in, or of either.
+        $unplaced = fn ($q) => $q->withoutPlace()->where(fn ($q) => $q->whereHas('lastEnrollment', $inLevel)->orWhereDoesntHave('enrollments'));
+        if ($classId === 'none') {
+            $query->where($unplaced);
+        } elseif ($classId) {
             $placed(fn ($q) => $q->where('class_section_id', $classId));
+            $placed($inLevel);
+        } elseif ($status && ! in_array($status, ['active', 'suspended'], true)) {
+            $placed($inLevel);
+        } else {
+            $query->where(fn ($q) => $q->placedIn($inLevel)->orWhere($unplaced));
         }
-        $placed(fn ($q) => $q->whereHas('classSection.form', fn ($q) => $q->where('school_level', $schoolLevel)));
 
         $classSections = ClassSection::where('is_active', true)
             ->whereHas('form', fn ($q) => $q->where('school_level', $schoolLevel))
@@ -73,7 +82,7 @@ class StudentController extends Controller implements HasMiddleware
         $list = $this->studentList($request)->filters([
             __('Search') => $search ?: null,
             __('Status') => $status ? __(ucfirst($status)) : null,
-            __('Class') => $classId ? $classSections->firstWhere('id', (int) $classId)?->name : null,
+            __('Class') => $classId === 'none' ? __('In no class') : ($classId ? $classSections->firstWhere('id', (int) $classId)?->name : null),
         ]);
 
         if ($download = $list->export($query)) {
@@ -101,7 +110,8 @@ class StudentController extends Controller implements HasMiddleware
             'name' => ['label' => __('Name'), 'sort' => ['students.last_name', 'students.first_name'], 'value' => fn ($s) => $s->full_name],
             'gender' => ['label' => __('Gender'), 'sort' => 'students.gender', 'value' => fn ($s) => __(ucfirst((string) $s->gender))],
             'class' => ['label' => __('Class'), 'sort' => fn ($q, $dir) => $q->orderBy($currentClass(), $dir)->orderBy('students.last_name'),
-                'value' => fn ($s) => ($s->openEnrollment ?? $s->nextEnrollment ?? $s->lastEnrollment)?->classSection?->name],
+                'value' => fn ($s) => $s->openEnrollment || $s->nextEnrollment || $s->hasLeft()
+                    ? ($s->openEnrollment ?? $s->nextEnrollment ?? $s->lastEnrollment)?->classSection?->name : __('In no class')],
             'phone' => ['label' => __('Guardian Phone'), 'value' => fn ($s) => $s->guardian?->emergency_contact_phone],
             'status' => ['label' => __('Status'), 'sort' => 'students.status', 'value' => fn ($s) => __(ucfirst((string) $s->status))],
         ], default: 'name');
@@ -356,7 +366,10 @@ class StudentController extends Controller implements HasMiddleware
             'nextEnrollment.academicSession',
         ]);
 
-        return view('admin.students.show', compact('student'));
+        // In no class at all: offer to put them in one.
+        $withoutPlace = ! $student->currentEnrollment && $student->isWithoutPlace();
+
+        return view('admin.students.show', compact('student', 'withoutPlace'));
     }
 
     /**
@@ -424,7 +437,10 @@ class StudentController extends Controller implements HasMiddleware
             'phone' => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber($student->phone)],
             'email' => ['nullable', 'email', 'max:100'],
             'home_address' => ['nullable', 'string', 'max:500'],
-            'status' => ['required', 'in:active,graduated,withdrawn,suspended,expelled'],
+            // Leaving is recorded on its own screen, with the date and the
+            // reason: set from here, the pupil stayed in the class and on
+            // the bill, and no certificate could be dated (round 4).
+            'status' => ['required', \Illuminate\Validation\Rule::in($student->hasLeft() ? [$student->status] : ['active', 'suspended'])],
             // Guardian
             'father_name' => ['nullable', 'string', 'max:150'],
             'father_phone' => ['nullable', 'string', 'max:20', new \App\Rules\PhoneNumber($student->guardian?->father_phone)],
@@ -446,6 +462,10 @@ class StudentController extends Controller implements HasMiddleware
             // Enrollment
             'class_section_id' => ['nullable', 'exists:class_sections,id'],
             'residence_type' => ['nullable', 'in:day,boarding,half_boarding'],
+        ], [
+            'status.in' => $student->hasLeft()
+                ? __('This pupil has left. Use "Bring back into a class" on their page.')
+                : __('A pupil who leaves is recorded with "Record leaving" on their page, with the date and the reason.'),
         ]);
 
         // Once next year's place is made, a class or residence changed here

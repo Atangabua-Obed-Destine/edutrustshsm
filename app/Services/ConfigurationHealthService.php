@@ -16,6 +16,7 @@ use App\Models\PaymentAccount;
 use App\Models\Room;
 use App\Models\SchoolSetting;
 use App\Models\Sequence;
+use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Models\Term;
 use App\Support\LevelContext;
@@ -210,6 +211,15 @@ class ConfigurationHealthService
 
     private function checkEnrollments(): void
     {
+        // Pupils of the school who sit in no class: on no register, no bill.
+        $unplaced = AcademicSession::current() ? Student::withoutPlace()->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'other_names']) : collect();
+        if ($unplaced->isNotEmpty()) {
+            $names = $unplaced->take(10)->map(fn ($s) => $s->full_name)->implode(', ').($unplaced->count() > 10 ? ', …' : '');
+            $this->warn('Students', __(':count active pupil(s) are in no class', ['count' => $unplaced->count()]),
+                __('On no register and not billed: :names. Put each one in a class, or record that they have left.', ['names' => $names]),
+                'admin.students.index', __('Find Them'), ['class_section_id' => 'none']);
+        }
+
         $active = StudentEnrollment::where('status', 'active')
             ->whereHas('classSection.form', fn ($q) => $q->whereIn('school_level', LevelContext::options()));
 
@@ -343,9 +353,9 @@ class ConfigurationHealthService
         $this->errors[] = $this->item($category, $title, $message, $route, $action);
     }
 
-    private function warn(string $category, string $title, string $message, ?string $route = null, ?string $action = null): void
+    private function warn(string $category, string $title, string $message, ?string $route = null, ?string $action = null, array $with = []): void
     {
-        $this->warnings[] = $this->item($category, $title, $message, $route, $action);
+        $this->warnings[] = $this->item($category, $title, $message, $route, $action, $with);
     }
 
     private function ok(string $category, string $title, string $message): void
@@ -354,7 +364,7 @@ class ConfigurationHealthService
     }
 
     /** @return array<string, mixed> */
-    private function item(string $category, string $title, string $message, ?string $route = null, ?string $action = null): array
+    private function item(string $category, string $title, string $message, ?string $route = null, ?string $action = null, array $with = []): array
     {
         return [
             'category' => __($category),
@@ -362,7 +372,7 @@ class ConfigurationHealthService
             'message' => $message,
             // Routes are resolved here so a check naming one that has been
             // renamed shows a plain card instead of crashing the whole screen.
-            'link' => $route && \Illuminate\Support\Facades\Route::has($route) ? route($route) : null,
+            'link' => $route && \Illuminate\Support\Facades\Route::has($route) ? route($route, $with) : null,
             'action' => $action,
         ];
     }

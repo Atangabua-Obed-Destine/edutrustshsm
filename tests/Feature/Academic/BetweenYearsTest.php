@@ -134,7 +134,7 @@ class BetweenYearsTest extends TestCase
     {
         $ann = $this->pupil('Ann');
         $this->owes($ann);
-        $guardian = Guardian::create(['branch_id' => $this->branch->id, 'father_name' => 'Papa Ann', 'emergency_contact_name' => 'Papa Ann', 'emergency_contact_phone' => '677000111', 'email' => 'papa@example.test', 'password' => 'password', 'portal_enabled' => true]);
+        $guardian = Guardian::create(['branch_id' => $this->branch->id, 'father_name' => 'Papa Ann', 'emergency_contact_name' => 'Papa Ann', 'emergency_contact_phone' => '677000111', 'email' => 'papa@example.test', 'password' => 'password', 'portal_access' => true]);
         $ann->student->update(['guardian_id' => $guardian->id]);
         $guardian->students()->syncWithoutDetaching([$ann->student_id => ['is_primary' => true, 'can_access_portal' => true]]);
         $this->promote($ann);

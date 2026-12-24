@@ -121,7 +121,7 @@ class PromotionController extends Controller implements HasMiddleware
             $decidedPupils = StudentEnrollment::with(['student', 'academicSession'])
                 ->where('class_section_id', $classSectionId)->where('academic_session_id', $fromSessionId)
                 ->latestOfYear()->whereIn('status', ['promoted', 'repeated', 'completed'])->get()
-                ->each(fn ($e) => $e->decision_word = $undo->decision($e))
+                ->each(fn ($e) => $e->decision_word = $undo->decisionOn($e))
                 ->filter(fn ($e) => $e->decision_word !== null)->values();
         }
 

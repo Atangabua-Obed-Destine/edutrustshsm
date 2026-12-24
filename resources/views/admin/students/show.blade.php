@@ -44,11 +44,7 @@
                     <a href="{{ route('admin.students.leaving-certificate', $student) }}" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition">{{ __('Leaving Certificate') }}</a>
                 @endcan
                 @can('student-exit.readmit')
-                    <form method="POST" action="{{ route('admin.students.readmit', $student) }}" class="inline"
-                          data-ask="{{ __('Bring this pupil back onto the roll?') }}">
-                        @csrf
-                        <button class="bg-white border border-amber-300 hover:bg-amber-50 text-amber-700 px-4 py-2 rounded-lg text-sm font-medium transition">{{ __('Re-admit') }}</button>
-                    </form>
+                    <a href="{{ route('admin.students.returning', $student) }}" class="bg-white border border-amber-300 hover:bg-amber-50 text-amber-700 px-4 py-2 rounded-lg text-sm font-medium transition">{{ __('Re-admit') }}</a>
                 @endcan
             @else
                 @can('student-exit.create')
@@ -156,6 +152,9 @@
             </div>
             @else
             <p class="text-sm text-gray-400 italic">{{ __('Not enrolled in the current academic session.') }}</p>
+            @if($withoutPlace)
+                @can('student-exit.readmit')<a href="{{ route('admin.students.returning', $student) }}" class="inline-block mt-2 text-sm font-medium text-teal-600 hover:text-teal-700" data-put-in-class>{{ __('Put in a class') }}</a>@endcan
+            @endif
             @endif
             <div class="mt-3">@include('admin.students._next-place')</div>
         </div>

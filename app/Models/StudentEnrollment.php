@@ -44,9 +44,29 @@ class StudentEnrollment extends Model
      */
     public function scopeOnRoll($query, ?int $sessionId = null)
     {
-        return $query->where('student_enrollments.academic_session_id', $sessionId ?? AcademicSession::current()?->id)
+        $current = AcademicSession::current();
+        $sessionId ??= $current?->id;
+
+        return $query->where('student_enrollments.academic_session_id', $sessionId)
             ->latestOfYear()
-            ->whereIn('student_enrollments.status', self::YEAR_ROLL_STATUSES);
+            ->whereIn('student_enrollments.status', self::YEAR_ROLL_STATUSES)
+            // Someone decided in June who leaves in August finished the year:
+            // its ranks keep them (inTerm, YEAR_ROLL_STATUSES), a register
+            // taken today does not. A year that is over keeps its list as it
+            // ended.
+            ->when($sessionId === $current?->id || ($current && AcademicSession::whereKey($sessionId)->where('start_date', '>', $current->start_date)->exists()),
+                fn ($q) => $q->stillHere());
+    }
+
+    /**
+     * Not of a pupil who has left. A graduate finished with their class and
+     * stays on its list until the year changes.
+     */
+    public function scopeStillHere($query)
+    {
+        return $query->whereNotExists(fn ($q) => $q->selectRaw('1')->from('students as gone')
+            ->whereColumn('gone.id', 'student_enrollments.student_id')
+            ->whereIn('gone.status', ['withdrawn', 'expelled']));
     }
 
     /**

@@ -84,8 +84,11 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
 
         // Outstanding fees so the reviewer sees what the payment will be
         // allocated to, last year's arrears included: they are paid first.
-        $fees = $submission->enrollment
-            ? \App\Models\StudentFee::owedOn($submission->enrollment)->with(['feeCategory', 'enrollment.academicSession'])->get()
+        // The year's fees move with the pupil from term to term: looked up on
+        // the enrolment they are on now, not the one the proof was sent from.
+        $owing = $submission->enrollment?->student?->payingEnrollment() ?? $submission->enrollment;
+        $fees = $owing
+            ? \App\Models\StudentFee::owedOn($owing)->with(['feeCategory', 'enrollment.academicSession'])->get()
             : collect();
 
         $sameReference = $this->sameReference($submission);

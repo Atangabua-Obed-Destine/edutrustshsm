@@ -73,7 +73,7 @@
                     @forelse($fees as $fee)
                         @php $sc = $statusColors[$fee->status] ?? ['#f1f5f9', '#475569']; @endphp
                         <tr style="border-bottom:1px solid #f8fafc;">
-                            <td style="padding:13px 20px; font-weight:600; color:#1e293b;">{{ $fee->feeCategory->name ?? '—' }}@if($fee->enrollment && $fee->enrollment->academic_session_id !== $enrollment->academic_session_id)<span style="display:block; font-size:0.72rem; color:#dc2626; font-weight:600;">{{ __('Arrears :year', ['year' => $fee->enrollment->academicSession?->name]) }}</span>@endif</td>
+                            <td style="padding:13px 20px; font-weight:600; color:#1e293b;">{{ $fee->feeCategory->name ?? '—' }}@if($otherYear = $fee->yearInWords($enrollment->academicSession))<span style="display:block; font-size:0.72rem; color:#dc2626; font-weight:600;">{{ $otherYear }}</span>@endif</td>
                             <td style="padding:13px 20px; text-align:right; color:#475569;">{{ format_amount($fee->net_amount) }}</td>
                             <td style="padding:13px 20px; text-align:right; color:#16a34a;">{{ format_amount($fee->paid_amount) }}</td>
                             <td style="padding:13px 20px; text-align:right; font-weight:600; color:{{ $fee->balance > 0 ? '#dc2626' : '#16a34a' }};">{{ format_amount($fee->balance) }}</td>
@@ -88,6 +88,20 @@
             </table>
         </div>
     </div>
+
+    {{-- Next year's fees, billed already: said apart, they are no debt yet. --}}
+    @foreach($coming as $year => $line)
+    <div class="pp-card" style="padding:16px 20px; margin-bottom:22px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;" data-next-year>
+        <div>
+            <div style="font-size:0.88rem; font-weight:700; color:#0f172a;">{{ __(':year, not due yet', ['year' => $year]) }}</div>
+            <div style="font-size:0.76rem; color:#64748b; margin-top:2px;">{{ $line['names'] }}</div>
+        </div>
+        <div style="text-align:right;">
+            <div style="font-size:0.95rem; font-weight:700; color:#0f172a;">{{ format_amount($line['balance']) }} {{ $currency }}</div>
+            @if($line['paid'] > 0)<div style="font-size:0.76rem; color:#16a34a;">{{ __('Already paid: :amount', ['amount' => format_amount($line['paid']).' '.$currency]) }}</div>@endif
+        </div>
+    </div>
+    @endforeach
 
     {{-- Payment history --}}
     <div class="pp-card" style="overflow:hidden;">

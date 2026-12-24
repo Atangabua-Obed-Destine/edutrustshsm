@@ -108,7 +108,7 @@
                 @foreach($payment->allocations as $idx => $alloc)
                 <tr>
                     <td style="text-align: center;">{{ $idx + 1 }}</td>
-                    <td>{{ $alloc->studentFee->feeCategory->name ?? '—' }}@if($alloc->studentFee?->enrollment && (int) $alloc->studentFee->enrollment->academic_session_id !== (int) $payment->enrollment?->academic_session_id) ({{ __('Arrears :year', ['year' => $alloc->studentFee->enrollment->academicSession?->name]) }})@endif</td>
+                    <td>{{ $alloc->studentFee->feeCategory->name ?? '—' }}@if($otherYear = $alloc->studentFee?->yearInWords($payment->enrollment?->academicSession, received: true)) ({{ $otherYear }})@endif</td>
                     <td class="right">{{ format_amount($alloc->amount) }}</td>
                 </tr>
                 @endforeach

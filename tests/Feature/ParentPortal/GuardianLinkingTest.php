@@ -301,7 +301,8 @@ class GuardianLinkingTest extends TestCase
 
     public function test_a_parent_cannot_reach_a_child_they_are_not_linked_to(): void
     {
-        $guardian = $this->guardian(['guardian_name' => 'Mami Ngwa']);
+        // With access: a parent without it is refused every page anyway.
+        $guardian = $this->guardian(['guardian_name' => 'Mami Ngwa', 'portal_access' => true]);
         $other = $this->guardian(['guardian_name' => 'Someone Else', 'emergency_contact_phone' => '699000444']);
 
         $this->pupil('Ada', $guardian);

@@ -100,6 +100,7 @@ class Student extends Model
         return $this->hasOne(StudentEnrollment::class)
             ->whereHas('academicSession', fn ($q) => $q->where('is_current', true))
             ->latestOfYear()
+            ->stillHere()
             ->whereIn('student_enrollments.status', ['active', 'promoted', 'repeated']);
     }
 
@@ -111,7 +112,7 @@ class Student extends Model
     {
         $current = AcademicSession::current();
 
-        return $this->hasOne(StudentEnrollment::class)->latestOfYear()->where(function ($place) use ($current) {
+        return $this->hasOne(StudentEnrollment::class)->latestOfYear()->stillHere()->where(function ($place) use ($current) {
             if (! $current) {
                 return $place->where('student_enrollments.status', 'active');
             }
@@ -153,6 +154,23 @@ class Student extends Model
     {
         return $query->where(fn ($q) => $q->whereHas('openEnrollment', $where)
             ->orWhere(fn ($q) => $q->whereDoesntHave('openEnrollment')->whereHas('nextEnrollment', $where)));
+    }
+
+    /**
+     * Pupils of the school who are in no class at all: brought back before
+     * the class was asked for, or never placed. They used to be on no list,
+     * so nobody could find them to place them (round 4).
+     */
+    public function scopeWithoutPlace($query)
+    {
+        return $query->whereIn('students.status', ['active', 'suspended'])
+            ->whereDoesntHave('openEnrollment')->whereDoesntHave('nextEnrollment');
+    }
+
+    /** Whether this pupil has to be put in a class (see scopeWithoutPlace). */
+    public function isWithoutPlace(): bool
+    {
+        return static::whereKey($this->id)->withoutPlace()->exists();
     }
 
     /**

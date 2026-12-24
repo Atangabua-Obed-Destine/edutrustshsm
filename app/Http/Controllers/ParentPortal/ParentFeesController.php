@@ -30,6 +30,14 @@ class ParentFeesController extends Controller
             ];
         }
 
+        // What is already billed for the year to come, one line a year. Not in
+        // the balance above: it is not owed yet (round 4).
+        $coming = $enrollment
+            ? StudentFee::aheadOf($enrollment)->with(['feeCategory', 'enrollment.academicSession'])->orderBy('id')->get()
+                ->groupBy(fn (StudentFee $f) => $f->enrollment->academicSession->name)
+                ->map(fn ($of) => ['names' => $of->map(fn ($f) => $f->feeCategory?->name)->filter()->unique()->implode(', '), 'balance' => (float) $of->sum('balance'), 'paid' => (float) $of->sum('paid_amount')])
+            : collect();
+
         // Recent verified receipts of the school year, whichever term each was
         // taken in (paxhitestbed round 4, U9).
         $payments = $enrollment
@@ -46,7 +54,7 @@ class ParentFeesController extends Controller
         $credit = $enrollment ? \App\Models\StudentCredit::availableFor($enrollment->id) : 0.0;
 
         return view('parent.fees.index', compact(
-            'studentModel', 'enrollment', 'fees', 'totals', 'payments', 'credit'
+            'studentModel', 'enrollment', 'fees', 'coming', 'totals', 'payments', 'credit'
         ));
     }
 }

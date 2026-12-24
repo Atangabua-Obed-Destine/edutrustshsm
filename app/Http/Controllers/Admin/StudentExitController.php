@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Http\Controllers\Controller;
+use App\Models\ClassSection;
 use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Services\StudentExitService;
@@ -17,8 +18,8 @@ use Illuminate\Validation\Rule;
  * Pupils leaving, and the roll of those who have left.
  *
  * Recording an exit is gated separately from editing a pupil: it takes them
- * off every class list and fee report in the school, which is not the same
- * act as correcting a spelling.
+ * off every class list in the school, which is not the same act as correcting
+ * a spelling.
  */
 class StudentExitController extends Controller implements HasMiddleware
 {
@@ -32,7 +33,7 @@ class StudentExitController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('student-exit.readmit', ['readmit']),
+            static::can('student-exit.readmit', ['returning', 'readmit']),
             // Reading the certificate is reading the record.
             static::can('student-exit.view', ['certificate']),
         ];
@@ -121,6 +122,7 @@ class StudentExitController extends Controller implements HasMiddleware
             'student' => $student->load('currentEnrollment.classSection.form'),
             'types' => StudentExitService::types(),
             'balance' => $this->exits->outstandingBalance($student),
+            'ahead' => $this->exits->billedAhead($student),
         ]);
     }
 
@@ -146,22 +148,84 @@ class StudentExitController extends Controller implements HasMiddleware
             $validated['destination_school'] ?? null
         );
 
-        return redirect()->route('admin.students.show', $student)
-            ->with('success', __(':name has been taken off the roll. They no longer count in class lists or fee reports.', [
-                'name' => $student->first_name.' '.$student->last_name,
-            ]));
+        $name = $student->first_name.' '.$student->last_name;
+        $owes = $this->exits->outstandingBalance($student);
+        $done = [__(':name has been taken off the class lists.', ['name' => $name])];
+        if ($this->exits->nextYear['done']) {
+            $done[] = __('Taken off the bill: :fees.', ['fees' => implode('; ', $this->exits->nextYear['done'])]);
+        }
+        if ($owes > 0) {
+            $done[] = __('They still owe :amount and stay on the list of who owes.', ['amount' => format_amount($owes).' FCFA']);
+        }
+        $back = redirect()->route('admin.students.show', $student)->with('success', implode(' ', $done));
+
+        return $this->exits->nextYear['left'] === [] ? $back
+            : $back->with('warning', __('Still on the bill for a year they will not start: :fees', ['fees' => implode(' ', $this->exits->nextYear['left'])]));
     }
 
-    public function readmit(Student $student)
+    /**
+     * Which class a pupil comes back into: asked, never guessed. Also for a
+     * pupil of the school who is in no class.
+     */
+    public function returning(Student $student)
     {
-        abort_unless($this->exits->hasLeft($student), 404);
+        abort_unless($this->exits->hasLeft($student) || $student->isWithoutPlace(), 404);
 
-        $this->exits->readmit($student);
+        return view('admin.students.return', [
+            'student' => $student,
+            'place' => $this->exits->placeToReturnTo($student),
+            'left' => $this->exits->hasLeft($student),
+            'classes' => $classes = $this->classes(),
+            // The classes whose pupils each have a stream of their own.
+            'streams' => $classes->filter(fn (ClassSection $c) => ! $c->stream_id && $c->form->has_streams)
+                ->mapWithKeys(fn (ClassSection $c) => [$c->id => $c->form->streams->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->values()]),
+        ]);
+    }
 
-        return redirect()->route('admin.students.show', $student)
-            ->with('success', __(':name is active again. Enrol them into a class to put them back on a register.', [
-                'name' => $student->first_name.' '.$student->last_name,
-            ]));
+    public function readmit(Request $request, Student $student)
+    {
+        $left = $this->exits->hasLeft($student);
+        abort_unless($left || $student->isWithoutPlace(), 404);
+
+        $classes = $this->classes();
+        $class = $classes->firstWhere('id', (int) $request->input('class_section_id'));
+        $needsStream = $class && ! $class->stream_id && $class->form->has_streams && $class->form->streams->isNotEmpty();
+        $data = $request->validate([
+            'class_section_id' => ['required', Rule::in($classes->pluck('id'))],
+            'residence_type' => ['required', 'in:day,boarding,half_boarding'],
+            'stream_id' => $needsStream ? ['required', Rule::in($class->form->streams->pluck('id'))] : ['nullable'],
+        ], [
+            'class_section_id.*' => __('Choose the class the pupil is in from now on.'),
+            'stream_id.*' => __('Choose the stream: it decides their subjects and fees.'),
+        ]);
+
+        $year = $this->exits->placeToReturnTo($student)['year'];
+        if ($year && $class->isFullFor($year->id)) {
+            return back()->withInput()->withErrors(['class_section_id' => __(':class is full: :max places this year. Choose another class, or raise its places under Classes.', ['class' => $class->name, 'max' => $class->max_students])]);
+        }
+
+        try {
+            $place = $this->exits->readmit($student, $class, $data['residence_type'], $needsStream ? (int) $data['stream_id'] : null);
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        $owes = (float) $place->fees()->sum('balance');
+        $done = __(':name is in :class for :year, :term.', ['name' => $student->first_name.' '.$student->last_name,
+            'class' => $place->classSection->name, 'year' => $place->academicSession->name, 'term' => $place->term->name])
+            .' '.__('Owing for that year: :amount.', ['amount' => format_amount($owes).' FCFA']);
+        if ($place->bill_review && $request->user()->hasPermission('assignment-history.edit')) {
+            return redirect()->route('admin.bill-review.edit', $place)->with('success', $done);
+        }
+
+        return redirect()->route('admin.students.show', $student)->with('success', $done);
+    }
+
+    private function classes()
+    {
+        return ClassSection::where('is_active', true)->with('form.streams')
+            ->whereHas('form', fn ($q) => $q->whereIn('school_level', \App\Support\LevelContext::options()))
+            ->get()->sortBy(fn (ClassSection $c) => [$c->form->display_order, $c->name])->values();
     }
 
     /** The certificate a pupil leaves with. */

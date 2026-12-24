@@ -76,7 +76,7 @@
                         <tbody class="divide-y divide-gray-50">
                             @foreach($fees as $fee)
                                 <tr>
-                                    <td class="py-2 text-gray-700">{{ $fee->feeCategory->name ?? '—' }}@if($fee->student_enrollment_id !== $submission->student_enrollment_id)<span class="block text-xs text-red-600">{{ __('Arrears :year', ['year' => $fee->enrollment?->academicSession?->name]) }}</span>@endif</td>
+                                    <td class="py-2 text-gray-700">{{ $fee->feeCategory->name ?? '—' }}@if($otherYear = $fee->yearInWords($submission->enrollment?->academicSession))<span class="block text-xs text-red-600">{{ $otherYear }}</span>@endif</td>
                                     <td class="py-2 text-right text-gray-500">{{ format_amount($fee->paid_amount) }} / {{ format_amount($fee->net_amount) }}</td>
                                     <td class="py-2 text-right font-semibold {{ $fee->balance > 0 ? 'text-red-600' : 'text-green-600' }}">{{ format_amount($fee->balance) }}</td>
                                 </tr>

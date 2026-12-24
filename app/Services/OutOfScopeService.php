@@ -112,6 +112,9 @@ class OutOfScopeService
             ->each(fn (Form $form) => $form->setRelation('hiddenPupils', $pupils->get($form->id, collect())));
     }
 
+    /** @var list<string> next year's fees the last class exit could not take off, in words */
+    public array $stillBilled = [];
+
     /**
      * Take a whole class off the roll at once.
      *
@@ -129,11 +132,15 @@ class OutOfScopeService
             return 0;
         }
 
+        $this->stillBilled = [];
         $pupils = $this->pupilQuery($levels)->whereIn('students.id', $studentIds)->get();
 
         DB::transaction(function () use ($pupils, $type, $date, $reason, $destination) {
             foreach ($pupils as $pupil) {
                 $this->exits->record($pupil, $type, $date, $reason, $destination);
+                foreach ($this->exits->nextYear['left'] as $line) {
+                    $this->stillBilled[] = $pupil->full_name.', '.$line;
+                }
             }
         });
 

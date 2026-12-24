@@ -81,6 +81,44 @@ class StudentFee extends Model
                 )->select('id'))));
     }
 
+    /**
+     * Fees billed for a school year that comes after this one. They can be
+     * paid early, and are shown apart: they are no debt yet.
+     */
+    public function scopeAheadOf($query, StudentEnrollment $enrollment)
+    {
+        return $query->whereHas('enrollment', fn ($q) => $q->where('student_id', $enrollment->student_id)
+            ->whereIn('academic_session_id', AcademicSession::where(
+                'start_date', '>', AcademicSession::whereKey($enrollment->academic_session_id)->value('start_date')
+            )->select('id')));
+    }
+
+    /**
+     * Whether this fee is of another year than the one asked about: 'arrears'
+     * for an earlier year, 'ahead' for one still to come, null for the same.
+     */
+    public function whenFor(?AcademicSession $year): ?string
+    {
+        $billedFor = $this->enrollment?->academicSession;
+        if (! $year || ! $billedFor || $billedFor->is($year)) {
+            return null;
+        }
+
+        return $billedFor->start_date < $year->start_date ? 'arrears' : 'ahead';
+    }
+
+    /** The same in words, for a screen; $received for a receipt. */
+    public function yearInWords(?AcademicSession $year, bool $received = false): ?string
+    {
+        $name = ['year' => $this->enrollment?->academicSession?->name];
+
+        return match ($this->whenFor($year)) {
+            'arrears' => __('Arrears :year', $name),
+            'ahead' => $received ? __('in advance for :year', $name) : __('For :year, not due yet', $name),
+            default => null,
+        };
+    }
+
     /** This enrolment's fees and the pupil's arrears from other years. */
     public function scopeOwedOn($query, StudentEnrollment $enrollment)
     {

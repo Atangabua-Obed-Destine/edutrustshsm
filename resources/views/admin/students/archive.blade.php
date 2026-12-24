@@ -95,11 +95,7 @@
                                     <a href="{{ route('admin.students.leaving-certificate', $student) }}" class="text-xs text-teal-600 hover:text-teal-700 ml-3">{{ __('Certificate') }}</a>
                                 @endcan
                                 @can('student-exit.readmit')
-                                    <form method="POST" action="{{ route('admin.students.readmit', $student) }}" class="inline ml-3"
-                                          data-ask="{{ __('Bring this pupil back onto the roll?') }}">
-                                        @csrf
-                                        <button class="text-xs text-amber-600 hover:text-amber-700">{{ __('Re-admit') }}</button>
-                                    </form>
+                                    <a href="{{ route('admin.students.returning', $student) }}" class="text-xs text-amber-600 hover:text-amber-700 ml-3">{{ __('Re-admit') }}</a>
                                 @endcan
                             </td>
                         </tr>
