@@ -104,7 +104,10 @@ class FeeAssignmentHistoryController extends Controller implements HasMiddleware
         $totalPaid = $assignments->sum('paid_amount');
         $totalBalance = $assignments->sum('balance');
 
+        $toReview = \App\Models\StudentEnrollment::with(['student', 'classSection'])->billToReview()->get()->sortBy('student.full_name');
+
         return view('admin.fees.assignment-history.index', compact(
+            'toReview',
             'sessions', 'forms', 'categories', 'streams',
             'sessionId', 'formId', 'streamId', 'categoryId', 'dateFrom', 'dateTo',
             'assignments', 'loaded', 'twinKeys',

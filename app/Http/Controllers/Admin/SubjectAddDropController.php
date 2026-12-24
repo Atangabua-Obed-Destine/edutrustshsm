@@ -112,6 +112,20 @@ class SubjectAddDropController extends Controller implements HasMiddleware
             }
         }
 
+        // Subjects left over from a class the pupil has since left: on their
+        // card, and until now on no screen (round 4, A10). They can be dropped.
+        $leftOver = StudentSubject::with('subject')->where('student_enrollment_id', $enrollment->id)
+            ->whereNotIn('subject_id', $curriculumSubjects->pluck('subject_id'))->get();
+        foreach ($leftOver as $taken) {
+            $enrolledSubjects[] = [
+                'subject_id' => $taken->subject_id,
+                'subject_name' => $taken->subject?->name,
+                'subject_code' => $taken->subject?->code,
+                'coefficient' => $taken->coefficient,
+                'type' => 'left_over',
+            ];
+        }
+
         // Load form and stream names
         $formName = DB::table('forms')->where('id', $formId)->value('name');
         $streamName = $enrollment->stream ? $enrollment->stream->name : null;

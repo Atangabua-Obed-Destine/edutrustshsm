@@ -12,11 +12,13 @@
             <p class="text-sm text-gray-500">{{ $student->student_id }} &mdash; {{ $enrollment?->classSection?->name ?? __('Not enrolled') }}{{ $student->hasLeft() ? ' · '.__('Left the school') : '' }}</p>
         </div>
         @if($enrollment)
-        <a href="{{ route('admin.payments.create', ['student_id' => $student->id]) }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium transition">
+        <a href="{{ route('admin.collect-fees.index', ['pupil' => $student->student_id]) }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium transition">
             {{ __('Record Payment') }}
         </a>
         @endif
     </div>
+
+    @include('admin.fees._bill-to-review', ['place' => $enrollment])
 
     {{-- Summary Cards --}}
     <div class="grid grid-cols-1 sm:grid-cols-2 {{ $totalArrears > 0 ? 'md:grid-cols-4' : 'md:grid-cols-3' }} gap-4">

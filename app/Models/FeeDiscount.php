@@ -24,6 +24,18 @@ class FeeDiscount extends Model
         ];
     }
 
+    /**
+     * The discount on one fee, in whole francs: FCFA has no sub-unit, and a
+     * 0.50 balance left a fee "partial" forever, on the defaulters list and
+     * open to fines.
+     */
+    public function amountOn(float $price): float
+    {
+        return $this->discount_type === 'percentage'
+            ? round($price * (float) $this->value / 100, 0)
+            : min(round((float) $this->value, 0), $price);
+    }
+
     public function enrollment()
     {
         return $this->belongsTo(StudentEnrollment::class, 'student_enrollment_id');

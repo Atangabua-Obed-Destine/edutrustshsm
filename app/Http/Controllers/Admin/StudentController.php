@@ -527,24 +527,38 @@ class StudentController extends Controller implements HasMiddleware
                         'class_section_id' => $validated['class_section_id'],
                         'residence_type' => $validated['residence_type'] ?? $enrollment->residence_type,
                     ]);
-                    // A pupil moved to another class takes that class's
-                    // subjects and is billed anything its structure adds.
-                    // Fees already billed are left as they are.
+                    // Their subjects follow, and a bill that no longer fits
+                    // is put up for review: StudentEnrollmentObserver.
                     if ($moved) {
                         foreach ([$leaves, (int) $enrollment->class_section_id] as $class) {
                             \App\Support\ResultsOutOfDate::rosterChanged($class, $enrollment->academic_session_id, $enrollment->term_id,
                                 __(':name changed class', ['name' => $student->full_name]));
                         }
-                        $enrollment->unsetRelation('classSection');
-                        $enrollment->syncCoreSubjects();
-                        $enrollment->syncFees();
                     }
                 }
             }
         });
 
-        return redirect()->route('admin.students.show', $student)
-            ->with('success', 'Student updated successfully.');
+        $done = __('Pupil updated.');
+        $place = $student->currentEnrollment;
+        foreach (['dropped' => __('No longer takes: :subjects.'), 'added' => __('Now also takes: :subjects.')] as $what => $line) {
+            if ($names = $place?->subjectsChanged[$what] ?? []) {
+                $done .= ' '.str_replace(':subjects', implode(', ', $names), $line);
+            }
+        }
+
+        // The change of class or residence leaves a question about the bill:
+        // answered now by whoever may, waiting on the fee screens otherwise.
+        if ($place?->bill_review && $place->wasChanged(['class_section_id', 'stream_id', 'residence_type'])) {
+            if ($request->user()->hasPermission('assignment-history.edit')) {
+                return redirect()->route('admin.bill-review.edit', $place)->with('success', $done);
+            }
+
+            return redirect()->route('admin.students.show', $student)->with('success', $done)
+                ->with('warning', __('The bill is still the one of the old class or residence. It now waits for whoever keeps the fees, who decides what changes on it.'));
+        }
+
+        return redirect()->route('admin.students.show', $student)->with('success', $done);
     }
 
     // ===== AJAX Endpoints for cascading dropdowns =====

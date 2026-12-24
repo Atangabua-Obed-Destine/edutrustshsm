@@ -526,4 +526,18 @@ class ResultsControlTest extends TestCase
         $this->put(route('admin.students.update', $this->ben->student_id), $form + ['class_section_id' => $this->section->id])->assertSessionHasNoErrors();
         $this->assertNull($this->cardOf($this->ann)->marks_changed_at, 'what the parents were told stands');
     }
+
+
+    /** Dropped, calculated again, and still printed with its old mark (round 4, A12). */
+    public function test_a_dropped_subject_leaves_the_card(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+        $this->assertSame(1, $this->cardOf($this->ann)->subjectResults()->where('subject_id', $this->maths->id)->count());
+
+        \App\Models\StudentSubject::where('student_enrollment_id', $this->ann->id)->where('subject_id', $this->maths->id)->delete();
+        $this->cards();
+        $this->assertSame(0, $this->cardOf($this->ann)->subjectResults()->where('subject_id', $this->maths->id)->count());
+        $this->assertSame(1, $this->cardOf($this->ben)->subjectResults()->where('subject_id', $this->maths->id)->count());
+    }
 }

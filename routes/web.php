@@ -652,6 +652,10 @@ Route::middleware('auth')->group(function () {
         Route::get('quick-assign/search-students', [FeeQuickAssignController::class, 'searchStudents'])->name('quick-assign.search-students');
         Route::get('quick-assign/check-fee', [FeeQuickAssignController::class, 'checkFee'])->name('quick-assign.check-fee');
 
+        // A pupil changed class or residence: what becomes of the bill
+        Route::get('bill-review/{enrollment}', [\App\Http\Controllers\Admin\BillReviewController::class, 'edit'])->name('bill-review.edit');
+        Route::put('bill-review/{enrollment}', [\App\Http\Controllers\Admin\BillReviewController::class, 'update'])->name('bill-review.update');
+
         // Assignment History
         Route::get('assignment-history', [FeeAssignmentHistoryController::class, 'index'])->name('assignment-history.index');
         Route::get('assignment-history/streams-by-form/{form}', [FeeAssignmentHistoryController::class, 'streamsByForm'])->name('assignment-history.streams-by-form');

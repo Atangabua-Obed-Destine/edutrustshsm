@@ -437,6 +437,8 @@ function renderEnrolledSubjects(subjects) {
         const isCore = s.type === 'core';
         const typeBadge = isCore
             ? `<span style="background-color: #dbeafe; color: #1e40af; padding: 2px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600;">${@json(__('Core'))}</span>`
+            : s.type === 'left_over'
+            ? `<span style="background-color: #fef3c7; color: #92400e; padding: 2px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600;">${@json(__("not on this class's programme"))}</span>`
             : `<span style="background-color: #ede9fe; color: #5b21b6; padding: 2px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600;">${@json(__('Elective'))}</span>`;
 
         const actionHtml = isCore

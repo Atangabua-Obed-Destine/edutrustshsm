@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\StudentEnrollment;
+use App\Services\BillReview;
 use Illuminate\Support\Facades\Log;
 
 class StudentEnrollmentObserver
@@ -29,12 +30,29 @@ class StudentEnrollmentObserver
             ->where('id', '!=', $enrollment->id)
             ->pluck('id');
 
+        $question = null;
         if ($earlier->isNotEmpty()) {
+            // Another class or residence than last term's, or a question
+            // about the bill still open from then (round 4, M2).
+            $last = StudentEnrollment::whereIn('id', $earlier)->latestOfYear()->first()
+                ?? StudentEnrollment::whereIn('id', $earlier)->orderByDesc('id')->first();
+            $question = StudentEnrollment::whereIn('id', $earlier)->billToReview()->latest('id')->first()?->bill_review;
+            if (! $question && BillReview::placeOf($last->getAttributes()) !== BillReview::placeOf($enrollment->getAttributes())) {
+                $question = BillReview::placeOf($last->getAttributes());
+            }
+            StudentEnrollment::whereIn('id', $earlier)->billToReview()->update(['bill_review' => null]);
+
             \App\Models\StudentFee::whereIn('student_enrollment_id', $earlier)->update(['student_enrollment_id' => $enrollment->id]);
             \App\Models\FeeDiscount::whereIn('student_enrollment_id', $earlier)->update(['student_enrollment_id' => $enrollment->id]);
             // A family's advance moves too, or it sits on a past term where
             // nothing can apply it to this term's fees.
             \App\Models\StudentCredit::whereIn('student_enrollment_id', $earlier)->update(['student_enrollment_id' => $enrollment->id]);
+        }
+
+        if ($question) {
+            app(BillReview::class)->raise($enrollment, $question);
+
+            return;
         }
 
         try {
@@ -72,6 +90,22 @@ class StudentEnrollmentObserver
             // The detail (it can be raw SQL) stays in the log above.
             $this->notBilled($enrollment, __('billing failed, see Configuration Health'));
         }
+    }
+
+    /**
+     * The pupil changed class, stream or residence: the subjects follow (A10),
+     * and a bill that no longer fits is put up for review (M2). Here, so that
+     * no screen that moves a pupil can forget it.
+     */
+    public function updated(StudentEnrollment $enrollment): void
+    {
+        if ($enrollment->status !== 'active' || ! $enrollment->wasChanged(['class_section_id', 'stream_id', 'residence_type'])) {
+            return;
+        }
+        if ($enrollment->wasChanged(['class_section_id', 'stream_id'])) {
+            $enrollment->followCurriculum();
+        }
+        app(BillReview::class)->raise($enrollment, BillReview::placeOf($enrollment->getRawOriginal()));
     }
 
     /**

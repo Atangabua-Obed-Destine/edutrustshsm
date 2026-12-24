@@ -146,6 +146,10 @@ class TermResultCalculator
                         $this->subjectRow($subject)
                     );
                 }
+                // A subject dropped since the last calculation leaves the
+                // card: it was still printed, with its old mark (round 4, A12).
+                SubjectTermResult::where('term_result_id', $termResult->id)
+                    ->whereNotIn('subject_id', array_column($student->subjects, 'subject_id'))->delete();
             }
 
             $this->rankSubjects($result['students']->pluck('enrollment_id'), $term);

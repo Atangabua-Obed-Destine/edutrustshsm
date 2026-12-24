@@ -267,6 +267,17 @@ class ConfigurationHealthService
             }
         }
 
+        // Changed class or residence, and nobody has said what the bill
+        // becomes (paxhitestbed round 4, M2).
+        $moved = StudentEnrollment::with('student')->billToReview()
+            ->whereHas('classSection.form', fn ($q) => $q->whereIn('school_level', LevelContext::options()))->get();
+        if ($moved->isNotEmpty()) {
+            $names = $moved->take(10)->map(fn ($e) => $e->student?->full_name)->filter()->implode(', ').($moved->count() > 10 ? ', …' : '');
+            $this->warn('Fees', __(':count bill(s) to review after a change of class or residence', ['count' => $moved->count()]),
+                __('The class or residence changed and the bill did not: :names. Open each one and decide what the bill becomes.', ['names' => $names]),
+                'admin.assignment-history.index', __('Review the Bills'));
+        }
+
         if (PaymentAccount::active()->count() === 0) {
             $this->warn('Fees', __('No payment accounts'), __('Payments cannot be tied to a cash or bank account, so treasury balances will not move when money is received.'), 'admin.payment-account.index', __('Add Payment Accounts'));
         }

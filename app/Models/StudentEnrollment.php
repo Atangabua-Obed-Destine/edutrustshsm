@@ -80,7 +80,7 @@ class StudentEnrollment extends Model
     protected $fillable = [
         'branch_id',
         'student_id', 'academic_session_id', 'term_id', 'class_section_id',
-        'stream_id', 'residence_type', 'enrollment_date', 'status',
+        'stream_id', 'residence_type', 'bill_review', 'enrollment_date', 'status',
         'final_average', 'final_rank', 'final_written',
     ];
 
@@ -88,6 +88,7 @@ class StudentEnrollment extends Model
     {
         return [
             'enrollment_date' => 'date',
+            'bill_review' => 'array',
             'final_average' => 'decimal:2',
             'final_written' => 'boolean',
         ];
@@ -175,40 +176,86 @@ class StudentEnrollment extends Model
     }
 
     /**
+     * What following the class changed in this pupil's subjects, for the
+     * message to whoever moved them. Not stored.
+     *
+     * @var array{added: list<string>, dropped: list<string>}|null
+     */
+    public ?array $subjectsChanged = null;
+
+    /**
+     * The subjects of the class the pupil is in now (round 4, A10). Those the
+     * new class does not teach go, those it does teach take its coefficient,
+     * its core subjects are added. The marks already given stay on record and
+     * count again if the pupil moves back.
+     */
+    public function followCurriculum(): void
+    {
+        $this->unsetRelation('classSection');
+        $programme = \Illuminate\Support\Facades\DB::table('form_subject')
+            ->where('form_id', $this->classSection?->form_id)->where('stream_id', $this->stream_id)
+            ->pluck('coefficient', 'subject_id');
+        // A class with no programme set says nothing about the subjects.
+        if ($programme->isEmpty()) {
+            return;
+        }
+
+        $names = fn () => $this->studentSubjects()->with('subject')->get()->map(fn ($s) => $s->subject?->name)->filter();
+        $before = $names();
+
+        foreach ($this->studentSubjects()->get() as $taken) {
+            if (! $programme->has($taken->subject_id)) {
+                $taken->delete();
+            } elseif ((float) $taken->coefficient !== (float) $programme[$taken->subject_id]) {
+                $taken->update(['coefficient' => $programme[$taken->subject_id]]);
+            }
+        }
+        $this->syncCoreSubjects();
+        $this->unsetRelation('studentSubjects');
+
+        $after = $names();
+        $this->subjectsChanged = ['added' => $after->diff($before)->values()->all(), 'dropped' => $before->diff($after)->values()->all()];
+    }
+
+    /**
+     * What a class charges in a year, by fee category: the stream's own price
+     * before the class's, and no boarding fee for a day pupil.
+     *
+     * @return \Illuminate\Support\Collection<int, FeeStructure>
+     */
+    public static function pricesFor(?int $sessionId, ?int $classSectionId, ?int $streamId, ?string $residence): \Illuminate\Support\Collection
+    {
+        $formId = $classSectionId ? ClassSection::whereKey($classSectionId)->value('form_id') : null;
+        if (! $sessionId || ! $formId) {
+            return collect();
+        }
+
+        return FeeStructure::where('academic_session_id', $sessionId)
+            ->where('form_id', $formId)
+            ->where(fn ($q) => $q->where('stream_id', $streamId)->orWhereNull('stream_id'))
+            ->whereHas('feeCategory', fn ($q) => $q->where('is_active', true))
+            ->with('feeCategory')
+            ->orderByRaw('stream_id IS NULL ASC')
+            ->get()
+            ->unique('fee_category_id')->keyBy('fee_category_id')
+            ->reject(fn (FeeStructure $s) => $s->feeCategory->is_boarding && $residence === 'day');
+    }
+
+    /** Pupils whose class or residence changed and whose bill nobody has looked at. */
+    public function scopeBillToReview($query)
+    {
+        return $query->whereNotNull('student_enrollments.bill_review');
+    }
+
+    /**
      * Auto-assign fees from fee structures for this enrollment.
      *
      * @return array{assigned: int, skipped: int, categories: array}
      */
     public function syncFees(): array
     {
-        $sessionId = $this->academic_session_id;
-        $formId = $this->classSection->form_id ?? ClassSection::find($this->class_section_id)?->form_id;
-        $streamId = $this->stream_id;
-
         $result = ['assigned' => 0, 'skipped' => 0, 'categories' => []];
-
-        if (!$sessionId || !$formId) {
-            return $result;
-        }
-
-        $structures = FeeStructure::where('academic_session_id', $sessionId)
-            ->where('form_id', $formId)
-            ->where(function ($q) use ($streamId) {
-                $q->where('stream_id', $streamId)
-                  ->orWhereNull('stream_id');
-            })
-            ->whereHas('feeCategory', fn ($q) => $q->where('is_active', true))
-            ->with('feeCategory')
-            ->orderByRaw('stream_id IS NULL ASC')
-            ->get();
-
-        $structuresByCategory = [];
-        foreach ($structures as $structure) {
-            $catId = $structure->fee_category_id;
-            if (!isset($structuresByCategory[$catId])) {
-                $structuresByCategory[$catId] = $structure;
-            }
-        }
+        $structuresByCategory = static::pricesFor($this->academic_session_id, $this->class_section_id, $this->stream_id, null);
 
         $existingCategoryIds = StudentFee::where('student_enrollment_id', $this->id)
             ->pluck('fee_category_id')

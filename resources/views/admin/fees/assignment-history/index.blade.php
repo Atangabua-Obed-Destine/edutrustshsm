@@ -20,6 +20,17 @@
         </a>
     </div>
 
+    @if($toReview->isNotEmpty())
+    <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 mb-5">
+        <p class="font-semibold mb-1">{{ __('Changed class or residence: the bill still has to be reviewed') }}</p>
+        <ul class="list-disc ml-5 space-y-0.5">
+            @foreach($toReview as $place)
+                <li><a href="{{ route('admin.bill-review.edit', $place) }}" class="underline font-medium">{{ $place->student?->full_name }}</a>, {{ $place->classSection?->name }}</li>
+            @endforeach
+        </ul>
+    </div>
+    @endif
+
     {{-- Success / Error Messages --}}
     @if(session('success'))
     <div id="successAlert" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">

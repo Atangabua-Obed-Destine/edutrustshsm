@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\FeeCategory;
+use App\Models\FeeDiscount;
 use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use App\Models\PaymentPlan;
@@ -70,6 +72,75 @@ class FeeAdjustment
 
             return $fee;
         });
+    }
+
+    /**
+     * The fee's price itself has changed: the pupil is in another class, or no
+     * longer boards (round 4, M2). Unlike a correction it may go down when
+     * money has been received: what is above the new price first pays what the
+     * pupil still owes, and the rest becomes their credit. A price of 0 takes
+     * the fee off the bill.
+     */
+    public function reprice(StudentFee $fee, float $amount, string $reason): void
+    {
+        $amount = max(0, round($amount, 0));
+        if ($this->onActivePlan($fee)) {
+            $this->refuse([__(':fee: this fee is on a payment plan. Cancel the plan first.', ['fee' => $fee->feeCategory?->name])]);
+        }
+
+        DB::transaction(function () use ($fee, $amount, $reason) {
+            // A percentage follows the price; a fixed discount stays as given.
+            $discounts = FeeDiscount::where('student_enrollment_id', $fee->student_enrollment_id)
+                ->where(fn ($q) => $q->where('apply_to', '!=', 'specific_category')->orWhere('fee_category_id', $fee->fee_category_id))->get();
+            $discount = $discounts->contains('discount_type', 'percentage')
+                ? $discounts->sum(fn (FeeDiscount $d) => $d->amountOn($amount))
+                : min((float) $fee->discount_amount, $amount);
+            $waiver = min((float) $fee->waiver_amount, $amount);
+            // A late fine on a fee no longer charged goes with it.
+            $fine = $amount > 0 ? (float) $fee->fine_amount : 0.0;
+
+            $excess = round((float) $this->verifiedOn($fee)->sum('amount') - max(0, $amount - $discount - $waiver + $fine), 2);
+            if ($excess > 0) {
+                $owed = StudentFee::owedOn($fee->enrollment)->where('balance', '>', 0)->where('id', '!=', $fee->id)->orderBy('id')->get()
+                    ->reject(fn (StudentFee $f) => $this->onActivePlan($f));
+                foreach ($owed as $target) {
+                    if ($excess <= 0) {
+                        break;
+                    }
+                    $part = min($excess, (float) $target->balance);
+                    $this->move($fee, $target, $part, $reason);
+                    $excess = round($excess - $part, 2);
+                }
+                if ($excess > 0) {
+                    $this->move($fee, null, $excess, $reason);
+                }
+            }
+
+            if ($amount <= 0 && ! $fee->allocations()->exists()) {
+                $this->remove($fee, $reason);
+
+                return;
+            }
+
+            $this->note($fee, __('Price changed from :old to :new: :reason', [
+                'old' => $this->francs((float) $fee->original_amount), 'new' => $this->francs($amount), 'reason' => $reason,
+            ]));
+            $fee->fill(['original_amount' => $amount, 'discount_amount' => $discount, 'waiver_amount' => $waiver, 'fine_amount' => $fine]);
+            $fee->recalculate()->save();
+        });
+    }
+
+    /** A fee the pupil did not have, added with the reason on it. */
+    public function bill(StudentEnrollment $place, FeeCategory $category, float $amount, string $reason): StudentFee
+    {
+        $fee = new StudentFee([
+            'branch_id' => $place->branch_id, 'student_enrollment_id' => $place->id, 'fee_category_id' => $category->id,
+            'original_amount' => round($amount, 0), 'discount_amount' => 0, 'waiver_amount' => 0, 'paid_amount' => 0,
+        ]);
+        $this->note($fee, __('Added at :amount: :reason', ['amount' => $this->francs($amount), 'reason' => $reason]));
+        $fee->recalculate()->save();
+
+        return $fee;
     }
 
     /** @return list<string> */
@@ -269,7 +340,7 @@ class FeeAdjustment
         return (float) $fee->paid_amount > 0.005 || $this->verifiedOn($fee)->isNotEmpty();
     }
 
-    private function onActivePlan(StudentFee $fee): bool
+    public function onActivePlan(StudentFee $fee): bool
     {
         return PaymentPlan::where('student_fee_id', $fee->id)->where('status', 'active')->exists();
     }

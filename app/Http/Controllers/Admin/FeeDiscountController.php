@@ -133,7 +133,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
             ->when($validated['apply_to'] === 'specific_category', fn ($q) => $q->where('fee_category_id', $validated['fee_category_id']))
             ->get();
         foreach ($targets as $fee) {
-            $cut = $this->discountOn($fee, $validated);
+            $cut = (new FeeDiscount($validated))->amountOn((float) $fee->original_amount);
             if ((float) $fee->net_amount - $cut < (float) $fee->paid_amount - 0.5) {
                 return back()->withInput()->with('error', __('This discount would bring :fee below the :paid already paid. Record the refund or credit for the difference first, then apply a smaller discount.', [
                     'fee' => $fee->feeCategory?->name ?? __('a fee'),
@@ -154,7 +154,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
             }
 
             foreach ($query->get() as $fee) {
-                $discountAmount = $this->discountOn($fee, $validated);
+                $discountAmount = (new FeeDiscount($validated))->amountOn((float) $fee->original_amount);
 
                 $fee->discount_amount = $fee->discount_amount + $discountAmount;
                 $fee->recalculate()->save();
@@ -181,24 +181,12 @@ class FeeDiscountController extends Controller implements HasMiddleware
             foreach ($fees as $fee) {
                 $fee->discount_amount = $remaining
                     ->filter(fn ($d) => $d->apply_to !== 'specific_category' || (int) $d->fee_category_id === (int) $fee->fee_category_id)
-                    ->sum(fn ($d) => $this->discountOn($fee, $d->only(['discount_type', 'value'])));
+                    ->sum(fn ($d) => $d->amountOn((float) $fee->original_amount));
                 $fee->recalculate()->save();
             }
         });
 
         return redirect()->route('admin.fee-discounts.index')
             ->with('success', 'Discount removed and fees recalculated.');
-    }
-
-    /**
-     * The discount on one fee, in whole francs: FCFA has no sub-unit, and a
-     * 0.50 balance left a fee "partial" forever, on the defaulters list and
-     * open to fines.
-     */
-    private function discountOn(StudentFee $fee, array $validated): float
-    {
-        return $validated['discount_type'] === 'percentage'
-            ? round((float) $fee->original_amount * (float) $validated['value'] / 100, 0)
-            : min(round((float) $validated['value'], 0), (float) $fee->original_amount);
     }
 }
