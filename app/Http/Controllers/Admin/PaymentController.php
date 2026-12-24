@@ -84,53 +84,27 @@ class PaymentController extends Controller implements HasMiddleware
         ], default: 'date', defaultDir: 'desc');
     }
 
+    /**
+     * Fees are taken on one screen, Collect Fees (round 4, M8). This one had
+     * other rules, no preview, and a box that asked for the matricule but
+     * looked up the database number. Its address opens the desk on the pupil.
+     */
     public function create(Request $request)
     {
-        $student = null;
-        $fees = collect();
-        $enrollment = null;
+        $student = Student::find($request->input('student_id'));
 
-        if ($studentId = $request->input('student_id')) {
-            $student = Student::find($studentId);
-            if ($student) {
-                // This year's enrolment, decided or not; for a pupil who left,
-                // the last one: what they owe is still owed. Earlier years'
-                // debts are paid first, so they are shown first.
-                $enrollment = $student->payingEnrollment();
-                if ($enrollment) {
-                    $fees = StudentFee::with(['feeCategory', 'enrollment.academicSession'])
-                        ->owedOn($enrollment)
-                        ->where('balance', '>', 0)
-                        ->get()
-                        ->sortBy(fn ($fee) => [$fee->enrollment?->academicSession?->start_date, $fee->id])->values();
-                }
-            }
-        }
-
-        $paymentAccounts = \App\Models\PaymentAccount::active()->orderBy('title')->get(['id', 'title']);
-
-        return view('admin.fees.payments.create', compact('student', 'enrollment', 'fees', 'paymentAccounts'));
+        return redirect()->route('admin.collect-fees.index', $student ? ['pupil' => $student->student_id] : []);
     }
 
     public function store(Request $request, PaymentRecorder $recorder)
     {
         $validated = $request->validate([
             'student_enrollment_id' => ['required', 'exists:student_enrollments,id'],
-            'amount' => ['required', 'numeric', 'min:1'],
-            'payment_method' => ['required', 'in:cash,bank_transfer,mtn_momo,orange_money,edutrustpay'],
-            'payment_date' => ['required', 'date', 'before_or_equal:today'],
-            'payer_name' => ['nullable', 'string', 'max:150'],
-            'payer_phone' => ['nullable', 'string', 'max:20'],
             'bank_name' => ['nullable', 'string', 'max:100'],
-            'transaction_ref' => ['nullable', 'string', 'max:100'],
-            'notes' => ['nullable', 'string', 'max:500'],
             'allocations' => ['nullable', 'array'],
             'allocations.*.fee_id' => ['required', 'exists:student_fees,id'],
             'allocations.*.amount' => ['required', 'numeric', 'min:0'],
-            'payment_account_id' => PaymentRecorder::accountRules(),
-        ], [
-            'payment_account_id.required' => __('Choose the cash box or bank account the money was paid into.'),
-        ]);
+        ] + PaymentRecorder::counterRules(), PaymentRecorder::counterMessages());
 
         // Recording, allocation, balance updates and payment-plan advancement
         // all live in PaymentRecorder — this screen used to carry its own copy,
@@ -149,6 +123,7 @@ class PaymentController extends Controller implements HasMiddleware
             'allocations'           => $validated['allocations'] ?? [],
             'payment_account_id'    => $validated['payment_account_id'] ?? null,
             'accept_credit'         => $request->boolean('accept_credit'),
+            'reference_checked'     => $request->boolean('reference_checked'),
         ]);
 
         return redirect()->route('admin.payments.show', $payment)

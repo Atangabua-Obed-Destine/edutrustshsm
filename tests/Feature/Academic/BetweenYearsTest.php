@@ -120,9 +120,8 @@ class BetweenYearsTest extends TestCase
         $place = $this->promote($ann);
 
         $this->deskFor()->assertViewHas('studentFees', fn ($fees) => $fees->pluck('id')->contains($fee->id));
-        $this->get(route('admin.payments.create', ['student_id' => $ann->student_id]))->assertSuccessful()
-            ->assertViewHas('enrollment', fn ($e) => $e?->id === $ann->id)
-            ->assertViewHas('fees', fn ($fees) => (float) $fees->sum('balance') === 120000.0);
+        $this->get(route('admin.collect-fees.index', ['pupil' => 'Ann']))->assertSuccessful()
+            ->assertViewHas('studentFees', fn ($fees) => (float) $fees->firstWhere('id', $fee->id)?->balance === 120000.0);
 
         $this->post(route('admin.collect-fees.store-payment'), ['student_fee_id' => $fee->id, 'amount' => 50000, 'payment_method' => 'cash', 'payment_date' => now()->toDateString()])
             ->assertSessionHasNoErrors();
@@ -221,7 +220,7 @@ class BetweenYearsTest extends TestCase
         app(StudentExitService::class)->record($ann->student, StudentExitService::WITHDRAWN, '2026-02-01', 'Moved town');
 
         $this->deskFor()->assertViewHas('studentFees', fn ($fees) => $fees->pluck('id')->all() === [$fee->id])->assertSee('data-left-school', false);
-        $this->get(route('admin.payments.create', ['student_id' => $ann->student_id]))->assertViewHas('fees', fn ($f) => (float) $f->sum('balance') === 120000.0);
+        $this->get(route('admin.collect-fees.index', ['pupil' => 'Ann']))->assertViewHas('studentFees', fn ($f) => (float) $f->sum('balance') === 120000.0);
         $this->get(route('admin.fee-reports.defaulters'))->assertViewHas('rows', fn ($r) => $r->count() === 1 && $r->first()['left'] === true && (float) $r->first()['balance'] === 120000.0);
 
         $this->post(route('admin.collect-fees.store-payment'), ['student_fee_id' => $fee->id, 'amount' => 120000, 'payment_method' => 'cash', 'payment_date' => now()->toDateString()])->assertSessionHasNoErrors();

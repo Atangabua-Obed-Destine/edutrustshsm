@@ -136,8 +136,7 @@ class FeeWorkflowTest extends TestCase
 
     public function test_the_payments_screen_asks_for_agreement_after_refusing(): void
     {
-        $this->from(route('admin.payments.create', ['student_id' => $this->enrollment->student_id]))
-            ->post(route('admin.payments.store'), [
+        $this->post(route('admin.payments.store'), [
                 'student_enrollment_id' => $this->enrollment->id, 'amount' => 65000,
                 'payment_method' => 'cash', 'payment_date' => '2026-10-01',
             ])

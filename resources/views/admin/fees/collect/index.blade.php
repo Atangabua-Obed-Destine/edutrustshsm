@@ -23,6 +23,17 @@
             <h3 style="font-size: 1rem; font-weight: 600; color: #334155;">{{ __('Filter Students') }}</h3>
         </div>
 
+        {{-- One pupil, whichever class: what the family says at the counter. --}}
+        <form method="GET" id="pupilForm" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0;">
+            <div style="flex: 1 1 260px;">
+                <label for="pupilSearch" style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Pupil: name or matricule') }}</label>
+                <input type="search" id="pupilSearch" name="pupil" value="{{ $words }}" required @if(! $loaded) autofocus @endif
+                       style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; box-sizing: border-box;">
+            </div>
+            <button type="submit" style="padding: 9px 24px; background: #1e293b; color: #fff; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer;">{{ __('Find') }}</button>
+            <p style="flex-basis: 100%; margin: 0; font-size: 0.75rem; color: #64748b;">{{ __('Shows everything the pupil owes, earlier years included. Or choose a class below.') }}</p>
+        </form>
+
         <form method="GET" id="filterForm">
             <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px;">
                 {{-- Session --}}
@@ -115,6 +126,15 @@
         </form>
     </div>
 
+    @if($loaded && $words !== '' && $studentFees->isEmpty() && $notBilled->isEmpty())
+        <p style="background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 10px; padding: 14px 18px; font-size: 0.85rem; margin-bottom: 20px;">{{ __('No pupil matches ":words".', ['words' => $words]) }}</p>
+    @elseif($notBilled->isNotEmpty())
+        <div style="background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 10px; padding: 14px 18px; font-size: 0.85rem; margin-bottom: 20px;">
+            {{ __('Found, with nothing billed and nothing owed:') }}
+            @foreach($notBilled as $pupil)<a href="{{ route('admin.student-fees', $pupil) }}" style="color: #92400e; font-weight: 600; text-decoration: underline;">{{ $pupil->full_name }} ({{ $pupil->student_id }})</a>{{ $loop->last ? '.' : ', ' }}@endforeach
+        </div>
+    @endif
+
     @if($loaded)
     {{-- Summary Cards --}}
     <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px;">
@@ -153,7 +173,7 @@
                     <svg width="16" height="16" style="color: #16a34a;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;">{{ format_amount($totalPaid) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;" data-total="paid">{{ format_amount($totalPaid) }}</p>
             <p style="font-size: 0.7rem; color: #86efac;">XAF</p>
         </div>
 
@@ -165,7 +185,7 @@
                     <svg width="16" height="16" style="color: #dc2626;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;">{{ format_amount($totalBalance) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;" data-total="balance">{{ format_amount($totalBalance) }}</p>
             <p style="font-size: 0.7rem; color: #fca5a5;">XAF</p>
         </div>
     </div>
@@ -243,6 +263,7 @@
                         };
                     @endphp
                     <tr class="fee-row" style="border-top: 1px solid #f1f5f9;"
+                        data-fee="{{ $fee->id }}" data-student="{{ $student?->id }}" data-paid="{{ (float) $fee->paid_amount }}" data-balance="{{ (float) $fee->balance }}" data-owes="{{ (float) ($outstandingByEnrollment[$fee->student_enrollment_id] ?? $fee->balance) }}"
                         data-search="{{ strtolower(($student->student_id ?? '') . ' ' . ($student->full_name ?? '') . ' ' . ($fee->feeCategory->name ?? '') . ' ' . ($fee->enrollment->academicSession->name ?? '')) }}"
                         onmouseover="this.style.backgroundColor='#fafbfc'" onmouseout="this.style.backgroundColor='transparent'">
                         <td style="padding: 12px 14px; text-align: center;">
@@ -263,8 +284,10 @@
                         </td>
                         <td style="padding: 12px 14px;">
                             <span style="font-weight: 500; color: #475569; font-size: 0.83rem;">{{ $fee->feeCategory->name ?? '—' }}</span>
-                            @if($sessionId && (int) $fee->enrollment?->academic_session_id !== (int) $sessionId)
+                            @if($when[$fee->id] === 'arrears')
                                 <span style="display: block; font-size: 0.68rem; color: #dc2626; font-weight: 600;">{{ __('Arrears :year', ['year' => $fee->enrollment?->academicSession?->name]) }}</span>
+                            @elseif($when[$fee->id] === 'ahead')
+                                <span style="display: block; font-size: 0.68rem; color: #0369a1; font-weight: 600;">{{ __('For :year, not due yet', ['year' => $fee->enrollment?->academicSession?->name]) }}</span>
                             @endif
                             @if($fee->paymentPlan && $fee->paymentPlan->status === 'active')
                                 @php
@@ -355,10 +378,10 @@
                         <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #1e293b; font-size: 0.9rem;">
                             {{ format_amount($totalExpected) }}
                         </td>
-                        <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #16a34a; font-size: 0.9rem;">
+                        <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #16a34a; font-size: 0.9rem;" data-total="paid">
                             {{ format_amount($totalPaid) }}
                         </td>
-                        <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #dc2626; font-size: 0.9rem;">
+                        <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #dc2626; font-size: 0.9rem;" data-total="balance">
                             {{ format_amount($totalBalance) }}
                         </td>
                         <td colspan="2"></td>
@@ -515,6 +538,21 @@
                            onfocus="this.style.borderColor='#0ea5e9'; this.style.boxShadow='0 0 0 3px rgba(14,165,233,0.1)'"
                            onblur="this.style.borderColor='#d1d5db'; this.style.boxShadow='none'">
                 </div>
+            </div>
+
+            {{-- Reference: every payment that is not cash carries it, and one
+                 reference is one payment. --}}
+            <div id="modalReferenceBox" style="margin-bottom: 16px; display: none;">
+                <label for="modalReference" style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">
+                    {{ __('Transaction reference') }} <span style="color: #dc2626;">*</span>
+                </label>
+                <input type="text" id="modalReference" name="transaction_ref" maxlength="100" autocomplete="off"
+                       style="width: 100%; padding: 10px 14px; border: 1.5px solid #d1d5db; border-radius: 10px; font-size: 0.85rem; outline: none; box-sizing: border-box;">
+                <p style="font-size: 0.72rem; color: #64748b; margin: 4px 0 0;">{{ __('The transaction ID in the mobile-money message, or the number on the bank slip.') }}</p>
+                <label id="modalReferenceShared" style="display: none; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 0.8rem; font-weight: 600; color: #92400e;">
+                    <input type="checkbox" id="modalReferenceChecked" name="reference_checked" value="1" style="margin-top: 2px;">
+                    <span>{{ __('One transfer for several pupils') }}</span>
+                </label>
             </div>
 
             {{-- Paid into: the cash box or bank account credited, so the cash
@@ -712,6 +750,7 @@ const fmtXaf = (n) => Math.round(n).toLocaleString() + ' XAF';
         'leftAfter' => __('left to pay'),
         'creditLine' => __('Kept as credit for the pupil'),
         'arrears' => __('Arrears :year'),
+        'ahead' => __('For :year, not due yet'),
     ];
 @endphp
 const CONFIRM_T = {!! json_encode([
@@ -729,7 +768,8 @@ const CONFIRM_T = {!! json_encode([
     'others' => __(':amount is more than this fee. It goes to the student\'s other fees, oldest first.'),
     'consent' => __('The family agrees that :amount more than the pupil owes is kept as credit for future fees (otherwise give the change back and take the lower amount).'),
     'creditRow' => __('Kept as credit'),
-    'noReference' => __('This was not paid in cash, and there is no note of the transaction reference. Add it in the notes so the payment can be traced.'),
+    'noReference' => __('This was not paid in cash: enter its transaction reference.'),
+    'reference' => __('Transaction reference'),
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) !!};
 const PAY_ERR = {!! json_encode([
     'unreachable' => __('The server could not be reached, so nothing was sent. Check the connection, then check whether this payment shows as recorded before trying again.'),
@@ -751,7 +791,7 @@ async function fetchSplit(amount) {
     return { amount, ...(await res.json()) };
 }
 
-const splitLabel = (line) => line.fee + (line.year ? ' (' + PAY_T.arrears.replace(':year', line.year) + ')' : '');
+const splitLabel = (line) => line.fee + (line.year ? ' (' + PAY_T[line.when].replace(':year', line.year) + ')' : '');
 
 function drawSplit(split) {
     const box = document.getElementById('splitPreview');
@@ -810,6 +850,13 @@ function explainAmount(planData) {
 
 function openPaymentModal(feeId, studentName, studentId, className, feeCategory, netAmount, paidAmount, balance, planData, pupilOwes) {
     currentFeeRowId = feeId;
+    // What an earlier payment on this page left, not what it opened with.
+    const shown = document.querySelector('.fee-row[data-fee="' + feeId + '"]');
+    if (shown) {
+        paidAmount = Number(shown.dataset.paid);
+        balance = Number(shown.dataset.balance);
+        pupilOwes = Number(shown.dataset.owes);
+    }
     currentLineBalance = Number(balance);
     currentPupilOwes = Number(pupilOwes ?? balance);
 
@@ -851,6 +898,10 @@ function openPaymentModal(feeId, studentName, studentId, className, feeCategory,
 
     // Reset form state
     document.getElementById('modalPaymentMethod').value = 'cash';
+    document.getElementById('modalReference').value = '';
+    document.getElementById('modalReferenceChecked').checked = false;
+    document.getElementById('modalReferenceShared').style.display = 'none';
+    askReference();
     // A cashier usually takes every payment into the same till, so the
     // account chosen last time on this computer comes back pre-selected.
     const accountSelect = document.getElementById('modalPaymentAccount');
@@ -872,6 +923,15 @@ function openPaymentModal(feeId, studentName, studentId, className, feeCategory,
 
     setTimeout(() => amountInput.select(), 100);
 }
+
+/** Asked for as soon as the money is not cash. */
+function askReference() {
+    const needed = document.getElementById('modalPaymentMethod').value !== 'cash';
+    document.getElementById('modalReferenceBox').style.display = needed ? 'block' : 'none';
+    document.getElementById('modalReference').required = needed;
+    if (!needed) document.getElementById('modalReference').value = '';
+}
+document.getElementById('modalPaymentMethod').addEventListener('change', askReference);
 
 function closePaymentModal() {
     document.getElementById('paymentModal').style.display = 'none';
@@ -900,7 +960,8 @@ document.getElementById('paymentForm').addEventListener('submit', async function
     if (payDate > today) issues.push({ level: 'stop', text: CONFIRM_T.future });
     if (amount > currentPupilOwes) issues.push({ level: 'warn', text: CONFIRM_T.credit.replace(':amount', fmtXaf(amount - currentPupilOwes)) });
     else if (amount > currentLineBalance) issues.push({ level: 'warn', text: CONFIRM_T.others.replace(':amount', fmtXaf(amount - currentLineBalance)) });
-    if (method.value !== 'cash' && !document.getElementById('modalNotes').value.trim()) issues.push({ level: 'warn', text: CONFIRM_T.noReference });
+    const reference = document.getElementById('modalReference').value.trim();
+    if (method.value !== 'cash' && !reference) issues.push({ level: 'stop', text: CONFIRM_T.noReference });
     const account = document.getElementById('modalPaymentAccount');
     if (account && !account.value) issues.push({ level: 'stop', text: CONFIRM_T.noAccount });
 
@@ -922,6 +983,7 @@ document.getElementById('paymentForm').addEventListener('submit', async function
             [CONFIRM_T.student, document.getElementById('modalStudentName').textContent],
             [CONFIRM_T.fee, document.getElementById('modalFeeCategory').textContent],
             [CONFIRM_T.method, method.options[method.selectedIndex].text],
+            ...(reference ? [[CONFIRM_T.reference, reference]] : []),
             ...(account ? [[CONFIRM_T.paidInto, account.value ? account.options[account.selectedIndex].text : '']] : []),
             [CONFIRM_T.date, payDate],
             [CONFIRM_T.paidBy, document.getElementById('modalPayerName').value.trim()],
@@ -996,6 +1058,7 @@ document.getElementById('paymentForm').addEventListener('submit', async function
             msg = PAY_ERR.expired;
         } else if (data.errors) {
             msg = Object.values(data.errors).flat().join('\n');
+            if (data.errors.reference_checked) document.getElementById('modalReferenceShared').style.display = 'flex';
         }
         fail(msg);
         return;
@@ -1017,8 +1080,10 @@ document.getElementById('paymentForm').addEventListener('submit', async function
         // A lump sum also paid the pupil's other fees: redraw those rows too,
         // so nobody collects again on a balance that is already settled.
         (data.fees || []).forEach((fee) => {
-            if (String(fee.id) !== String(feeRowId)) updateFeeRow(fee.id, { ...fee, plan: null });
+            if (String(fee.id) !== String(feeRowId)) updateFeeRow(fee.id, { ...fee, plan: null, payment_id: data.payment_id, receipt_number: data.receipt_number });
         });
+        document.querySelectorAll('.fee-row[data-student="' + data.student_id + '"]').forEach((row) => { row.dataset.owes = data.pupil_owes; });
+        updateTotals();
     } catch (err) {
         console.error(err);
         window.location.reload();
@@ -1027,12 +1092,25 @@ document.getElementById('paymentForm').addEventListener('submit', async function
     printReceipt(data.payment_id);
 });
 
+/** The cards and the last line add up the rows as they now stand. */
+function updateTotals() {
+    const rows = [...document.querySelectorAll('.fee-row')];
+    for (const kind of ['paid', 'balance']) {
+        const sum = rows.reduce((total, row) => total + Number(row.dataset[kind] || 0), 0);
+        const text = String(Math.round(sum)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+        document.querySelectorAll('[data-total="' + kind + '"]').forEach((el) => { el.textContent = text; });
+    }
+}
+
 function updateFeeRow(feeId, data) {
     // Find the row that contains this fee's button
     const rows = document.querySelectorAll('.fee-row');
     for (const row of rows) {
         const btn = row.querySelector('button[onclick*="openPaymentModal(' + feeId + ',"]');
         if (!btn) continue;
+
+        row.dataset.paid = data.paid_amount;
+        row.dataset.balance = data.balance;
 
         const cells = row.querySelectorAll('td');
         // cells[7] = Paid, cells[8] = Balance, cells[9] = Status badge, cells[10] = Action

@@ -9,8 +9,10 @@ use App\Models\PaymentAllocation;
 use App\Models\PaymentPlan;
 use App\Models\SchoolSetting;
 use App\Models\StudentCredit;
+use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Support\BranchContext;
+use App\Support\PaymentReference;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -36,7 +38,8 @@ class PaymentRecorder
      *                       payer_phone?, bank_name?, transaction_ref?,
      *                       proof_document?, notes?, received_by?, branch_id?,
      *                       payment_account_id? (the cash box or bank credited),
-     *                       accept_credit? (see assertCreditAccepted)
+     *                       accept_credit? (see assertCreditAccepted),
+     *                       reference_checked? (see assertReferenceNew)
      *
      *                       `allocations` is an operator-chosen split:
      *                       [['fee_id' => int, 'amount' => float], ...]. Each is
@@ -47,6 +50,10 @@ class PaymentRecorder
     public function record(array $data): Payment
     {
         return DB::transaction(function () use ($data) {
+            // One payment at a time for a pupil: a button pressed twice must
+            // meet the first receipt, not run beside it.
+            StudentEnrollment::whereKey($data['student_enrollment_id'])->lockForUpdate()->value('id');
+            $this->assertReferenceNew($data);
             $this->assertCreditAccepted($data);
 
             $payment = Payment::create([
@@ -88,6 +95,40 @@ class PaymentRecorder
 
             return $payment->load('allocations');
         });
+    }
+
+    /**
+     * What every screen that takes a fee at the counter asks for, in one
+     * place. A payment that is not cash carries its reference: without one it
+     * cannot be found on the statement, nor recognised when it comes again.
+     *
+     * @return array<string, mixed>
+     */
+    public static function counterRules(): array
+    {
+        return [
+            'amount' => ['required', 'numeric', 'min:1'],
+            'payment_method' => ['required', 'in:cash,bank_transfer,mtn_momo,orange_money,edutrustpay'],
+            'payment_date' => ['required', 'date', 'before_or_equal:today'],
+            'transaction_ref' => ['nullable', 'required_unless:payment_method,cash', 'string', 'max:100', function ($attribute, $value, $fail) {
+                if (request('payment_method') !== 'cash' && mb_strlen(trim((string) $value)) < PaymentReference::SHORTEST) {
+                    $fail(self::counterMessages()['transaction_ref.required_unless']);
+                }
+            }],
+            'payer_name' => ['nullable', 'string', 'max:150'],
+            'payer_phone' => ['nullable', 'string', 'max:20'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'payment_account_id' => self::accountRules(),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function counterMessages(): array
+    {
+        return [
+            'transaction_ref.required_unless' => __('A payment that is not cash needs its reference: the transaction ID in the mobile-money message, or the number on the bank slip.'),
+            'payment_account_id.required' => __('Choose the cash box or bank account the money was paid into.'),
+        ];
     }
 
     /**
@@ -288,6 +329,32 @@ class PaymentRecorder
     }
 
     /**
+     * One reference is one payment. For the same pupil it is refused outright;
+     * for another one it takes a person to say that a single transfer pays
+     * for both, as parents of several children do.
+     *
+     * Only checked when the caller passes the key: imports and the approval of
+     * a parent's own submission have a check of their own.
+     */
+    protected function assertReferenceNew(array $data): void
+    {
+        if (! array_key_exists('reference_checked', $data)) {
+            return;
+        }
+        $uses = PaymentReference::uses($data['transaction_ref'] ?? null);
+        $studentId = StudentEnrollment::whereKey($data['student_enrollment_id'])->value('student_id');
+
+        if ($own = $uses->firstWhere('student_id', $studentId)) {
+            throw ValidationException::withMessages(['transaction_ref' => $own['waiting']
+                ? __('A parent has already sent this payment in (:use). Approve it under Parent Payments instead of recording it here.', ['use' => $own['text']])
+                : __('This reference is already recorded for this pupil: :use. Nothing was recorded again.', ['use' => $own['text']])]);
+        }
+        if ($uses->isNotEmpty() && ! $data['reference_checked']) {
+            throw ValidationException::withMessages(['reference_checked' => __('This reference is already used: :uses. If one transfer pays for several pupils, tick "One transfer for several pupils" and record it again. Otherwise check the reference.', ['uses' => $uses->pluck('text')->implode('; ')])]);
+        }
+    }
+
+    /**
      * Money beyond what the pupil owes becomes credit, and nobody should find
      * that out from the receipt. A screen that takes fees says the family
      * agreed by sending accept_credit; without it, the payment is refused
@@ -328,7 +395,7 @@ class PaymentRecorder
      */
     protected function pupilFees(int $enrollmentId)
     {
-        $studentId = \App\Models\StudentEnrollment::whereKey($enrollmentId)->value('student_id');
+        $studentId = StudentEnrollment::whereKey($enrollmentId)->value('student_id');
 
         return StudentFee::query()
             ->select('student_fees.*')

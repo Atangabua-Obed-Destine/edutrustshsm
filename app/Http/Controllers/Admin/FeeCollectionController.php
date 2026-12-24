@@ -12,10 +12,12 @@ use App\Models\Payment;
 use App\Models\PaymentAccount;
 use App\Models\SchoolSetting;
 use App\Models\Stream;
+use App\Models\Student;
 use App\Models\PaymentPlan;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Services\PaymentRecorder;
+use App\Support\Search;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -25,6 +27,12 @@ class FeeCollectionController extends Controller implements HasMiddleware
     use AuthorizesModule;
 
     protected static string $access = 'fee-collection';
+
+    /** What one row of the list shows. */
+    private const ROW = [
+        'enrollment.student', 'enrollment.classSection', 'enrollment.academicSession', 'enrollment.stream',
+        'feeCategory', 'allocations.payment', 'paymentPlan.installments',
+    ];
 
     /** @return array<int, Middleware> */
     protected static function extraMiddleware(): array
@@ -59,7 +67,25 @@ class FeeCollectionController extends Controller implements HasMiddleware
             ? ClassSection::where('form_id', $formId)->where('is_active', true)->orderBy('name')->get()
             : collect();
 
-        if ($request->has('form_id') || $request->has('session_id')) {
+        // One pupil, by name or matricule, whichever class they are in and
+        // whether or not they are still in school (round 4, M8).
+        $words = trim((string) $request->input('pupil'));
+        $notBilled = collect();
+
+        if ($words !== '') {
+            $loaded = true;
+            $found = Search::apply(Student::query(), $words, ['student_id', 'first_name', 'last_name', 'other_names'])
+                ->orderBy('last_name')->orderBy('first_name')->limit(50)->get();
+
+            // All of this year, and whatever is still owed from any other.
+            $studentFees = StudentFee::with(self::ROW)
+                ->whereHas('enrollment', fn ($q) => $q->whereIn('student_id', $found->pluck('id')))
+                ->where(fn ($q) => $q->where('balance', '>', 0)
+                    ->when($sessionId, fn ($q) => $q->orWhereHas('enrollment', fn ($q) => $q->where('academic_session_id', $sessionId))))
+                ->get()
+                ->sortBy(fn (StudentFee $f) => [$found->search(fn ($s) => $s->id === $f->enrollment->student_id), (string) $f->enrollment->academicSession?->start_date, $f->id])->values();
+            $notBilled = $found->reject(fn ($s) => $studentFees->contains(fn ($f) => $f->enrollment->student_id === $s->id))->values();
+        } elseif ($request->has('form_id') || $request->has('session_id')) {
             $loaded = true;
 
             $inClass = function ($q) use ($sessionId, $formId, $streamId, $sectionId) {
@@ -76,15 +102,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
                 }
             };
 
-            $query = StudentFee::with([
-                    'enrollment.student',
-                    'enrollment.classSection',
-                    'enrollment.academicSession',
-                    'enrollment.stream',
-                    'feeCategory',
-                    'allocations.payment',
-                    'paymentPlan.installments',
-                ])
+            $query = StudentFee::with(self::ROW)
                 // The year's roll, decided or not, and whoever left the
                 // class still owing: a debt does not leave with the pupil.
                 ->whereHas('enrollment', $inClass)
@@ -143,13 +161,16 @@ class FeeCollectionController extends Controller implements HasMiddleware
         $outstandingByEnrollment = $studentFees
             ->mapWithKeys(fn ($f) => [$f->student_enrollment_id => (float) ($owedByStudent[$f->enrollment?->student_id] ?? $f->balance)]);
 
+        $shownYear = $sessions->firstWhere('id', (int) $sessionId);
+        $when = $studentFees->mapWithKeys(fn (StudentFee $f) => [$f->id => $this->whenOf($f, $shownYear)]);
+
         // The cash box or bank account each payment goes into.
         $paymentAccounts = PaymentAccount::active()->orderBy('title')->get(['id', 'title']);
 
         return view('admin.fees.collect.index', compact(
             'sessions', 'forms', 'categories', 'streams', 'sections',
             'sessionId', 'formId', 'streamId', 'sectionId', 'categoryId', 'status',
-            'studentFees', 'loaded',
+            'studentFees', 'loaded', 'words', 'notBilled', 'when',
             'totalExpected', 'totalPaid', 'totalBalance', 'outstandingByEnrollment',
             'paymentAccounts'
         ));
@@ -173,16 +194,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'student_fee_id' => ['required', 'exists:student_fees,id'],
-            'amount' => ['required', 'numeric', 'min:1'],
-            'payment_method' => ['required', 'in:cash,bank_transfer,mtn_momo,orange_money,edutrustpay'],
-            'payment_date' => ['required', 'date', 'before_or_equal:today'],
-            'payer_name' => ['nullable', 'string', 'max:150'],
-            'payer_phone' => ['nullable', 'string', 'max:20'],
-            'notes' => ['nullable', 'string', 'max:500'],
-            'payment_account_id' => PaymentRecorder::accountRules(),
-        ], [
-            'payment_account_id.required' => __('Choose the cash box or bank account the money was paid into.'),
-        ]);
+        ] + PaymentRecorder::counterRules(), PaymentRecorder::counterMessages());
 
         $studentFee = StudentFee::with('enrollment')->findOrFail($validated['student_fee_id']);
         $enrollmentId = $this->payingEnrollmentId($studentFee);
@@ -198,9 +210,11 @@ class FeeCollectionController extends Controller implements HasMiddleware
             'payment_date'          => $validated['payment_date'],
             'payer_name'            => $validated['payer_name'] ?? null,
             'payer_phone'           => $validated['payer_phone'] ?? null,
+            'transaction_ref'       => $validated['transaction_ref'] ?? null,
             'notes'                 => $validated['notes'] ?? null,
             'payment_account_id'    => $validated['payment_account_id'] ?? null,
             'accept_credit'         => $request->boolean('accept_credit'),
+            'reference_checked'     => $request->boolean('reference_checked'),
         ]);
 
         $studentFee->refresh();
@@ -236,6 +250,9 @@ class FeeCollectionController extends Controller implements HasMiddleware
             'status' => $studentFee->status,
             'payment_id' => $payment->id,
             'plan' => $planInfo,
+            // For the totals and the next payment on the same screen.
+            'student_id' => $studentFee->enrollment?->student_id,
+            'pupil_owes' => (float) StudentFee::whereHas('enrollment', fn ($q) => $q->where('student_id', $studentFee->enrollment?->student_id))->sum('balance'),
             // Every fee this payment reached, for the screen to redraw.
             'fees' => StudentFee::whereIn('id', $payment->allocations->pluck('student_fee_id'))
                 ->get(['id', 'paid_amount', 'balance', 'status'])
@@ -261,22 +278,32 @@ class FeeCollectionController extends Controller implements HasMiddleware
 
         $studentFee = StudentFee::with('enrollment')->findOrFail($validated['student_fee_id']);
         $enrollmentId = $this->payingEnrollmentId($studentFee);
-        $currentYear = StudentEnrollment::whereKey($enrollmentId)->value('academic_session_id');
+        $thisYear = StudentEnrollment::with('academicSession')->find($enrollmentId)?->academicSession;
 
         $plan = $recorder->plan($enrollmentId, (float) $validated['amount'], $studentFee->id);
 
         return response()->json([
             'lines' => collect($plan['lines'])->map(fn (array $line) => [
                 'fee' => $line['fee']->feeCategory?->name ?? __('Fee'),
-                'year' => (int) $line['fee']->enrollment?->academic_session_id !== (int) $currentYear
-                    ? $line['fee']->enrollment?->academicSession?->name
-                    : null,
+                'year' => ($when = $this->whenOf($line['fee'], $thisYear)) ? $line['fee']->enrollment?->academicSession?->name : null,
+                'when' => $when,
                 'amount' => $line['amount'],
                 'after' => $line['balance_after'],
             ])->values(),
             'allocated' => $plan['allocated'],
             'credit' => $plan['credit'],
         ]);
+    }
+
+    /** Another year's fee: 'arrears' for an earlier one, 'ahead' for one billed for a coming year. */
+    private function whenOf(StudentFee $fee, ?AcademicSession $year): ?string
+    {
+        $billedFor = $fee->enrollment?->academicSession;
+        if (! $year || ! $billedFor || $billedFor->is($year)) {
+            return null;
+        }
+
+        return $billedFor->start_date < $year->start_date ? 'arrears' : 'ahead';
     }
 
     /**

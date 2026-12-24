@@ -182,31 +182,7 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
      */
     private function sameReference(ParentPaymentSubmission $submission)
     {
-        $ref = trim((string) $submission->transaction_ref);
-        if (mb_strlen($ref) < 4) {
-            return collect();
-        }
-
-        $payments = \App\Models\Payment::with('enrollment.student')
-            ->where('transaction_ref', $ref)
-            ->where('verification_status', 'verified')
-            ->when($submission->payment_id, fn ($q) => $q->where('id', '!=', $submission->payment_id))
-            ->get()
-            ->map(fn ($p) => __('Receipt :r of :date for :name, :amount', [
-                'r' => $p->receipt_number, 'date' => $p->payment_date?->format('d/m/Y'),
-                'name' => $p->enrollment?->student?->full_name, 'amount' => number_format((float) $p->amount),
-            ]));
-
-        $others = ParentPaymentSubmission::with('enrollment.student')
-            ->where('transaction_ref', $ref)
-            ->where('id', '!=', $submission->id)
-            ->where('status', 'pending')
-            ->get()
-            ->map(fn ($s) => __('Another submission waiting for review, for :name, :amount', [
-                'name' => $s->enrollment?->student?->full_name, 'amount' => number_format((float) $s->amount),
-            ]));
-
-        return $payments->concat($others)->values();
+        return \App\Support\PaymentReference::uses($submission->transaction_ref, $submission->payment_id, $submission->id)->pluck('text');
     }
 
     public function reject(Request $request, ParentPaymentSubmission $submission)

@@ -226,16 +226,7 @@ class PaymentPlanController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'installment_id' => ['required', 'exists:payment_plan_installments,id'],
-            'amount' => ['required', 'numeric', 'min:1'],
-            'payment_method' => ['required', 'in:cash,bank_transfer,mtn_momo,orange_money,edutrustpay'],
-            'payment_date' => ['required', 'date'],
-            'payer_name' => ['nullable', 'string', 'max:150'],
-            'payer_phone' => ['nullable', 'string', 'max:20'],
-            'transaction_ref' => ['nullable', 'string', 'max:100'],
-            'payment_account_id' => PaymentRecorder::accountRules(),
-        ], [
-            'payment_account_id.required' => __('Choose the cash box or bank account the money was paid into.'),
-        ]);
+        ] + PaymentRecorder::counterRules(), PaymentRecorder::counterMessages());
 
         if ($paymentPlan->status !== 'active') {
             return back()->with('error', __('This payment plan is not active.'));
@@ -268,6 +259,7 @@ class PaymentPlanController extends Controller implements HasMiddleware
             'transaction_ref'       => $validated['transaction_ref'] ?? null,
             'payment_account_id'    => $validated['payment_account_id'] ?? null,
             'accept_credit'         => $request->boolean('accept_credit'),
+            'reference_checked'     => $request->boolean('reference_checked'),
             'notes'                 => __('Instalment :n of plan :code', [
                 'n' => $installment->installment_number,
                 'code' => $paymentPlan->id,
