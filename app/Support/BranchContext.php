@@ -65,7 +65,7 @@ class BranchContext
         }
 
         if (($user->role ?? null) === 'super_admin') {
-            return Branch::where('is_active', true)->pluck('id')->all();
+            return self::openIds();
         }
 
         $linked = $user->branches()->pluck('branches.id')->all();
@@ -76,13 +76,24 @@ class BranchContext
         // so an unlinked account works in that branch. With several branches
         // an explicit link is still required.
         if ($linked === []) {
-            $active = Branch::where('is_active', true)->pluck('id')->all();
+            $active = self::openIds();
             if (count($active) === 1) {
                 return $active;
             }
         }
 
         return $linked;
+    }
+
+    /**
+     * The branches that are open. When every one was closed, all of them:
+     * a school with nothing open looked empty, with no reason given.
+     *
+     * @return array<int, int>
+     */
+    private static function openIds(): array
+    {
+        return Branch::where('is_active', true)->pluck('id')->all() ?: Branch::pluck('id')->all();
     }
 
     /**

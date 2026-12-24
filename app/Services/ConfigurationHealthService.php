@@ -337,6 +337,12 @@ class ConfigurationHealthService
     {
         $this->checkSecretsNotServed();
 
+        if ($why = \App\Support\SchoolMail::problem()) {
+            $this->warn('E-mail', __('E-mail is not set up'), $why.' '.__('Until it is, links for parents are given by hand, and fee reminders and payslips by e-mail do not go out.'));
+        } else {
+            $this->ok('E-mail', __('E-mail is set up'), __('Invitations, fee reminders and payslips can be sent.'));
+        }
+
         if (Room::where('is_active', true)->count() === 0) {
             $this->warn('Infrastructure', __('No rooms'), __('Timetables and exam schedules can still be built, but nothing can be assigned a room.'), 'admin.rooms.index', __('Add Rooms'));
         }

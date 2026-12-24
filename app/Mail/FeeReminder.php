@@ -5,7 +5,6 @@ namespace App\Mail;
 use App\Models\Guardian;
 use App\Models\SchoolSetting;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -18,8 +17,10 @@ use Illuminate\Support\Collection;
  * A parent with three children at the school should receive one letter listing
  * three balances, not three letters — the fastest way to have reminders
  * ignored is to send too many of them.
+ *
+ * Sent at once, not queued: see ParentInvitation.
  */
-class FeeReminder extends Mailable implements ShouldQueue
+class FeeReminder extends Mailable
 {
     use Queueable, SerializesModels;
 

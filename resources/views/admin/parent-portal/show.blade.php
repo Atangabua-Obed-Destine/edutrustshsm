@@ -20,7 +20,7 @@
                 @php $link = 'http' . \Illuminate\Support\Str::after($msg, 'http'); @endphp
                 <div class="flex items-center gap-2 mt-2">
                     <input type="text" readonly value="{{ $link }}" id="invite-link" class="flex-1 text-xs bg-white border border-green-300 rounded px-3 py-2 font-mono text-green-900">
-                    <button onclick="navigator.clipboard.writeText(document.getElementById('invite-link').value); this.textContent='{{ __('Copied') }}'" class="text-xs bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700">{{ __('Copy') }}</button>
+                    <button onclick="const box = document.getElementById('invite-link'); box.select(); navigator.clipboard ? navigator.clipboard.writeText(box.value) : document.execCommand('copy'); this.textContent = @js(__('Copied'))" class="text-xs bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700">{{ __('Copy') }}</button>
                 </div>
             @endif
         </div>
@@ -70,6 +70,17 @@
                 @endif
             </div>
         </div>
+
+        {{-- The link of an invitation still open: the message that showed it is gone in a moment. --}}
+        @if($guardian->inviteIsValid() && ! str_contains((string) session('success'), 'http'))
+            <div class="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <p class="text-sm text-amber-900">{{ __('Invitation link, good until :when. Give it to this parent only.', ['when' => $guardian->invite_expires_at->format('d/m/Y H:i')]) }}</p>
+                <div class="flex items-center gap-2 mt-2">
+                    <input type="text" readonly value="{{ route('parent.claim', ['token' => $guardian->invite_token]) }}" id="open-invite-link" aria-label="{{ __('Invitation link') }}" class="flex-1 text-xs bg-white border border-gray-300 rounded px-3 py-2 font-mono text-gray-700">
+                    <button type="button" onclick="const box = document.getElementById('open-invite-link'); box.select(); navigator.clipboard ? navigator.clipboard.writeText(box.value) : document.execCommand('copy'); this.textContent = @js(__('Copied'))" class="text-xs bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700">{{ __('Copy') }}</button>
+                </div>
+            </div>
+        @endif
 
         {{-- Portal access actions --}}
         <div class="flex flex-wrap gap-2 mt-5 pt-5 border-t border-gray-100">

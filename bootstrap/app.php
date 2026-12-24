@@ -47,6 +47,12 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // MySQL is off: a page that asks it for nothing (round 4, P11).
+        $exceptions->render(fn (\Throwable $e, \Illuminate\Http\Request $request) => \App\Support\DatabaseDown::is($e)
+            ? \App\Support\DatabaseDown::respond($request) : null);
+        // Signed out under a form: what was typed is kept (round 4, P14).
+        $exceptions->render(fn (\Symfony\Component\HttpKernel\Exception\HttpException $e, \Illuminate\Http\Request $request) => $e->getPrevious() instanceof \Illuminate\Session\TokenMismatchException
+            ? \App\Support\LostSession::respond($request) : null);
         // A posting into a closed month or year is a refusal, said in words
         // on the screen it came from (paxhitestbed round 4, U10).
         $exceptions->render(function (\App\Exceptions\ClosedPeriodException $e, \Illuminate\Http\Request $request) {

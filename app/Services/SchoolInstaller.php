@@ -29,7 +29,13 @@ class SchoolInstaller
     {
         try {
             return DB::table('users')->exists();
-        } catch (QueryException) {
+        } catch (QueryException $e) {
+            // MySQL off is not a new installation: the sign-in page of a
+            // working school turned into "set up your school" (round 4, P11).
+            if (\App\Support\DatabaseDown::is($e)) {
+                throw $e;
+            }
+
             return false;
         }
     }

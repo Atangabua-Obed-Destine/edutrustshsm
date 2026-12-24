@@ -38,8 +38,15 @@
                     <option value="{{ $cs->id }}" {{ request('class_section_id') == $cs->id ? 'selected' : '' }}>{{ $cs->name }}</option>
                 @endforeach
             </select>
+            <select name="owes" aria-label="{{ __('Papers still to bring') }}" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm">
+                <option value="">{{ __('Papers: all') }}</option>
+                <option value="any" @selected(request('owes') === 'any')>{{ __('Still to bring: any paper') }}</option>
+                @foreach(\App\Models\Student::paperLabels() as $paper => $label)
+                    <option value="{{ $paper }}" @selected(request('owes') === $paper)>{{ __('Still to bring: :paper', ['paper' => $label]) }}</option>
+                @endforeach
+            </select>
             <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">{{ __('Search') }}</button>
-            @if(request()->anyFilled(['search','status','class_section_id']))
+            @if(request()->anyFilled(['search','status','class_section_id','owes']))
                 <a href="{{ route('admin.students.index') }}" class="text-gray-500 hover:text-gray-700 px-3 py-2 text-sm">{{ __('Clear') }}</a>
             @endif
         </form>
@@ -58,6 +65,7 @@
                         <x-list.th :list="$list" key="class" class="px-4 py-3 text-left" />
                         <x-list.th :list="$list" key="phone" class="px-4 py-3 text-left" />
                         <x-list.th :list="$list" key="status" class="px-4 py-3 text-center" />
+                        @if(request()->filled('owes'))<x-list.th :list="$list" key="owes" class="px-4 py-3 text-left" />@endif
                         <th class="px-4 py-3 text-center">{{ __('Actions') }}</th>
                     </tr>
                 </thead>
@@ -93,6 +101,7 @@
                                 {{ $student->status }}
                             </span>
                         </td>
+                        @if(request()->filled('owes'))<td class="px-4 py-3 text-xs text-amber-700">{{ implode(', ', $student->papersOwed()) }}</td>@endif
                         <td class="px-4 py-3 text-center">
                             <div class="flex items-center justify-center gap-2">
                                 <a href="{{ route('admin.students.show', $student) }}" class="text-blue-600 hover:text-blue-800 text-xs font-medium">{{ __('View') }}</a>
@@ -102,7 +111,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-12 text-center text-gray-400">
+                        <td colspan="{{ request()->filled('owes') ? 8 : 7 }}" class="px-4 py-12 text-center text-gray-400">
                             <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/></svg>
                             <p class="font-medium">{{ __('No students found') }}</p>
                             <p class="text-sm mt-1">{{ __('Begin by admitting a new student.') }}</p>

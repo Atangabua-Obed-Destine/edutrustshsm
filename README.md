@@ -132,7 +132,7 @@ Linux, in `crontab -e`:
 
 ### Email
 
-Until a mail server is set, emails only go to a log file. Add the school's `MAIL_*` settings to `.env`, then keep `php artisan queue:work` running so that parent invitations and fee reminders are sent.
+Until a mail server is set, emails only go to a log file. Add the school's `MAIL_*` settings to `.env`, and parent invitations, fee reminders and payslips are sent as soon as they are asked for. Configuration Health says when it is not set, and the parent's page keeps the invitation link to pass on by hand.
 
 ### EdutrustPay
 

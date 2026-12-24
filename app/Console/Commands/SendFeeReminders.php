@@ -37,6 +37,13 @@ class SendFeeReminders extends Command
         }
 
         $dryRun = (bool) $this->option('dry-run');
+        // Written to a log file, a reminder was still counted as sent, and
+        // the fee left alone for a week (round 4, P7).
+        if (! $dryRun && ($why = \App\Support\SchoolMail::problem())) {
+            $this->error($why.' '.__('Nobody was reminded.'));
+
+            return self::FAILURE;
+        }
         $cutoff = now()->subDays((int) $this->option('days-overdue'))->endOfDay();
         $interval = now()->subDays((int) $this->option('min-interval'));
 
@@ -63,6 +70,7 @@ class SendFeeReminders extends Command
 
         $sent = 0;
         $noEmail = 0;
+        $failed = 0;
         $orphaned = 0;
 
         foreach ($byGuardian as $guardianId => $guardianFees) {
@@ -93,10 +101,18 @@ class SendFeeReminders extends Command
             ));
 
             if (! $dryRun) {
-                Mail::to($guardian->primary_email)->send(FeeReminder::for($guardian, $lines));
+                try {
+                    Mail::to($guardian->primary_email)->send(FeeReminder::for($guardian, $lines));
+                } catch (\Throwable $e) {
+                    // The next family is still written to; this one is
+                    // picked up on the next run.
+                    \Illuminate\Support\Facades\Log::warning('Fee reminder failed', ['guardian_id' => $guardian->id, 'error' => $e->getMessage()]);
+                    $failed++;
 
-                // Stamped only after the mail is queued, so a failure mid-run
-                // leaves those fees to be picked up next time.
+                    continue;
+                }
+
+                // Stamped only once it has left.
                 StudentFee::whereIn('id', $guardianFees->pluck('id'))
                     ->update(['last_reminded_at' => now()]);
             }
@@ -115,6 +131,12 @@ class SendFeeReminders extends Command
 
         if ($orphaned > 0) {
             $this->warn("{$orphaned} fee(s) skipped: the student has no guardian record.");
+        }
+
+        if ($failed > 0) {
+            $this->error("{$failed} guardian(s) could not be written to: the reason is in the log. They are tried again on the next run.");
+
+            return self::FAILURE;
         }
 
         return self::SUCCESS;

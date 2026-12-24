@@ -1,5 +1,7 @@
 @php
-    $school = \App\Models\SchoolSetting::current();
+    // An error page must not fail for the reason the page before it failed.
+    $school = rescue(fn () => \App\Models\SchoolSetting::current(), null, false);
+    $home = rescue(fn () => auth()->check() ? route(auth()->user()->homeRoute() ?? 'login') : route('login'), url('/'), false);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -20,7 +22,7 @@
                class="px-4 py-2.5 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-100 transition">
                 {{ __('Go back') }}
             </a>
-            <a href="{{ auth()->check() ? route(auth()->user()->homeRoute() ?? 'login') : route('login') }}"
+            <a href="{{ $home }}"
                class="px-4 py-2.5 rounded-lg bg-slate-800 text-white text-sm font-medium hover:bg-slate-700 transition">
                 {{ __('Home') }}
             </a>

@@ -33,6 +33,20 @@ class AcademicSession extends Model
         return static::where('is_current', true)->first();
     }
 
+    /**
+     * The years a pupil can be admitted into: this one and any set up after
+     * it, the soonest first.
+     */
+    public static function openForAdmission(): \Illuminate\Support\Collection
+    {
+        $current = static::current();
+
+        return static::where('is_recorded', false)
+            ->where(fn ($q) => $q->where('is_current', true)
+                ->orWhere(fn ($q) => $q->where('status', '!=', 'past')->whereDate('start_date', '>', $current?->start_date?->toDateString() ?? today()->toDateString())))
+            ->orderBy('start_date')->get();
+    }
+
     public function enrollments()
     {
         return $this->hasMany(StudentEnrollment::class);

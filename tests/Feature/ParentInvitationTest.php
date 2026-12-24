@@ -59,7 +59,7 @@ class ParentInvitationTest extends TestCase
             ->post(route('admin.parent-portal.invite', $guardian))
             ->assertRedirect();
 
-        Mail::assertQueued(ParentInvitation::class, function ($mail) use ($guardian) {
+        Mail::assertSent(ParentInvitation::class, function ($mail) use ($guardian) {
             return $mail->hasTo($guardian->primary_email)
                 && str_contains($mail->link, $guardian->fresh()->invite_token);
         });
@@ -88,7 +88,32 @@ class ParentInvitationTest extends TestCase
             ->post(route('admin.parent-portal.invite', $guardian))
             ->assertSessionHas('error');
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
         $this->assertNull($guardian->fresh()->invite_token);
     }
+
+    /** Round 4, P7: a school whose computer sends no e-mail was told "Invitation sent". */
+    public function test_an_invitation_that_cannot_leave_is_not_said_to_be_sent(): void
+    {
+        config(['mail.default' => 'log']);
+        $guardian = $this->guardian();
+        $this->actingAs($this->admin)->post(route('admin.parent-portal.invite', $guardian))
+            ->assertSessionHas('success', fn ($m) => ! str_contains($m, 'sent to') && str_contains($m, 'does not send e-mail') && str_contains($m, $guardian->fresh()->invite_token));
+
+        // The link stays on the parent's page until it is used or runs out.
+        $link = route('parent.claim', ['token' => $guardian->fresh()->invite_token]);
+        $this->flushSession();
+        $this->actingAs($this->admin)->get(route('admin.parent-portal.show', $guardian))->assertOk()->assertSee($link);
+        $this->travel(49)->hours();
+        $this->get(route('admin.parent-portal.show', $guardian))->assertOk()->assertDontSee($link);
+    }
+
+    public function test_a_mail_server_that_refuses_is_reported(): void
+    {
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1, 'mail.mailers.smtp.timeout' => 2]);
+        $guardian = $this->guardian();
+        $this->actingAs($this->admin)->post(route('admin.parent-portal.invite', $guardian))
+            ->assertSessionHas('error', fn ($m) => str_contains($m, $guardian->fresh()->invite_token));
+    }
+
 }

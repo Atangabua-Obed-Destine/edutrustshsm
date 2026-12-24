@@ -138,6 +138,10 @@ class ParentPortalController extends Controller implements HasMiddleware
 
         $link = route('parent.claim', ['token' => $token]);
 
+        if ($why = \App\Support\SchoolMail::problem()) {
+            return back()->with('success', __('The invitation is ready.').' '.$why.' '.__('Give the parent this link yourself, for example by WhatsApp. It works for 48 hours:').' '.$link);
+        }
+
         try {
             Mail::to($guardian->primary_email)->send(ParentInvitation::for($guardian, $link));
         } catch (\Throwable $e) {

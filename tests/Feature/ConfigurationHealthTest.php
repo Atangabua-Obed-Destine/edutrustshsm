@@ -83,7 +83,8 @@ class ConfigurationHealthTest extends TestCase
         $this->assertStringContainsString('No current academic year', $titles);
         $this->assertStringContainsString('No terms configured', $titles);
         $this->assertStringContainsString('No active classes', $titles);
-        $this->assertSame(0, $report['summary']['healthy']);
+        // The mail server of the tests is all there is.
+        $this->assertSame('E-mail is set up', $this->titles($report['healthy']));
     }
 
     public function test_two_current_academic_years_is_an_error(): void

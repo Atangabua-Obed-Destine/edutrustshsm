@@ -187,6 +187,14 @@
                     <p class="text-gray-400 text-xs">{{ __('Blood Group') }}</p>
                     <p class="font-medium">{{ $student->blood_group ?? '—' }}</p>
                 </div>
+                @foreach(['allergies' => __('Allergies'), 'medical_conditions' => __('Illnesses to know about'), 'special_needs' => __('Special needs')] as $note => $label)
+                    @if(filled($student->$note))
+                    <div>
+                        <p class="text-gray-400 text-xs">{{ $label }}</p>
+                        <p class="font-medium {{ $note === 'special_needs' ? '' : 'text-red-700' }}">{{ $student->$note }}</p>
+                    </div>
+                    @endif
+                @endforeach
                 <div>
                     <p class="text-gray-400 text-xs">{{ __('Nationality') }}</p>
                     <p class="font-medium">{{ $student->nationality ?? '—' }}</p>
@@ -309,8 +317,13 @@
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
             <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-            Documents & Uploads
+            {{ __('Documents & Uploads') }}
+            @can('student.edit')<a href="{{ route('admin.students.edit', $student) }}#papers" class="ml-auto text-xs font-medium text-blue-600 hover:underline">{{ __('Add a paper') }}</a>@endcan
         </h4>
+        @if($owed = $student->papersOwed())
+            <p class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ __('Still to bring') }}:
+                @foreach($owed as $paper => $label)<span data-owes="{{ $paper }}">{{ $label }}{{ $loop->last ? '.' : ',' }}</span> @endforeach</p>
+        @endif
         @php
             $documents = [
                 // Certificates go through the authorised file route; only the

@@ -164,13 +164,9 @@ class SettingsController extends Controller implements HasMiddleware
             'website' => ['nullable', 'url', 'max:200'],
             'motto' => ['nullable', 'string', 'max:255'],
             'currency' => ['required', 'string', 'max:10'],
-            'student_id_prefix' => ['required', 'string', 'max:20'],
             'receipt_prefix' => ['required', 'string', 'max:20'],
-            'max_terms_per_session' => ['required', 'integer', 'min:1', 'max:4'],
-            'max_sequences_per_term' => ['required', 'integer', 'min:1', 'max:3'],
             'pass_mark' => ['required', 'numeric', 'min:0', 'max:20'],
             'promotion_threshold' => ['required', 'numeric', 'min:0', 'max:20'],
-            'min_attendance_percent' => ['required', 'integer', 'min:0', 'max:100'],
             'max_mark' => ['required', 'numeric', 'min:1', 'max:100'],
             'logo' => ['nullable', 'image', 'max:2048'],
         ]);
@@ -188,7 +184,7 @@ class SettingsController extends Controller implements HasMiddleware
         $settings->save();
 
         return redirect()->route('admin.settings.index')
-            ->with('success', 'School settings updated successfully.');
+            ->with('success', __('School settings updated successfully.'));
     }
 
     public function updateGradeScale(Request $request)

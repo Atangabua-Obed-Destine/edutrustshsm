@@ -5,7 +5,6 @@ namespace App\Mail;
 use App\Models\Guardian;
 use App\Models\SchoolSetting;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -16,8 +15,11 @@ use Illuminate\Queue\SerializesModels;
  *
  * Invites previously produced a link that an admin had to read off the screen
  * and relay by hand — the flow was shipped but not deliverable.
+ *
+ * Sent at once, not queued: a school's computer runs no queue worker, so a
+ * queued message never left, and nobody was told (round 4, P7).
  */
-class ParentInvitation extends Mailable implements ShouldQueue
+class ParentInvitation extends Mailable
 {
     use Queueable, SerializesModels;
 

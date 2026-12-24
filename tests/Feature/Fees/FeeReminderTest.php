@@ -119,7 +119,7 @@ class FeeReminderTest extends TestCase
 
         $this->artisan('fees:remind')->assertSuccessful();
 
-        Mail::assertQueued(FeeReminder::class, fn ($mail) => $mail->hasTo('parent@example.test'));
+        Mail::assertSent(FeeReminder::class, fn ($mail) => $mail->hasTo('parent@example.test'));
     }
 
     public function test_a_settled_fee_is_not_chased(): void
@@ -128,7 +128,7 @@ class FeeReminderTest extends TestCase
 
         $this->artisan('fees:remind')->assertSuccessful();
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_a_fee_not_yet_due_is_not_chased(): void
@@ -137,7 +137,7 @@ class FeeReminderTest extends TestCase
 
         $this->artisan('fees:remind')->assertSuccessful();
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_siblings_are_gathered_into_one_message(): void
@@ -151,8 +151,8 @@ class FeeReminderTest extends TestCase
 
         // One letter with three balances, not three letters — the fastest way
         // to have reminders ignored is to send too many of them.
-        Mail::assertQueuedCount(1);
-        Mail::assertQueued(FeeReminder::class, fn ($mail) => $mail->lines->count() === 3 && (int) $mail->total === 40000);
+        Mail::assertSentCount(1);
+        Mail::assertSent(FeeReminder::class, fn ($mail) => $mail->lines->count() === 3 && (int) $mail->total === 40000);
     }
 
     public function test_each_guardian_gets_their_own_message(): void
@@ -162,7 +162,7 @@ class FeeReminderTest extends TestCase
 
         $this->artisan('fees:remind')->assertSuccessful();
 
-        Mail::assertQueuedCount(2);
+        Mail::assertSentCount(2);
     }
 
     public function test_a_guardian_with_no_email_is_reported_not_crashed(): void
@@ -173,7 +173,7 @@ class FeeReminderTest extends TestCase
             ->expectsOutputToContain('no email address on file')
             ->assertSuccessful();
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_a_fee_chased_recently_is_left_alone(): void
@@ -181,13 +181,13 @@ class FeeReminderTest extends TestCase
         $fee = $this->fee($this->guardian(), 'MAIN0001', 20000);
 
         $this->artisan('fees:remind')->assertSuccessful();
-        Mail::assertQueuedCount(1);
+        Mail::assertSentCount(1);
 
         $this->assertNotNull($fee->fresh()->last_reminded_at);
 
         // A daily schedule must not mail the same parent every morning.
         $this->artisan('fees:remind')->assertSuccessful();
-        Mail::assertQueuedCount(1);
+        Mail::assertSentCount(1);
     }
 
     public function test_a_fee_can_be_chased_again_once_the_interval_passes(): void
@@ -200,7 +200,7 @@ class FeeReminderTest extends TestCase
 
         $this->artisan('fees:remind')->assertSuccessful();
 
-        Mail::assertQueuedCount(2);
+        Mail::assertSentCount(2);
     }
 
     public function test_a_dry_run_sends_nothing_and_stamps_nothing(): void
@@ -209,7 +209,7 @@ class FeeReminderTest extends TestCase
 
         $this->artisan('fees:remind --dry-run')->assertSuccessful();
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
         $this->assertNull($fee->fresh()->last_reminded_at);
     }
 
@@ -223,7 +223,7 @@ class FeeReminderTest extends TestCase
             ->expectsOutputToContain('switched off')
             ->assertSuccessful();
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_the_days_overdue_option_narrows_the_run(): void
@@ -231,9 +231,55 @@ class FeeReminderTest extends TestCase
         $this->fee($this->guardian(), 'MAIN0001', 20000, now()->subDays(3)->toDateString());
 
         $this->artisan('fees:remind --days-overdue=30')->assertSuccessful();
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
 
         $this->artisan('fees:remind --days-overdue=1')->assertSuccessful();
-        Mail::assertQueuedCount(1);
+        Mail::assertSentCount(1);
     }
+
+    /** Round 4, P7: with no e-mail set up, every fee was stamped as chased and nobody was written to. */
+    public function test_a_reminder_that_did_not_leave_is_not_counted_as_sent(): void
+    {
+        $fee = $this->fee($this->guardian(), 'MAIN0001', 20000);
+
+        config(['mail.default' => 'log']);
+        $this->artisan('fees:remind')->expectsOutputToContain('does not send e-mail')->assertFailed();
+        $this->assertNull($fee->fresh()->last_reminded_at);
+        Mail::assertNothingSent();
+
+        // One address that refuses does not stop the others, and stays to be chased.
+        config(['mail.default' => 'array']);
+        $other = $this->fee($this->guardian('two@example.test'), 'MAIN0002', 15000);
+        Mail::swap(new class
+        {
+            private string $to = '';
+
+            public function to($address): self
+            {
+                $this->to = $address;
+
+                return $this;
+            }
+
+            public function send($mail): void
+            {
+                if ($this->to === 'parent@example.test') {
+                    throw new \RuntimeException('Mailbox unavailable');
+                }
+            }
+        });
+        $this->artisan('fees:remind')->expectsOutputToContain('1 guardian(s) could not be written to')->assertFailed();
+        $this->assertNull($fee->fresh()->last_reminded_at);
+        $this->assertNotNull($other->fresh()->last_reminded_at);
+    }
+
+    public function test_the_health_screen_says_that_e_mail_is_not_set_up(): void
+    {
+        $about = fn () => collect(app(\App\Services\ConfigurationHealthService::class)->report())->flatten()->filter(fn ($i) => is_string($i) && str_contains($i, 'does not send e-mail'));
+        config(['mail.default' => 'log']);
+        $this->assertNotEmpty($about());
+        config(['mail.default' => 'smtp']);
+        $this->assertEmpty($about());
+    }
+
 }

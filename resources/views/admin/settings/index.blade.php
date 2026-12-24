@@ -58,6 +58,7 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('School Code') }} *</label>
                     <input type="text" name="school_code" value="{{ old('school_code', $settings->school_code) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <p class="mt-1 text-xs text-gray-500">{{ __('Every matricule begins with it, followed by the batch.') }}</p>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Motto') }}</label>
@@ -107,22 +108,10 @@
             {{-- Academic Rules --}}
             <div class="border-t pt-4">
                 <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wider mb-3">{{ __('Academic Configuration') }}</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">{{ __('Student ID Prefix') }}</label>
-                        <input type="text" name="student_id_prefix" value="{{ old('student_id_prefix', $settings->student_id_prefix ?? 'SCH') }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
-                    </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Receipt Prefix') }}</label>
                         <input type="text" name="receipt_prefix" value="{{ old('receipt_prefix', $settings->receipt_prefix ?? 'RCP') }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">{{ __('Max Terms/Session') }}</label>
-                        <input type="number" name="max_terms_per_session" value="{{ old('max_terms_per_session', $settings->max_terms_per_session ?? 3) }}" min="1" max="4" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">{{ __('Max Sequences/Term') }}</label>
-                        <input type="number" name="max_sequences_per_term" value="{{ old('max_sequences_per_term', $settings->max_sequences_per_term ?? 2) }}" min="1" max="3" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Max Mark') }}</label>
@@ -135,10 +124,6 @@
                     <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Promotion Threshold') }}</label>
                         <input type="number" step="0.1" name="promotion_threshold" value="{{ old('promotion_threshold', $settings->promotion_threshold ?? 10) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">{{ __('Min Attendance %') }}</label>
-                        <input type="number" name="min_attendance_percent" value="{{ old('min_attendance_percent', $settings->min_attendance_percent ?? 85) }}" min="0" max="100" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                 </div>
             </div>

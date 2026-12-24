@@ -5,12 +5,13 @@
 
 @section('content')
 <div class="max-w-4xl">
-    <form method="POST" action="{{ route('admin.students.update', $student) }}">
+    <form method="POST" action="{{ route('admin.students.update', $student) }}" enctype="multipart/form-data">
         @csrf @method('PUT')
 
         @if($errors->any())
         <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">
             {{ __('Please fix the errors below and try again.') }}
+            <ul class="list-disc pl-5 mt-1">@foreach($errors->all() as $problem)<li>{{ $problem }}</li>@endforeach</ul>
         </div>
         @endif
 
@@ -62,12 +63,22 @@
                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                 </div>
                 <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Region of Origin') }}</label>
+                    <select name="region_of_origin" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        <option value="">{{ __('Select') }}</option>
+                        @foreach(array_unique(array_filter(['Adamawa', 'Centre', 'East', 'Far North', 'Littoral', 'North', 'North West', 'South', 'South West', 'West', $student->region_of_origin])) as $region)
+                            <option value="{{ $region }}" @selected(old('region_of_origin', $student->region_of_origin) === $region)>{{ $region }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Religion') }}</label>
                     <select name="religion" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                         <option value="">{{ __('Select') }}</option>
-                        <option value="Christian" {{ old('religion', $student->religion) == 'Christian' ? 'selected' : '' }}>{{ __('Christian') }}</option>
-                        <option value="Muslim" {{ old('religion', $student->religion) == 'Muslim' ? 'selected' : '' }}>{{ __('Muslim') }}</option>
-                        <option value="Other" {{ old('religion', $student->religion) == 'Other' ? 'selected' : '' }}>{{ __('Other') }}</option>
+                        {{-- The words of the registration form, and whatever else is on file: saving must not empty it. --}}
+                        @foreach(array_unique(array_filter(['Christianity', 'Islam', 'Traditional', 'Other', $student->religion])) as $r)
+                            <option value="{{ $r }}" @selected(old('religion', $student->religion) === $r)>{{ __($r) }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
@@ -79,6 +90,18 @@
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Email') }}</label>
                     <input type="email" name="email" value="{{ old('email', $student->email) }}"
                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Town') }}</label>
+                    <input type="text" name="town" value="{{ old('town', $student->town) }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Previous School') }}</label>
+                    <input type="text" name="previous_school" value="{{ old('previous_school', $student->previous_school) }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Previous Class') }}</label>
+                    <input type="text" name="previous_class" value="{{ old('previous_class', $student->previous_class) }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                 </div>
                 <div class="md:col-span-2">
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Home Address') }}</label>
@@ -101,6 +124,56 @@
                     @endif
                     @error('status') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
+            </div>
+        </div>
+
+        {{-- Health: what the school should know in an emergency --}}
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
+            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Health') }}</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Blood Group') }}</label>
+                        <select name="blood_group" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                            <option value="">{{ __('Select') }}</option>
+                            @foreach(array_unique(array_filter(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', $student->blood_group])) as $bg)
+                                <option value="{{ $bg }}" @selected(old('blood_group', $student->blood_group) === $bg)>{{ $bg }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="allergies">{{ __('Allergies') }}</label>
+                        <textarea name="allergies" id="allergies" rows="2" maxlength="1000" placeholder="{{ __('e.g. groundnuts, penicillin') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">{{ old('allergies', $student->allergies) }}</textarea>
+                        @error('allergies') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="medical_conditions">{{ __('Illnesses to know about') }}</label>
+                        <textarea name="medical_conditions" id="medical_conditions" rows="2" maxlength="1000" placeholder="{{ __('e.g. asthma, sickle cell') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">{{ old('medical_conditions', $student->medical_conditions) }}</textarea>
+                        @error('medical_conditions') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="special_needs">{{ __('Special needs') }}</label>
+                        <textarea name="special_needs" id="special_needs" rows="2" maxlength="1000" placeholder="{{ __('e.g. sits in front, hearing') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">{{ old('special_needs', $student->special_needs) }}</textarea>
+                        @error('special_needs') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+            </div>
+        </div>
+
+        {{-- Photo and papers: brought after the first day (round 4, P9) --}}
+        <div id="papers" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
+            <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">{{ __('Photo and papers') }}</h3>
+            <p class="text-sm text-gray-500 mb-4">{{ __('Choose a file only for what has come. What is on file stays until another takes its place.') }}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @foreach(['photo' => __('Passport Photo')] + \App\Models\Student::paperLabels() + ['transfer_certificate' => __('Transfer Certificate'), 'medical_certificate' => __('Medical Certificate')] as $paper => $label)
+                    <div class="p-3 bg-gray-50 rounded-lg">
+                        <label class="block text-sm font-medium text-gray-700" for="{{ $paper }}_file">{{ $label }}
+                            @if($student->$paper)
+                                <a href="{{ $paper === 'photo' ? asset('storage/'.$student->photo) : private_file_url('student', $student, $paper) }}" target="_blank" class="text-xs text-blue-600 hover:underline">{{ __('on file, open it') }}</a>
+                            @endif
+                        </label>
+                        <input type="file" name="{{ $paper }}_file" id="{{ $paper }}_file" accept="{{ $paper === 'photo' ? 'image/*' : '.pdf,.jpg,.jpeg,.png' }}" class="mt-1 block w-full text-sm text-gray-500">
+                        @error($paper.'_file') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                @endforeach
             </div>
         </div>
 

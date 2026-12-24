@@ -18,7 +18,7 @@
                     <div class="flex items-center gap-2 mt-2">
                         <input type="text" readonly value="{{ $fullLink }}" id="invite-link-input"
                                class="flex-1 text-xs bg-white border border-teal-300 rounded px-3 py-2 text-teal-900 font-mono">
-                        <button onclick="navigator.clipboard.writeText(document.getElementById('invite-link-input').value); this.textContent='{{ __('Copied') }}'"
+                        <button onclick="const box = document.getElementById('invite-link-input'); box.select(); navigator.clipboard ? navigator.clipboard.writeText(box.value) : document.execCommand('copy'); this.textContent = @js(__('Copied'))"
                                 class="text-xs bg-teal-600 text-white px-3 py-2 rounded hover:bg-teal-700 whitespace-nowrap">{{ __('Copy') }}</button>
                     </div>
                 </div>

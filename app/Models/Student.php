@@ -36,7 +36,9 @@ class Student extends Model
      * four-digit number (e.g. 5SNPS260012). One rule for the registration
      * form and the bulk import, so a school's numbers all look alike.
      * Numbers are read, not sorted as text, so a longer imported number
-     * cannot throw the sequence off.
+     * cannot throw the sequence off. Inside a transaction, read the batch
+     * with lockForUpdate(): two desks registering at once then wait for each
+     * other instead of taking the same number.
      */
     public static function nextMatricule(Batch $batch): string
     {
@@ -55,6 +57,47 @@ class Student extends Model
     {
         $parts = array_filter([$this->first_name, $this->other_names, $this->last_name]);
         return implode(' ', $parts);
+    }
+
+    /**
+     * The papers a pupil is asked for, and the level of class that asks for
+     * each (null: every class). None of them stops a registration: a GCE
+     * certificate comes out months after the results (round 4, P13).
+     */
+    public const PAPERS = ['birth_certificate' => null, 'primary_certificate' => 'first_cycle', 'gce_ol_certificate' => 'second_cycle'];
+
+    /** @return array<string, string> field => label */
+    public static function paperLabels(): array
+    {
+        return [
+            'birth_certificate' => __('Birth Certificate'),
+            'primary_certificate' => __('Primary School Certificate'),
+            'gce_ol_certificate' => __('GCE O Level Certificate'),
+        ];
+    }
+
+    /** @return array<string, string> the papers still to bring, field => label */
+    public function papersOwed(): array
+    {
+        if ($this->hasLeft()) {
+            return [];
+        }
+        $level = ($this->openEnrollment ?? $this->nextEnrollment)?->classSection?->form?->level;
+
+        return array_filter(self::paperLabels(), fn ($field) => blank($this->$field) && in_array(self::PAPERS[$field], [null, $level], true), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** Pupils of the school who still have to bring that paper, or any of them. */
+    public function scopeOwingPaper($query, string $paper)
+    {
+        $papers = array_key_exists($paper, self::PAPERS) ? [$paper => self::PAPERS[$paper]] : self::PAPERS;
+
+        return $query->whereIn('students.status', ['active', 'suspended'])->where(function ($q) use ($papers) {
+            foreach ($papers as $field => $level) {
+                $q->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('students.'.$field)->orWhere('students.'.$field, ''))
+                    ->when($level, fn ($q) => $q->placedIn(fn ($q) => $q->whereHas('classSection.form', fn ($q) => $q->where('level', $level)))));
+            }
+        });
     }
 
     /** Whether this pupil has left the school, by any route. */

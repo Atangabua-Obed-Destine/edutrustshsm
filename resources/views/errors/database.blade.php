@@ -1,0 +1,32 @@
+{{-- Asks for nothing: no school name, no session, no built files. See App\Support\DatabaseDown. --}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>EduTrust</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f8fafc; color: #0f172a; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+        main { max-width: 34rem; padding: 1.5rem; }
+        h1 { font-size: 1.25rem; margin: 0 0 .4rem; }
+        p { margin: 0 0 .5rem; color: #475569; }
+        section + section { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #e2e8f0; }
+        a { display: inline-block; margin-top: 1.75rem; padding: .6rem 1.1rem; border-radius: .5rem; background: #1e293b; color: #fff; text-decoration: none; }
+    </style>
+</head>
+<body>
+<main>
+    <section lang="en">
+        <h1>The database is not running</h1>
+        <p>EduTrust is here, but MySQL, which holds the school's records, does not answer or does not let it in. The records themselves are not touched. What you were saving just now was not saved.</p>
+        <p>On the school's server, open the XAMPP Control Panel and press Start beside MySQL. If it stops again at once, do not delete anything: call the person who looks after the computer.</p>
+    </section>
+    <section lang="fr">
+        <h1>La base de données est arrêtée</h1>
+        <p>EduTrust fonctionne, mais MySQL, qui garde les données de l'école, ne répond pas ou lui refuse l'accès. Les données ne sont pas touchées. Ce que vous étiez en train d'enregistrer ne l'a pas été.</p>
+        <p>Sur le serveur de l'école, ouvrez le panneau de contrôle XAMPP et cliquez sur Start en face de MySQL. S'il s'arrête de nouveau aussitôt, ne supprimez rien : appelez la personne qui s'occupe de l'ordinateur.</p>
+    </section>
+    <a href="">Try again / Réessayer</a>
+</main>
+</body>
+</html>

@@ -243,7 +243,7 @@
                     <span style="font-size: 0.78rem; font-weight: 700; color: #6b21a8; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Class Placement') }}</span>
                     <span style="font-size: 0.68rem; color: #9333ea; margin-left: 4px;">{{ __('(editable — change if needed)') }}</span>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
                     <div>
                         <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #374151; margin-bottom: 5px;">{{ __('Class') }} <span style="color: #ef4444;">*</span></label>
                         <select name="form_id" id="enrolFormSelect" required style="width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 0.85rem; outline: none; background: #fff;">
@@ -275,7 +275,16 @@
             </div>
 
             {{-- Enrollment Details --}}
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+                <div>
+                    <label for="enrolYear" style="display: block; font-size: 0.78rem; font-weight: 600; color: #374151; margin-bottom: 5px;">{{ __('School year') }} <span style="color: #ef4444;">*</span></label>
+                    <select name="academic_session_id" id="enrolYear" required style="width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 0.85rem; outline: none;">
+                        @foreach($years as $y)
+                        <option value="{{ $y->id }}" @selected((int) old('academic_session_id', $years->contains('id', $application->academic_session_id) ? $application->academic_session_id : $years->firstWhere('is_current', true)?->id) === $y->id)>{{ $y->name }}{{ $y->is_current ? ' ('.__('this year').')' : '' }}</option>
+                        @endforeach
+                    </select>
+                    @if($years->count() > 1)<span style="display: block; font-size: 0.72rem; color: #64748b; margin-top: 4px;">{{ __('A later year is entered at its first term.') }}</span>@endif
+                </div>
                 <div>
                     <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #374151; margin-bottom: 5px;">{{ __('Batch / Year') }} <span style="color: #ef4444;">*</span></label>
                     <select name="batch_id" required style="width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 0.85rem; outline: none;">

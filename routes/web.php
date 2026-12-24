@@ -216,6 +216,11 @@ Route::prefix('parent')->name('parent.')->group(function () {
 Route::get('/manifest.webmanifest', [\App\Http\Controllers\AppShellController::class, 'manifest'])->name('app.manifest');
 Route::get('/app-icon-{size}.png', [\App\Http\Controllers\AppShellController::class, 'icon'])->whereNumber('size')->name('app.icon');
 
+// Who is signed in now, and the form token that goes with it: asked by the
+// page that keeps a form whose sign-in had run out (App\Support\LostSession).
+Route::get('/session/standing', fn (\Illuminate\Http\Request $request) => response()->json(\App\Support\LostSession::standing($request))->header('Cache-Control', 'no-store'))
+    ->middleware('throttle:120,1')->name('session.standing');
+
 // Auth Routes
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 // Public check that a staff ID card is genuine. The token is random, so the

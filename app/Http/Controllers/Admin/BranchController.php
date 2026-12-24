@@ -74,7 +74,12 @@ class BranchController extends Controller implements HasMiddleware
             'is_active' => ['required', 'boolean'],
         ]);
 
-        $old = $branch->toArray();
+        // With no branch open, nobody sees a single pupil and nothing says why
+        // (round 4, P11).
+        if (! $validated['is_active'] && ! Branch::where('is_active', true)->whereKeyNot($branch->id)->exists()) {
+            return back()->withInput()->withErrors(['is_active' => __('This is the only open branch. Closed, the whole school would look empty: open another one first.')]);
+        }
+
         $branch->update([
             'name' => $validated['name'],
             'code' => strtoupper($validated['code']),

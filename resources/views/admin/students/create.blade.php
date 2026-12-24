@@ -336,6 +336,29 @@
                         </div>
                     </div>
                 </fieldset>
+
+                <hr class="border-gray-100">
+
+                <fieldset>
+                    <legend class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">{{ __('Health') }}</legend>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="allergies">{{ __('Allergies') }}</label>
+                        <textarea name="allergies" id="allergies" rows="2" maxlength="1000" placeholder="{{ __('e.g. groundnuts, penicillin') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">{{ old('allergies') }}</textarea>
+                        @error('allergies') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="medical_conditions">{{ __('Illnesses to know about') }}</label>
+                        <textarea name="medical_conditions" id="medical_conditions" rows="2" maxlength="1000" placeholder="{{ __('e.g. asthma, sickle cell') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">{{ old('medical_conditions') }}</textarea>
+                        @error('medical_conditions') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="special_needs">{{ __('Special needs') }}</label>
+                        <textarea name="special_needs" id="special_needs" rows="2" maxlength="1000" placeholder="{{ __('e.g. sits in front, hearing') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">{{ old('special_needs') }}</textarea>
+                        @error('special_needs') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    </div>
+                </fieldset>
             </div>
         </div>
 
@@ -597,9 +620,10 @@
 
                 <hr class="border-gray-100">
 
-                <!-- Required Documents -->
+                <!-- Papers asked for -->
                 <fieldset>
-                    <legend class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">{{ __('Required Documents') }}</legend>
+                    <legend class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">{{ __('Papers asked for') }}</legend>
+                    <p class="text-sm text-gray-500 mb-4">{{ __('A paper that is not out yet does not stop the registration: leave it empty and it is listed as still to bring. Add it later from the pupil\'s page.') }}</p>
                     <div class="space-y-4">
                         <!-- Birth Certificate -->
                         <div class="flex items-center gap-4 p-3 bg-gray-50 rounded-lg">
@@ -625,7 +649,6 @@
                             </div>
                             <div class="flex-1">
                                 <label class="block text-sm font-medium text-gray-700">{{ __('Primary School Leaving Certificate / Report Card') }}</label>
-                                <p class="text-xs text-gray-400">{{ __('Required for First Cycle admission') }}</p>
                                 <input type="file" name="primary_certificate_file" accept=".pdf,.jpg,.jpeg,.png"
                                        class="mt-1 block w-full text-sm text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-white file:text-gray-700 hover:file:bg-gray-100">
                                 @error('primary_certificate_file') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
@@ -641,9 +664,8 @@
                             </div>
                             <div class="flex-1">
                                 <label class="block text-sm font-medium text-orange-800">
-                                    {{ __('GCE Ordinary Level Certificate') }} <span class="text-red-500">*</span>
+                                    {{ __('GCE Ordinary Level Certificate') }}
                                 </label>
-                                <p class="text-xs text-orange-600">{{ __('Mandatory for Second Cycle (Lower/Upper Sixth) admission') }}</p>
                                 <input type="file" name="gce_ol_certificate_file" accept=".pdf,.jpg,.jpeg,.png"
                                        class="mt-1 block w-full text-sm text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-white file:text-gray-700 hover:file:bg-gray-100">
                                 @error('gce_ol_certificate_file') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
@@ -967,7 +989,7 @@ document.addEventListener('DOMContentLoaded', function() {
     @if($errors->any())
     const tabFields = {
         1: ['batch_id', 'admission_date', 'form_id', 'class_section_id', 'residence_type', 'stream_id'],
-        2: ['first_name', 'last_name', 'date_of_birth', 'gender', 'blood_group', 'nationality', 'place_of_birth', 'region_of_origin', 'religion'],
+        2: ['first_name', 'last_name', 'date_of_birth', 'gender', 'blood_group', 'nationality', 'place_of_birth', 'region_of_origin', 'religion', 'allergies', 'medical_conditions', 'special_needs'],
         3: ['phone', 'email', 'home_address', 'town', 'previous_school', 'previous_class'],
         4: ['father_name', 'father_phone', 'father_email', 'father_occupation', 'father_address', 'mother_name', 'mother_phone', 'mother_email', 'mother_occupation', 'mother_address', 'guardian_name', 'guardian_relationship', 'guardian_phone', 'guardian_email', 'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relationship'],
         5: ['photo_file', 'birth_certificate_file', 'primary_certificate_file', 'gce_ol_certificate_file', 'transfer_certificate_file', 'medical_certificate_file'],

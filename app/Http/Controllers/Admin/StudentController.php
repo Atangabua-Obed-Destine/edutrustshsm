@@ -75,6 +75,11 @@ class StudentController extends Controller implements HasMiddleware
             $query->where(fn ($q) => $q->placedIn($inLevel)->orWhere($unplaced));
         }
 
+        // Who still has to bring which paper (round 4, P13).
+        if ($owes = (string) $request->input('owes')) {
+            $query->owingPaper($owes)->with(['openEnrollment.classSection.form', 'nextEnrollment.classSection.form']);
+        }
+
         $classSections = ClassSection::where('is_active', true)
             ->whereHas('form', fn ($q) => $q->where('school_level', $schoolLevel))
             ->with('form')->orderBy('name')->get();
@@ -83,6 +88,7 @@ class StudentController extends Controller implements HasMiddleware
             __('Search') => $search ?: null,
             __('Status') => $status ? __(ucfirst($status)) : null,
             __('Class') => $classId === 'none' ? __('In no class') : ($classId ? $classSections->firstWhere('id', (int) $classId)?->name : null),
+            __('Still to bring') => $owes ? (Student::paperLabels()[$owes] ?? __('Any paper')) : null,
         ]);
 
         if ($download = $list->export($query)) {
@@ -114,7 +120,9 @@ class StudentController extends Controller implements HasMiddleware
                     ? ($s->openEnrollment ?? $s->nextEnrollment ?? $s->lastEnrollment)?->classSection?->name : __('In no class')],
             'phone' => ['label' => __('Guardian Phone'), 'value' => fn ($s) => $s->guardian?->emergency_contact_phone],
             'status' => ['label' => __('Status'), 'sort' => 'students.status', 'value' => fn ($s) => __(ucfirst((string) $s->status))],
-        ], default: 'name');
+        ] + ($request->filled('owes') ? [
+            'owes' => ['label' => __('Still to bring'), 'value' => fn ($s) => implode(', ', $s->papersOwed())],
+        ] : []), default: 'name');
     }
 
     public function create()
@@ -143,11 +151,45 @@ class StudentController extends Controller implements HasMiddleware
         ));
     }
 
+    /** What the school should know in an emergency. @return array<string, array<int, string>> */
+    private static function healthRules(): array
+    {
+        return [
+            'allergies' => ['nullable', 'string', 'max:1000'],
+            'medical_conditions' => ['nullable', 'string', 'max:1000'],
+            'special_needs' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    /** The files of a pupil's record; none is ever required (round 4, P13). @return array<string, array<int, string>> */
+    private static function paperRules(): array
+    {
+        $paper = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'];
+
+        return ['photo_file' => ['nullable', 'image', 'max:2048']] + array_fill_keys([
+            'birth_certificate_file', 'primary_certificate_file', 'gce_ol_certificate_file', 'transfer_certificate_file', 'medical_certificate_file',
+        ], $paper);
+    }
+
+    /** Keeps the files sent with the form. @return array<string, string> column => path */
+    private function storePapers(Request $request): array
+    {
+        $kept = [];
+        foreach (array_keys(self::paperRules()) as $box) {
+            if ($request->hasFile($box)) {
+                $column = substr($box, 0, -5);
+                $kept[$column] = $column === 'photo'
+                    ? $request->file($box)->store('students/photos', 'public')
+                    : $request->file($box)->store('students/documents', 'local');
+            }
+        }
+
+        return $kept;
+    }
+
     public function store(Request $request)
     {
-        // Determine cycle for conditional document validation
         $formModel = $request->input('form_id') ? Form::find($request->input('form_id')) : null;
-        $isSecondCycle = $formModel && $formModel->level === 'second_cycle';
         $hasStreams = $formModel && $formModel->has_streams;
         // A class that is one stream (Lower Sixth Science) decides the pupil's stream.
         if ($sectionStream = \App\Models\ClassSection::whereKey((int) $request->input('class_section_id'))->value('stream_id')) {
@@ -212,15 +254,8 @@ class StudentController extends Controller implements HasMiddleware
             'emergency_contact_phone'        => ['required', 'string', 'max:20', new \App\Rules\PhoneNumber],
             'emergency_contact_relationship' => ['nullable', 'string', 'max:50'],
             // Tab 5: Documents
-            'photo_file'                => ['nullable', 'image', 'max:2048'],
-            'birth_certificate_file'    => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'primary_certificate_file'  => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'gce_ol_certificate_file'   => [$isSecondCycle ? 'required' : 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'transfer_certificate_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'medical_certificate_file'  => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-        ], [
-            'gce_ol_certificate_file.required' => 'GCE Ordinary Level certificate is required for Second Cycle admission.',
-            'stream_id.required' => 'Please select a stream for this form.',
+        ] + self::healthRules() + self::paperRules(), [
+            'stream_id.required' => __('Please select a stream for this form.'),
             'stream_id.exists' => __('That stream does not belong to the selected form.'),
             'class_section_id.exists' => __('That section does not belong to the selected form.'),
         ]);
@@ -270,23 +305,9 @@ class StudentController extends Controller implements HasMiddleware
             ], $request->input('same_family'), canAsk: true);
 
             // 2. Generate student ID: SchoolCode + BatchShortcode + Sequential(0001)
-            $studentId = Student::nextMatricule(Batch::findOrFail($validated['batch_id']));
+            $studentId = Student::nextMatricule(Batch::lockForUpdate()->findOrFail($validated['batch_id']));
 
-            // 3. Handle file uploads
-            $photoPath = $request->hasFile('photo_file')
-                ? $request->file('photo_file')->store('students/photos', 'public') : null;
-            $birthCertPath = $request->hasFile('birth_certificate_file')
-                ? $request->file('birth_certificate_file')->store('students/documents', 'local') : null;
-            $primaryCertPath = $request->hasFile('primary_certificate_file')
-                ? $request->file('primary_certificate_file')->store('students/documents', 'local') : null;
-            $gceOlCertPath = $request->hasFile('gce_ol_certificate_file')
-                ? $request->file('gce_ol_certificate_file')->store('students/documents', 'local') : null;
-            $transferCertPath = $request->hasFile('transfer_certificate_file')
-                ? $request->file('transfer_certificate_file')->store('students/documents', 'local') : null;
-            $medicalCertPath = $request->hasFile('medical_certificate_file')
-                ? $request->file('medical_certificate_file')->store('students/documents', 'local') : null;
-
-            // 4. Create student record
+            // 3. Create student record
             $student = Student::create([
                 'student_id'          => $studentId,
                 'batch_id'            => $validated['batch_id'],
@@ -307,17 +328,11 @@ class StudentController extends Controller implements HasMiddleware
                 'previous_school'     => $validated['previous_school'] ?? null,
                 'previous_class'      => $validated['previous_class'] ?? null,
                 'guardian_id'         => $guardian->id,
-                'photo'               => $photoPath,
-                'birth_certificate'   => $birthCertPath,
-                'primary_certificate' => $primaryCertPath,
-                'gce_ol_certificate'  => $gceOlCertPath,
-                'transfer_certificate' => $transferCertPath,
-                'medical_certificate' => $medicalCertPath,
                 'status'              => 'active',
                 'admission_date'      => $validated['admission_date'],
-            ]);
+            ] + \Illuminate\Support\Arr::only($validated, array_keys(self::healthRules())) + $this->storePapers($request));
 
-            // 5. Create enrollment for current session
+            // 4. Create enrollment for current session
             $currentSession = AcademicSession::current();
             if ($currentSession) {
                 $enrollment = StudentEnrollment::create([
@@ -345,7 +360,7 @@ class StudentController extends Controller implements HasMiddleware
         }
 
         return redirect()->route('admin.students.show', $student)
-            ->with('success', "Student registered successfully. Student ID: {$student->student_id}");
+            ->with('success', __('Pupil registered. Matricule: :id', ['id' => $student->student_id]));
     }
 
     public function show(Student $student)
@@ -462,7 +477,13 @@ class StudentController extends Controller implements HasMiddleware
             // Enrollment
             'class_section_id' => ['nullable', 'exists:class_sections,id'],
             'residence_type' => ['nullable', 'in:day,boarding,half_boarding'],
-        ], [
+            // What was not at hand on the first day (round 4, P9).
+            'blood_group' => ['nullable', 'string', 'max:5'],
+            'region_of_origin' => ['nullable', 'string', 'max:100'],
+            'town' => ['nullable', 'string', 'max:100'],
+            'previous_school' => ['nullable', 'string', 'max:200'],
+            'previous_class' => ['nullable', 'string', 'max:100'],
+        ] + self::healthRules() + self::paperRules(), [
             'status.in' => $student->hasLeft()
                 ? __('This pupil has left. Use "Bring back into a class" on their page.')
                 : __('A pupil who leaves is recorded with "Record leaving" on their page, with the date and the reason.'),
@@ -493,7 +514,8 @@ class StudentController extends Controller implements HasMiddleware
             return back()->withErrors(['date_of_birth' => $dateProblems])->withInput();
         }
 
-        DB::transaction(function () use ($validated, $student) {
+        $familyChanged = false;
+        DB::transaction(function () use ($validated, $student, $request, &$familyChanged) {
             // Update student
             $student->update([
                 'first_name' => $validated['first_name'],
@@ -508,7 +530,10 @@ class StudentController extends Controller implements HasMiddleware
                 'email' => $validated['email'] ?? null,
                 'home_address' => $validated['home_address'] ?? null,
                 'status' => $validated['status'],
-            ]);
+            ]
+                // Boxes the page did not have are left as they are on file.
+                + \Illuminate\Support\Arr::only($validated, ['blood_group', 'region_of_origin', 'town', 'previous_school', 'previous_class', ...array_keys(self::healthRules())])
+                + $this->storePapers($request));
 
             // Update guardian
             if ($student->guardian) {
@@ -531,6 +556,7 @@ class StudentController extends Controller implements HasMiddleware
                     'emergency_contact_phone' => $validated['emergency_contact_phone'],
                     'emergency_contact_relationship' => $validated['emergency_contact_relationship'] ?? null,
                 ]);
+                $familyChanged = $student->guardian->wasChanged();
             }
 
             // Update enrollment if class changed
@@ -560,6 +586,10 @@ class StudentController extends Controller implements HasMiddleware
         });
 
         $done = __('Pupil updated.');
+        // One family record for all its children: say whose it also is.
+        if ($familyChanged && ($others = $student->guardian->students()->where('students.id', '!=', $student->id)->orderBy('first_name')->get())->isNotEmpty()) {
+            $done .= ' '.__('The family details changed for :names too.', ['names' => $others->map(fn ($c) => $c->full_name)->implode(', ')]);
+        }
         $place = $student->currentEnrollment;
         foreach (['dropped' => __('No longer takes: :subjects.'), 'added' => __('Now also takes: :subjects.')] as $what => $line) {
             if ($names = $place?->subjectsChanged[$what] ?? []) {

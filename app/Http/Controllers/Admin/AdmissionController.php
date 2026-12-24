@@ -11,7 +11,6 @@ use App\Models\Batch;
 use App\Models\ClassSection;
 use App\Models\Form;
 use App\Models\Guardian;
-use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Models\Stream;
@@ -150,8 +149,20 @@ class AdmissionController extends Controller implements HasMiddleware
             ? ClassSection::where('form_id', $application->form_id)->where('is_active', true)->orderBy('name')->get()
             : collect();
         $terms = Term::orderBy('term_number')->get();
+        $years = AcademicSession::openForAdmission();
 
-        return view('admin.admissions.show', compact('application', 'forms', 'streams', 'batches', 'classSections', 'terms'));
+        return view('admin.admissions.show', compact('application', 'forms', 'streams', 'batches', 'classSections', 'terms', 'years'));
+    }
+
+    /**
+     * An application whose pupil is on the roll is finished. A page opened
+     * before that still has its buttons, and could reopen it and enrol the
+     * same child twice (round 4, P8).
+     */
+    private function finished(AdmissionApplication $application): ?\Illuminate\Http\RedirectResponse
+    {
+        return $application->status === 'enrolled' || $application->student_id !== null
+            ? back()->with('error', __('This application has already been enrolled.')) : null;
     }
 
     /**
@@ -159,6 +170,9 @@ class AdmissionController extends Controller implements HasMiddleware
      */
     public function updateStatus(Request $request, AdmissionApplication $application)
     {
+        if ($finished = $this->finished($application)) {
+            return $finished;
+        }
         $validated = $request->validate([
             'status'      => ['required', 'in:pending,under_review'],
             'admin_notes' => ['nullable', 'string', 'max:2000'],
@@ -236,8 +250,8 @@ class AdmissionController extends Controller implements HasMiddleware
      */
     public function accept(Request $request, AdmissionApplication $application)
     {
-        if ($application->status === 'enrolled') {
-            return back()->with('error', __('This application has already been enrolled.'));
+        if ($finished = $this->finished($application)) {
+            return $finished;
         }
 
         // Accepting is the last step, after the others are signed off or
@@ -263,6 +277,9 @@ class AdmissionController extends Controller implements HasMiddleware
      */
     public function reject(Request $request, AdmissionApplication $application)
     {
+        if ($finished = $this->finished($application)) {
+            return $finished;
+        }
         $validated = $request->validate([
             'admin_notes' => ['required', 'string', 'max:2000'],
         ]);
@@ -308,8 +325,18 @@ class AdmissionController extends Controller implements HasMiddleware
      */
     public function enrol(Request $request, AdmissionApplication $application)
     {
-        if (!in_array($application->status, ['accepted'])) {
+        if ($finished = $this->finished($application)) {
+            return $finished;
+        }
+        if ($application->status !== 'accepted') {
             return back()->with('error', __('Only accepted applications can be enrolled.'));
+        }
+
+        // Into the year applied for; an application left over from a year
+        // that has ended, into this one.
+        $years = AcademicSession::openForAdmission();
+        if ($years->isEmpty()) {
+            return back()->withInput()->with('error', __('No school year is open. Set one as current first, or the pupil would be in no class.'));
         }
 
         // Admin may override form/stream placement
@@ -322,24 +349,31 @@ class AdmissionController extends Controller implements HasMiddleware
         }
 
         $validated = $request->validate([
+            'academic_session_id' => ['nullable', \Illuminate\Validation\Rule::in($years->pluck('id')->all())],
             'form_id'           => ['required', 'exists:forms,id'],
             'stream_id'         => [$hasStreams ? 'required' : 'nullable', 'exists:streams,id'],
             'batch_id'          => ['required', 'exists:batches,id'],
-            'class_section_id'  => ['required', 'exists:class_sections,id'],
+            'class_section_id'  => ['required', \Illuminate\Validation\Rule::exists('class_sections', 'id')->where('form_id', $formModel?->id ?? 0)],
             'term_id'           => ['required', 'exists:terms,id'],
             'residence_type'    => ['required', 'in:day,boarding,half_boarding'],
             'admission_date'    => ['required', 'date'],
-        ]);
+        ], ['class_section_id.exists' => __('That section does not belong to the selected form.')]);
+        $year = $years->firstWhere('id', (int) ($validated['academic_session_id'] ?? $application->academic_session_id)) ?? $years->firstWhere('is_current', true) ?? $years->first();
+        // A year that has not begun is entered at its first term.
+        if (! $year->is_current) {
+            $validated['term_id'] = Term::orderBy('term_number')->value('id');
+        }
 
         // Dates a school can believe, and a place in the class (round 4, H4).
         $placedForm = Form::find($validated['form_id']);
-        if ($dateProblems = \App\Support\PupilDates::problems($application->date_of_birth, $validated['admission_date'], $placedForm?->level, $placedForm?->name, \App\Support\PupilDates::currentYearStart())) {
+        if ($dateProblems = \App\Support\PupilDates::problems($application->date_of_birth, $validated['admission_date'], $placedForm?->level, $placedForm?->name, $year->start_date)) {
             return back()->withErrors(['admission_date' => $dateProblems])->withInput();
         }
         $section = \App\Models\ClassSection::find($validated['class_section_id']);
-        $year = \App\Models\AcademicSession::current();
-        if ($section && $year && $section->isFullFor($year->id)) {
-            return back()->withErrors(['class_section_id' => __(':class is full: :max places this year. Choose another class, or raise its places under Classes.', ['class' => $section->name, 'max' => $section->max_students])])->withInput();
+        if ($section && $section->isFullFor($year->id)) {
+            return back()->withErrors(['class_section_id' => $year->is_current
+                ? __(':class is full: :max places this year. Choose another class, or raise its places under Classes.', ['class' => $section->name, 'max' => $section->max_students])
+                : __(':class is full: :max places in :year', ['class' => $section->name, 'max' => $section->max_students, 'year' => $year->name])])->withInput();
         }
 
         // An application for a child already on the roll (applied twice, or
@@ -350,7 +384,13 @@ class AdmissionController extends Controller implements HasMiddleware
             return back()->withInput()->with('pupil_exists', \App\Support\PupilAlreadyRegistered::describe($already));
         }
 
-        $student = DB::transaction(function () use ($application, $validated) {
+        $student = DB::transaction(function () use ($application, $validated, $year) {
+            // Pressed twice, or by two people: the second finds it done.
+            $standing = AdmissionApplication::whereKey($application->id)->lockForUpdate()->first();
+            if ($standing?->status !== 'accepted' || $standing->student_id !== null) {
+                return null;
+            }
+
             // 1. Resolve guardian — reuse an existing parent (matched by email
             //    in this branch) so siblings share ONE guardian account.
             $guardian = app(\App\Services\GuardianResolver::class)->resolve([
@@ -374,20 +414,7 @@ class AdmissionController extends Controller implements HasMiddleware
             ]);
 
             // 2. Generate student ID
-            $settings = SchoolSetting::current();
-            $schoolCode = $settings->school_code ?? 'SCH';
-            $batch = Batch::findOrFail($validated['batch_id']);
-            $prefix = $schoolCode . $batch->shortcode;
-
-            $lastStudent = Student::where('student_id', 'like', $prefix . '%')
-                ->orderByDesc('student_id')
-                ->first();
-
-            $nextNumber = 1;
-            if ($lastStudent) {
-                $nextNumber = ((int) substr($lastStudent->student_id, strlen($prefix))) + 1;
-            }
-            $studentId = $prefix . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
+            $studentId = Student::nextMatricule(Batch::lockForUpdate()->findOrFail($validated['batch_id']));
 
             // 3. Create student from application data
             $student = Student::create([
@@ -423,23 +450,20 @@ class AdmissionController extends Controller implements HasMiddleware
             // 4. Create enrollment
             $enrollFormId = $validated['form_id'];
             $enrollStreamId = $validated['stream_id'] ?? null;
-            $currentSession = AcademicSession::current();
-            if ($currentSession) {
-                $enrollment = StudentEnrollment::create([
-                    'student_id'          => $student->id,
-                    'academic_session_id' => $currentSession->id,
-                    'term_id'             => $validated['term_id'],
-                    'class_section_id'    => $validated['class_section_id'],
-                    'stream_id'           => $enrollStreamId,
-                    'residence_type'      => $validated['residence_type'],
-                    'enrollment_date'     => $validated['admission_date'],
-                    'status'              => 'active',
-                ]);
+            $enrollment = StudentEnrollment::create([
+                'student_id'          => $student->id,
+                'academic_session_id' => $year->id,
+                'term_id'             => $validated['term_id'],
+                'class_section_id'    => $validated['class_section_id'],
+                'stream_id'           => $enrollStreamId,
+                'residence_type'      => $validated['residence_type'],
+                'enrollment_date'     => $validated['admission_date'],
+                'status'              => 'active',
+            ]);
 
-                // Register the form's core subjects, or the student arrives
-                // enrolled in a class but studying nothing.
-                $enrollment->syncCoreSubjects();
-            }
+            // Register the form's core subjects, or the student arrives
+            // enrolled in a class but studying nothing.
+            $enrollment->syncCoreSubjects();
 
             // 5. Update application with final placement & mark enrolled
             $application->update([
@@ -453,6 +477,10 @@ class AdmissionController extends Controller implements HasMiddleware
 
             return $student;
         });
+
+        if (! $student) {
+            return back()->with('error', __('This application has already been enrolled.'));
+        }
 
         return redirect()->route('admin.admissions.applications.show', $application)
             ->with('success', __('Student :name enrolled successfully with ID :id.', [

@@ -46,7 +46,7 @@
 
 <div style="text-align: center; margin-bottom: 24px;">
     <h1 style="font-size: 1.35rem; font-weight: 700; color: #0f172a;">{{ __('Admission Application') }}</h1>
-    <p style="font-size: 0.82rem; color: #64748b; margin-top: 4px;">{{ __('Session:') }} <strong>{{ $currentSession->name }}</strong></p>
+    @if($years->count() === 1)<p style="font-size: 0.82rem; color: #64748b; margin-top: 4px;">{{ __('Session:') }} <strong>{{ $years->first()->name }}</strong></p>@endif
 </div>
 
 {{-- Global Errors --}}
@@ -94,11 +94,20 @@
             <div class="section-title">{{ __('Class Placement') }}</div>
 
             <div class="form-group">
+                @if($years->count() > 1)
+                <label class="form-label" for="academic_session_id">{{ __('School year') }} <span class="req">*</span></label>
+                <select name="academic_session_id" id="academic_session_id" class="form-select" required>
+                    <option value="">{{ __('— Which year is the place for? —') }}</option>
+                    @foreach($years as $y)
+                    <option value="{{ $y->id }}" @selected((int) old('academic_session_id') === $y->id)>{{ $y->name }}{{ $y->is_current ? ' ('.__('this year').')' : '' }}</option>
+                    @endforeach
+                </select>
+                @else
                 <label class="form-label">{{ __('Academic Session') }}</label>
                 <div style="padding: 9px 12px; border: 1px solid #e2e8f0; border-radius: 7px; font-size: 0.85rem; background: #f8fafc; color: #0f172a; font-weight: 600;">
-                    {{ $currentSession->name }}
+                    {{ $years->first()->name }}
                 </div>
-                <div style="font-size: 0.7rem; color: #94a3b8; margin-top: 3px;">{{ __('Applications are automatically submitted for the current academic session.') }}</div>
+                @endif
             </div>
 
             <div class="form-group">
@@ -372,14 +381,14 @@
                     <div class="file-input-wrap">
                         <input type="file" name="primary_certificate_file" accept=".pdf,.jpg,.jpeg,.png" class="form-input">
                     </div>
-                    <div class="file-hint">{{ __('Required for First Cycle. PDF, JPG, PNG. Max 5MB.') }}</div>
+                    <div class="file-hint">{{ __('If it is not out yet, leave this empty and bring it to the school later. PDF, JPG, PNG. Max 5MB.') }}</div>
                 </div>
                 <div class="form-group" id="gceCertGroup" style="display: none;">
-                    <label class="form-label">{{ __('GCE O/L Certificate') }} <span class="req">*</span></label>
+                    <label class="form-label">{{ __('GCE O/L Certificate') }}</label>
                     <div class="file-input-wrap">
                         <input type="file" name="gce_ol_certificate_file" accept=".pdf,.jpg,.jpeg,.png" class="form-input">
                     </div>
-                    <div class="file-hint">{{ __('Required for Second Cycle. PDF, JPG, PNG. Max 5MB.') }}</div>
+                    <div class="file-hint">{{ __('If it is not out yet, leave this empty and bring it to the school later. PDF, JPG, PNG. Max 5MB.') }}</div>
                 </div>
             </div>
 
@@ -541,7 +550,7 @@ document.addEventListener('DOMContentLoaded', function() {
     @if($errors->any())
     const errorKeys = @json($errors->keys());
     const stepFieldMap = {
-        1: ['form_id', 'stream_id'],
+        1: ['academic_session_id', 'form_id', 'stream_id'],
         2: ['first_name', 'last_name', 'other_names', 'date_of_birth', 'gender', 'blood_group', 'nationality', 'place_of_birth', 'region_of_origin', 'religion'],
         3: ['phone', 'email', 'home_address', 'town', 'previous_school', 'previous_class'],
         4: ['father_name', 'father_phone', 'father_email', 'father_occupation', 'father_address', 'mother_name', 'mother_phone', 'mother_email', 'mother_occupation', 'mother_address', 'guardian_name', 'guardian_relationship', 'guardian_phone', 'guardian_email', 'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relationship'],

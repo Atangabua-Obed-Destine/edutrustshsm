@@ -37,9 +37,10 @@ class ApplicationController extends Controller
     public function create()
     {
         $applicant = $this->guard()->user();
-        $currentSession = AcademicSession::current();
+        // This year and any later one the school has set up (round 4, P8).
+        $years = AcademicSession::openForAdmission();
 
-        if (!$currentSession) {
+        if ($years->isEmpty()) {
             return redirect()->route('apply.dashboard')
                 ->with('error', __('Admissions are currently closed. No active academic session.'));
         }
@@ -48,7 +49,7 @@ class ApplicationController extends Controller
         // school must not be applied to for a nursery place.
         $forms = Form::where('is_active', true)->forActiveSchoolLevels()->orderBy('display_order')->get();
 
-        return view('apply.create', compact('applicant', 'currentSession', 'forms'));
+        return view('apply.create', compact('applicant', 'years', 'forms'));
     }
 
     /**
@@ -57,19 +58,19 @@ class ApplicationController extends Controller
     public function store(Request $request)
     {
         $applicant = $this->guard()->user();
-        $currentSession = AcademicSession::current();
+        $years = AcademicSession::openForAdmission();
 
-        if (!$currentSession) {
+        if ($years->isEmpty()) {
             return redirect()->route('apply.dashboard')
                 ->with('error', __('Admissions are currently closed.'));
         }
 
         $formModel = $request->input('form_id') ? Form::find($request->input('form_id')) : null;
-        $isSecondCycle = $formModel && $formModel->level === 'second_cycle';
         $hasStreams = $formModel && $formModel->has_streams;
 
         $validated = $request->validate([
             // Class placement
+            'academic_session_id' => [$years->count() > 1 ? 'required' : 'nullable', \Illuminate\Validation\Rule::in($years->pluck('id')->all())],
             'form_id'           => ['required', 'exists:forms,id'],
             'stream_id'         => [$hasStreams ? 'required' : 'nullable', 'exists:streams,id'],
             // Personal info
@@ -113,16 +114,21 @@ class ApplicationController extends Controller
             'photo_file'                => ['nullable', 'image', 'max:2048'],
             'birth_certificate_file'    => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'primary_certificate_file'  => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'gce_ol_certificate_file'   => [$isSecondCycle ? 'required' : 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            'gce_ol_certificate_file'   => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'transfer_certificate_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'medical_certificate_file'  => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ], [
-            'gce_ol_certificate_file.required' => __('GCE Ordinary Level certificate is required for Second Cycle admission.'),
+            'academic_session_id.required' => __('Choose the school year you are applying for.'),
+            'academic_session_id.in' => __('Applications are not open for that year.'),
             'stream_id.required' => __('Please select a stream for this form.'),
         ]);
 
+        $year = $years->firstWhere('id', (int) ($validated['academic_session_id'] ?? 0)) ?? $years->first();
+        // With one year set up, an application in June is for the next one.
+        $begins = $years->count() > 1 ? $year->start_date : \App\Support\PupilDates::comingYearStart();
+
         // A birth date that fits the class applied for (round 4, H4).
-        if ($dateProblems = \App\Support\PupilDates::problems($validated['date_of_birth'], null, $formModel?->level, $formModel?->name, \App\Support\PupilDates::comingYearStart())) {
+        if ($dateProblems = \App\Support\PupilDates::problems($validated['date_of_birth'], null, $formModel?->level, $formModel?->name, $begins)) {
             return back()->withErrors(['date_of_birth' => $dateProblems])->withInput($request->except(array_keys($request->allFiles())));
         }
 
@@ -145,7 +151,7 @@ class ApplicationController extends Controller
         $application = AdmissionApplication::create([
             'applicant_id'        => $applicant->id,
             'application_number'  => AdmissionApplication::generateApplicationNumber(),
-            'academic_session_id' => $currentSession->id,
+            'academic_session_id' => $year->id,
             'form_id'             => $validated['form_id'],
             'stream_id'           => $validated['stream_id'] ?? null,
             // Personal

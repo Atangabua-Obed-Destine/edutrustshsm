@@ -29,6 +29,10 @@ class PayslipMailer
             return __(':name has no valid email address.', ['name' => $payroll->user?->full_name ?? '#'.$payroll->user_id]);
         }
 
+        if ($why = \App\Support\SchoolMail::problem()) {
+            return $why;
+        }
+
         try {
             $pdf = app(PayrollController::class)->payslipPdf(collect([$payroll]))->output();
             Mail::to($email)->send(new PayslipMail($payroll, $pdf, SchoolSetting::current()?->school_name ?? config('app.name')));
