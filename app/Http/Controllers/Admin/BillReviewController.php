@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Http\Controllers\Controller;
 use App\Models\StudentEnrollment;
+use App\Models\StudentFee;
 use App\Models\Term;
 use App\Services\BillReview;
 use Illuminate\Http\Request;
@@ -39,18 +40,30 @@ class BillReviewController extends Controller implements HasMiddleware
         }
 
         $terms = Term::orderBy('term_number')->get();
-        $fromTerm = (int) $request->input('from_term', old('from_term', $enrollment->term?->term_number ?? 1));
+        // The term now running, in the year now running: a class is not always
+        // moved on when the term changes, and the pupil's own row then still
+        // says the first term.
+        $running = $enrollment->academicSession?->is_current ? $terms->firstWhere('is_current', true)?->term_number : null;
+        $fromTerm = (int) $request->input('from_term', old('from_term', max((int) $running, (int) ($enrollment->term?->term_number ?? 1))));
         // Moved during the first term: the new price is for the whole year.
         $usual = $terms->contains(fn ($t) => (int) $t->term_number < $fromTerm) ? 'share' : 'new';
 
-        $lines = $bills->lines($enrollment)->map(function (array $line, $id) use ($terms, $fromTerm, $usual) {
+        $lines = $bills->lines($enrollment)->map(function (array $line, $id) use ($terms, $fromTerm, $usual, $bills, $enrollment) {
             $amounts = ['keep' => $line['now'], 'share' => BillReview::share($line['now'], $line['new'], $fromTerm, $terms), 'new' => $line['new']];
 
-            return $line + ['amounts' => $amounts, 'chosen' => old("choice.$id", $line['blocked'] ? 'keep' : $usual)];
+            return $line + ['amounts' => $amounts, 'chosen' => old("choice.$id", $line['blocked'] ? 'keep' : $usual),
+                'net' => array_map(fn ($amount) => $bills->net($enrollment, $line, (int) $id, (float) $amount), $amounts)];
         });
+
+        // The whole bill of the year before and after, and what the pupil owes
+        // then, last year's debt included: the page adds it up as lines are
+        // answered.
+        $bill = ['before' => (float) $enrollment->fees()->sum('net_amount'), 'owes' => (float) StudentFee::owedOn($enrollment)->sum('balance')];
+        $change = $lines->sum(fn ($line) => $line['net'][$line['chosen']] - $line['net']['keep']);
 
         return view('admin.fees.bill-review', [
             'place' => $enrollment, 'student' => $enrollment->student, 'lines' => $lines, 'terms' => $terms, 'fromTerm' => $fromTerm,
+            'bill' => $bill, 'change' => $change,
             'was' => BillReview::inWords($enrollment->bill_review),
             'is' => BillReview::inWords(BillReview::placeOf($enrollment->getAttributes())),
             'choices' => ['keep' => __('Keep the bill'), 'share' => __('By terms'), 'new' => __('New price, whole year')],

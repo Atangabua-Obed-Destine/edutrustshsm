@@ -118,8 +118,12 @@ class StudentExitController extends Controller implements HasMiddleware
     {
         abort_if($this->exits->hasLeft($student), 404);
 
+        $student->load('currentEnrollment.classSection.form');
+
         return view('admin.students.exit', [
-            'student' => $student->load('currentEnrollment.classSection.form'),
+            'student' => $student,
+            // Null when they are in no class: nothing to say about it then.
+            'lastClass' => $student->currentEnrollment?->classSection?->form?->isFinalOfLevel(),
             'types' => StudentExitService::types(),
             'balance' => $this->exits->outstandingBalance($student),
             'ahead' => $this->exits->billedAhead($student),

@@ -112,6 +112,10 @@ class PaymentReversalService
                 'reversed_at' => now(),
                 'reversed_by' => auth()->id(),
                 'reversal_reason' => $reason,
+                // Its month was checked and signed with it: it stays there and
+                // comes off today, as the ledger and the cash book have it
+                // (Support\FeeReceipts).
+                'taken_back_on' => \App\Support\ClosedMonth::of($payment->payment_date) ? now()->toDateString() : null,
             ]);
 
             // 5 (per allocation). Each allocation was posted on its own, so each

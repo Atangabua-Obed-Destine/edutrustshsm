@@ -299,4 +299,81 @@ class BillAfterMoveTest extends TestCase
         $this->postJson(route('admin.subject-add-drop.drop'), ['enrollment_id' => $this->place->id, 'subject_id' => $history->id])->assertSuccessful();
         $this->assertDatabaseMissing('student_subjects', ['subject_id' => $history->id]);
     }
+
+
+    // ── What the review of the first version found (24 Dec) ─────────────
+
+    private function halfOffAll(): void
+    {
+        $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->place->id, 'discount_type' => 'percentage', 'value' => 50, 'reason' => 'staff_child', 'apply_to' => 'all_fees'])->assertSessionHasNoErrors();
+    }
+
+    public function test_a_percentage_off_all_fees_is_off_the_fees_billed_later_too(): void
+    {
+        $this->halfOffAll();
+
+        // Billed from the review of a move,
+        $this->edit(['residence_type' => 'boarding']);
+        $this->decide([$this->boarding->id => 'new'])->assertSessionHasNoErrors();
+        // by a price added to the class,
+        $this->price($this->p3, $this->transport, 20000);
+        StudentEnrollment::syncFeesForClass($this->p3->id, $this->year->id);
+        $this->assertSame(['Boarding' => 75000.0, 'Transport' => 10000.0, 'Tuition' => 30000.0], $this->fees());
+
+        // and by hand.
+        $exam = $this->category('Exam');
+        $this->post(route('admin.quick-assign.store'), ['student_enrollment_id' => $this->place->id, 'fee_category_id' => $exam->id, 'amount' => 8000, 'due_date' => null, 'notes' => null])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, format_amount(4000)));
+        $this->assertEquals([8000, 4000, 4000], [(float) $this->fee($exam)->original_amount, (float) $this->fee($exam)->discount_amount, (float) $this->fee($exam)->balance]);
+    }
+
+    public function test_a_sum_off_the_fees_of_the_day_is_not_given_again(): void
+    {
+        $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->place->id, 'discount_type' => 'fixed', 'value' => 10000, 'reason' => 'sibling', 'apply_to' => 'all_fees'])->assertSessionHasNoErrors();
+        $this->price($this->p3, $this->transport, 20000);
+        $this->travel(1)->minutes();
+        StudentEnrollment::syncFeesForClass($this->p3->id, $this->year->id);
+        $this->assertSame(['Transport' => 20000.0, 'Tuition' => 50000.0], $this->fees());
+
+        // One given for a fee not billed yet waits for it.
+        $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->place->id, 'discount_type' => 'fixed', 'value' => 30000, 'reason' => 'sibling', 'apply_to' => 'specific_category', 'fee_category_id' => $this->boarding->id])->assertSessionHasNoErrors();
+        $this->edit(['residence_type' => 'boarding']);
+        $this->decide([$this->boarding->id => 'new']);
+        $this->assertSame(['Boarding' => 120000.0, 'Transport' => 20000.0, 'Tuition' => 50000.0], $this->fees());
+    }
+
+    public function test_a_fee_both_classes_charge_and_nobody_billed_is_asked_about_too(): void
+    {
+        $this->price($this->p3, $this->transport, 5000);
+        $this->price($this->p4, $this->transport, 5000);
+
+        $this->edit(['class_section_id' => $this->p4->id]);
+        $this->get(route('admin.bill-review.edit', $this->place))->assertSee('data-line="Transport"', false);
+        $this->decide([$this->tuition->id => 'new', $this->transport->id => 'new'])->assertSessionHasNoErrors();
+        $this->assertSame(['Transport' => 5000.0, 'Tuition' => 90000.0], $this->fees());
+    }
+
+    public function test_the_review_counts_from_the_term_now_running(): void
+    {
+        // The class was never moved on to the second term; it is running.
+        $this->terms[1]->update(['is_current' => false]);
+        $this->terms[2]->update(['is_current' => true]);
+        $this->edit(['class_section_id' => $this->p4->id]);
+
+        $this->get(route('admin.bill-review.edit', $this->place))->assertViewHas('fromTerm', 2)
+            ->assertViewHas('lines', fn ($lines) => $lines->sole()['chosen'] === 'share');
+    }
+
+    public function test_the_review_shows_the_bill_before_and_after_and_what_is_owed(): void
+    {
+        $this->halfOffAll();
+        $this->pay(20000, $this->tuition);
+        $this->edit(['class_section_id' => $this->p4->id, 'residence_type' => 'boarding']);
+
+        // Half of 60 000 before; half of 90 000 and of 150 000 after.
+        $this->get(route('admin.bill-review.edit', $this->place))->assertViewHas('bill', fn ($b) => [$b['before'], $b['owes']] === [30000.0, 10000.0])
+            ->assertViewHas('lines', fn ($lines) => $lines[$this->tuition->id]['net'] === ['keep' => 30000.0, 'share' => 45000.0, 'new' => 45000.0]
+                && $lines[$this->boarding->id]['net']['new'] === 75000.0)
+            ->assertSee('data-bill-after', false)->assertSee(format_amount(120000))->assertSee(format_amount(100000));
+    }
 }

@@ -172,4 +172,59 @@ class OneCollectionDeskTest extends TestCase
     {
         $this->pay($this->bihFee, ['payment_method' => 'cash'])->assertSuccessful()->assertJson(['pupil_owes' => 50000, 'student_id' => $this->bih->student_id]);
     }
+
+
+    // ── What the review of the first version found (24 Dec) ─────────────
+
+    public function test_a_payment_sent_twice_is_one_receipt(): void
+    {
+        $cash = ['payment_method' => 'cash', 'request_key' => 'window-1'];
+        $first = $this->pay($this->bihFee, $cash)->assertSuccessful()->json();
+        // The answer was lost on the way; the cashier presses again.
+        $this->pay($this->bihFee, $cash)->assertSuccessful()->assertJson(['receipt_number' => $first['receipt_number'], 'already' => true, 'pupil_owes' => 50000]);
+        $this->assertSame(1, Payment::count());
+
+        // Another amount is not the same payment: say what happened to the first.
+        $this->pay($this->bihFee, ['amount' => 20000] + $cash)->assertJsonValidationErrorFor('amount')->assertSee($first['receipt_number']);
+        // The window opened again is another payment.
+        $this->pay($this->bihFee, ['request_key' => 'window-2'] + $cash)->assertSuccessful()->assertJson(['already' => false]);
+        $this->assertSame(2, Payment::count());
+
+        $page = $this->find('TS260001');
+        $page->assertSee('name="request_key"', false)->assertDontSee('nothing was sent');
+    }
+
+    public function test_a_reference_is_the_same_however_it_is_typed(): void
+    {
+        $this->pay($this->bihFee, ['transaction_ref' => 'MP261224.0915.A12345'])->assertSuccessful();
+        foreach (['MP261224 0915 A12345', 'ID: mp261224.0915.a12345', 'Txn ID MP261224-0915-A12345', 'REF MP2612240915A12345'] as $again) {
+            $this->pay($this->bihFee, ['transaction_ref' => $again])->assertJsonValidationErrorFor('transaction_ref');
+        }
+        // What a parent sends in is recognised as well.
+        $sent = ParentPaymentSubmission::create(['branch_id' => $this->branch->id, 'guardian_id' => $this->bih->student->guardian_id, 'student_enrollment_id' => $this->bih->id, 'student_fee_id' => $this->bihFee->id, 'amount' => 10000, 'payment_method' => 'mtn_momo', 'transaction_ref' => 'mp261224-0915-a12345', 'payment_date' => now()->toDateString(), 'receipt_path' => 'x.jpg', 'status' => 'pending']);
+        $this->get(route('admin.parent-payments.show', $sent))->assertViewHas('sameReference', fn ($uses) => $uses->count() === 1);
+        $this->assertSame(1, Payment::count());
+    }
+
+    public function test_a_word_a_row_of_zeros_or_a_phone_number_is_not_a_reference(): void
+    {
+        foreach (['momo', 'MTN MOMO', '0000', '000-000', '677123456', '+237 677 12 34 56'] as $not) {
+            $this->pay($this->bihFee, ['transaction_ref' => $not])->assertJsonValidationErrorFor('transaction_ref');
+        }
+        $this->assertSame(0, Payment::count());
+        foreach (['8267433902', 'BIC 004512'] as $good) {
+            $this->pay($this->bihFee, ['transaction_ref' => $good])->assertSuccessful();
+        }
+    }
+
+    public function test_the_desk_says_a_parents_proof_is_waiting(): void
+    {
+        $this->find('TS260001')->assertDontSee('data-proof-waiting', false);
+        $sent = ParentPaymentSubmission::create(['branch_id' => $this->branch->id, 'guardian_id' => $this->bih->student->guardian_id, 'student_enrollment_id' => $this->bih->id, 'student_fee_id' => $this->bihFee->id, 'amount' => 10000, 'payment_method' => 'mtn_momo', 'transaction_ref' => 'MP261224.0915', 'payment_date' => now()->toDateString(), 'receipt_path' => 'x.jpg', 'status' => 'pending']);
+
+        $this->find('TS260001')->assertSee('data-proof-waiting', false)->assertSee(route('admin.parent-payments.show', $sent), false)->assertSee(format_amount(10000));
+        $this->find('TS260002')->assertDontSee('data-proof-waiting', false);
+        $sent->update(['status' => 'rejected']);
+        $this->find('TS260001')->assertDontSee('data-proof-waiting', false);
+    }
 }

@@ -36,6 +36,25 @@ class FeeDiscount extends Model
             : min(round((float) $this->value, 0), $price);
     }
 
+    /**
+     * What the discounts a pupil holds take off one fee at this price, or
+     * null when none concerns it. Also for a fee billed after the discount
+     * was given: half off all fees is half off the next one too. A sum off
+     * "all fees" was given on the fees of that day, and is not given again on
+     * a fee billed later.
+     *
+     * @param  \Illuminate\Support\Collection<int, FeeDiscount>|null  $given  the enrolment's discounts, when already at hand
+     */
+    public static function takenOff(StudentFee $fee, float $price, ?\Illuminate\Support\Collection $given = null): ?float
+    {
+        $given = ($given ?? static::where('student_enrollment_id', $fee->student_enrollment_id)->get())
+            ->filter(fn (FeeDiscount $d) => $d->apply_to === 'specific_category'
+                ? (int) $d->fee_category_id === (int) $fee->fee_category_id
+                : $d->discount_type === 'percentage' || ($fee->created_at && $fee->created_at <= $d->created_at));
+
+        return $given->isEmpty() ? null : min($price, (float) $given->sum(fn (FeeDiscount $d) => $d->amountOn($price)));
+    }
+
     public function enrollment()
     {
         return $this->belongsTo(StudentEnrollment::class, 'student_enrollment_id');

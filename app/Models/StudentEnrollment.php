@@ -280,6 +280,7 @@ class StudentEnrollment extends Model
         $existingCategoryIds = StudentFee::where('student_enrollment_id', $this->id)
             ->pluck('fee_category_id')
             ->toArray();
+        $discounts = null;
 
         foreach ($structuresByCategory as $categoryId => $structure) {
             if ($structure->feeCategory->is_boarding && $this->residence_type === 'day') {
@@ -292,21 +293,19 @@ class StudentEnrollment extends Model
                 continue;
             }
 
-            $amount = $structure->amount;
-
-            StudentFee::create([
+            $fee = new StudentFee([
                 'branch_id'             => $this->branch_id,
                 'student_enrollment_id' => $this->id,
                 'fee_category_id'       => $categoryId,
-                'original_amount'       => $amount,
-                'discount_amount'       => 0,
+                'original_amount'       => $structure->amount,
                 'waiver_amount'         => 0,
-                'net_amount'            => $amount,
                 'paid_amount'           => 0,
-                'balance'               => $amount,
-                'status'                => 'unpaid',
                 'notes'                 => 'Auto-assigned from fee structure',
             ]);
+            // The discounts the pupil already holds.
+            $discounts ??= FeeDiscount::where('student_enrollment_id', $this->id)->get();
+            $fee->discount_amount = FeeDiscount::takenOff($fee, (float) $structure->amount, $discounts) ?? 0;
+            $fee->recalculate()->save();
 
             $result['assigned']++;
             $result['categories'][] = $structure->feeCategory->name;

@@ -131,21 +131,36 @@ class StudentExitService
     }
 
     /**
-     * What is billed for years that have not begun, for the form to show
-     * before anybody confirms.
+     * What is billed for years the pupil may never have started, for the form
+     * to show before anybody confirms: what comes off, what is owed then, and
+     * what becomes their credit. A year that has begun is among them while
+     * nothing was recorded for them in it: whether its fees come off depends
+     * on the last day the form is given.
      *
-     * @return \Illuminate\Support\Collection<int, array{year: ?string, starts: string, fees: list<array{name: ?string, net: float, paid: float, why_not: ?string}>}>
+     * @return \Illuminate\Support\Collection<int, array{year: ?string, starts: string, begun: bool, owes_after: float, credit_after: float, fees: list<array{name: ?string, net: float, paid: float, why_not: ?string}>}>
      */
     public function billedAhead(Student $student): \Illuminate\Support\Collection
     {
-        return $this->placesNotStarted($student, now()->toDateString())->map(fn (StudentEnrollment $place) => [
-            'year' => $place->academicSession?->name,
-            'starts' => $place->academicSession?->start_date?->toDateString(),
-            'fees' => $place->fees->map(fn (StudentFee $fee) => [
-                'name' => $fee->feeCategory?->name, 'net' => (float) $fee->net_amount, 'paid' => (float) $fee->paid_amount,
-                'why_not' => $this->fees->onActivePlan($fee) ? __('This fee is on a payment plan. Cancel the plan first.') : null,
-            ])->values()->all(),
-        ])->values();
+        return $this->placesNotStarted($student, '1900-01-01')->map(function (StudentEnrollment $place) use ($student) {
+            [$stays, $goes] = $place->fees->partition(fn (StudentFee $fee) => $this->fees->onActivePlan($fee));
+
+            // Money paid early settles what else they owe first (reprice()).
+            $paid = (float) $goes->sum('paid_amount');
+            $settles = min($paid, (float) StudentFee::owedOn($place)->where('balance', '>', 0)->whereNotIn('id', $goes->pluck('id'))->get()
+                ->reject(fn (StudentFee $fee) => $this->fees->onActivePlan($fee))->sum('balance'));
+
+            return [
+                'year' => $place->academicSession?->name,
+                'starts' => $place->academicSession?->start_date?->toDateString(),
+                'begun' => $place->academicSession?->start_date?->lte(today()) ?? false,
+                'owes_after' => round($this->outstandingBalance($student) - (float) $goes->sum('balance') - $settles, 2),
+                'credit_after' => round($paid - $settles, 2),
+                'fees' => $place->fees->map(fn (StudentFee $fee) => [
+                    'name' => $fee->feeCategory?->name, 'net' => (float) $fee->net_amount, 'paid' => (float) $fee->paid_amount,
+                    'why_not' => $stays->contains($fee) ? __('This fee is on a payment plan. Cancel the plan first.') : null,
+                ])->values()->all(),
+            ];
+        })->filter(fn ($place) => $place['fees'] !== [])->values();
     }
 
     /**
@@ -164,10 +179,10 @@ class StudentExitService
             foreach ($place->fees->sortBy(fn (StudentFee $f) => (float) $f->paid_amount) as $fee) {
                 $fee = $fee->fresh(['feeCategory', 'enrollment.student']);
                 $line = ($fee->feeCategory?->name ?? __('Fee')).' '.$year;
-                $paid = (float) $fee->paid_amount;
+                [$net, $paid] = [(float) $fee->net_amount, (float) $fee->paid_amount];
                 try {
                     $this->fees->reprice($fee, 0, $why);
-                    $this->nextYear['done'][] = $line.': '.number_format((float) $fee->net_amount, 0, '.', ' ')
+                    $this->nextYear['done'][] = $line.': '.number_format($net, 0, '.', ' ')
                         .($paid > 0 ? ' ('.__(':amount already paid went to what was owed, or is held as credit', ['amount' => number_format($paid, 0, '.', ' ')]).')' : '');
                 } catch (\RuntimeException $e) {
                     $this->nextYear['left'][] = $line.': '.$e->getMessage();
@@ -230,6 +245,8 @@ class StudentExitService
             if (! $year || ! $term) {
                 throw new \RuntimeException(__('Set the current school year and its terms first: there is no year to put the pupil in.'));
             }
+            // A place they gave up before its year began, whose fees went.
+            $givenUp = $row?->status === 'withdrawn' && $student->withdrawal_date && $row->academicSession?->start_date?->gt($student->withdrawal_date);
             $this->clearExit($student);
             $place = ['class_section_id' => $class->id, 'stream_id' => $class->stream_id ?? $streamId, 'residence_type' => $residence];
 
@@ -267,6 +284,10 @@ class StudentExitService
                 $row->syncCoreSubjects();
             }
 
+            if ($givenUp) {
+                $this->billAgain($row);
+            }
+
             // The class is one pupil larger: its ranks are of another class.
             foreach (array_filter([$row, $before ?? null]) as $of) {
                 \App\Support\ResultsOutOfDate::rosterChanged((int) $of->class_section_id, $of->academic_session_id, $of->term_id,
@@ -275,6 +296,28 @@ class StudentExitService
 
             return $row->load(['classSection', 'academicSession', 'term']);
         });
+    }
+
+    /**
+     * The fees of a place taken up again. One that carried a receipt, even a
+     * reversed one, was kept at nothing when they left, and nothing bills a
+     * fee that is already there: they would have been in school for free.
+     */
+    private function billAgain(StudentEnrollment $place): void
+    {
+        $prices = StudentEnrollment::pricesFor($place->academic_session_id, $place->class_section_id, $place->stream_id, $place->residence_type);
+        foreach ($place->fees()->where('original_amount', 0)->get() as $fee) {
+            if ($price = $prices->get($fee->fee_category_id)) {
+                $this->fees->reprice($fee, (float) $price->amount, __('Back at school on :date', ['date' => now()->format('d/m/Y')]));
+            }
+        }
+        $place->syncFees();
+
+        // Nothing was owed for it, so another class leaves nothing to decide.
+        $bills = app(BillReview::class);
+        if ($place->bill_review && $bills->lines($place)->isEmpty()) {
+            $bills->store($place, null);
+        }
     }
 
     /** Whether this pupil has left, by any route. */

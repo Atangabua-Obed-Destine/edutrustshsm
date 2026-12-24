@@ -101,6 +101,7 @@ class ExpenseController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $data = $this->validateExpense($request);
+        \App\Support\ClosedMonth::refuseNew($data['date']);
         $this->checkSalaryOverlap($request, $data);
         unset($data['attach']);
 

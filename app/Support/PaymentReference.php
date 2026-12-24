@@ -11,16 +11,38 @@ use Illuminate\Support\Collection;
  *
  * One reference is one transfer: the same one on two receipts is money
  * counted twice (round 4, M8). Asked by every screen that takes a fee and by
- * the approval of what parents send in. Short ones ("1", "ok") say nothing.
+ * the approval of what parents send in. Compared on its letters and digits
+ * alone (reference_key), because the same message is typed with dots, with
+ * spaces or with "ID" in front of it.
  */
 class PaymentReference
 {
     /** Shorter than this is not a reference. */
     public const SHORTEST = 4;
 
-    public static function clean(?string $reference): string
+    /** The reference as it is compared: letters and digits, without its label. */
+    public static function key(?string $reference): ?string
     {
-        return mb_strtoupper(trim((string) $reference));
+        $text = mb_strtoupper(trim((string) $reference));
+        $label = '/^(?:(?:TRANSACTION|TXN|TRX|REFERENCE|R[EÉ]F[EÉ]RENCE|R[EÉ]F|ID|NO?)(?:[^\p{L}\p{N}]+|(?=\d)))+/u';
+        $key = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', (string) preg_replace($label, '', $text));
+
+        return $key === '' ? null : $key;
+    }
+
+    /**
+     * Whether what was typed can be a reference at all. "momo", "0000" and a
+     * phone number are what people type to get past the box; the same phone
+     * number would then stop the next payment of the same family.
+     */
+    public static function isOne(?string $reference): bool
+    {
+        $key = (string) self::key($reference);
+
+        return mb_strlen($key) >= self::SHORTEST
+            && preg_match('/[1-9]/', $key) === 1
+            && preg_match('/^(.)\1+$/u', $key) !== 1
+            && preg_match('/^(?:(?:00)?237)?6\d{8}$/', $key) !== 1;
     }
 
     /**
@@ -28,11 +50,10 @@ class PaymentReference
      */
     public static function uses(?string $reference, ?int $exceptPayment = null, ?int $exceptSubmission = null): Collection
     {
-        $reference = self::clean($reference);
-        if (mb_strlen($reference) < self::SHORTEST) {
+        if (! self::isOne($reference)) {
             return collect();
         }
-        $same = fn ($q) => $q->whereRaw('UPPER(TRIM(transaction_ref)) = ?', [$reference]);
+        $same = fn ($q) => $q->where('reference_key', self::key($reference));
 
         $receipts = Payment::with('enrollment.student')->tap($same)
             ->where('verification_status', 'verified')

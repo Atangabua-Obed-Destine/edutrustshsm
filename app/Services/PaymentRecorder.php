@@ -39,7 +39,8 @@ class PaymentRecorder
      *                       proof_document?, notes?, received_by?, branch_id?,
      *                       payment_account_id? (the cash box or bank credited),
      *                       accept_credit? (see assertCreditAccepted),
-     *                       reference_checked? (see assertReferenceNew)
+     *                       reference_checked? (see assertReferenceNew),
+     *                       request_key? (see alreadySent)
      *
      *                       `allocations` is an operator-chosen split:
      *                       [['fee_id' => int, 'amount' => float], ...]. Each is
@@ -53,6 +54,9 @@ class PaymentRecorder
             // One payment at a time for a pupil: a button pressed twice must
             // meet the first receipt, not run beside it.
             StudentEnrollment::whereKey($data['student_enrollment_id'])->lockForUpdate()->value('id');
+            if ($first = $this->alreadySent($data)) {
+                return $first;
+            }
             $this->assertReferenceNew($data);
             $this->assertCreditAccepted($data);
 
@@ -71,6 +75,7 @@ class PaymentRecorder
                 'payer_phone'           => $data['payer_phone'] ?? null,
                 'bank_name'             => $data['bank_name'] ?? null,
                 'transaction_ref'       => $data['transaction_ref'] ?? null,
+                'request_key'           => $data['request_key'] ?? null,
                 'proof_document'        => $data['proof_document'] ?? null,
                 'verification_status'   => 'verified',
                 'received_by'           => $data['received_by'] ?? auth()->id(),
@@ -111,10 +116,11 @@ class PaymentRecorder
             'payment_method' => ['required', 'in:cash,bank_transfer,mtn_momo,orange_money,edutrustpay'],
             'payment_date' => ['required', 'date', 'before_or_equal:today'],
             'transaction_ref' => ['nullable', 'required_unless:payment_method,cash', 'string', 'max:100', function ($attribute, $value, $fail) {
-                if (request('payment_method') !== 'cash' && mb_strlen(trim((string) $value)) < PaymentReference::SHORTEST) {
-                    $fail(self::counterMessages()['transaction_ref.required_unless']);
+                if (request('payment_method') !== 'cash' && ! PaymentReference::isOne($value)) {
+                    $fail(__('":typed" is not a reference. Enter the transaction ID in the mobile-money message, or the number on the bank slip.', ['typed' => $value]));
                 }
             }],
+            'request_key' => ['nullable', 'string', 'max:64'],
             'payer_name' => ['nullable', 'string', 'max:150'],
             'payer_phone' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -326,6 +332,29 @@ class PaymentRecorder
         }
 
         return $applied;
+    }
+
+    /**
+     * The receipt already made from this payment window, when the answer to it
+     * never reached the cashier and they pressed the button again. The money
+     * was counted once, so there is one receipt (round 4).
+     */
+    protected function alreadySent(array $data): ?Payment
+    {
+        $first = ($data['request_key'] ?? null) ? Payment::with(['allocations', 'enrollment.student'])->where('request_key', $data['request_key'])->first() : null;
+        if (! $first) {
+            return null;
+        }
+        // Changed before it was pressed again: which of the two is meant is
+        // for the cashier to say.
+        if (round((float) $first->amount, 2) !== round((float) $data['amount'], 2) || $first->payment_method !== $data['payment_method']
+            || (int) $first->student_enrollment_id !== (int) $data['student_enrollment_id']) {
+            throw ValidationException::withMessages(['amount' => __('What was sent from this window first is already recorded: receipt :r, :amount for :name. Close the window and look at it before taking another payment.', [
+                'r' => $first->receipt_number, 'amount' => format_amount((float) $first->amount).' FCFA', 'name' => $first->enrollment?->student?->full_name,
+            ])]);
+        }
+
+        return $first;
     }
 
     /**

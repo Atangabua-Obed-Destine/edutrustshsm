@@ -105,6 +105,7 @@ class PaymentController extends Controller implements HasMiddleware
             'allocations.*.fee_id' => ['required', 'exists:student_fees,id'],
             'allocations.*.amount' => ['required', 'numeric', 'min:0'],
         ] + PaymentRecorder::counterRules(), PaymentRecorder::counterMessages());
+        \App\Support\ClosedMonth::refuseNew($validated['payment_date']);
 
         // Recording, allocation, balance updates and payment-plan advancement
         // all live in PaymentRecorder — this screen used to carry its own copy,
@@ -124,6 +125,7 @@ class PaymentController extends Controller implements HasMiddleware
             'payment_account_id'    => $validated['payment_account_id'] ?? null,
             'accept_credit'         => $request->boolean('accept_credit'),
             'reference_checked'     => $request->boolean('reference_checked'),
+            'request_key'           => $validated['request_key'] ?? null,
         ]);
 
         return redirect()->route('admin.payments.show', $payment)

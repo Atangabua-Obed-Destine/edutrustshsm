@@ -114,10 +114,12 @@ class FeeReportController extends Controller implements HasMiddleware
             ->get();
 
         // Grouped by month in PHP: DATE_FORMAT is MySQL-only, and this screen
-        // could not run on any other database.
-        $monthlyTrend = $received()
-            ->get(['amount', 'payment_date'])
-            ->groupBy(fn ($p) => $p->payment_date->format('Y-m'))
+        // could not run on any other database. The same months as the day book.
+        $monthlyTrend = Payment::whereHas('enrollment', $inScope)
+            ->joinSub(\App\Support\FeeReceipts::moved(), 'moved', 'moved.id', '=', 'payments.id')
+            ->selectRaw('payments.amount * moved.sign as amount, moved.moved_on')
+            ->toBase()->get()
+            ->groupBy(fn ($p) => substr((string) $p->moved_on, 0, 7))
             ->map(fn ($payments, $month) => (object) [
                 'month' => $month,
                 'total' => $payments->sum('amount'),

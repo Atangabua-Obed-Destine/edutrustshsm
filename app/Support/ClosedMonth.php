@@ -40,13 +40,16 @@ class ClosedMonth
     }
 
     /**
-     * Refuse a movement a person dates in a closed month. (A receipt or an
-     * expense is still taken: its ledger entry goes on today's date.)
+     * Refuse a movement a person dates in a closed month. A receipt or an
+     * expense used to be taken: it changed that month's lists and cash book,
+     * while the ledger filed it today, and it could then never be removed.
      */
     public static function refuseNew(mixed $date): void
     {
         if ($month = self::of($date)) {
-            throw new ClosedPeriodException(__('Nothing was saved: :month is closed, so nothing can be added to its cash book. Date it today and say in the note what it is for.', ['month' => $month]));
+            throw new ClosedPeriodException(self::of(now())
+                ? __('Nothing was saved: :month is closed, so nothing can be added to its cash book. An administrator can reopen it from Fiscal Years → Months, with a reason.', ['month' => $month])
+                : __('Nothing was saved: :month is closed, so nothing can be added to its cash book. Date it today and say in the note what it is for.', ['month' => $month]));
         }
     }
 }

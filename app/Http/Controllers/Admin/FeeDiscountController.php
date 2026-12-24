@@ -179,9 +179,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
             // rounded to the franc, and left fees a few francs out.
             $remaining = FeeDiscount::where('student_enrollment_id', $feeDiscount->student_enrollment_id)->get();
             foreach ($fees as $fee) {
-                $fee->discount_amount = $remaining
-                    ->filter(fn ($d) => $d->apply_to !== 'specific_category' || (int) $d->fee_category_id === (int) $fee->fee_category_id)
-                    ->sum(fn ($d) => $d->amountOn((float) $fee->original_amount));
+                $fee->discount_amount = FeeDiscount::takenOff($fee, (float) $fee->original_amount, $remaining) ?? 0;
                 $fee->recalculate()->save();
             }
         });

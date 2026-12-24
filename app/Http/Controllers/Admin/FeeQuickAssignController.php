@@ -76,23 +76,23 @@ class FeeQuickAssignController extends Controller implements HasMiddleware
         }
 
         // Create new fee assignment
-        $netAmount = $validated['amount'];
-        StudentFee::create([
+        $fee = new StudentFee([
             'student_enrollment_id' => $validated['student_enrollment_id'],
             'fee_category_id' => $validated['fee_category_id'],
             'original_amount' => $validated['amount'],
-            'discount_amount' => 0,
             'waiver_amount' => 0,
-            'net_amount' => $netAmount,
             'paid_amount' => 0,
-            'balance' => $netAmount,
-            'status' => 'unpaid',
-            'due_date' => $validated['due_date'],
-            'notes' => $validated['notes'],
+            'due_date' => $validated['due_date'] ?? null,
+            'notes' => $validated['notes'] ?? null,
         ]);
+        // The discounts the pupil already holds, and said so.
+        $off = \App\Models\FeeDiscount::takenOff($fee, (float) $validated['amount']) ?? 0.0;
+        $fee->discount_amount = $off;
+        $fee->recalculate()->save();
 
         return redirect()->route('admin.quick-assign.create')
-            ->with('success', __('Fee assigned successfully to the student.'));
+            ->with('success', __('Fee assigned successfully to the student.')
+                .($off > 0 ? ' '.__('The discount this pupil holds is taken off: :off, leaving :net to pay.', ['off' => format_amount($off), 'net' => format_amount((float) $fee->net_amount).' FCFA']) : ''));
     }
 
     /**

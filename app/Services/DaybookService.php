@@ -9,6 +9,7 @@ use App\Models\BudgetLine;
 use App\Models\Payroll;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
+use App\Support\FeeReceipts;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  * Only money that moved is in the book. A receipt settled from a pupil's
  * credit brought no cash, a payment still waiting for the accountant's
  * approval is not cash yet, and a reversed receipt is kept as a record but no
- * longer counts. Salaries enter on the day they were paid, at the net amount
+ * longer counts (see Support\FeeReceipts for one reversed after its month was
+ * closed). Salaries enter on the day they were paid, at the net amount
  * that actually left the cash, not at the gross cost the ledger carries.
  *
  * The analysis headings are the system's own categories — fee categories and
@@ -258,6 +260,7 @@ class DaybookService
                     break;
                 case 'payment':
                     $placed = 0.0;
+                    $sign = $row['amount'] < 0 ? -1 : 1;   // reversed after its month was closed
                     foreach ($feeSplits->get($row['source_id'], collect()) as $split) {
                         $lineId = null;
                         if ($split->is_tuition && $split->level && isset($levelLines[$split->level])) {
@@ -265,11 +268,11 @@ class DaybookService
                         } elseif (isset($mappings['fee_payment:'.$split->category_id])) {
                             $lineId = (int) $mappings['fee_payment:'.$split->category_id]->budget_line_id;
                         }
-                        $add($lineId, (float) $split->amount);
+                        $add($lineId, $sign * (float) $split->amount);
                         $placed += (float) $split->amount;
                     }
-                    if ($placed + 0.009 < $row['amount']) {
-                        $add(null, $row['amount'] - $placed);
+                    if ($placed + 0.009 < abs($row['amount'])) {
+                        $add(null, $sign * (abs($row['amount']) - $placed));
                     }
                     break;
             }
@@ -340,7 +343,7 @@ class DaybookService
             'total_out' => $out,
             'closing' => $balance,
             'headings' => $headings,
-            'unanalysed' => ['count' => $rows->where('unanalysed', '>', 0)->count(), 'amount' => $rows->sum('unanalysed')],
+            'unanalysed' => ['count' => $rows->where('unanalysed', '!=', 0)->count(), 'amount' => $rows->sum('unanalysed')],
         ];
     }
 
@@ -599,7 +602,7 @@ class DaybookService
      */
     private function movers(array $months, int $limit = 8): ?array
     {
-        $active = array_values(array_filter($months, fn ($m) => $m['in'] > 0 || $m['out'] > 0));
+        $active = array_values(array_filter($months, fn ($m) => $m['in'] != 0 || $m['out'] != 0));
         if (count($active) < 2) {
             return null;
         }
@@ -633,7 +636,7 @@ class DaybookService
      */
     private function unanalysedSummary(Collection $rows): array
     {
-        $unplaced = $rows->where('unanalysed', '>', 0);
+        $unplaced = $rows->where('unanalysed', '!=', 0);
         $total = (float) $rows->sum('amount');
         $amount = (float) $unplaced->sum('unanalysed');
 
@@ -721,10 +724,8 @@ class DaybookService
         $payments = DB::table('payments as p')
             ->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
             ->join('students as s', 's.id', '=', 'e.student_id')
-            ->where('p.verification_status', 'verified')
-            ->whereNotIn('p.payment_method', self::NON_CASH_METHODS)
-            ->whereDate('p.payment_date', '>=', $from)->whereDate('p.payment_date', '<=', $to)
-            ->select('p.id', 'p.receipt_number', 'p.payment_date', 'p.amount', 'p.payment_method', 'p.payer_name',
+            ->joinSub(FeeReceipts::moved($from, $to), 'm', 'm.id', '=', 'p.id')
+            ->select('p.id', 'p.receipt_number', 'm.moved_on', 'm.sign', 'p.amount', 'p.payment_method', 'p.payer_name',
                 's.first_name', 's.last_name', 's.student_id as matricule')
             ->get();
 
@@ -750,14 +751,17 @@ class DaybookService
                 $split[__('School fees')] = ($split[__('School fees')] ?? 0) + ((float) $p->amount - $placed);
             }
 
+            $back = (int) $p->sign < 0;
+            $split = array_map(fn ($v) => $v * (int) $p->sign, $split);
+
             return [
-                'date' => substr((string) $p->payment_date, 0, 10),
+                'date' => substr((string) $p->moved_on, 0, 10),
                 'ref' => $p->receipt_number,
-                'description' => __('Fees — :student', ['student' => trim($p->first_name.' '.$p->last_name)]),
+                'description' => __($back ? 'Fee receipt of a closed month reversed — :student' : 'Fees — :student', ['student' => trim($p->first_name.' '.$p->last_name)]),
                 'party' => $p->payer_name ?: $p->matricule,
                 'method' => $p->payment_method,
                 'direction' => self::IN,
-                'amount' => (float) $p->amount,
+                'amount' => (float) $p->amount * (int) $p->sign,
                 'heading' => count($split) === 1 ? array_key_first($split) : __('School fees'),
                 'source' => 'payment',
                 'source_id' => (int) $p->id,

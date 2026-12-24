@@ -73,18 +73,42 @@ class StudentCreditService
             throw new RuntimeException(__('There is nothing to apply.'));
         }
 
-        $payment = $this->recorder->record([
+        return $this->pay($enrollment, $toApply, ['target_fee_id' => $targetFeeId, 'notes' => __('Applied from student credit')]);
+    }
+
+    /**
+     * Apply credit to exactly these fees, for exactly these amounts.
+     *
+     * @param  array<int, float>  $amounts  student fee => amount
+     */
+    public function applyTo(StudentEnrollment $enrollment, array $amounts, string $note): Payment
+    {
+        $enrollment = $enrollment->student?->payingEnrollment() ?? $enrollment;
+
+        return DB::transaction(function () use ($enrollment, $amounts, $note) {
+            StudentEnrollment::whereKey($enrollment->id)->lockForUpdate()->first();
+            StudentCredit::ofPupil($enrollment->id)->lockForUpdate()->get();
+
+            return $this->pay($enrollment, round(array_sum($amounts), 2), [
+                'allocations' => collect($amounts)->map(fn ($amount, $fee) => ['fee_id' => $fee, 'amount' => $amount])->values()->all(),
+                'notes' => $note,
+            ]);
+        });
+    }
+
+    /** The receipt, and the credit drawn down by as much. */
+    private function pay(StudentEnrollment $enrollment, float $amount, array $how): Payment
+    {
+        $payment = $this->recorder->record($how + [
             'student_enrollment_id' => $enrollment->id,
-            'target_fee_id' => $targetFeeId,
-            'amount' => $toApply,
+            'amount' => $amount,
             'payment_method' => 'student_credit',
             'payment_date' => now()->toDateString(),
-            'notes' => __('Applied from student credit'),
         ]);
 
         // Less drawn than the receipt says: the credit was not there. Nothing
         // is kept, receipt included.
-        if ($this->drawDown($enrollment->id, $toApply) < $toApply - 0.005) {
+        if ($this->drawDown($enrollment->id, $amount) < $amount - 0.005) {
             throw new RuntimeException(__('This credit has just been used by someone else. Open the pupil again to see what is left.'));
         }
 

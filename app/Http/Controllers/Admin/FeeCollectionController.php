@@ -164,6 +164,12 @@ class FeeCollectionController extends Controller implements HasMiddleware
         $shownYear = $sessions->firstWhere('id', (int) $sessionId);
         $when = $studentFees->mapWithKeys(fn (StudentFee $f) => [$f->id => $f->whenFor($shownYear)]);
 
+        // Proof a parent sent in and nobody has looked at yet: the same money
+        // is easily taken twice when the family also comes to the counter.
+        $waiting = $studentFees->isEmpty() ? collect() : \App\Models\ParentPaymentSubmission::with('enrollment')->where('status', 'pending')
+            ->whereHas('enrollment', fn ($q) => $q->whereIn('student_id', $studentFees->pluck('enrollment.student_id')->unique()))
+            ->get()->groupBy('enrollment.student_id');
+
         // The cash box or bank account each payment goes into.
         $paymentAccounts = PaymentAccount::active()->orderBy('title')->get(['id', 'title']);
 
@@ -172,7 +178,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
             'sessionId', 'formId', 'streamId', 'sectionId', 'categoryId', 'status',
             'studentFees', 'loaded', 'words', 'notBilled', 'when',
             'totalExpected', 'totalPaid', 'totalBalance', 'outstandingByEnrollment',
-            'paymentAccounts'
+            'paymentAccounts', 'waiting'
         ));
     }
 
@@ -195,6 +201,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'student_fee_id' => ['required', 'exists:student_fees,id'],
         ] + PaymentRecorder::counterRules(), PaymentRecorder::counterMessages());
+        \App\Support\ClosedMonth::refuseNew($validated['payment_date']);
 
         $studentFee = StudentFee::with('enrollment')->findOrFail($validated['student_fee_id']);
         $enrollmentId = $this->payingEnrollmentId($studentFee);
@@ -215,6 +222,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
             'payment_account_id'    => $validated['payment_account_id'] ?? null,
             'accept_credit'         => $request->boolean('accept_credit'),
             'reference_checked'     => $request->boolean('reference_checked'),
+            'request_key'           => $validated['request_key'] ?? null,
         ]);
 
         $studentFee->refresh();
@@ -244,6 +252,8 @@ class FeeCollectionController extends Controller implements HasMiddleware
 
         return response()->json([
             'success' => true,
+            // Sent again because the first answer was lost: the same receipt.
+            'already' => ! $payment->wasRecentlyCreated,
             'receipt_number' => $payment->receipt_number,
             'paid_amount' => $studentFee->paid_amount,
             'balance' => $studentFee->balance,

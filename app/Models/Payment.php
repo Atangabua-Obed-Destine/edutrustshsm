@@ -24,7 +24,7 @@ class Payment extends Model
         'payment_date', 'payer_name', 'payer_phone', 'bank_name',
         'transaction_ref', 'proof_document', 'verification_status',
         'received_by', 'notes', 'payment_account_id',
-        'reversed_at', 'reversed_by', 'reversal_reason', 'verify_code',
+        'reversed_at', 'reversed_by', 'reversal_reason', 'taken_back_on', 'verify_code', 'request_key',
     ];
 
     /** What a payment method is called, in the reader's language. */
@@ -48,12 +48,19 @@ class Payment extends Model
         return static::methodLabel($this->payment_method);
     }
 
+    protected static function booted(): void
+    {
+        static::saving(fn ($record) => $record->isDirty('transaction_ref')
+            ? $record->reference_key = \App\Support\PaymentReference::key($record->transaction_ref) : null);
+    }
+
     protected function casts(): array
     {
         return [
             'amount' => 'decimal:2',
             'payment_date' => 'date',
             'reversed_at' => 'datetime',
+            'taken_back_on' => 'date',
         ];
     }
 

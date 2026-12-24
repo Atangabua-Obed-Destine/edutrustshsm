@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\BudgetLine;
 use App\Models\Payroll;
+use App\Support\FeeReceipts;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -120,14 +121,10 @@ class BudgetActualsService
     {
         $levelLines = BudgetLine::query()->active()->postable()->whereNotNull('school_level')->pluck('id', 'school_level');
 
-        $payments = DB::table('payments as p')
-            ->where('p.verification_status', 'verified')
-            ->whereNotIn('p.payment_method', self::NON_CASH_METHODS)
-            ->when($from, fn ($q) => $q->whereDate('p.payment_date', '>=', $from))
-            ->when($to, fn ($q) => $q->whereDate('p.payment_date', '<=', $to));
+        $payments = fn () => FeeReceipts::moved($from, $to);
 
         $allocated = DB::table('payment_allocations as pa')
-            ->joinSub($payments->select('p.id'), 'vp', 'vp.id', '=', 'pa.payment_id')
+            ->joinSub($payments(), 'vp', 'vp.id', '=', 'pa.payment_id')
             ->join('student_fees as sf', 'sf.id', '=', 'pa.student_fee_id')
             ->join('fee_categories as fc', 'fc.id', '=', 'sf.fee_category_id')
             ->leftJoin('default_account_mappings as m', function ($join) {
@@ -136,7 +133,7 @@ class BudgetActualsService
             ->leftJoin('student_enrollments as se', 'se.id', '=', 'sf.student_enrollment_id')
             ->leftJoin('class_sections as cs', 'cs.id', '=', 'se.class_section_id')
             ->leftJoin('forms as f', 'f.id', '=', 'cs.form_id')
-            ->selectRaw('m.budget_line_id as mapped_line, fc.is_tuition, f.level, SUM(pa.amount) as total')
+            ->selectRaw('m.budget_line_id as mapped_line, fc.is_tuition, f.level, SUM(pa.amount * vp.sign) as total')
             ->groupBy('m.budget_line_id', 'fc.is_tuition', 'f.level')
             ->get();
 
@@ -163,11 +160,11 @@ class BudgetActualsService
 
         // Cash received beyond what was allocated to a fee — an advance, or a
         // receipt nobody has allocated yet. Still cash in, so still reported.
-        $received = (clone $payments)->sum('p.amount');
+        $received = DB::table('payments as p')->joinSub($payments(), 'vp', 'vp.id', '=', 'p.id')->sum(DB::raw('p.amount * vp.sign'));
         $placed = $allocated->sum('total');
         $remainder = round((float) $received - (float) $placed, 2);
 
-        if ($remainder > 0) {
+        if ($remainder != 0.0) {
             $unallocated['fees'] = ($unallocated['fees'] ?? 0) + $remainder;
         }
     }

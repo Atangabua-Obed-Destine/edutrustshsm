@@ -35,7 +35,7 @@
         </form>
 
         <form method="GET" id="filterForm">
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 16px; margin-bottom: 16px;">
                 {{-- Session --}}
                 <div>
                     <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Academic Session') }}</label>
@@ -74,7 +74,7 @@
                 @endif
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 16px; align-items: end;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 16px; align-items: end;">
                 {{-- Class Section --}}
                 <div>
                     <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Class Section') }}</label>
@@ -137,7 +137,7 @@
 
     @if($loaded)
     {{-- Summary Cards --}}
-    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 24px;">
         {{-- Total Students --}}
         @php
             $uniqueStudents = $studentFees->pluck('enrollment.student.id')->unique()->count();
@@ -263,7 +263,7 @@
                         };
                     @endphp
                     <tr class="fee-row" style="border-top: 1px solid #f1f5f9;"
-                        data-fee="{{ $fee->id }}" data-student="{{ $student?->id }}" data-paid="{{ (float) $fee->paid_amount }}" data-balance="{{ (float) $fee->balance }}" data-owes="{{ (float) ($outstandingByEnrollment[$fee->student_enrollment_id] ?? $fee->balance) }}"
+                        data-fee="{{ $fee->id }}" data-student="{{ $student?->id }}" data-paid="{{ (float) $fee->paid_amount }}" data-balance="{{ (float) $fee->balance }}" data-waiting="{{ ($sentIn = $waiting->get($student?->id, collect()))->isEmpty() ? '' : format_amount((float) $sentIn->sum('amount')) }}" data-owes="{{ (float) ($outstandingByEnrollment[$fee->student_enrollment_id] ?? $fee->balance) }}"
                         data-search="{{ strtolower(($student->student_id ?? '') . ' ' . ($student->full_name ?? '') . ' ' . ($fee->feeCategory->name ?? '') . ' ' . ($fee->enrollment->academicSession->name ?? '')) }}"
                         onmouseover="this.style.backgroundColor='#fafbfc'" onmouseout="this.style.backgroundColor='transparent'">
                         <td style="padding: 12px 14px; text-align: center;">
@@ -280,6 +280,10 @@
                                 @if($student?->hasLeft())
                                     <span data-left-school style="display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 9999px; font-size: 0.68rem; font-weight: 600; background: #fef3c7; color: #92400e;">{{ __('Left the school') }}</span>
                                 @endif
+                                @foreach($waiting->get($fee->enrollment->student_id, []) as $sent)
+                                    <a data-proof-waiting @can('parent-payment.view') href="{{ route('admin.parent-payments.show', $sent) }}" @endcan
+                                       style="display: block; width: fit-content; margin-top: 3px; padding: 2px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 600; background: #fef3c7; color: #92400e;">{{ __('Sent in by the parent, waiting: :amount', ['amount' => format_amount((float) $sent->amount)]) }}</a>
+                                @endforeach
                             </div>
                         </td>
                         <td style="padding: 12px 14px;">
@@ -493,6 +497,9 @@
         <form id="paymentForm" style="padding: 24px;">
             <input type="hidden" name="_token" value="{{ csrf_token() }}">
             <input type="hidden" id="modalFeeId" name="student_fee_id">
+            <input type="hidden" id="modalRequestKey" name="request_key">
+
+            <p id="modalWaiting" style="display: none; margin: 0 0 18px; padding: 10px 14px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; color: #92400e; font-size: 0.82rem;"></p>
 
             {{-- Amount --}}
             <div style="margin-bottom: 18px;">
@@ -629,7 +636,7 @@
             <svg width="18" height="18" style="color: #16a34a;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
         </div>
         <div style="flex: 1;">
-            <p style="font-weight: 700; color: #15803d; font-size: 0.88rem; margin: 0;">{{ __('Payment recorded') }}</p>
+            <p id="toastTitle" style="font-weight: 700; color: #15803d; font-size: 0.88rem; margin: 0;">{{ __('Payment recorded') }}</p>
             <p id="toastReceipt" style="font-size: 0.8rem; color: #334155; margin: 4px 0 0 0;"></p>
         </div>
         <button onclick="document.getElementById('successToast').style.display='none'"
@@ -751,6 +758,9 @@ const fmtXaf = (n) => Math.round(n).toLocaleString() + ' XAF';
         'creditLine' => __('Kept as credit for the pupil'),
         'arrears' => __('Arrears :year'),
         'ahead' => __('For :year, not due yet'),
+        'waiting' => __('A parent has already sent in proof of :amount for this pupil, and it is waiting to be checked. If this is the same money, approve that proof instead of recording it here.'),
+        'recorded' => __('Payment recorded'),
+        'already' => __('Already recorded the first time: this is its receipt.'),
     ];
 @endphp
 const CONFIRM_T = {!! json_encode([
@@ -772,8 +782,8 @@ const CONFIRM_T = {!! json_encode([
     'reference' => __('Transaction reference'),
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) !!};
 const PAY_ERR = {!! json_encode([
-    'unreachable' => __('The server could not be reached, so nothing was sent. Check the connection, then check whether this payment shows as recorded before trying again.'),
-    'notJson' => __('The server answered with an error page (HTTP :status) instead of a result. The payment may or may not have been recorded: reload the page and check this student\'s fees before trying again.'),
+    'unreachable' => __('No answer came back from the server, so this payment may or may not be recorded. When the connection is back, press Record Payment again in this window: it is never counted twice.'),
+    'notJson' => __('The server answered with an error page (HTTP :status), so this payment may or may not be recorded. Wait a moment, then press Record Payment again in this window: it is never counted twice.'),
     'expired' => __('Your session has expired. Reload the page, sign in again if asked, and record the payment again.'),
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) !!};
 const PAY_T = {!! json_encode($payT, JSON_HEX_TAG | JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) !!};
@@ -898,6 +908,13 @@ function openPaymentModal(feeId, studentName, studentId, className, feeCategory,
 
     // Reset form state
     document.getElementById('modalPaymentMethod').value = 'cash';
+    // One key per window opened: pressing again after a lost answer gives
+    // the first receipt back. randomUUID is missing on plain http.
+    document.getElementById('modalRequestKey').value = window.crypto?.randomUUID?.()
+        ?? [Date.now(), Math.random(), Math.random()].map((n) => n.toString(36).replace('.', '')).join('-');
+    const waiting = shown?.dataset.waiting || '';
+    document.getElementById('modalWaiting').textContent = PAY_T.waiting.replace(':amount', waiting + ' FCFA');
+    document.getElementById('modalWaiting').style.display = waiting ? 'block' : 'none';
     document.getElementById('modalReference').value = '';
     document.getElementById('modalReferenceChecked').checked = false;
     document.getElementById('modalReferenceShared').style.display = 'none';
@@ -1071,6 +1088,7 @@ document.getElementById('paymentForm').addEventListener('submit', async function
     closePaymentModal();
     resetButton();
     const toast = document.getElementById('successToast');
+    document.getElementById('toastTitle').textContent = data.already ? PAY_T.already : PAY_T.recorded;
     document.getElementById('toastReceipt').innerHTML = '{{ __("Receipt") }}: ' + data.receipt_number +
         ' <a href="javascript:void(0)" onclick="printReceipt(' + data.payment_id + ')" style="color: #0ea5e9; text-decoration: underline; font-weight: 600;">Print Receipt</a>';
     toast.style.display = 'block';

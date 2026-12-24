@@ -18,6 +18,12 @@ class ParentPaymentSubmission extends Model
         'status', 'reviewed_by', 'reviewed_at', 'review_notes', 'payment_id',
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(fn ($record) => $record->isDirty('transaction_ref')
+            ? $record->reference_key = \App\Support\PaymentReference::key($record->transaction_ref) : null);
+    }
+
     protected function casts(): array
     {
         return [

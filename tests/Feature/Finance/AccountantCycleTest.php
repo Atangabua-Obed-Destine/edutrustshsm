@@ -426,9 +426,10 @@ class AccountantCycleTest extends TestCase
             }
         }, []);
 
-        $this->step('12. A hall hire dated 15 October, recorded today, posts today', function () {
-            $this->post(route('admin.account.income.store'), ['category_id' => $this->cat['Hall hire']->id, 'title' => 'Late hall hire', 'amount' => 20000,
-                'date' => '2026-10-15', 'payment_account_id' => $this->bank->id])->assertSessionHasNoErrors();
+        $this->step('12. A hall hire of 15 October found late is refused in October and recorded today', function () {
+            $late = ['category_id' => $this->cat['Hall hire']->id, 'title' => 'Late hall hire', 'amount' => 20000, 'payment_account_id' => $this->bank->id];
+            $this->post(route('admin.account.income.store'), $late + ['date' => '2026-10-15'])->assertSessionHas('error', fn ($m) => str_contains($m, 'closed'));
+            $this->post(route('admin.account.income.store'), $late + ['date' => now()->toDateString(), 'note' => 'Hall hired on 15 October'])->assertSessionHasNoErrors()->assertSessionMissing('error');
         }, ['521' => 20000, '758' => -20000]);
         $entry = JournalEntry::where('reference_type', 'income')->latest('id')->firstOrFail();
         $this->assertSame('2026-11-24', $entry->entry_date->toDateString());

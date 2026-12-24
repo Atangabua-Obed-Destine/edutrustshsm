@@ -173,6 +173,7 @@ class PayrollController extends Controller implements HasMiddleware
             'pay_date' => ['required', 'date', 'before_or_equal:today'],
             'salary_expense_ok' => ['nullable', 'boolean'],
         ]);
+        \App\Support\ClosedMonth::refuseNew($validated['pay_date']);
 
         try {
             $payroll = $this->payOne($payroll, $validated);
@@ -271,6 +272,9 @@ class PayrollController extends Controller implements HasMiddleware
             'pay_date' => ['required_if:action,pay', 'nullable', 'date', 'before_or_equal:today'],
             'salary_expense_ok' => ['nullable', 'boolean'],
         ]);
+        if ($validated['action'] === 'pay') {
+            \App\Support\ClosedMonth::refuseNew($validated['pay_date']);
+        }
         $user = $request->user();
         $needed = ['generate' => 'payroll.generate', 'approve' => 'payroll.approve', 'pay' => 'payroll.pay'][$validated['action']];
         abort_unless($user->can($needed), 403);

@@ -19,9 +19,10 @@ use Illuminate\Support\Facades\DB;
  * terms left, or not at all. So the change is kept as an open question on the
  * enrolment, shown to whoever keeps the fees, until each line is answered.
  *
- * Only fees whose class price differs between the two places are in question.
- * A fee given to one pupil alone, or a price corrected for them on a fee that
- * costs the same in both places, is not.
+ * Only fees whose class price differs between the two places are in question,
+ * and those the class charges that were never billed. A fee given to one pupil
+ * alone, or a price corrected for them on a fee that costs the same in both
+ * places, is not.
  */
 class BillReview
 {
@@ -82,7 +83,9 @@ class BillReview
                 $new = (float) ($after->get($id)?->amount ?? 0);
                 $now = (float) ($fee?->original_amount ?? 0);
 
-                if ((float) ($before->get($id)?->amount ?? 0) === $new || $now === $new) {
+                // The same price in both classes is no question, unless it was
+                // added after the pupil was billed: then nobody ever asked.
+                if ($now === $new || ($fee && (float) ($before->get($id)?->amount ?? 0) === $new)) {
                     return [];
                 }
 
@@ -93,6 +96,21 @@ class BillReview
                 ]];
             })
             ->sortBy(fn (array $line) => $line['category']->name);
+    }
+
+    /**
+     * What a line comes to on the bill at this price: after the discounts the
+     * pupil holds, and what was waived.
+     */
+    public function net(StudentEnrollment $place, array $line, int $categoryId, float $price): float
+    {
+        $fee = $line['fee'] ?? new StudentFee(['student_enrollment_id' => $place->id, 'fee_category_id' => $categoryId]);
+        if ($price === $line['now']) {
+            return (float) $fee->net_amount;
+        }
+        $discount = \App\Models\FeeDiscount::takenOff($fee, $price) ?? min((float) $fee->discount_amount, $price);
+
+        return max(0, $price - $discount - min((float) $fee->waiver_amount, $price) + ($price > 0 ? (float) $fee->fine_amount : 0));
     }
 
     /** The old price for the terms before $fromTerm, the new one from there on. */

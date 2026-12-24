@@ -88,6 +88,7 @@ class SupplierPaymentController extends Controller implements HasMiddleware
     {
         $this->requireReview($request);
         $data = $request->validate($this->rules());
+        \App\Support\ClosedMonth::refuseNew($data['payment_date']);
 
         try {
             $payment = $this->payables->pay($this->payload($data), auth()->id());

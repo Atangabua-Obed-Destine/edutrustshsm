@@ -67,6 +67,7 @@ class StaffLoanController extends Controller implements HasMiddleware
             'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
+        \App\Support\ClosedMonth::refuseNew($validated['given_on']);
 
         try {
             $loan = $service->give(User::findOrFail($validated['user_id']), $validated);

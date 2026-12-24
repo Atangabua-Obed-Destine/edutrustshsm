@@ -25,7 +25,7 @@ use RuntimeException;
  *  - a fee with money on it cannot be removed; the money is moved first;
  *  - money paid on one fee can be moved to another fee of the same pupil, or
  *    back to the pupil's credit when it was paid on a fee that should never
- *    have been billed;
+ *    have been billed (what had been drawn from credit simply goes back to it);
  *  - every change carries a reason, written onto the fee and the audit trail.
  *
  * Fees on an active payment plan are left alone: the plan's instalments are
@@ -65,6 +65,8 @@ class FeeAdjustment
         return DB::transaction(function () use ($fee, $amount, $reason) {
             $old = (float) $fee->original_amount;
             $fee->original_amount = $amount;
+            // Half off stays half off.
+            $fee->discount_amount = FeeDiscount::takenOff($fee, $amount) ?? $fee->discount_amount;
             $this->note($fee, __('Amount corrected from :old to :new: :reason', [
                 'old' => $this->francs($old), 'new' => $this->francs($amount), 'reason' => $reason,
             ]));
@@ -90,11 +92,7 @@ class FeeAdjustment
 
         DB::transaction(function () use ($fee, $amount, $reason) {
             // A percentage follows the price; a fixed discount stays as given.
-            $discounts = FeeDiscount::where('student_enrollment_id', $fee->student_enrollment_id)
-                ->where(fn ($q) => $q->where('apply_to', '!=', 'specific_category')->orWhere('fee_category_id', $fee->fee_category_id))->get();
-            $discount = $discounts->contains('discount_type', 'percentage')
-                ? $discounts->sum(fn (FeeDiscount $d) => $d->amountOn($amount))
-                : min((float) $fee->discount_amount, $amount);
+            $discount = FeeDiscount::takenOff($fee, $amount) ?? min((float) $fee->discount_amount, $amount);
             $waiver = min((float) $fee->waiver_amount, $amount);
             // A late fine on a fee no longer charged goes with it.
             $fine = $amount > 0 ? (float) $fee->fine_amount : 0.0;
@@ -135,8 +133,10 @@ class FeeAdjustment
     {
         $fee = new StudentFee([
             'branch_id' => $place->branch_id, 'student_enrollment_id' => $place->id, 'fee_category_id' => $category->id,
-            'original_amount' => round($amount, 0), 'discount_amount' => 0, 'waiver_amount' => 0, 'paid_amount' => 0,
+            'original_amount' => round($amount, 0), 'waiver_amount' => 0, 'paid_amount' => 0,
         ]);
+        // The discounts the pupil already holds.
+        $fee->discount_amount = FeeDiscount::takenOff($fee, round($amount, 0)) ?? 0;
         $this->note($fee, __('Added at :amount: :reason', ['amount' => $this->francs($amount), 'reason' => $reason]));
         $fee->recalculate()->save();
 
@@ -248,14 +248,12 @@ class FeeAdjustment
                 $blockers[] = __('The fee it goes to is on a payment plan.');
             }
         } else {
-            // Credit is money the school holds. Money that was itself drawn
-            // from a credit, or paid in the old system, was never received
-            // here, so it cannot become cash held for the family.
-            $cash = $this->verifiedOn($source)
-                ->filter(fn (PaymentAllocation $a) => ! in_array($a->payment->payment_method, Payment::NON_CASH_METHODS, true))
-                ->sum('amount');
-            if ($amount > (float) $cash + 0.005) {
-                $blockers[] = __('Only :cash of this fee was paid in money received here; the rest came from credit or before the switch and cannot become credit.', ['cash' => $this->francs((float) $cash)]);
+            // Credit is money the school holds. What was paid in the old
+            // system was never received here, so it cannot become cash held
+            // for the family.
+            $held = $this->verifiedOn($source)->reject(fn (PaymentAllocation $a) => $a->payment->payment_method === 'prior_system')->sum('amount');
+            if ($amount > (float) $held + 0.005) {
+                $blockers[] = __('Only :cash of this fee was paid here; the rest was paid before the switch to this system and cannot become credit.', ['cash' => $this->francs((float) $held)]);
             }
         }
 
@@ -274,6 +272,14 @@ class FeeAdjustment
             // what they were first taken for.
             $allocations = $this->verifiedOn($source)->sortByDesc('id');
             if (! $target) {
+                // What had been drawn from credit goes back to it first.
+                foreach ($allocations->filter(fn ($a) => $a->payment->payment_method === 'student_credit')->groupBy('payment_id') as $drawn) {
+                    if ($left > 0) {
+                        $take = min($left, (float) $drawn->sum('amount'));
+                        $this->returnToCredit($source, $drawn->first()->payment, $take, $reason);
+                        $left = round($left - $take, 2);
+                    }
+                }
                 $allocations = $allocations->reject(fn ($a) => in_array($a->payment->payment_method, Payment::NON_CASH_METHODS, true));
             }
 
@@ -325,6 +331,24 @@ class FeeAdjustment
                 $this->reversals->recomputeFee($target);
             }
         });
+    }
+
+    /**
+     * Undo $take of what a receipt drawn from credit paid on this fee. The
+     * receipt is reversed, so the credit is there again as it was, and what it
+     * paid on the other fees, or still pays on this one, is drawn anew: every
+     * receipt keeps saying where all of its money went.
+     */
+    private function returnToCredit(StudentFee $fee, Payment $receipt, float $take, string $reason): void
+    {
+        $stays = $receipt->allocations()->get()->groupBy('student_fee_id')->map(fn ($rows) => (float) $rows->sum('amount'));
+        $stays[$fee->id] = round($stays[$fee->id] - $take, 2);
+
+        $this->reversals->reverse($receipt, $reason);
+        if (($stays = $stays->filter(fn ($amount) => $amount >= 0.01))->isNotEmpty()) {
+            app(StudentCreditService::class)->applyTo($receipt->enrollment, $stays->all(), __('In place of receipt :r', ['r' => $receipt->receipt_number]));
+        }
+        $fee->refresh();
     }
 
     private function verifiedOn(StudentFee $fee)

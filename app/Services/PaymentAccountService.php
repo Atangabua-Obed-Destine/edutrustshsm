@@ -90,11 +90,18 @@ class PaymentAccountService
 
     private function writeTransaction(PaymentAccount $account, string $type, $amount, string $balanceAfter, array $meta): PaymentAccountTransaction
     {
+        // The cash book goes with the ledger: what falls in a closed month is
+        // filed today by both, and the line says the date of the paper.
+        [$date, $moved] = \App\Models\JournalEntry::fileDate((string) ($meta['transaction_date'] ?? now()->toDateString()));
+        if ($moved) {
+            $meta['description'] = trim(($meta['description'] ?? '').' '.__('(dated :date, in a month that is closed)', ['date' => format_date($meta['transaction_date'])]));
+        }
+
         return PaymentAccountTransaction::create([
             'payment_account_id' => $account->id,
             'transaction_type'   => $type,
             'amount'             => $amount,
-            'transaction_date'   => $meta['transaction_date'] ?? now()->toDateString(),
+            'transaction_date'   => $date,
             'title'              => $meta['title'] ?? null,
             'description'        => $meta['description'] ?? null,
             'reference_type'     => $meta['reference_type'] ?? null,

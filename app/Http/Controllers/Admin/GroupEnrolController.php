@@ -224,7 +224,15 @@ class GroupEnrolController extends Controller implements HasMiddleware
                     continue;
                 }
 
-                $name = \App\Models\Student::find($studentId)?->full_name ?? '#'.$studentId;
+                $student = \App\Models\Student::find($studentId);
+                $name = $student?->full_name ?? '#'.$studentId;
+
+                // Left since this page was opened: coming back is a decision
+                // of its own, with their fees looked at (round 4, P3).
+                if ($student?->hasLeft()) {
+                    $notMoved[] = __(':name (has left the school: open their page and choose ":button")', ['name' => $name, 'button' => __('Bring back into a class')]);
+                    continue;
+                }
 
                 // Already enrolled for this very term in another class: one
                 // enrolment per pupil, year and term (the unique key). Said in

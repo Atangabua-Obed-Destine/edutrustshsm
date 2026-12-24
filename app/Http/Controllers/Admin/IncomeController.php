@@ -98,6 +98,7 @@ class IncomeController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $data = $this->validateIncome($request);
+        \App\Support\ClosedMonth::refuseNew($data['date']);
         unset($data['attach']);
 
         // One way to record an income: bank interest from a bank

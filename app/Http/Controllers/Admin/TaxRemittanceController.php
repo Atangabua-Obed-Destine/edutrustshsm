@@ -69,6 +69,7 @@ class TaxRemittanceController extends Controller implements HasMiddleware
             'reference' => ['nullable', 'string', 'max:191'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
+        \App\Support\ClosedMonth::refuseNew($validated['payment_date']);
 
         try {
             $remittance = $this->remittances->record($validated + [

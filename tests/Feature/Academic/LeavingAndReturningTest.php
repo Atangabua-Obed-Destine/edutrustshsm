@@ -20,7 +20,9 @@ use App\Models\Term;
 use App\Models\TermResult;
 use App\Models\User;
 use App\Services\ConfigurationHealthService;
+use App\Services\FeeAdjustment;
 use App\Services\PaymentRecorder;
+use App\Services\PaymentReversalService;
 use App\Services\PromotionEligibilityService;
 use App\Services\StudentCreditService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -427,5 +429,118 @@ class LeavingAndReturningTest extends TestCase
         foreach (['parent.dashboard', 'parent.payments.index', 'parent.notices.index'] as $page) {
             $this->actingAs($pat, 'guardians')->get(route($page))->assertRedirect(route('parent.login'))->assertSessionHasErrors('email');
         }
+    }
+
+
+    // ── What the review of the first version found (24 Dec) ─────────────
+
+    public function test_next_years_fee_comes_back_with_the_pupil_even_when_a_receipt_on_it_was_reversed(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->promote($ann);
+        app(PaymentReversalService::class)->reverse($this->pay($ann, 20000, $this->fee($ann, $this->next)), 'Typed on the wrong pupil');
+
+        $this->leaves($ann)->assertSessionHas('success', fn ($m) => str_contains($m, 'Tuition 2026/2027: 140 000'));
+        $this->assertEquals(0, (float) $this->fee($ann, $this->next)->balance, 'the receipt keeps the row, at nothing');
+
+        $this->comesBack($ann, $this->f2);
+        $this->assertEquals(140000, (float) $this->fee($ann, $this->next)->balance);
+    }
+
+    public function test_a_pupil_who_comes_back_into_another_class_of_next_year_owes_its_price(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->promote($ann);
+        app(PaymentReversalService::class)->reverse($this->pay($ann, 20000, $this->fee($ann, $this->next)), 'Typed on the wrong pupil');
+        $this->leaves($ann);
+
+        $this->comesBack($ann, $this->f1)->assertRedirect(route('admin.students.show', $ann));
+        $this->assertEquals(130000, (float) $this->fee($ann, $this->next)->balance);
+        $this->assertNull($this->row($ann, $this->next)->bill_review, 'nothing was owed, so there is nothing to decide');
+    }
+
+    public function test_credit_used_on_next_year_is_credit_again(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->pay($ann, 240000);
+        $exam = FeeCategory::create(['branch_id' => $this->branch->id, 'name' => 'Exam', 'code' => 'EXA', 'is_active' => true]);
+        StudentFee::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $this->row($ann)->id, 'fee_category_id' => $exam->id, 'original_amount' => 30000, 'discount_amount' => 0, 'waiver_amount' => 0, 'net_amount' => 30000, 'paid_amount' => 0, 'balance' => 30000, 'status' => 'unpaid']);
+        $this->promote($ann);
+        app(StudentCreditService::class)->apply($this->row($ann));
+        $this->assertEquals([0, 110000], [StudentCredit::availableFor($this->row($ann)->id), (float) $this->fee($ann, $this->next)->paid_amount]);
+
+        $this->leaves($ann)->assertSessionMissing('warning');
+
+        $this->assertEquals(0, (float) ($this->fee($ann, $this->next)?->net_amount ?? 0));
+        $this->assertEquals(110000, StudentCredit::availableFor($this->row($ann)->id), 'what next year had taken is the family\'s again');
+        $this->assertEquals(0, (float) StudentFee::where('fee_category_id', $exam->id)->sole()->balance, 'the rest of that receipt stands');
+        $this->assertEquals(30000, (float) Payment::where('payment_method', 'student_credit')->where('verification_status', 'verified')->sum('amount'));
+        $this->assertEquals(240000, (float) Payment::where('payment_method', 'cash')->sum('amount'));
+    }
+
+    public function test_money_that_came_from_credit_can_go_back_to_it_by_hand(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->pay($ann, 130000);
+        $this->promote($ann);
+        app(StudentCreditService::class)->apply($this->row($ann));
+        $fee = $this->fee($ann, $this->next);
+
+        app(FeeAdjustment::class)->move($fee, null, 20000, 'Keep it for the uniform');
+
+        $this->assertEquals(10000, (float) $fee->fresh()->paid_amount);
+        $this->assertEquals(20000, StudentCredit::availableFor($this->row($ann)->id));
+    }
+
+    public function test_a_pupil_who_has_left_is_not_enrolled_from_an_old_page(): void
+    {
+        $ann = $this->pupil('Ann', upTo: 2);
+        $this->leaves($ann, on: '2026-04-01');
+
+        $this->post(route('admin.group-enrol.enrol'), ['student_ids' => [$ann->id], 'target_session_id' => $this->year->id, 'target_form_id' => $this->f1->form_id, 'target_section_id' => $this->f1->id, 'target_term_id' => $this->terms[3]->id])
+            ->assertSessionMissing('success')->assertSessionHas('warning', fn ($m) => str_contains($m, 'Ann Pupil') && str_contains($m, __('Bring back into a class')));
+
+        $this->assertSame(2, StudentEnrollment::where('student_id', $ann->id)->count());
+        $this->assertSame('withdrawn', $this->row($ann)->status);
+    }
+
+    public function test_the_form_does_not_guess_why_a_pupil_leaves(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->get(route('admin.students.exit', $ann))->assertSuccessful()
+            ->assertSee(__('Choose why'))->assertDontSee("type: 'graduated'", false)
+            // Form 1 is not where anybody graduates.
+            ->assertSee(__(':class is not the last class of its level. Someone who leaves from it has usually been withdrawn or transferred.', ['class' => 'Form 1A']));
+        $this->post(route('admin.students.exit.store', $ann), ['type' => '', 'left_on' => '2026-08-10'])->assertSessionHasErrors('type');
+
+        $ben = $this->pupil('Ben');
+        $this->row($ben)->update(['class_section_id' => $this->f2->id]);
+        $this->get(route('admin.students.exit', $ben))->assertDontSee('data-not-last-class', false);
+    }
+
+    public function test_the_form_says_what_will_be_owed_after(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->promote($ann);
+        $this->pay($ann, 30000, $this->fee($ann, $this->next));
+
+        // 100 000 of this year; the 30 000 paid early on next year goes to it.
+        $this->get(route('admin.students.exit', $ann))->assertViewHas('ahead', fn ($places) => $places->sole()['owes_after'] === 70000.0 && $places->sole()['credit_after'] === 0.0)
+            ->assertSee(format_amount(70000));
+        $this->leaves($ann);
+        $this->assertEquals(70000, (float) $this->fee($ann)->balance);
+        $this->assertEquals(0, StudentCredit::availableFor($this->row($ann)->id));
+    }
+
+    public function test_the_form_says_how_a_year_that_has_begun_comes_off(): void
+    {
+        $ann = $this->pupil('Ann');
+        $this->promote($ann);
+        $this->travelTo('2026-09-20 09:00:00');
+
+        $this->get(route('admin.students.exit', $ann))->assertSee('data-year-begun', false)
+            ->assertSee(__('The fees of :year stay owed, because it began on :date. If they never came to class that year, put their real last day, before that date: the fees then come off.', ['year' => '2026/2027', 'date' => '01/09/2026']));
+        $this->leaves($ann, on: '2026-08-25');
+        $this->assertNull($this->fee($ann, $this->next));
     }
 }

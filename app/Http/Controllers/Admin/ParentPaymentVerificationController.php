@@ -142,20 +142,24 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
                     throw new AlreadyReviewed();
                 }
 
+                // Sent in for a month that has been closed since: the money is
+                // recorded today, and the date on the proof stays in words.
+                $closed = \App\Support\ClosedMonth::of($locked->payment_date);
                 $payment = $recorder->record([
                     'branch_id'             => $locked->branch_id,
                     'student_enrollment_id' => $locked->student_enrollment_id,
                     'target_fee_id'         => $locked->student_fee_id,
                     'amount'                => $locked->amount,
                     'payment_method'        => $locked->payment_method,
-                    'payment_date'          => $locked->payment_date,
+                    'payment_date'          => $closed ? now()->toDateString() : $locked->payment_date,
                     'payer_name'            => $locked->guardian->display_name,
                     'payer_phone'           => $locked->guardian->primary_phone,
                     'bank_name'             => $locked->bank_name,
                     'transaction_ref'       => $locked->transaction_ref,
                     'proof_document'        => $locked->receipt_path,
                     'received_by'           => auth()->id(),
-                    'notes'                 => __('Approved from parent portal submission #:id', ['id' => $locked->id]),
+                    'notes'                 => __('Approved from parent portal submission #:id', ['id' => $locked->id])
+                        .($closed ? '. '.__('Paid on :date; :month is closed.', ['date' => format_date($locked->payment_date), 'month' => $closed]) : ''),
                     'payment_account_id'    => $accountId,
                     'accept_credit'         => $acceptCredit,
                 ]);

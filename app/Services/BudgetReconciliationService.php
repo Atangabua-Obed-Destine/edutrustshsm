@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\Payroll;
 use App\Services\Accounting\FeeAccrual;
 use App\Services\Accounting\FinancialStatements;
+use App\Support\FeeReceipts;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -326,9 +327,8 @@ class BudgetReconciliationService
             ->leftJoin('student_enrollments as se', 'se.id', '=', 'sf.student_enrollment_id')
             ->leftJoin('class_sections as cs', 'cs.id', '=', 'se.class_section_id')
             ->leftJoin('forms as f', 'f.id', '=', 'cs.form_id')
-            ->where('p.verification_status', 'verified')
-            ->whereDate('p.payment_date', '>=', $from)->whereDate('p.payment_date', '<=', $to)
-            ->selectRaw('pa.id, pa.amount, p.payment_method, p.receipt_number, m.budget_line_id as mapped_line, fc.is_tuition, f.level')
+            ->joinSub(FeeReceipts::moved($from, $to, cashOnly: false), 'moved', 'moved.id', '=', 'p.id')
+            ->selectRaw('pa.id, pa.amount * moved.sign as amount, p.payment_method, p.receipt_number, m.budget_line_id as mapped_line, fc.is_tuition, f.level')
             ->get();
         foreach ($allocations as $a) {
             $cash = ! in_array($a->payment_method, Payment::NON_CASH_METHODS, true);

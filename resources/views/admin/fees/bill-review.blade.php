@@ -42,7 +42,7 @@
         <span class="text-gray-500">{{ __('The old price counts for the terms before it, each term as an equal part of the year.') }}</span>
     </form>
 
-    <form method="POST" action="{{ route('admin.bill-review.update', $place) }}" class="space-y-5">
+    <form method="POST" action="{{ route('admin.bill-review.update', $place) }}" class="space-y-5" id="billForm" data-before="{{ $bill['before'] }}" data-owes="{{ $bill['owes'] }}">
         @csrf
         @method('PUT')
         <input type="hidden" name="from_term" value="{{ $fromTerm }}">
@@ -68,7 +68,7 @@
                             @foreach($line['amounts'] as $choice => $amount)
                                 <td class="px-4 py-3">
                                     <label class="inline-flex items-center gap-2 cursor-pointer">
-                                        <input type="radio" name="choice[{{ $id }}]" value="{{ $choice }}" @checked($line['chosen'] === $choice) @disabled($line['blocked'] && $choice !== 'keep') required>
+                                        <input type="radio" name="choice[{{ $id }}]" value="{{ $choice }}" data-change="{{ $line['net'][$choice] - $line['net']['keep'] }}" @checked($line['chosen'] === $choice) @disabled($line['blocked'] && $choice !== 'keep') required>
                                         <span class="font-mono">{{ $amount > 0 ? format_amount($amount) : ($line['fee'] && $choice !== 'keep' ? __('taken off') : __('not billed')) }}</span>
                                     </label>
                                 </td>
@@ -80,7 +80,23 @@
                 </tbody>
             </table>
         </div>
-        <p class="text-xs text-gray-500">{{ __('Prices are for the year, before discounts. A percentage discount is worked out again on the new price. Fees given to this pupil alone are not listed and do not change.') }}</p>
+
+        <div class="grid md:grid-cols-3 gap-4" aria-live="polite">
+            <div class="bg-white rounded-xl border border-gray-200 p-4">
+                <p class="text-xs text-gray-500">{{ __('The bill of the year now') }}</p>
+                <p class="text-lg font-bold text-gray-800 font-mono">{{ format_amount($bill['before']) }}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-gray-200 p-4">
+                <p class="text-xs text-gray-500">{{ __('The bill after this') }}</p>
+                <p class="text-lg font-bold text-gray-800 font-mono" data-bill-after>{{ format_amount($bill['before'] + $change) }}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-gray-200 p-4">
+                <p class="text-xs text-gray-500">{{ __('Left to pay after this') }}</p>
+                <p class="text-lg font-bold text-gray-800 font-mono" data-bill-owes>{{ format_amount(max(0, $bill['owes'] + $change)) }}</p>
+                <p class="text-xs text-gray-500" data-bill-credit @if($bill['owes'] + $change >= 0) hidden @endif>{{ __('and kept as the pupil\'s credit:') }} <span>{{ format_amount(max(0, -$bill['owes'] - $change)) }}</span></p>
+            </div>
+        </div>
+        <p class="text-xs text-gray-500">{{ __('The three figures above are after discounts.') }} {{ __('Prices are for the year, before discounts. A percentage discount is worked out again on the new price. Fees given to this pupil alone are not listed and do not change.') }}</p>
 
         <div class="bg-white rounded-xl border border-gray-200 p-5">
             <label for="reason" class="block text-sm font-medium text-gray-700 mb-1">{{ __('Reason') }} *</label>
@@ -91,4 +107,22 @@
         </div>
     </form>
 </div>
+@push('scripts')
+<script>
+// The bill and what is left to pay, as the lines are answered.
+(() => {
+    const form = document.getElementById('billForm');
+    const figure = (n) => String(Math.round(Math.max(0, n))).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+    form.addEventListener('change', () => {
+        const change = [...form.querySelectorAll('input[type=radio]:checked')].reduce((sum, r) => sum + Number(r.dataset.change || 0), 0);
+        const owes = Number(form.dataset.owes) + change;
+        form.querySelector('[data-bill-after]').textContent = figure(Number(form.dataset.before) + change);
+        form.querySelector('[data-bill-owes]').textContent = figure(owes);
+        const credit = form.querySelector('[data-bill-credit]');
+        credit.hidden = owes >= 0;
+        credit.querySelector('span').textContent = figure(-owes);
+    });
+})();
+</script>
+@endpush
 @endsection
