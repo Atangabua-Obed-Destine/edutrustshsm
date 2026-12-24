@@ -265,4 +265,55 @@ class AdmissionDeskTest extends TestCase
         $this->save($bih, ['father_name' => 'Peter'])->assertSessionHas('success', fn ($m) => ! str_contains($m, 'Che'));
         $this->save($bih, ['father_name' => 'Paul'])->assertSessionHas('success', fn ($m) => str_contains($m, 'Che NGWA'));
     }
+
+    // ── the second reading of round 4: s3, s5, s8 ─────────────────────────
+
+    public function test_nobody_is_registered_into_no_class(): void
+    {
+        $sent = [
+            'batch_id' => $this->batch->id, 'admission_date' => '2027-02-10', 'form_id' => $this->class->form_id, 'class_section_id' => $this->class->id, 'term_id' => $this->second->id, 'residence_type' => 'day',
+            'first_name' => 'Eno', 'last_name' => 'TABI', 'date_of_birth' => '2014-03-01', 'gender' => 'male', 'emergency_contact_name' => 'Guardian', 'emergency_contact_phone' => '670000000',
+        ];
+        $this->year->update(['is_current' => false, 'status' => 'past']);
+
+        $this->get(route('admin.students.create'))->assertRedirect(route('admin.students.index'))->assertSessionHas('error', fn ($said) => str_contains($said, 'No school year is open'));
+        $this->from(route('admin.students.create'))->post(route('admin.students.store'), $sent)->assertSessionHas('error', fn ($said) => str_contains($said, 'No school year is open'))->assertSessionHasInput('first_name', 'Eno');
+        $this->assertSame(0, Student::count());
+    }
+
+    public function test_a_list_with_nobody_in_it_says_what_that_means(): void
+    {
+        $list = fn (array $ask) => $this->get(route('admin.students.index', $ask))->assertOk();
+        $list([])->assertSee('Begin by admitting a new student.');
+        $this->seat($this->pupil('TS260001', ['birth_certificate' => 'b.pdf', 'primary_certificate' => 'p.pdf']), $this->class);
+
+        $list(['owes' => 'birth_certificate'])->assertSee('Nobody still has to bring this.')->assertDontSee('Begin by admitting');
+        $list(['search' => 'Zeno'])->assertSee('No pupil fits all of this.')->assertDontSee('Begin by admitting');
+    }
+
+    public function test_a_paper_on_the_wrong_pupil_can_be_taken_off(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        Storage::disk('local')->put('students/documents/ann.pdf', 'x');
+        Storage::disk('local')->put('students/documents/shared.pdf', 'x');
+        Storage::disk('public')->put('students/photos/bih.jpg', 'x');
+        $bih = $this->pupil('TS260001', ['birth_certificate' => 'students/documents/ann.pdf', 'primary_certificate' => 'students/documents/shared.pdf', 'photo' => 'students/photos/bih.jpg']);
+        // The application Bih came from shows the same file.
+        $this->application(['primary_certificate' => 'students/documents/shared.pdf']);
+        $this->get(route('admin.students.edit', $bih))->assertOk()->assertSee('name="take_off[]" value="birth_certificate"', false)->assertDontSee('name="take_off[]" value="medical_certificate"', false);
+
+        $this->save($bih, ['take_off' => ['birth_certificate', 'primary_certificate']])->assertSessionHasNoErrors();
+        $this->assertSame([null, null, 'students/photos/bih.jpg'], array_values($bih->fresh()->only(['birth_certificate', 'primary_certificate', 'photo'])));
+        Storage::disk('local')->assertMissing('students/documents/ann.pdf');
+        Storage::disk('local')->assertExists('students/documents/shared.pdf');
+        Storage::disk('public')->assertExists('students/photos/bih.jpg');
+
+        // A box of another name takes nothing off.
+        $this->save($bih, ['take_off' => ['first_name']])->assertSessionHasErrors('take_off.0');
+        // A file chosen for the same box takes its place.
+        $this->save($bih, ['take_off' => ['photo'], 'photo_file' => \Illuminate\Http\UploadedFile::fake()->image('new.jpg')])->assertSessionHasNoErrors();
+        $this->assertNotNull($bih->fresh()->photo);
+        $this->assertNotSame('students/photos/bih.jpg', $bih->fresh()->photo);
+    }
 }

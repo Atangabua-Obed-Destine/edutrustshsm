@@ -84,9 +84,12 @@ class BackupController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', __('This backup can be put back: :rows rows in :tables tables, as many as were saved.', [
-            'rows' => number_format($back['rows'], 0, '.', ' '), 'tables' => $back['tables'],
-        ]));
+        $counted = ['rows' => number_format($back['rows'], 0, '.', ' '), 'tables' => $back['tables']];
+        if ($back['differs']) {
+            return back()->with('success', __('This backup can be put back: :rows rows in :tables tables.', $counted).' '.implode(' ', $back['differs']).' '.__('It can happen when people are at work while it is made. Try a newer one.'));
+        }
+
+        return back()->with('success', __('This backup can be put back: :rows rows in :tables tables, as many as were saved.', $counted));
     }
 
     /** The clock was wrong when it was made: out of the list, not off the disk. */

@@ -19,7 +19,7 @@
     {{-- Filters, sorting and paging redraw only this part (data-list-region). --}}
     <div class="space-y-4" data-list-region="students">
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-3">
-        <form method="GET" action="{{ route('admin.students.index') }}" class="flex flex-col sm:flex-row gap-2" data-auto-submit>
+        <form method="GET" action="{{ route('admin.students.index') }}" class="flex flex-col sm:flex-row flex-wrap gap-2" data-auto-submit>
             @if(request('sort'))<input type="hidden" name="sort" value="{{ request('sort') }}"><input type="hidden" name="dir" value="{{ request('dir') }}">@endif
             <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Search by name or ID...') }}"
                    class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm">
@@ -113,8 +113,14 @@
                     <tr>
                         <td colspan="{{ request()->filled('owes') ? 8 : 7 }}" class="px-4 py-12 text-center text-gray-400">
                             <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/></svg>
+                            @if(request()->filled('owes') && ! request()->anyFilled(['search', 'status', 'class_section_id']))
+                            <p class="font-medium">{{ __('Nobody still has to bring this.') }}</p>
+                            @elseif(request()->anyFilled(['search', 'status', 'class_section_id', 'owes']))
+                            <p class="font-medium">{{ __('No pupil fits all of this. Change a box above, or press Clear.') }}</p>
+                            @else
                             <p class="font-medium">{{ __('No students found') }}</p>
                             <p class="text-sm mt-1">{{ __('Begin by admitting a new student.') }}</p>
+                            @endif
                         </td>
                     </tr>
                     @endforelse

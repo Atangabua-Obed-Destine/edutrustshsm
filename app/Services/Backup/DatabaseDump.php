@@ -77,6 +77,33 @@ class DatabaseDump
         $this->load($file, $this->connection()['database']);
     }
 
+    /**
+     * Files of tables that MySQL no longer knows, as a crash leaves them. It
+     * will not make a table while such a file is there.
+     *
+     * @param  list<string>  $tables  the tables about to be made
+     * @return list<string> their addresses, where MySQL runs on this computer
+     */
+    public function leftovers(array $tables): array
+    {
+        return array_values(array_filter(array_map($this->fileOf(...), array_diff($tables, $this->tables())), 'is_file'));
+    }
+
+    /** What to do about them. */
+    public static function moveAway(array $files): string
+    {
+        return __('MySQL still has a file of a table it no longer knows, and cannot make that table again while the file is there: :files. Stop MySQL, move the file to another folder (do not delete it), start MySQL, and put the backup back again.', ['files' => implode(', ', $files)]);
+    }
+
+    /** Where MySQL keeps a table: names with other characters are written in code. */
+    private function fileOf(string $table): string
+    {
+        $written = fn (string $name) => preg_replace_callback('/[^\w$]/u', fn ($c) => sprintf('@%04x', mb_ord($c[0])), $name);
+
+        return rtrim((string) DB::selectOne('SELECT @@datadir AS folder')->folder, '/\\').DIRECTORY_SEPARATOR
+            .$written((string) $this->connection()['database']).DIRECTORY_SEPARATOR.$written($table).'.ibd';
+    }
+
     /** Read $file into $database. */
     public function load(string $file, string $database): void
     {
@@ -84,6 +111,10 @@ class DatabaseDump
         $sql = fopen($file, 'rb');
         try {
             $this->run($db, $this->tool('mysql', 'mariadb'), ['--default-character-set=utf8mb4', $database], $sql);
+        } catch (BackupFailed $e) {
+            // "Tablespace for table '`edutrust`.`marks`' exists."
+            throw preg_match('/ERROR 1813\b.*?`([^`]+)`\W*exists/s', $e->getMessage(), $m)
+                ? new BackupFailed(self::moveAway([$this->fileOf($m[1])]), 0, $e) : $e;
         } finally {
             is_resource($sql) && fclose($sql);
         }

@@ -36,7 +36,7 @@ class BackupSchool extends Command
             if ($this->option('test') || ($this->option('if-due') && $backup->tryDue())) {
                 try {
                     $back = $backup->tryOut($backup->last());
-                    $this->info("Read back: {$back['tables']} tables, {$back['rows']} rows, as many as were saved.");
+                    $this->info("Read back: {$back['tables']} tables, {$back['rows']} rows".($back['differs'] ? '. '.implode(' ', $back['differs']) : ', as many as were saved.'));
                 } catch (CannotTry $e) {
                     $this->warn($e->getMessage());
                 }

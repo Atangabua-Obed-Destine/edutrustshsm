@@ -189,13 +189,48 @@ class BackupTest extends TestCase
         $name = $this->backups()->last()['name'];
         $this->assertTrue($this->backups()->remembered()['tested']['ok']);
 
+        // The file is whole: a row that came and went while it was made is
+        // told, and does not make the backup a bad one (C3).
         $this->dump->back = ['payments' => 6] + $this->dump->rows;
-        $this->post(route('admin.backups.test', $name))->assertSessionHas('error');
-        $this->assertSame('error', $this->backups()->verdict()['level']);
+        $this->post(route('admin.backups.test', $name))->assertSessionHas('success', fn ($said) => str_contains($said, 'payments'));
+        $this->assertSame('warn', $this->backups()->verdict()['level']);
+        $this->assertStringContainsString('payments', $this->backups()->verdict()['message']);
+        $this->get(route('admin.backups.index'))->assertSee('with other figures');
 
-        // Somebody took a payment while the backup was made: no fault.
         $this->dump->back = null;
-        $this->post(route('admin.backups.test', $name))->assertSessionHas('success');
+        $this->post(route('admin.backups.test', $name))->assertSessionHas('success', fn ($said) => str_contains($said, 'as many as were saved'));
+        $this->assertStringNotContainsString('payments', $this->backups()->verdict()['message']);
+    }
+
+    public function test_sign_ins_and_remembered_figures_are_not_compared(): void
+    {
+        $this->dump->rows += ['sessions' => 4, 'cache' => 30, 'cache_locks' => 1, 'jobs' => 2];
+        $this->artisan('edutrust:backup')->assertSuccessful();
+
+        $this->dump->back = ['sessions' => 9, 'cache' => 0, 'cache_locks' => 0, 'jobs' => 0] + $this->dump->rows;
+        $this->post(route('admin.backups.test', $this->backups()->last()['name']))->assertSessionHas('success', fn ($said) => str_contains($said, 'as many as were saved'));
+    }
+
+    public function test_no_page_looks_for_the_second_folder(): void
+    {
+        $usb = $this->root.DIRECTORY_SEPARATOR.'usb';
+        $this->backups()->choose($usb, 16);
+        $this->artisan('edutrust:backup')->assertSuccessful();
+        $this->assertSame(1, $this->backups()->room()['copy']['count']);
+
+        // The computer it is on goes off: the page says what the last copy
+        // found there, without the twenty seconds Windows takes to look.
+        rename($usb, $usb.'-away');
+        $this->assertSame(1, $this->backups()->room()['copy']['count']);
+        $this->get(route('admin.backups.index'))->assertOk()->assertSee('Second folder:');
+        // The daily run is what goes and looks.
+        $this->assertNotNull($this->backups()->copy());
+        $this->assertArrayNotHasKey('copy', $this->backups()->room());
+        // Another folder starts without the figures of the first.
+        rename($usb.'-away', $usb);
+        $this->assertNull($this->backups()->copy());
+        $this->backups()->choose($this->root.DIRECTORY_SEPARATOR.'other', 16);
+        $this->assertArrayNotHasKey('copy', $this->backups()->room());
     }
 
     public function test_configuration_health_tells_how_old_the_last_backup_is(): void

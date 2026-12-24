@@ -231,9 +231,17 @@ class RestoreTest extends TestCase
     public function test_it_is_read_into_a_second_database_first(): void
     {
         $made = $this->backUp();
-        $this->dump->back = ['students' => 2] + $this->dump->rows;
-        $this->restore($made['path'])->expectsOutputToContain('students')->assertFailed()->run();
+        $was = $this->dump->rows;
+        $this->dump->back = ['students' => 2] + $was;
+        // The file is whole, so somebody may decide; not without being told.
+        $this->restore($made['path'])->expectsOutputToContain('students')
+            ->expectsQuestion('Type replace to go on all the same', 'no')
+            ->expectsOutputToContain('Nothing was changed.')->assertFailed()->run();
         $this->assertSame([], $this->dump->replaced);
+        $this->restore($made['path'])->expectsQuestion('Type replace to go on all the same', 'replace')->assertSuccessful()->run();
+        $this->assertCount(1, $this->dump->replaced);
+        $this->dump->replaced = [];
+        [$this->dump->rows, $this->dump->back] = [$was, null];
 
         // Where a second database is not allowed, the file itself is what is checked.
         $this->dump->mayTry = false;
@@ -318,12 +326,46 @@ class RestoreTest extends TestCase
         $this->travel(1)->days();
 
         unset($this->dump->rows['students']);
+        // What to do about it is said with what it would cost.
         $this->artisan('edutrust:backup')->expectsOutputToContain('students')->assertFailed()->run();
+        $said = $this->backups()->remembered()['error'];
+        $this->assertStringContainsString('of 05/10/2026 08:00; putting it back loses everything recorded after that', $said);
         $this->assertCount(1, $this->backups()->all());
 
         // An update may take a table away.
         $this->dump->rows['migrations'] = $all['migrations'] + 1;
         $this->artisan('edutrust:backup')->assertSuccessful()->run();
+    }
+
+    public function test_a_table_somebody_made_by_hand_may_come_and_go(): void
+    {
+        $all = $this->dump->rows;
+        $this->dump->rows['students_copy'] = 3;
+        $this->backUp();
+        $this->travel(1)->days();
+
+        $this->dump->rows = $all;
+        $this->artisan('edutrust:backup')->assertSuccessful()->run();
+        $this->assertCount(2, $this->backups()->all());
+    }
+
+    public function test_the_tables_of_edutrust_are_known_from_its_updates(): void
+    {
+        $there = collect(\Illuminate\Support\Facades\Schema::getTables())->pluck('name')->reject(fn ($t) => str_starts_with($t, 'sqlite_'));
+        $this->assertSame([], $there->diff(SchoolBackup::ownTables())->values()->all());
+    }
+
+    public function test_a_file_a_crash_left_in_the_way_is_named_before_anything_is_removed(): void
+    {
+        $made = $this->backUp();
+        $this->dump->left = ['C:\\xampp\\mysql\\data\\edutrust\\marks.ibd'];
+
+        $this->restore($made['path'])->expectsOutputToContain('edutrust\\marks.ibd')->assertFailed()->run();
+        $this->assertSame([], $this->dump->replaced);
+        $this->assertFalse($this->app->isDownForMaintenance());
+
+        $this->dump->left = [];
+        $this->restore($made['path'])->assertSuccessful()->run();
     }
 
     // ------------------------------------------------------ B5, B6: afterwards

@@ -273,6 +273,35 @@ class FeeReminderTest extends TestCase
         $this->assertNotNull($other->fresh()->last_reminded_at);
     }
 
+    public function test_with_the_internet_down_it_does_not_wait_for_every_family(): void
+    {
+        foreach (range(1, 6) as $n) {
+            $this->fee($this->guardian("p{$n}@example.test"), 'MAIN000'.$n, 20000);
+        }
+        $down = new class
+        {
+            public int $tried = 0;
+
+            public function to($address): self
+            {
+                return $this;
+            }
+
+            public function send($mail): void
+            {
+                // One bad address between good ones is no reason to stop.
+                if (++$this->tried !== 2) {
+                    throw new \RuntimeException('Connection timed out');
+                }
+            }
+        };
+        Mail::swap($down);
+
+        $this->artisan('fees:remind')->expectsOutputToContain('the mail server is not answering')->assertFailed();
+        $this->assertSame(5, $down->tried);
+        $this->assertSame(1, StudentFee::whereNotNull('last_reminded_at')->count(), 'the others are chased on the next run');
+    }
+
     public function test_the_health_screen_says_that_e_mail_is_not_set_up(): void
     {
         $about = fn () => collect(app(\App\Services\ConfigurationHealthService::class)->report())->flatten()->filter(fn ($i) => is_string($i) && str_contains($i, 'does not send e-mail'));

@@ -184,7 +184,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
 
     public function destroy(FeeDiscount $feeDiscount)
     {
-        $unplanned = DB::transaction(function () use ($feeDiscount) {
+        [$unplanned, $short] = DB::transaction(function () use ($feeDiscount) {
             $fees = StudentFee::with(['paymentPlan', 'feeCategory'])->where('student_enrollment_id', $feeDiscount->student_enrollment_id)
                 ->when($feeDiscount->apply_to === 'specific_category', fn ($q) => $q->where('fee_category_id', $feeDiscount->fee_category_id))
                 ->get();
@@ -203,13 +203,27 @@ class FeeDiscountController extends Controller implements HasMiddleware
 
             // A discount that covered a fee in full ended its payment plan.
             // Taken away again, the fee is owed and nobody is to pay it by any date.
-            return $covered->filter(fn ($fee) => (float) $fee->balance > 0)
+            $ended = $covered->filter(fn ($fee) => (float) $fee->balance > 0)
                 ->map(fn ($fee) => $fee->feeCategory?->name)->filter()->unique();
+            // One that covered a part took instalments off the plan, and they
+            // do not come back either: the family's days are now for less.
+            $short = $fees->filter(fn ($fee) => $fee->paymentPlan?->status === 'active')->map(function ($fee) {
+                $planned = (float) $fee->paymentPlan->installments()->whereNotIn('status', ['paid', 'cancelled'])->get()->sum(fn ($line) => $line->balance);
+
+                return (float) $fee->balance - $planned > 0.01
+                    ? __(':fee: :owed is owed and the payment plan asks for :planned.', ['fee' => $fee->feeCategory?->name, 'owed' => format_amount($fee->balance), 'planned' => format_amount($planned)]) : null;
+            })->filter()->values();
+
+            return [$ended, $short];
         });
 
         $said = __('Discount removed and fees recalculated.');
         if ($unplanned->isNotEmpty()) {
             $said .= ' '.__('The payment plan for :fees was ended by the discount and does not come back: make a new one if the family still pays in instalments.', ['fees' => $unplanned->join(', ')]);
+        }
+
+        if ($short->isNotEmpty()) {
+            $said .= ' '.$short->join(' ').' '.__('The plan was agreed with the discount: cancel it and make a new one if the family pays the rest in instalments too.');
         }
 
         return redirect()->route('admin.fee-discounts.index')->with('success', $said);

@@ -27,6 +27,14 @@ class FakeDump extends DatabaseDump
 
     public bool $mayTry = true;
 
+    /** Files of tables MySQL no longer knows. */
+    public array $left = [];
+
+    public function leftovers(array $tables): array
+    {
+        return $this->left;
+    }
+
     /** What the school's own database was replaced with, in order. */
     public array $replaced = [];
 
@@ -65,5 +73,6 @@ class FakeDump extends DatabaseDump
         $sql = file_get_contents($file);
         $this->whileReplacing && ($this->whileReplacing)($sql);
         $this->replaced[] = $sql;
+        $this->rows = $this->back ?? $this->rows;
     }
 }

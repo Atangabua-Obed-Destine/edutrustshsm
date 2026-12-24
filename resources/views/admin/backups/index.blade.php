@@ -108,7 +108,11 @@
                                 <span class="block text-xs text-red-600">{{ __('This date is still to come') }}</span>
                             @endif
                             @if (($known['tested']['name'] ?? null) === $b['name'] && $known['tested']['ok'] !== null)
-                                <span class="block text-xs {{ $known['tested']['ok'] ? 'text-emerald-700' : 'text-red-600' }}">{{ $known['tested']['ok'] ? __('Read back in full') : __('Could not be read back') }}</span>
+                                @if ($known['tested']['ok'])
+                                <span class="block text-xs {{ empty($known['tested']['differs']) ? 'text-emerald-700' : 'text-amber-700' }}">{{ empty($known['tested']['differs']) ? __('Read back in full') : __('Read back, with other figures than were counted') }}</span>
+                                @else
+                                <span class="block text-xs text-red-600">{{ __('Could not be read back') }}</span>
+                                @endif
                             @endif
                         </td>
                         <td class="px-5 py-3 text-right whitespace-nowrap text-gray-600">{{ \Illuminate\Support\Number::fileSize($b['size'], 1) }}</td>

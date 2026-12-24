@@ -37,6 +37,9 @@ class RestoreSchool extends Command
     /** The database was emptied and is not whole again yet. */
     private bool $half = false;
 
+    /** Whether a person is there to answer. */
+    private ?bool $keyboard = null;
+
     public function __construct(private SchoolBackup $backup, private DatabaseDump $database)
     {
         parent::__construct();
@@ -71,7 +74,15 @@ class RestoreSchool extends Command
         $safety = null;
 
         try {
-            $about = $this->read($file, $work);
+            [$about, $trial] = $this->read($file, $work);
+            if ($about === null) {
+                return $this->unchanged();
+            }
+            if ($left = $this->database->leftovers(array_unique([...array_keys($about['rows'] ?? []), ...SchoolBackup::ownTables()]))) {
+                $this->error(DatabaseDump::moveAway($left));
+
+                return $this->unchanged();
+            }
 
             if (($now = $this->holds()) !== null && ! $this->agreed($now)) {
                 return $this->unchanged();
@@ -83,7 +94,7 @@ class RestoreSchool extends Command
             }
 
             $this->line('Putting the backup back...');
-            $this->putBack($about, $work);
+            $this->putBack($trial, $work);
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
             $this->half && $safety && $this->goBack($safety, $work);
@@ -109,7 +120,11 @@ class RestoreSchool extends Command
         return self::SUCCESS;
     }
 
-    /** Read the file through before anything is asked or removed. */
+    /**
+     * Read the file through before anything is asked or removed.
+     *
+     * @return array{0: ?array, 1: ?array<string, int>} what it says about itself, or null when somebody would rather not; and what the trial counted
+     */
     private function read(string $file, string $work): array
     {
         $this->line('Reading the backup through...');
@@ -121,13 +136,25 @@ class RestoreSchool extends Command
 
         try {
             $back = $this->database->tryOut($work.'/database.sql');
-            $this->backup->compare($about, $back);
-            $this->line('Read into a database of its own first: '.array_sum($back).' rows in '.count($back).' tables, as many as were saved.');
         } catch (CannotTry $e) {
             $this->warn($e->getMessage().' The file itself is whole.');
+
+            return [$about, null];
+        }
+        $read = 'Read into a database of its own first: '.array_sum($back).' rows in '.count($back).' tables';
+        if (! $differs = $this->backup->differences($about, $back)) {
+            $this->line($read.', as many as were saved.');
+
+            return [$about, $back];
         }
 
-        return $about;
+        // The file is whole. This is for a person to judge, and no reason to
+        // leave a school without its only backup.
+        $this->line($read.'.');
+        $this->warn('Not all is as it was counted when the backup was made. '.implode(' ', $differs));
+        $this->line('A row or two is what happens when people are at work while a backup is made. Many rows are not: take another backup if there is one.');
+
+        return $this->said('Type replace to go on all the same') === 'replace' ? [$about, $back] : [null, null];
     }
 
     private function agreed(array $now): bool
@@ -164,9 +191,9 @@ class RestoreSchool extends Command
         return $this->said('Type replace to go on without it') === 'replace';
     }
 
-    private function putBack(array $about, string $work): void
+    private function putBack(?array $trial, string $work): void
     {
-        $this->replace($about, $work.'/database.sql');
+        $this->replace($trial, $work.'/database.sql');
 
         foreach (['public' => 'public', 'private' => 'local'] as $folder => $disk) {
             // The database is whole by now: a photo is no reason to go back.
@@ -179,14 +206,15 @@ class RestoreSchool extends Command
         Setting::forget();
     }
 
-    private function replace(array $about, string $sql): void
+    /** @param  array<string, int>|null  $trial  what the trial of the same file counted, where one was made */
+    private function replace(?array $trial, string $sql): void
     {
         $this->half = true;
         // Read after a power cut, when this command cannot say it any more.
         $this->backup->remember(['restore_unfinished' => true]);
 
         $this->database->replaceWith($sql);
-        $this->backup->compare($about, $this->database->rows());
+        $trial === null || $this->backup->sameAsTrial($trial, $this->database->rows());
         // A backup made before an update has to follow it.
         if (Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]) !== 0) {
             throw new BackupFailed('The database could not be brought up to date: '.trim(Artisan::output()));
@@ -202,7 +230,8 @@ class RestoreSchool extends Command
         $this->line('Putting back what was there...');
         try {
             File::cleanDirectory($work);
-            $this->replace($this->backup->unpack($safety['path'], $work), $work.'/database.sql');
+            $this->backup->unpack($safety['path'], $work);
+            $this->replace(null, $work.'/database.sql');
             $this->info('What was there is back.');
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
@@ -247,6 +276,16 @@ class RestoreSchool extends Command
     /** An answer, or null where nobody is at the keyboard. */
     private function said(string $question): ?string
     {
+        // Looked at once: asked again it would lose the lines still to be read.
+        $this->keyboard ??= $this->laravel->runningUnitTests() || stream_isatty(STDIN);
+        if (! $this->keyboard) {
+            // Started by a program, not by a person. On Windows the question
+            // would wait for an answer for ever, with the school closed.
+            $this->line($question.':');
+            $said = fgets(STDIN);
+
+            return $said === false ? null : trim($said);
+        }
         try {
             return $this->ask($question);
         } catch (\Symfony\Component\Console\Exception\MissingInputException) {

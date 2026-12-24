@@ -127,7 +127,10 @@ class StudentController extends Controller implements HasMiddleware
 
     public function create()
     {
-        $currentSession = AcademicSession::current();
+        // Said before five steps are filled in, not after.
+        if (! $currentSession = AcademicSession::current()) {
+            return redirect()->route('admin.students.index')->with('error', __('No school year is open. Set one as current first, or the pupil would be in no class.'));
+        }
         $settings = SchoolSetting::current();
         $batches = Batch::where('is_active', true)->orderBy('name')->get();
         $forms = Form::active()->forCurrentLevel()->ordered()->get();
@@ -267,7 +270,10 @@ class StudentController extends Controller implements HasMiddleware
         }
         $section = \App\Models\ClassSection::find($validated['class_section_id']);
         $year = AcademicSession::current();
-        if ($section && $year && $section->isFullFor($year->id)) {
+        if (! $year) {
+            return back()->withInput($keep)->with('error', __('No school year is open. Set one as current first, or the pupil would be in no class.'));
+        }
+        if ($section && $section->isFullFor($year->id)) {
             return back()->withErrors(['class_section_id' => __(':class is full: :max places this year. Choose another class, or raise its places under Classes.', ['class' => $section->name, 'max' => $section->max_students])])->withInput($keep);
         }
 
@@ -305,7 +311,7 @@ class StudentController extends Controller implements HasMiddleware
             ], $request->input('same_family'), canAsk: true);
 
             // 2. Generate student ID: SchoolCode + BatchShortcode + Sequential(0001)
-            $studentId = Student::nextMatricule(Batch::lockForUpdate()->findOrFail($validated['batch_id']));
+            $studentId = Student::nextMatricule(Batch::findOrFail($validated['batch_id']));
 
             // 3. Create student record
             $student = Student::create([
@@ -352,7 +358,7 @@ class StudentController extends Controller implements HasMiddleware
             }
 
             return $student;
-        });
+        }, attempts: 3);
         } catch (\App\Exceptions\GuardianMatchNeedsAnswer $question) {
             // Nothing was saved: ask, and keep what was typed.
             return back()->withInput($request->except(['photo_file', 'birth_certificate_file', 'primary_certificate_file', 'gce_ol_certificate_file', 'transfer_certificate_file', 'medical_certificate_file']))
@@ -483,6 +489,8 @@ class StudentController extends Controller implements HasMiddleware
             'town' => ['nullable', 'string', 'max:100'],
             'previous_school' => ['nullable', 'string', 'max:200'],
             'previous_class' => ['nullable', 'string', 'max:100'],
+            'take_off' => ['nullable', 'array'],
+            'take_off.*' => ['string', \Illuminate\Validation\Rule::in(array_map(fn ($box) => substr($box, 0, -5), array_keys(self::paperRules())))],
         ] + self::healthRules() + self::paperRules(), [
             'status.in' => $student->hasLeft()
                 ? __('This pupil has left. Use "Bring back into a class" on their page.')
@@ -514,8 +522,12 @@ class StudentController extends Controller implements HasMiddleware
             return back()->withErrors(['date_of_birth' => $dateProblems])->withInput();
         }
 
+        // A paper put on the wrong pupil. A file chosen for the same box takes its place.
+        $off = array_diff($validated['take_off'] ?? [], array_map(fn ($box) => substr($box, 0, -5), array_keys($request->allFiles())));
+        $files = array_filter($student->only($off));
+
         $familyChanged = false;
-        DB::transaction(function () use ($validated, $student, $request, &$familyChanged) {
+        DB::transaction(function () use ($validated, $student, $request, $off, &$familyChanged) {
             // Update student
             $student->update([
                 'first_name' => $validated['first_name'],
@@ -533,7 +545,7 @@ class StudentController extends Controller implements HasMiddleware
             ]
                 // Boxes the page did not have are left as they are on file.
                 + \Illuminate\Support\Arr::only($validated, ['blood_group', 'region_of_origin', 'town', 'previous_school', 'previous_class', ...array_keys(self::healthRules())])
-                + $this->storePapers($request));
+                + array_fill_keys($off, null) + $this->storePapers($request));
 
             // Update guardian
             if ($student->guardian) {
@@ -584,6 +596,13 @@ class StudentController extends Controller implements HasMiddleware
                 }
             }
         });
+
+        foreach ($files as $paper => $path) {
+            // An application the pupil came from shows the same file.
+            $needed = Student::withoutGlobalScopes()->where($paper, $path)->exists()
+                || \App\Models\AdmissionApplication::withoutGlobalScopes()->where($paper, $path)->exists();
+            $needed || \Illuminate\Support\Facades\Storage::disk($paper === 'photo' ? 'public' : 'local')->delete($path);
+        }
 
         $done = __('Pupil updated.');
         // One family record for all its children: say whose it also is.

@@ -23,6 +23,8 @@ class StepFormsTest extends TestCase
         $this->actingAs(\App\Models\User::create(['first_name' => 'Ada', 'last_name' => 'Admin', 'email' => 'admin@example.test',
             'password' => 'password', 'role' => 'super_admin', 'is_active' => true]));
 
+        \App\Models\AcademicSession::create(['branch_id' => \App\Models\Branch::firstOrCreate(['code' => 'MAIN'], ['name' => 'Main', 'is_active' => true])->id, 'name' => '2026/2027', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'status' => 'active', 'is_current' => true]);
+
         $html = $this->get(route('admin.students.create'))->assertOk()->getContent();
 
         $this->assertStringContainsString('function nextTab() { if (currentTab < totalTabs && stepIsValid(currentTab))', $html);

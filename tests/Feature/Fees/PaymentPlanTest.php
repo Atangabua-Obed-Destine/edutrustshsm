@@ -199,8 +199,13 @@ class PaymentPlanTest extends TestCase
         $this->delete(route('admin.fee-discounts.destroy', \App\Models\FeeDiscount::sole()))->assertSessionHas('success', fn ($said) => str_contains($said, 'Tuition') && str_contains($said, 'make a new one'));
         $this->assertSame(120000.0, (float) $this->fee->fresh()->balance);
 
-        // With a plan that went on, there is nothing to say.
+        // One that covered a part shortened the plan, which stays as it is.
         $this->agree(['2026-10-31' => 60000, '2027-01-31' => 60000])->assertSessionHasNoErrors();
+        $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->place->id, 'discount_type' => 'percentage', 'value' => 10, 'reason' => 'scholarship', 'apply_to' => 'all_fees'])->assertSessionHasNoErrors();
+        $this->delete(route('admin.fee-discounts.destroy', \App\Models\FeeDiscount::sole()))->assertSessionHas('success', fn ($said) => str_contains($said, format_amount(120000).' is owed and the payment plan asks for '.format_amount(108000)));
+
+        // With no plan there is nothing to say.
+        PaymentPlan::query()->update(['status' => 'cancelled']);
         $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->place->id, 'discount_type' => 'percentage', 'value' => 10, 'reason' => 'scholarship', 'apply_to' => 'all_fees'])->assertSessionHasNoErrors();
         $this->delete(route('admin.fee-discounts.destroy', \App\Models\FeeDiscount::sole()))->assertSessionHas('success', fn ($said) => ! str_contains($said, 'make a new one'));
     }

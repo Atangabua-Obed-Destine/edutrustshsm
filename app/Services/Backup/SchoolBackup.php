@@ -34,6 +34,12 @@ class SchoolBackup
     /** The most that is removed in one run. */
     private const REMOVED_AT_ONCE = 2;
 
+    /**
+     * Written and emptied by EduTrust itself while people work: sign-ins,
+     * remembered figures, work in the queue. Their rows are never the same twice.
+     */
+    private const PASSING = ['cache', 'cache_locks', 'sessions', 'jobs', 'job_batches'];
+
     /** This run holds the lock already. */
     private bool $holding = false;
 
@@ -276,16 +282,36 @@ class SchoolBackup
     /**
      * A database that lost a table since the last backup is not whole, and
      * saving it day after day would push the good ones out. An update of
-     * EduTrust may take a table away; then the list of updates has grown.
+     * EduTrust may take a table away; then the list of updates has grown. A
+     * table somebody made by hand may come and go.
      */
     private function refuseHalf(array $about, array $rows): void
     {
         $gone = array_diff(array_keys($about['rows'] ?? []), array_keys($rows));
         $updated = ($rows['migrations'] ?? 0) > ($about['rows']['migrations'][1] ?? 0);
 
-        if ($gone !== [] && ! $updated) {
-            throw new BackupFailed(__('The table “:table”, which is in the last backup, is gone from the database, so this backup would not be whole. Put the last backup back.', ['table' => implode('”, “', array_slice($gone, 0, 5))]));
+        if ($gone !== [] && ! $updated && ($gone = array_intersect($gone, self::ownTables())) !== []) {
+            throw new BackupFailed(__('The table “:table” of EduTrust is gone from the database, so no backup was made: it would not be whole. Nobody should work in EduTrust until somebody who knows the database has looked at it. The last backup is of :date; putting it back loses everything recorded after that.', [
+                'table' => implode('”, “', array_slice($gone, 0, 5)),
+                'date' => Carbon::parse($about['made_at'])->format('d/m/Y H:i'),
+            ]));
         }
+    }
+
+    /**
+     * The tables EduTrust makes itself, read from its updates.
+     *
+     * @return list<string>
+     */
+    public static function ownTables(): array
+    {
+        $own = ['migrations'];
+        foreach (glob(database_path('migrations/*.php')) ?: [] as $file) {
+            preg_match_all("/Schema::(?:create\\(|rename\\([^,]+,)\\s*'(\\w+)'/", (string) file_get_contents($file), $made);
+            array_push($own, ...$made[1]);
+        }
+
+        return array_values(array_unique($own));
     }
 
     /**
@@ -360,7 +386,7 @@ class SchoolBackup
             return null;
         }
 
-        $error = null;
+        $error = $room = null;
         if (! is_dir($to)) {
             $error = $this->asService()
                 ? __('The daily run did not find the second folder: :folder. Is the disk plugged in? A drive letter of Google Drive or of another computer is only there for the person signed in to Windows: choose a folder on a disk of this computer.', ['folder' => $to])
@@ -383,8 +409,9 @@ class SchoolBackup
                 $copied[$backup['name']] ??= now()->toIso8601String();
             }
             $this->remember(['copied' => array_intersect_key($copied, $all->keyBy('name')->all())]);
+            $room = $this->roomIn($to);
         }
-        $this->remember(['copy_error' => $error]);
+        $this->remember(['copy_error' => $error, 'copy_room' => $room ? ['folder' => $to] + $room : null]);
 
         return $error;
     }
@@ -491,24 +518,34 @@ class SchoolBackup
 
     /**
      * What the backups take on each disk, and for how many more there is room.
+     * Pages ask this. The second folder may be on a computer that is off, and
+     * Windows looks for it for twenty seconds: what the last copy found there
+     * is kept, and no page goes and looks.
      *
      * @return array<string, array{count: int, size: int, free: float, more: int}>
      */
     public function room(): array
     {
-        $one = max(1, (int) ($this->last()['size'] ?? 0));
-        $room = [];
-        foreach (array_filter(['here' => $this->folder(), 'copy' => $this->copyFolder()]) as $key => $folder) {
-            $free = is_dir($folder) ? @disk_free_space($folder) : false;
-            if ($free === false) {
-                continue;
-            }
-            $spare = $this->onDiskOf($folder, $this->folder()) ? $free - $this->keepFree() : $free;
-            $mine = $this->in($folder);
-            $room[$key] = ['count' => $mine->count(), 'size' => (int) $mine->sum('size'), 'free' => (float) $free, 'more' => (int) max(0, floor($spare / $one))];
-        }
+        $copy = $this->remembered()['copy_room'] ?? null;
 
-        return $room;
+        return array_filter([
+            'here' => $this->roomIn($this->folder()),
+            'copy' => $copy && $copy['folder'] === $this->copyFolder() ? array_diff_key($copy, ['folder' => 1]) : null,
+        ]);
+    }
+
+    /** @return array{count: int, size: int, free: float, more: int}|null */
+    private function roomIn(string $folder): ?array
+    {
+        $free = is_dir($folder) ? @disk_free_space($folder) : false;
+        if ($free === false) {
+            return null;
+        }
+        $one = max(1, (int) ($this->last()['size'] ?? 0));
+        $spare = $this->onDiskOf($folder, $this->folder()) ? $free - $this->keepFree() : $free;
+        $mine = $this->in($folder);
+
+        return ['count' => $mine->count(), 'size' => (int) $mine->sum('size'), 'free' => (float) $free, 'more' => (int) max(0, floor($spare / $one))];
     }
 
     // ------------------------------------------------------------ reading
@@ -564,7 +601,7 @@ class SchoolBackup
      * Read a backup back into a database made for the purpose and compare the
      * number of rows of each table.
      *
-     * @return array{tables: int, rows: int}
+     * @return array{tables: int, rows: int, differs: list<string>}
      *
      * @throws BackupFailed
      */
@@ -586,14 +623,14 @@ class SchoolBackup
                 throw new BackupFailed(__('Part of this backup is damaged: :names', ['names' => implode(', ', array_slice($about['damaged'], 0, 5))]));
             }
             $back = $this->database->tryOut($work.DIRECTORY_SEPARATOR.'database.sql');
-            $this->compare($about, $back);
+            $differs = $this->differences($about, $back);
             // The one on the second disk is the one that will be needed.
             $copy = $this->copyFolder().DIRECTORY_SEPARATOR.$backup['name'];
             if ($backup['copied'] && is_file($copy) && ! $this->same($backup['path'], $copy)) {
                 $this->remember(['copied' => array_diff_key($this->remembered()['copied'], [$backup['name'] => 1])]);
                 $this->copy();
             }
-            $result = ['tables' => count($back), 'rows' => array_sum($back)];
+            $result = ['tables' => count($back), 'rows' => array_sum($back), 'differs' => $differs];
             $this->remember(['tested' => ['name' => $backup['name'], 'at' => now()->toIso8601String(), 'ok' => true, 'said' => null] + $result]);
 
             return $result;
@@ -617,16 +654,36 @@ class SchoolBackup
     }
 
     /**
-     * Compare what came back with what was counted when it was saved.
+     * Where what came back is not what was counted before and after saving.
+     * The file is whole all the same, or it would have been refused already:
+     * a row that came and went between the two counts looks like this too.
+     *
+     * @return list<string>
+     */
+    public function differences(array $about, array $back): array
+    {
+        $said = [];
+        foreach (array_diff_key($about['rows'] ?? [], array_flip(self::PASSING)) as $table => [$before, $after]) {
+            $n = $back[$table] ?? 0;
+            if ($n < min($before, $after) || $n > max($before, $after) || ! isset($back[$table])) {
+                $said[] = __('Of :expected rows in “:table”, :back came back.', ['table' => $table, 'expected' => $after, 'back' => $n]);
+            }
+        }
+
+        return $said;
+    }
+
+    /**
+     * Whether the database now holds what the trial held a moment ago. Nobody
+     * was at work in between.
      *
      * @throws BackupFailed
      */
-    public function compare(array $about, array $back): void
+    public function sameAsTrial(array $trial, array $now): void
     {
-        foreach ($about['rows'] ?? [] as $table => [$before, $after]) {
-            $n = $back[$table] ?? null;
-            if ($n === null || $n < min($before, $after) || $n > max($before, $after)) {
-                throw new BackupFailed(__('Of :expected rows in “:table”, :back came back.', ['table' => $table, 'expected' => $after, 'back' => $n ?? 0]));
+        foreach (array_diff_key($trial, array_flip(self::PASSING)) as $table => $n) {
+            if (($now[$table] ?? null) !== $n) {
+                throw new BackupFailed(__('Of :expected rows in “:table”, :back came back.', ['table' => $table, 'expected' => $n, 'back' => $now[$table] ?? 0]));
             }
         }
     }
@@ -748,6 +805,9 @@ class SchoolBackup
         }
         if (($known['tested']['ok'] ?? null) === false) {
             return $say('error', __('A backup could not be read back'), (string) $known['tested']['said']);
+        }
+        if ($differs = $known['tested']['differs'] ?? []) {
+            return $say('warn', __('A backup that was tried held other figures than were counted'), implode(' ', array_slice($differs, 0, 3)).' '.__('It can happen when people are at work while it is made. Try a newer one.'));
         }
         if ($this->copyFolder() === null) {
             return $say('warn', __('Backups are only on this computer'), __('If its disk breaks or it is stolen, they are lost with it. Choose a second folder: a USB disk, a second disk, or a folder that is sent to the internet.'));

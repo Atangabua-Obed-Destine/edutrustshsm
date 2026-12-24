@@ -171,6 +171,9 @@
                             @endif
                         </label>
                         <input type="file" name="{{ $paper }}_file" id="{{ $paper }}_file" accept="{{ $paper === 'photo' ? 'image/*' : '.pdf,.jpg,.jpeg,.png' }}" class="mt-1 block w-full text-sm text-gray-500">
+                        @if($student->$paper)
+                            <label class="mt-2 flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" name="take_off[]" value="{{ $paper }}" @checked(in_array($paper, (array) old('take_off', [])))> {{ __('It belongs to another pupil: take it off this record') }}</label>
+                        @endif
                         @error($paper.'_file') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
                 @endforeach

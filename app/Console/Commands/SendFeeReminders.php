@@ -74,6 +74,7 @@ class SendFeeReminders extends Command
         $sent = 0;
         $noEmail = 0;
         $failed = 0;
+        $inARow = 0;
         $orphaned = 0;
 
         foreach ($byGuardian as $guardianId => $guardianFees) {
@@ -111,9 +112,16 @@ class SendFeeReminders extends Command
                     // picked up on the next run.
                     \Illuminate\Support\Facades\Log::warning('Fee reminder failed', ['guardian_id' => $guardian->id, 'error' => $e->getMessage()]);
                     $failed++;
+                    // Fifteen seconds a family with the internet down: an hour
+                    // of waiting for a school of three hundred.
+                    if (++$inARow === 3) {
+                        $this->error('Three in a row could not be written to: the mail server is not answering. The rest wait for the next run.');
+                        break;
+                    }
 
                     continue;
                 }
+                $inARow = 0;
 
                 // Stamped only once it has left.
                 StudentFee::whereIn('id', $guardianFees->pluck('id'))
