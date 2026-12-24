@@ -22,11 +22,15 @@ class Permission extends Model
     }
 
     /**
-     * Get all permissions grouped by group_name.
+     * Get all permissions grouped by group_name, for ticking on a role.
+     *
+     * Branches are the super admin's alone, who needs no tick: ticked for
+     * another role they opened nothing and had no link in the menu.
      */
     public static function allGrouped(): array
     {
-        return static::orderBy('group_name')
+        return static::where('name', 'not like', 'branch.%')
+            ->orderBy('group_name')
             ->orderBy('id')
             ->get()
             ->groupBy('group_name')

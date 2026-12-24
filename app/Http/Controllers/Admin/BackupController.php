@@ -26,6 +26,7 @@ class BackupController extends Controller
             'folder' => $this->backup->folder(),
             'copyFolder' => $this->backup->copyFolder(),
             'hour' => $this->backup->hour(),
+            'room' => $this->backup->room(),
             'scheduler' => SchedulerPulse::state(),
             'schedulerSetup' => SchedulerPulse::setup(),
         ]);
@@ -86,6 +87,18 @@ class BackupController extends Controller
         return back()->with('success', __('This backup can be put back: :rows rows in :tables tables, as many as were saved.', [
             'rows' => number_format($back['rows'], 0, '.', ' '), 'tables' => $back['tables'],
         ]));
+    }
+
+    /** The clock was wrong when it was made: out of the list, not off the disk. */
+    public function setAside(string $name)
+    {
+        abort_unless($this->backup->find($name)['future'] ?? false, 404);
+        if (! $this->backup->setAside($name)) {
+            return back()->with('error', __('The file could not be renamed. Is somebody using it?'));
+        }
+        AuditLog::log('backup_set_aside', null, null, null, ['file' => $name]);
+
+        return back()->with('success', __('It is out of the list. The file is still in the folder, as :name.', ['name' => 'misdated_'.$name]));
     }
 
     public function download(string $name)

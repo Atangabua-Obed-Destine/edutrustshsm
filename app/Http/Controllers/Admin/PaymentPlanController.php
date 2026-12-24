@@ -24,7 +24,7 @@ class PaymentPlanController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('payment-plan.view', ['studentFees']),
+            static::can('payment-plan.view', ['studentFees', 'searchStudents']),
             static::can('payment-plan.cancel', ['cancel']),
         ];
     }
@@ -103,18 +103,40 @@ class PaymentPlanController extends Controller implements HasMiddleware
 
     public function create()
     {
-        $students = Student::where('status', 'active')
-            ->orderBy('first_name')
-            ->get(['id', 'student_id', 'first_name', 'last_name', 'other_names']);
-
         // Sent back with an error: the agreement as it was typed.
-        $typed = ($fee = StudentFee::with('enrollment')->find(old('student_fee_id'))) ? [
-            'student' => $fee->enrollment?->student_id,
+        $typed = ($fee = StudentFee::with('enrollment.student')->find(old('student_fee_id'))) ? [
+            'student' => $this->found($fee->enrollment?->student),
             'fee' => $fee->id,
             'lines' => array_values((array) old('installments')),
         ] : null;
 
-        return view('admin.fees.payment-plans.create', compact('students', 'typed'));
+        return view('admin.fees.payment-plans.create', compact('typed'));
+    }
+
+    /** AJAX: pupils by name, matricule or the parent's phone. */
+    public function searchStudents(Request $request)
+    {
+        $asked = trim((string) $request->input('q'));
+        if (mb_strlen($asked) < 2) {
+            return response()->json([]);
+        }
+
+        return response()->json(
+            \App\Support\Search::apply(Student::where('status', 'active'), $asked, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone'])
+                ->with('lastEnrollment.classSection')
+                ->orderBy('first_name')->limit(15)->get()
+                ->map(fn (Student $s) => $this->found($s))
+        );
+    }
+
+    /** @return array{id: int, name: string, about: string}|null */
+    private function found(?Student $student): ?array
+    {
+        return $student ? [
+            'id' => $student->id,
+            'name' => $student->full_name,
+            'about' => collect([$student->student_id, $student->lastEnrollment?->classSection?->name])->filter()->join(' · '),
+        ] : null;
     }
 
     /**

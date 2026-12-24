@@ -174,4 +174,34 @@ class PaymentPlanTest extends TestCase
     {
         $this->get(route('admin.payment-plans.create'))->assertOk()->assertDontSee('late_fee_percentage')->assertDontSee('grace_period_days');
     }
+
+    /** A list of every pupil is no use with eight hundred of them. */
+    public function test_the_pupil_is_searched_for_not_picked_from_a_list_of_all(): void
+    {
+        $this->get(route('admin.payment-plans.create'))->assertOk()->assertDontSee('TS260001');
+
+        $found = fn (string $q) => $this->getJson(route('admin.payment-plans.search-students', ['q' => $q]))->assertOk()->json();
+        $this->assertSame([['id' => $this->place->student_id, 'name' => $this->place->student->full_name, 'about' => 'TS260001 · P3A']], $found('bih'));
+        $this->assertCount(1, $found('TS2600'));
+        $this->assertSame([], $found('b'));
+        $this->assertSame([], $found('nobody'));
+
+        // Sent back with an error: the pupil is still the one chosen.
+        $this->agree(['2026-10-31' => 1, '2027-01-31' => 1])->assertSessionHasErrors('installments');
+        $this->get(route('admin.payment-plans.create'))->assertOk()->assertSee('TS260001');
+    }
+
+    public function test_taking_a_full_discount_away_says_that_the_plan_is_gone(): void
+    {
+        $this->plan();
+        $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->place->id, 'discount_type' => 'percentage', 'value' => 100, 'reason' => 'scholarship', 'apply_to' => 'all_fees'])->assertSessionHasNoErrors();
+
+        $this->delete(route('admin.fee-discounts.destroy', \App\Models\FeeDiscount::sole()))->assertSessionHas('success', fn ($said) => str_contains($said, 'Tuition') && str_contains($said, 'make a new one'));
+        $this->assertSame(120000.0, (float) $this->fee->fresh()->balance);
+
+        // With a plan that went on, there is nothing to say.
+        $this->agree(['2026-10-31' => 60000, '2027-01-31' => 60000])->assertSessionHasNoErrors();
+        $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->place->id, 'discount_type' => 'percentage', 'value' => 10, 'reason' => 'scholarship', 'apply_to' => 'all_fees'])->assertSessionHasNoErrors();
+        $this->delete(route('admin.fee-discounts.destroy', \App\Models\FeeDiscount::sole()))->assertSessionHas('success', fn ($said) => ! str_contains($said, 'make a new one'));
+    }
 }

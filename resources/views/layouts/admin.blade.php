@@ -574,7 +574,7 @@
                             <button type="button" data-tb="reload" title="{{ __('Refresh') }} (F5)" aria-label="{{ __('Refresh') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.6m14.8 2A8 8 0 004.6 9M4.6 9H9m11 11v-5h-.6m0 0a8 8 0 01-15.4-2m15.4 2H15"/></svg></button>
                             <span class="tb-sep"></span>
                             <button type="button" data-tb="print" title="{{ __('Print') }} (Ctrl+P)" aria-label="{{ __('Print') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg></button>
-                            <button type="button" data-tb="palette" class="tb-wide" title="{{ __('Go to any screen, or find a pupil') }} (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg><span>{{ __('Go to…') }}</span></button>
+                            <span class="hidden xl:inline"><button type="button" data-tb="palette" class="tb-wide" title="{{ __('Go to any screen, or find a pupil') }} (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg><span>{{ __('Go to…') }}</span></button></span>
                         </div>
                         <div class="min-w-0 desk-hide">
                             <h2 class="text-base sm:text-lg font-semibold text-gray-800 truncate">@yield('title', 'Dashboard')</h2>
@@ -590,7 +590,7 @@
                             <label for="global-pupil-search" class="sr-only">{{ __('Find a pupil') }}</label>
                             <input id="global-pupil-search" type="search" name="search" value="{{ request()->routeIs('admin.students.index') ? request('search') : '' }}"
                                    placeholder="{{ __('Find a pupil — name or matricule') }}"
-                                   style="width: clamp(10rem, 21vw, 18rem)" class="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-teal-400 focus:border-teal-400 outline-none">
+                                   style="width: clamp(10rem, 42vw - 17rem, 18rem)" class="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-teal-400 focus:border-teal-400 outline-none">
                         </form>
                         @endcan
 

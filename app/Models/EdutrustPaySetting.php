@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * One branch's connection to its body's EdutrustPay console.
@@ -35,9 +37,26 @@ class EdutrustPaySetting extends Model
             'enabled' => 'boolean',
             'last_test_ok' => 'boolean',
             'last_tested_at' => 'datetime',
-            // Encrypted on write, decrypted on read, using APP_KEY.
-            'secret_ciphertext' => 'encrypted',
         ];
+    }
+
+    /**
+     * Encrypted on write, decrypted on read, using APP_KEY. Not Laravel's own
+     * `encrypted` cast: on a computer with another key that one stops the
+     * whole page, and also the saving of a new secret (round 4, P1).
+     */
+    protected function secretCiphertext(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => blank($value) ? null : rescue(fn () => Crypt::decryptString($value), null, false),
+            set: fn (?string $value) => blank($value) ? null : Crypt::encryptString($value),
+        );
+    }
+
+    /** A secret is there, saved with the key of another computer. */
+    public function secretIsLocked(): bool
+    {
+        return filled($this->getAttributes()['secret_ciphertext'] ?? null) && ! $this->hasSecret();
     }
 
     public function branch()

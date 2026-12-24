@@ -169,8 +169,8 @@ class FeeDiscountController extends Controller implements HasMiddleware
 
     public function destroy(FeeDiscount $feeDiscount)
     {
-        DB::transaction(function () use ($feeDiscount) {
-            $fees = StudentFee::where('student_enrollment_id', $feeDiscount->student_enrollment_id)
+        $unplanned = DB::transaction(function () use ($feeDiscount) {
+            $fees = StudentFee::with(['paymentPlan', 'feeCategory'])->where('student_enrollment_id', $feeDiscount->student_enrollment_id)
                 ->when($feeDiscount->apply_to === 'specific_category', fn ($q) => $q->where('fee_category_id', $feeDiscount->fee_category_id))
                 ->get();
 
@@ -180,13 +180,23 @@ class FeeDiscountController extends Controller implements HasMiddleware
             // this one: the subtraction rounded to the centime while applying
             // rounded to the franc, and left fees a few francs out.
             $remaining = FeeDiscount::where('student_enrollment_id', $feeDiscount->student_enrollment_id)->get();
+            $covered = $fees->filter(fn ($fee) => (float) $fee->balance <= 0 && $fee->paymentPlan?->status === 'cancelled');
             foreach ($fees as $fee) {
                 $fee->discount_amount = FeeDiscount::takenOff($fee, (float) $fee->original_amount, $remaining) ?? 0;
                 $fee->recalculate()->save();
             }
+
+            // A discount that covered a fee in full ended its payment plan.
+            // Taken away again, the fee is owed and nobody is to pay it by any date.
+            return $covered->filter(fn ($fee) => (float) $fee->balance > 0)
+                ->map(fn ($fee) => $fee->feeCategory?->name)->filter()->unique();
         });
 
-        return redirect()->route('admin.fee-discounts.index')
-            ->with('success', 'Discount removed and fees recalculated.');
+        $said = __('Discount removed and fees recalculated.');
+        if ($unplanned->isNotEmpty()) {
+            $said .= ' '.__('The payment plan for :fees was ended by the discount and does not come back: make a new one if the family still pays in instalments.', ['fees' => $unplanned->join(', ')]);
+        }
+
+        return redirect()->route('admin.fee-discounts.index')->with('success', $said);
     }
 }

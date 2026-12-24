@@ -312,8 +312,10 @@
                         {{-- A stored secret is never displayed. Blank means keep,
                              not clear — otherwise correcting a typo in the
                              endpoint would silently wipe a working credential. --}}
-                        <p class="mt-1 text-xs text-gray-500">
-                            @if ($setting?->hasSecret())
+                        <p class="mt-1 text-xs {{ $setting?->secretIsLocked() ? 'text-red-600' : 'text-gray-500' }}">
+                            @if ($setting?->secretIsLocked())
+                                {{ __('A secret is stored, but it was saved with the key (APP_KEY) of another computer and cannot be read here. Paste it again.') }}
+                            @elseif ($setting?->hasSecret())
                                 {{ __('A secret is stored (:hint). It is never shown again — leave this blank unless you are replacing it.', ['hint' => $setting->secretHint()]) }}
                             @else
                                 {{ __('The operator shows this once when the credential is issued. It cannot be recovered from the console afterwards, only replaced.') }}

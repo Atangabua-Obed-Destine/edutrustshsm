@@ -2,8 +2,10 @@
 
 namespace App\Services\Backup;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\ExecutableFinder;
 
@@ -14,8 +16,8 @@ use Symfony\Component\Process\ExecutableFinder;
  */
 class DatabaseDump
 {
-    /** Write the whole database to $file. */
-    public function write(string $file): void
+    /** Write the whole database, or one table of it, to $file. */
+    public function write(string $file, ?string $table = null): void
     {
         $db = $this->connection();
 
@@ -23,14 +25,56 @@ class DatabaseDump
             // One moment of the database, without locking anybody out.
             '--single-transaction', '--quick', '--skip-lock-tables',
             '--no-tablespaces', '--hex-blob', '--default-character-set=utf8mb4',
-            '--result-file='.$file, $db['database'],
+            '--result-file='.$file, $db['database'], ...($table === null ? [] : [$table]),
         ]);
 
-        // mysqldump signs off when it reached the end. A disk that filled up
-        // or a lost connection leaves a file without it.
-        if (! is_file($file) || ! str_contains($this->tail($file), 'Dump completed')) {
+        if (! $this->isWhole($file)) {
             throw new BackupFailed(__('The copy of the database stopped before the end.'));
         }
+    }
+
+    /**
+     * Whether a dump goes to its end. mysqldump signs off when it reached it;
+     * a disk that filled up or a lost connection leaves a file without.
+     */
+    public function isWhole(string $file): bool
+    {
+        return is_file($file) && str_contains($this->tail($file), 'Dump completed');
+    }
+
+    /**
+     * What can still be read of a damaged database, each table in a file of
+     * its own. A table that breaks off half way is kept as far as it goes.
+     *
+     * @return array{saved: list<string>, lost: list<string>}
+     */
+    public function rescue(string $folder): array
+    {
+        $saved = $lost = [];
+        foreach ($this->tables() as $table) {
+            $file = $folder.DIRECTORY_SEPARATOR.preg_replace('/[^\w-]/', '_', $table).'.sql';
+            try {
+                $this->write($file, $table);
+                $saved[] = $table;
+            } catch (\Throwable) {
+                $lost[] = $table;
+                if (is_file($file)) {
+                    str_contains((string) file_get_contents($file, length: 5_000_000), 'INSERT INTO')
+                        ? rename($file, substr($file, 0, -4).'.PART.sql')
+                        : unlink($file);
+                }
+            }
+        }
+
+        return compact('saved', 'lost');
+    }
+
+    /** Put $file in the place of everything the school's own database holds. */
+    public function replaceWith(string $file): void
+    {
+        // Tables made since the backup would stand in the way of the next update.
+        Schema::dropAllTables();
+        $this->load($file, $this->connection()['database']);
     }
 
     /** Read $file into $database. */
@@ -46,6 +90,19 @@ class DatabaseDump
     }
 
     /**
+     * The tables of a database, also the ones that cannot be read any more.
+     *
+     * @return list<string>
+     */
+    public function tables(?string $database = null): array
+    {
+        return array_column(DB::select(
+            "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = ? AND COALESCE(table_type, '') NOT LIKE '%VIEW' ORDER BY table_name",
+            [$database ?? $this->connection()['database']],
+        ), 'name');
+    }
+
+    /**
      * Rows in each table of a database.
      *
      * @return array<string, int>
@@ -54,8 +111,12 @@ class DatabaseDump
     {
         $database ??= $this->connection()['database'];
         $rows = [];
-        foreach (DB::select('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = ? AND table_type = ? ORDER BY table_name', [$database, 'BASE TABLE']) as $table) {
-            $rows[$table->name] = (int) DB::selectOne('SELECT COUNT(*) AS n FROM '.$this->quoted($database).'.'.$this->quoted($table->name))->n;
+        foreach ($this->tables($database) as $table) {
+            try {
+                $rows[$table] = (int) DB::selectOne('SELECT COUNT(*) AS n FROM '.$this->quoted($database).'.'.$this->quoted($table))->n;
+            } catch (QueryException $e) {
+                throw new BackupFailed(__('The table “:table” of the database cannot be read: :reason', ['table' => $table, 'reason' => Str::limit($e->getPrevious()?->getMessage() ?? '', 150)]), 0, $e);
+            }
         }
 
         return $rows;
@@ -71,7 +132,7 @@ class DatabaseDump
      */
     public function tryOut(string $file): array
     {
-        $trial = 'edutrust_restore_test_'.Str::lower(Str::random(8));
+        $trial = $this->trialName().Str::lower(Str::random(8));
         try {
             DB::statement('CREATE DATABASE '.$this->quoted($trial).' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
         } catch (\Throwable) {
@@ -85,6 +146,30 @@ class DatabaseDump
         } finally {
             DB::statement('DROP DATABASE IF EXISTS '.$this->quoted($trial));
         }
+    }
+
+    /**
+     * Clean away what a run left that was killed half way: files holding the
+     * password of the database, and databases made for a trial. Only while
+     * no other run is going on.
+     */
+    public function sweep(): void
+    {
+        foreach ([...glob($this->scratch().'/my-*.cnf') ?: [], ...glob($this->scratch().'/my*.tmp') ?: []] as $left) {
+            @unlink($left);
+        }
+        // Another school on the same MySQL may be trying one of its own.
+        foreach (DB::select('SELECT schema_name AS name FROM information_schema.schemata') as $schema) {
+            if (preg_match('/^'.preg_quote($this->trialName(), '/').'[a-z0-9]{8}$/i', $schema->name)) {
+                DB::statement('DROP DATABASE IF EXISTS '.$this->quoted($schema->name));
+            }
+        }
+    }
+
+    /** 64 characters are what MySQL allows. */
+    private function trialName(): string
+    {
+        return 'edutrust_restore_test_'.Str::limit((string) $this->connection()['database'], 32, '').'_';
     }
 
     /** @return array<string, mixed> */
@@ -101,7 +186,8 @@ class DatabaseDump
     /** @param  resource|null  $input */
     private function run(array $db, string $tool, array $arguments, $input = null): void
     {
-        $login = tempnam($this->scratch(), 'my');
+        $login = $this->scratch().DIRECTORY_SEPARATOR.'my-'.bin2hex(random_bytes(8)).'.cnf';
+        touch($login);
         @chmod($login, 0600);
         $value = fn ($v) => '"'.str_replace('\\', '\\\\', (string) $v).'"';
         $lines = ['[client]', 'user='.$value($db['username'] ?? ''), 'password='.$value($db['password'] ?? '')];

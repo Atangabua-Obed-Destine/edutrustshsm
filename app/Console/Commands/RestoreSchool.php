@@ -2,9 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AuditLog;
+use App\Models\Setting;
 use App\Services\Backup\BackupFailed;
+use App\Services\Backup\CannotTry;
 use App\Services\Backup\DatabaseDump;
 use App\Services\Backup\SchoolBackup;
+use App\Services\PaymentRecorder;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
@@ -14,18 +18,31 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Puts a backup back: on a new computer, or over a damaged database. What is
- * there now is backed up first, and somebody has to type the word.
+ * Puts a backup back: on a new computer, or over a damaged database.
+ *
+ * Nothing is removed before the backup has been read through and, where MySQL
+ * allows it, loaded into a second database and counted. What is there now is
+ * kept first, as far as it can be read, and somebody has to type the word.
+ * The school is closed meanwhile, and opens again when its database is whole.
  */
 class RestoreSchool extends Command
 {
     protected $signature = 'edutrust:restore
         {file : The backup, a .zip made by EduTrust}
-        {--replace : Do not ask before replacing what the database holds}';
+        {--replace : Do not ask before replacing what the database holds}
+        {--last-receipt= : Number of the last receipt given out, from the receipt book}';
 
     protected $description = 'Put a backup back in the place of what this computer holds';
 
-    public function handle(SchoolBackup $backup, DatabaseDump $database): int
+    /** The database was emptied and is not whole again yet. */
+    private bool $half = false;
+
+    public function __construct(private SchoolBackup $backup, private DatabaseDump $database)
+    {
+        parent::__construct();
+    }
+
+    public function handle(): int
     {
         $file = (string) $this->argument('file');
         if (! is_file($file)) {
@@ -34,70 +51,242 @@ class RestoreSchool extends Command
             return self::FAILURE;
         }
 
-        $work = storage_path('app/tmp/restore-'.bin2hex(random_bytes(4)));
-        File::ensureDirectoryExists($work, 0750);
-
         try {
-            // Unpacked before anything is removed: a damaged file stops here.
-            $about = $backup->unpack($file, $work, files: true);
-            $this->line("Backup of {$about['school']}, made ".Carbon::parse($about['made_at'])->format('d/m/Y H:i').'.');
-
-            $now = $this->holds();
-            if ($now !== null) {
-                $this->warn("The database of this computer holds {$now['pupils']} pupils and {$now['payments']} payments, the last recorded {$now['last']}. They will be replaced.");
-                if (! $this->option('replace') && $this->ask('Type replace to go on') !== 'replace') {
-                    $this->line('Nothing was changed.');
-
-                    return self::FAILURE;
-                }
-                $safety = $backup->make();
-                $this->line("What was there is kept in {$safety['path']}");
-            }
-
-            $this->putBack($database, $work);
+            // Neither the button nor the daily run makes a backup meanwhile.
+            return $this->backup->alone(fn () => $this->restore($file));
         } catch (BackupFailed $e) {
             $this->error($e->getMessage());
-            isset($safety) && $this->line("To go back to what was there: php artisan edutrust:restore \"{$safety['path']}\"");
+
+            return self::FAILURE;
+        }
+    }
+
+    private function restore(string $file): int
+    {
+        $work = storage_path('app/tmp/restore-'.bin2hex(random_bytes(4)));
+        File::ensureDirectoryExists($work, 0750);
+        // Closed by somebody's own hand, it is not for this command to open.
+        $byHand = $this->laravel->isDownForMaintenance() && ! ($this->backup->remembered()['restore_unfinished'] ?? false);
+        $closed = false;
+        $safety = null;
+
+        try {
+            $about = $this->read($file, $work);
+
+            if (($now = $this->holds()) !== null && ! $this->agreed($now)) {
+                return $this->unchanged();
+            }
+
+            $closed = $this->close();
+            if ($now !== null && ! $this->keepWhatIsThere($safety)) {
+                return $this->unchanged();
+            }
+
+            $this->line('Putting the backup back...');
+            $this->putBack($about, $work);
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
+            $this->half && $safety && $this->goBack($safety, $work);
+            if (! $this->half) {
+                $this->line('EduTrust holds what it held before.');
+            }
 
             return self::FAILURE;
         } finally {
+            if ($this->half) {
+                $this->warn('EduTrust stays closed: its database is not whole, and nobody should work in it.');
+                $this->line('Put a backup back, this one or another, and it opens again: php artisan edutrust:restore "the address of the file"');
+            } elseif ($closed && ! $byHand) {
+                Artisan::call('up', ['--no-interaction' => true]);
+            }
             File::deleteDirectory($work);
         }
 
         $this->info('The backup is back in place.');
-        $this->line('Now run: php artisan migrate --force');
-        $this->line('Then open EduTrust and check the last receipts against the receipt book.');
+        $byHand && $this->line('EduTrust was closed before this began and still is. To open it: php artisan up');
+        $this->afterwards($about);
 
         return self::SUCCESS;
     }
 
-    private function putBack(DatabaseDump $database, string $work): void
+    /** Read the file through before anything is asked or removed. */
+    private function read(string $file, string $work): array
     {
-        // Tables made since the backup would stand in the way of the next update.
-        Schema::dropAllTables();
-        $database->load($work.'/database.sql', DB::connection()->getDatabaseName());
+        $this->line('Reading the backup through...');
+        $about = $this->backup->unpack($file, $work, files: true);
+        $this->line("Backup of {$about['school']}, made ".Carbon::parse($about['made_at'])->format('d/m/Y H:i').'.');
+        if ($about['damaged']) {
+            $this->warn(count($about['damaged']).' of the files in it are damaged and are left out: '.implode(', ', $about['damaged']));
+        }
+
+        try {
+            $back = $this->database->tryOut($work.'/database.sql');
+            $this->backup->compare($about, $back);
+            $this->line('Read into a database of its own first: '.array_sum($back).' rows in '.count($back).' tables, as many as were saved.');
+        } catch (CannotTry $e) {
+            $this->warn($e->getMessage().' The file itself is whole.');
+        }
+
+        return $about;
+    }
+
+    private function agreed(array $now): bool
+    {
+        $say = fn (?int $n) => $n ?? 'an unknown number of';
+        $this->warn("The database of this computer holds {$say($now['pupils'])} pupils and {$say($now['payments'])} payments, the last recorded {$now['last']}. They will be replaced.");
+        if ($now['unread']) {
+            $this->warn('It is damaged. These could not be read: '.implode(', ', $now['unread']).'.');
+        }
+
+        return $this->option('replace') || $this->said('Type replace to go on') === 'replace';
+    }
+
+    /** @param  array<string, mixed>|null  $safety  the backup made of it, when it could be made */
+    private function keepWhatIsThere(?array &$safety): bool
+    {
+        try {
+            $safety = $this->backup->make();
+            $this->line("What was there is kept in {$safety['path']}");
+
+            return true;
+        } catch (BackupFailed $e) {
+            $this->warn('What is there now could not be backed up. '.$e->getMessage());
+        }
+
+        $this->line('Copying what can still be read, table by table...');
+        $kept = $this->backup->rescue();
+        $this->line(count($kept['saved'])." tables are kept in {$kept['path']}");
+        if ($kept['lost']) {
+            $this->warn('These could not be read, or not to the end: '.implode(', ', $kept['lost']).'.');
+        }
+
+        // Also with --replace: that was said before anybody knew this.
+        return $this->said('Type replace to go on without it') === 'replace';
+    }
+
+    private function putBack(array $about, string $work): void
+    {
+        $this->replace($about, $work.'/database.sql');
 
         foreach (['public' => 'public', 'private' => 'local'] as $folder => $disk) {
-            if (is_dir("{$work}/files/{$folder}")) {
-                File::copyDirectory("{$work}/files/{$folder}", Storage::disk($disk)->path(''));
+            // The database is whole by now: a photo is no reason to go back.
+            if (is_dir("{$work}/files/{$folder}") && ! rescue(fn () => File::copyDirectory("{$work}/files/{$folder}", Storage::disk($disk)->path('')), false)) {
+                $this->warn("Not all uploaded files could be put back in ".Storage::disk($disk)->path('').'. They are in the backup, under files/'.$folder.'. Is the disk full?');
             }
         }
         // Settings and rights are remembered between pages.
-        Artisan::call('cache:clear');
+        rescue(fn () => Artisan::call('cache:clear', ['--no-interaction' => true]));
+        Setting::forget();
     }
 
-    /** @return array{pupils: int, payments: int, last: string}|null null for a database with nobody in it */
-    private function holds(): ?array
+    private function replace(array $about, string $sql): void
     {
-        if (! Schema::hasTable('users') || ! DB::table('users')->exists()) {
+        $this->half = true;
+        // Read after a power cut, when this command cannot say it any more.
+        $this->backup->remember(['restore_unfinished' => true]);
+
+        $this->database->replaceWith($sql);
+        $this->backup->compare($about, $this->database->rows());
+        // A backup made before an update has to follow it.
+        if (Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]) !== 0) {
+            throw new BackupFailed('The database could not be brought up to date: '.trim(Artisan::output()));
+        }
+
+        $this->backup->remember(['restore_unfinished' => false]);
+        $this->half = false;
+    }
+
+    /** It broke off with the database emptied: what was there goes in again. */
+    private function goBack(array $safety, string $work): void
+    {
+        $this->line('Putting back what was there...');
+        try {
+            File::cleanDirectory($work);
+            $this->replace($this->backup->unpack($safety['path'], $work), $work.'/database.sql');
+            $this->info('What was there is back.');
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
+            $this->line("What was there is kept in {$safety['path']}");
+        }
+    }
+
+    private function close(): bool
+    {
+        // Drawn now: the page cannot ask the database for the school's name later.
+        return Artisan::call('down', ['--render' => 'errors::503', '--retry' => 60, '--refresh' => 60, '--no-interaction' => true]) === 0
+            || Artisan::call('down', ['--retry' => 60, '--no-interaction' => true]) === 0;
+    }
+
+    private function unchanged(): int
+    {
+        $this->line('Nothing was changed.');
+
+        return self::FAILURE;
+    }
+
+    /** What the office has to do by hand once the backup is back. */
+    private function afterwards(array $about): void
+    {
+        rescue(fn () => AuditLog::log('backup_restored', null, null, null, ['file' => basename((string) $this->argument('file')), 'made_at' => $about['made_at']]));
+
+        $receipts = app(PaymentRecorder::class);
+        $last = $receipts->lastReceiptNumber();
+        $this->line('');
+        $this->line('Everything recorded after '.Carbon::parse($about['made_at'])->format('d/m/Y H:i').' has to be recorded again: payments, pupils, marks, expenses.');
+        $this->line('The last receipt in the backup is '.($last ?? 'none').'. Receipts given out since then must not have their number used twice.');
+
+        $said = $this->option('last-receipt') ?? $this->said('Number of the last receipt given out (look in the receipt book, or press Enter to leave it)');
+        if (preg_match('/(\d+)\s*$/', (string) $said, $m)) {
+            $receipts->continueAfter((int) $m[1]);
+            $this->info('The next receipt will be '.$receipts->nextReceiptNumber().'.');
+        } elseif (trim((string) $said) !== '') {
+            $this->warn('That is not a receipt number. Say it again in School Settings, before the next payment is taken.');
+        }
+    }
+
+    /** An answer, or null where nobody is at the keyboard. */
+    private function said(string $question): ?string
+    {
+        try {
+            return $this->ask($question);
+        } catch (\Symfony\Component\Console\Exception\MissingInputException) {
             return null;
         }
-        $last = Schema::hasTable('payments') ? DB::table('payments')->max('created_at') : null;
+    }
+
+    /**
+     * What the database holds, as far as it can be counted.
+     *
+     * @return array{pupils: ?int, payments: ?int, last: string, unread: list<string>}|null null for a database with nobody in it
+     */
+    private function holds(): ?array
+    {
+        $unread = [];
+        $read = function (string $table, \Closure $ask) use (&$unread) {
+            if (! Schema::hasTable($table)) {
+                return 0;
+            }
+            try {
+                return $ask(DB::table($table));
+            } catch (\Throwable) {
+                $unread[$table] = $table;
+
+                return null;
+            }
+        };
+        $users = $read('users', fn ($q) => $q->count());
+        $pupils = $read('students', fn ($q) => $q->count());
+        $payments = $read('payments', fn ($q) => $q->count());
+        if ($users === 0 && $pupils === 0 && $payments === 0) {
+            return null;
+        }
+        $last = $read('payments', fn ($q) => $q->max('created_at'));
 
         return [
-            'pupils' => Schema::hasTable('students') ? DB::table('students')->count() : 0,
-            'payments' => Schema::hasTable('payments') ? DB::table('payments')->count() : 0,
-            'last' => $last ? Carbon::parse($last)->format('d/m/Y H:i') : 'never',
+            'pupils' => $pupils,
+            'payments' => $payments,
+            'last' => $last ? Carbon::parse($last)->format('d/m/Y H:i') : (isset($unread['payments']) ? 'at an unknown time' : 'never'),
+            'unread' => array_values($unread),
         ];
     }
 }

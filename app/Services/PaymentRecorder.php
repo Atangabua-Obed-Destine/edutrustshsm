@@ -8,6 +8,7 @@ use App\Models\PaymentAccountTransaction;
 use App\Models\PaymentAllocation;
 use App\Models\PaymentPlan;
 use App\Models\SchoolSetting;
+use App\Models\Setting;
 use App\Models\StudentCredit;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
@@ -201,18 +202,15 @@ class PaymentRecorder
      */
     public function nextReceiptNumber(): string
     {
-        $prefix = SchoolSetting::current()?->receipt_prefix ?: 'RCP';
+        $prefix = $this->receiptPrefix();
+        $number = fn (?string $receipt) => $receipt === null ? 0 : (int) substr($receipt, strrpos($receipt, '-') + 1);
 
-        $last = Payment::withoutBranchScope()
-            ->where('receipt_number', 'like', "{$prefix}-%")
-            ->orderByDesc('id')
-            ->value('receipt_number');
-
-        $next = 1;
-        if ($last) {
-            $parts = explode('-', $last);
-            $next = (int) end($parts) + 1;
-        }
+        // A receipt book that is ahead of the database, for its own prefix.
+        $book = (string) Setting::get('receipts.continue_after');
+        $next = 1 + max(
+            $number($this->lastReceiptNumber()),
+            str_starts_with($book, "{$prefix}-") ? $number($book) : 0,
+        );
 
         // Guard against concurrent cashiers landing on the same number.
         do {
@@ -222,6 +220,33 @@ class PaymentRecorder
         } while ($taken);
 
         return $number;
+    }
+
+    /** The last receipt recorded, or null when there is none. */
+    public function lastReceiptNumber(): ?string
+    {
+        return Payment::withoutBranchScope()
+            ->where('receipt_number', 'like', $this->receiptPrefix().'-%')
+            ->orderByDesc('id')
+            ->value('receipt_number');
+    }
+
+    /**
+     * Go on after a number that is on paper but not in the database: receipts
+     * given out after the backup that was put back, or by an earlier system.
+     */
+    public function continueAfter(int $number): void
+    {
+        Setting::query()->updateOrCreate(
+            ['branch_id' => null, 'key' => 'receipts.continue_after'],
+            ['group' => 'receipts', 'type' => 'string', 'value' => sprintf('%s-%06d', $this->receiptPrefix(), $number)],
+        );
+        Setting::forget();
+    }
+
+    private function receiptPrefix(): string
+    {
+        return SchoolSetting::current()?->receipt_prefix ?: 'RCP';
     }
 
     /**

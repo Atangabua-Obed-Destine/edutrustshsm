@@ -28,6 +28,15 @@ class SchoolBackup
     /** Days without a backup before it is called a fault. */
     public const LATE_AFTER_DAYS = 3;
 
+    /** The newest ones stay whatever their dates say: a clock can be wrong. */
+    private const NEVER_FEWER_THAN = 7;
+
+    /** The most that is removed in one run. */
+    private const REMOVED_AT_ONCE = 2;
+
+    /** This run holds the lock already. */
+    private bool $holding = false;
+
     public function __construct(private DatabaseDump $database) {}
 
     // ------------------------------------------------------------ choices
@@ -80,17 +89,37 @@ class SchoolBackup
                 return __('This folder can be reached over the network by the web server. Choose one outside it.');
             }
         }
+        if (preg_match('#^[A-Za-z]:#', $folder) && self::isGoogleDrive(substr($folder, 0, 2).'/')) {
+            return __('This is the drive letter of Google Drive, which only the person signed in to Windows can see; the daily backup cannot. In the settings of Google Drive choose “Mirror files”, then give the address of that folder, for example :example.', ['example' => 'C:\Users\…\My Drive\EduTrust']);
+        }
 
         return $this->canWrite($folder) ? null : __('EduTrust may not write in this folder.');
+    }
+
+    /** Whether a drive is the one Google Drive makes up for the person signed in. */
+    public static function isGoogleDrive(string $drive): bool
+    {
+        if (is_dir(rtrim($drive, '/\\').DIRECTORY_SEPARATOR.'.shortcut-targets-by-id')) {
+            return true;
+        }
+
+        return PHP_OS_FAMILY === 'Windows' && preg_match('#^[A-Za-z]:/?$#', $drive)
+            && str_contains((string) @shell_exec('vol '.substr($drive, 0, 2).' 2>nul'), 'Google Drive');
+    }
+
+    private function onDiskOf(string $a, string $b): bool
+    {
+        $drive = fn (string $path) => preg_match('#^([A-Za-z]):#', $path, $m) ? strtoupper($m[1]) : null;
+
+        return $drive($a) !== null && $drive($a) === $drive($b);
     }
 
     /** The second folder is on the disk the first one is on. */
     public function sameDisk(): bool
     {
         $copy = $this->copyFolder();
-        $drive = fn (string $path) => preg_match('#^([A-Za-z]):#', $path, $m) ? strtoupper($m[1]) : null;
 
-        return $copy !== null && $drive($copy) !== null && $drive($copy) === $drive($this->folder())
+        return $copy !== null && $this->onDiskOf($copy, $this->folder())
             // A folder that OneDrive or Google Drive sends away is a second place.
             && ! preg_match('/onedrive|google ?drive|dropbox/i', $copy);
     }
@@ -130,8 +159,8 @@ class SchoolBackup
         }
 
         $this->remember(['error' => null]);
-        $this->copy();
         $this->prune($this->folder());
+        $this->copy();
 
         return $made;
     }
@@ -142,10 +171,19 @@ class SchoolBackup
         if (! is_dir($folder) && ! @mkdir($folder, 0750, true)) {
             throw new BackupFailed(__('The folder for backups could not be made: :folder', ['folder' => $folder]));
         }
-        $needed = max(50 * 1024 * 1024, 2 * (int) ($this->last()['size'] ?? 0));
+        if ($this->remembered()['restore_unfinished'] ?? false) {
+            throw new BackupFailed(__('A backup was being put back and that did not end, so the database is not whole. Put the backup back first.'));
+        }
+        // The database is written out in full before it is packed, and MySQL
+        // itself stops when the disk is full.
+        $last = $this->last();
+        $about = $last ? $this->about($last['path']) : [];
+        $needed = 1.2 * ((int) ($about['database_size'] ?? 0) + (int) ($last['size'] ?? 0)) + $this->keepFree();
         $free = @disk_free_space($folder);
         if ($free !== false && $free < $needed) {
-            throw new BackupFailed(__('The disk of the server computer is almost full: :free MB left.', ['free' => number_format($free / 1048576, 0, '.', ' ')]));
+            throw new BackupFailed(__('The disk of the server computer is almost full: :free MB left, and a backup needs :needed MB.', [
+                'free' => number_format($free / 1048576, 0, '.', ' '), 'needed' => number_format($needed / 1048576, 0, '.', ' '),
+            ]));
         }
 
         $school = (string) (SchoolSetting::current()?->school_name ?: config('app.name'));
@@ -158,6 +196,7 @@ class SchoolBackup
             // Counted on both sides of the copy: people go on working while
             // it is made, and the trial compares with these.
             $before = $this->database->rows();
+            $this->refuseHalf($about, $before);
             $this->database->write($sql = $work.DIRECTORY_SEPARATOR.'database.sql');
             $after = $this->database->rows();
 
@@ -172,6 +211,7 @@ class SchoolBackup
                 'made_at' => $at->toIso8601String(),
                 'address' => config('app.url'),
                 'rows' => collect($before)->map(fn ($n, $table) => [$n, $after[$table] ?? $n])->all(),
+                'database_size' => filesize($sql),
                 'files' => $files,
                 'files_not_read' => $unread,
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
@@ -224,11 +264,65 @@ class SchoolBackup
         $zip = new ZipArchive;
         $whole = $zip->open($path, ZipArchive::CHECKCONS) === true
             && $zip->numFiles === $entries
-            && ($zip->statName('database.sql')['size'] ?? -1) === $sqlSize;
+            && ($zip->statName('database.sql')['size'] ?? -1) === $sqlSize
+            && $this->damagedIn($zip) === [];
         @$zip->close();
 
         if (! $whole) {
             throw new BackupFailed(__('The backup file was written but could not be read back.'));
+        }
+    }
+
+    /**
+     * A database that lost a table since the last backup is not whole, and
+     * saving it day after day would push the good ones out. An update of
+     * EduTrust may take a table away; then the list of updates has grown.
+     */
+    private function refuseHalf(array $about, array $rows): void
+    {
+        $gone = array_diff(array_keys($about['rows'] ?? []), array_keys($rows));
+        $updated = ($rows['migrations'] ?? 0) > ($about['rows']['migrations'][1] ?? 0);
+
+        if ($gone !== [] && ! $updated) {
+            throw new BackupFailed(__('The table “:table”, which is in the last backup, is gone from the database, so this backup would not be whole. Put the last backup back.', ['table' => implode('”, “', array_slice($gone, 0, 5))]));
+        }
+    }
+
+    /**
+     * Keep what can still be read of a damaged database, table by table. It
+     * is no backup: it does not stand in the list and nothing removes it.
+     *
+     * @return array{path: string, saved: list<string>, lost: list<string>}
+     */
+    public function rescue(): array
+    {
+        $folder = $this->folder();
+        $work = $folder.DIRECTORY_SEPARATOR.'work-'.bin2hex(random_bytes(4));
+        if (! @mkdir($work, 0750, true)) {
+            throw new BackupFailed(__('The folder for backups could not be made: :folder', ['folder' => $folder]));
+        }
+        try {
+            $kept = $this->database->rescue($work);
+            $path = $folder.DIRECTORY_SEPARATOR.'damaged_'.now()->format('Y-m-d_His').'_'.bin2hex(random_bytes(4)).'.zip';
+            $zip = new ZipArchive;
+            $zip->open($path, ZipArchive::CREATE | ZipArchive::EXCL);
+            foreach (File::files($work) as $file) {
+                $zip->addFile($file->getPathname(), 'tables/'.$file->getFilename());
+            }
+            $zip->addFromString('READ ME.txt', implode("\r\n", [
+                'What could still be read of the database of EduTrust on '.now()->format('d/m/Y H:i').', before a backup was put in its place.',
+                'Each table is in a file of its own. A file with PART in its name breaks off before the end.',
+                '',
+                'Not read, or not to the end: '.(implode(', ', $kept['lost']) ?: 'none'),
+                '',
+            ]));
+            if (! $zip->close()) {
+                throw new BackupFailed(__('The backup file could not be written.'));
+            }
+
+            return ['path' => $path] + $kept;
+        } finally {
+            File::deleteDirectory($work);
         }
     }
 
@@ -254,7 +348,8 @@ class SchoolBackup
 
     /**
      * Bring the second folder up to date: every backup it does not hold yet,
-     * so a USB disk that was away for a week catches up when it is back.
+     * so a USB disk that was away for a week catches up when it is back. The
+     * newest goes first, for a disk that has room for one more only.
      *
      * @return string|null why it did not work
      */
@@ -267,26 +362,62 @@ class SchoolBackup
 
         $error = null;
         if (! is_dir($to)) {
-            $error = __('The second folder was not found: :folder. Is the disk plugged in?', ['folder' => $to]);
+            $error = $this->asService()
+                ? __('The daily run did not find the second folder: :folder. Is the disk plugged in? A drive letter of Google Drive or of another computer is only there for the person signed in to Windows: choose a folder on a disk of this computer.', ['folder' => $to])
+                : __('The second folder was not found: :folder. Is the disk plugged in?', ['folder' => $to]);
         } else {
+            // First the room, then what is to go into it.
+            $this->prune($to);
             $copied = (array) ($this->remembered()['copied'] ?? []);
-            foreach ($this->all()->reverse() as $backup) {
+            $all = $this->all();
+            foreach ($all->whereIn('name', $this->kept($all)) as $backup) {
                 $target = $to.DIRECTORY_SEPARATOR.$backup['name'];
-                if (! (is_file($target) && filesize($target) === $backup['size'])) {
-                    if (! @copy($backup['path'], $target.'.part') || filesize($target.'.part') !== $backup['size'] || ! @rename($target.'.part', $target)) {
-                        @unlink($target.'.part');
-                        $error = __('The backup could not be written in the second folder: :folder. Is the disk full?', ['folder' => $to]);
+                $there = is_file($target) && filesize($target) === $backup['size']
+                    && (isset($copied[$backup['name']]) || $this->same($backup['path'], $target));
+                if (! $there) {
+                    unset($copied[$backup['name']]);
+                    if ($error = $this->copyOne($backup, $target)) {
                         break;
                     }
                 }
                 $copied[$backup['name']] ??= now()->toIso8601String();
             }
-            $this->remember(['copied' => array_intersect_key($copied, $this->all()->keyBy('name')->all())]);
-            $error === null && $this->prune($to);
+            $this->remember(['copied' => array_intersect_key($copied, $all->keyBy('name')->all())]);
         }
         $this->remember(['copy_error' => $error]);
 
         return $error;
+    }
+
+    /** @return string|null why it did not work */
+    private function copyOne(array $backup, string $target): ?string
+    {
+        $to = dirname($target);
+        $free = @disk_free_space($to);
+        $needed = $backup['size'] + ($this->onDiskOf($to, $this->folder()) ? $this->keepFree() : 0);
+        if ($free !== false && $free < $needed) {
+            return __('There is no room left for the backup in the second folder: :folder.', ['folder' => $to]);
+        }
+        $done = @copy($backup['path'], $target.'.part')
+            // Read back: a stick that wears out takes a file and gives another.
+            && $this->same($backup['path'], $target.'.part')
+            && @rename($target.'.part', $target);
+        if (! $done) {
+            @unlink($target.'.part');
+        }
+
+        return $done ? null : __('The backup could not be written in the second folder: :folder. The disk is full or worn out.', ['folder' => $to]);
+    }
+
+    private function same(string $a, string $b): bool
+    {
+        return @filesize($a) === @filesize($b) && @hash_file('xxh3', $a) === @hash_file('xxh3', $b);
+    }
+
+    /** The scheduler of Windows runs as the computer itself, not as a person. */
+    private function asService(): bool
+    {
+        return PHP_OS_FAMILY === 'Windows' && str_ends_with((string) getenv('USERNAME'), '$');
     }
 
     /** Whether the newest backup is still to be copied to the second folder. */
@@ -299,18 +430,85 @@ class SchoolBackup
 
     // ----------------------------------------------------------- removing
 
-    /** Every backup of the last days, then the last one of each month. */
+    /**
+     * The ones to keep: every backup of the last days, the last one of each
+     * month, and the newest few whatever their dates.
+     *
+     * @return Collection<int, string> names
+     */
+    private function kept(Collection $mine): Collection
+    {
+        $recent = now()->subDays((int) config('backup.keep_days', 7));
+        $monthly = now()->startOfMonth()->subMonths((int) config('backup.keep_months', 6));
+
+        return $mine->take(self::NEVER_FEWER_THAN)
+            ->concat($mine->filter(fn ($b) => $b['at']->gte($recent)))
+            ->concat($mine->filter(fn ($b) => $b['at']->gte($monthly))->unique(fn ($b) => $b['at']->format('Y-m')))
+            ->pluck('name')->unique()->values();
+    }
+
+    /**
+     * Remove what is too old, a little at a time. By the dates alone, one day
+     * with the clock a year ahead would remove nearly all of them.
+     */
     private function prune(string $folder): void
     {
         $mine = $this->in($folder);
-        $recent = now()->subDays((int) config('backup.keep_days', 14));
-        $monthly = now()->startOfMonth()->subMonths((int) config('backup.keep_months', 12));
+        if ($mine->concat($this->all())->contains('future', true)) {
+            return;
+        }
 
-        $keep = $mine->filter(fn ($b) => $b['at']->gte($recent))
-            ->concat($mine->filter(fn ($b) => $b['at']->gte($monthly))->unique(fn ($b) => $b['at']->format('Y-m')))
-            ->pluck('name');
+        $mine->whereNotIn('name', $this->kept($mine)->concat($this->kept($this->all())))
+            ->reverse()->take(self::REMOVED_AT_ONCE)
+            ->each(fn ($b) => @unlink($b['path']));
+    }
 
-        $mine->whereNotIn('name', $keep)->each(fn ($b) => @unlink($b['path']));
+    /**
+     * Take a backup out of the list whose date is still to come, once
+     * somebody has looked at the clock. The file stays, under another name.
+     */
+    public function setAside(string $name): bool
+    {
+        $odd = $this->find($name);
+        if (! ($odd['future'] ?? false)) {
+            return false;
+        }
+        foreach (array_filter([$this->folder(), $this->copyFolder()]) as $folder) {
+            $file = $folder.DIRECTORY_SEPARATOR.$name;
+            is_file($file) && @rename($file, $folder.DIRECTORY_SEPARATOR.'misdated_'.$name);
+        }
+
+        return $this->find($name) === null;
+    }
+
+    // --------------------------------------------------------------- room
+
+    /** What stays free on the disk for the database itself. */
+    private function keepFree(): float
+    {
+        return 1048576.0 * (int) config('backup.keep_free_mb', 2048);
+    }
+
+    /**
+     * What the backups take on each disk, and for how many more there is room.
+     *
+     * @return array<string, array{count: int, size: int, free: float, more: int}>
+     */
+    public function room(): array
+    {
+        $one = max(1, (int) ($this->last()['size'] ?? 0));
+        $room = [];
+        foreach (array_filter(['here' => $this->folder(), 'copy' => $this->copyFolder()]) as $key => $folder) {
+            $free = is_dir($folder) ? @disk_free_space($folder) : false;
+            if ($free === false) {
+                continue;
+            }
+            $spare = $this->onDiskOf($folder, $this->folder()) ? $free - $this->keepFree() : $free;
+            $mine = $this->in($folder);
+            $room[$key] = ['count' => $mine->count(), 'size' => (int) $mine->sum('size'), 'free' => (float) $free, 'more' => (int) max(0, floor($spare / $one))];
+        }
+
+        return $room;
     }
 
     // ------------------------------------------------------------ reading
@@ -321,9 +519,10 @@ class SchoolBackup
         return $this->in($this->folder());
     }
 
+    /** The newest one. A date still to come is a clock's mistake, not a backup of today. */
     public function last(): ?array
     {
-        return $this->all()->first();
+        return $this->all()->firstWhere('future', false);
     }
 
     public function find(string $name): ?array
@@ -334,7 +533,7 @@ class SchoolBackup
     private function in(string $folder): Collection
     {
         // Another school may keep its backups in the same second folder.
-        $slug = $folder === $this->folder() ? null : $this->last()['slug'] ?? null;
+        $slug = $folder === $this->folder() ? null : $this->all()->first()['slug'] ?? null;
 
         return collect(is_dir($folder) ? scandir($folder) : [])
             ->filter(fn ($name) => preg_match(self::NAME, $name))
@@ -352,7 +551,8 @@ class SchoolBackup
             'name' => $name,
             'path' => $path,
             'slug' => $m[1],
-            'at' => Carbon::createFromFormat('Y-m-d_His', $m[2]),
+            'at' => $at = Carbon::createFromFormat('Y-m-d_His', $m[2]),
+            'future' => $at->gt(now()->addMinutes(10)),
             'size' => (int) @filesize($path),
             'copied' => isset($this->remembered()['copied'][$name]),
         ];
@@ -371,17 +571,27 @@ class SchoolBackup
     public function tryOut(array $backup): array
     {
         @set_time_limit(0);
+
+        return $this->alone(fn () => $this->readBack($backup));
+    }
+
+    private function readBack(array $backup): array
+    {
         $work = $this->folder().DIRECTORY_SEPARATOR.'work-'.bin2hex(random_bytes(4));
         mkdir($work, 0750, true);
 
         try {
             $about = $this->unpack($backup['path'], $work);
+            if ($about['damaged']) {
+                throw new BackupFailed(__('Part of this backup is damaged: :names', ['names' => implode(', ', array_slice($about['damaged'], 0, 5))]));
+            }
             $back = $this->database->tryOut($work.DIRECTORY_SEPARATOR.'database.sql');
-            foreach ($about['rows'] ?? [] as $table => [$before, $after]) {
-                $n = $back[$table] ?? null;
-                if ($n === null || $n < min($before, $after) || $n > max($before, $after)) {
-                    throw new BackupFailed(__('Of :expected rows in “:table”, :back came back.', ['table' => $table, 'expected' => $after, 'back' => $n ?? 0]));
-                }
+            $this->compare($about, $back);
+            // The one on the second disk is the one that will be needed.
+            $copy = $this->copyFolder().DIRECTORY_SEPARATOR.$backup['name'];
+            if ($backup['copied'] && is_file($copy) && ! $this->same($backup['path'], $copy)) {
+                $this->remember(['copied' => array_diff_key($this->remembered()['copied'], [$backup['name'] => 1])]);
+                $this->copy();
             }
             $result = ['tables' => count($back), 'rows' => array_sum($back)];
             $this->remember(['tested' => ['name' => $backup['name'], 'at' => now()->toIso8601String(), 'ok' => true, 'said' => null] + $result]);
@@ -403,13 +613,64 @@ class SchoolBackup
     {
         $tested = $this->remembered()['tested']['at'] ?? null;
 
-        return $this->last() !== null && ($tested === null || Carbon::parse($tested)->lt(now()->subMonth()));
+        return $this->last() !== null && ($tested === null || ! Carbon::parse($tested)->between(now()->subMonth(), now()->addDay()));
     }
 
     /**
-     * Take the database (and the files, when asked) out of a backup.
+     * Compare what came back with what was counted when it was saved.
      *
-     * @return array<string, mixed> what the backup says about itself
+     * @throws BackupFailed
+     */
+    public function compare(array $about, array $back): void
+    {
+        foreach ($about['rows'] ?? [] as $table => [$before, $after]) {
+            $n = $back[$table] ?? null;
+            if ($n === null || $n < min($before, $after) || $n > max($before, $after)) {
+                throw new BackupFailed(__('Of :expected rows in “:table”, :back came back.', ['table' => $table, 'expected' => $after, 'back' => $n ?? 0]));
+            }
+        }
+    }
+
+    /** What a backup says about itself, or nothing when it cannot be read. */
+    private function about(string $path): array
+    {
+        $zip = new ZipArchive;
+        if ($zip->open($path) !== true) {
+            return [];
+        }
+        $about = json_decode((string) @$zip->getFromName('about.json'), true);
+        $zip->close();
+
+        return is_array($about) ? $about : [];
+    }
+
+    /**
+     * Entries whose content is not what was written: each one is read through
+     * and compared with the sum the zip keeps of it.
+     *
+     * @return list<string>
+     */
+    private function damagedIn(ZipArchive $zip): array
+    {
+        $damaged = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entry = $zip->statIndex($i);
+            $sum = hash_init('crc32b');
+            $stream = @$zip->getStreamIndex($i);
+            $read = $stream ? @hash_update_stream($sum, $stream) : -1;
+            if ($read !== $entry['size'] || hash_final($sum) !== sprintf('%08x', $entry['crc'] & 0xFFFFFFFF)) {
+                $damaged[] = $entry['name'];
+            }
+        }
+
+        return $damaged;
+    }
+
+    /**
+     * Take the database (and the files, when asked) out of a backup. A
+     * damaged database stops here; a damaged upload is left out and named.
+     *
+     * @return array<string, mixed> what the backup says about itself, and `damaged`
      */
     public function unpack(string $path, string $to, bool $files = false): array
     {
@@ -418,22 +679,30 @@ class SchoolBackup
             throw new BackupFailed(__('This file cannot be opened as a backup. It may be damaged.'));
         }
         try {
-            $about = json_decode((string) $zip->getFromName('about.json'), true);
-            if (! is_array($about) || $zip->locateName('database.sql') === false) {
+            if ($zip->locateName('about.json') === false || $zip->locateName('database.sql') === false) {
                 throw new BackupFailed(__('This file is not an EduTrust backup.'));
+            }
+            $damaged = $this->damagedIn($zip);
+            $about = json_decode((string) @$zip->getFromName('about.json'), true);
+            if (! is_array($about) || in_array('database.sql', $damaged, true)) {
+                throw new BackupFailed(__('This backup is damaged: the database in it cannot be read whole. Take the copy in the second folder, or an older backup.'));
             }
             $names = ['database.sql'];
             for ($i = 0; $files && $i < $zip->numFiles; $i++) {
                 $name = $zip->getNameIndex($i);
-                if (preg_match('#^files/(public|private)/#', $name) && ! preg_match('#(^|/)\.\.(/|$)|[\\\\:]#', $name)) {
+                if (! in_array($name, $damaged, true) && preg_match('#^files/(public|private)/#', $name) && ! preg_match('#(^|/)\.\.(/|$)|[\\\\:]#', $name)) {
                     $names[] = $name;
                 }
             }
-            if (! $zip->extractTo($to, $names)) {
+            $sql = $to.DIRECTORY_SEPARATOR.'database.sql';
+            if (! $zip->extractTo($to, $names) || filesize($sql) !== $zip->statName('database.sql')['size']) {
                 throw new BackupFailed(__('The backup could not be unpacked. Is the disk full?'));
             }
+            if (! $this->database->isWhole($sql)) {
+                throw new BackupFailed(__('The copy of the database stopped before the end.'));
+            }
 
-            return $about;
+            return ['damaged' => $damaged] + $about;
         } finally {
             $zip->close();
         }
@@ -452,6 +721,12 @@ class SchoolBackup
         $last = $this->last();
         $known = $this->remembered();
 
+        if ($known['restore_unfinished'] ?? false) {
+            return $say('error', __('A backup was not put back to the end'), __('The database is not whole. Put the backup back again before anybody works in it.'));
+        }
+        if ($odd = $this->all()->firstWhere('future', true)) {
+            return $say('error', __('The clock of this computer is wrong, or was'), __('This computer says it is :now, but one backup is dated :date. If :now is not right, set the clock. If it is, press “Set aside” beside that backup.', ['now' => now()->format('d/m/Y H:i'), 'date' => $odd['at']->format('d/m/Y H:i')]));
+        }
         if ($last === null) {
             return $say(Student::withoutGlobalScopes()->exists() ? 'error' : 'warn', __('No backup has been made'),
                 ($known['error'] ?? null) ?: __('If this computer breaks down or is stolen, everything the school has recorded is lost.'));
@@ -490,6 +765,13 @@ class SchoolBackup
         if (($known['files_not_read'] ?? 0) > 0) {
             return $say('warn', __('Some files are not in the backup'), __(':count uploaded files could not be read.', ['count' => $known['files_not_read']]));
         }
+        foreach ($this->room() as $where => $room) {
+            if ($room['more'] < 3) {
+                return $say('warn', __('The disk for the backups is filling up'), $where === 'here'
+                    ? __('On the server computer there is room for :count more. Make room, or have a bigger disk put in.', ['count' => $room['more']])
+                    : __('In the second folder there is room for :count more. Make room, or choose a bigger disk.', ['count' => $room['more']]));
+            }
+        }
 
         return $say('ok', __('Last backup: :when', ['when' => $when]), __('With a copy in :folder.', ['folder' => $this->copyFolder()]));
     }
@@ -502,7 +784,8 @@ class SchoolBackup
         return (is_file($file) ? json_decode((string) @file_get_contents($file), true) : null) ?: [];
     }
 
-    private function remember(array $facts): void
+    /** @param  array<string, mixed>  $facts */
+    public function remember(array $facts): void
     {
         $folder = $this->folder();
         is_dir($folder) || @mkdir($folder, 0750, true);
@@ -511,9 +794,20 @@ class SchoolBackup
 
     // ------------------------------------------------------------ helpers
 
-    /** One backup at a time: the button and the scheduler may meet. */
-    private function alone(\Closure $work): array
+    /**
+     * One run at a time, whether it makes, tries or puts back a backup: the
+     * button, the scheduler and somebody at the keyboard may meet.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $work
+     * @return T
+     */
+    public function alone(\Closure $work): mixed
     {
+        if ($this->holding) {
+            return $work();
+        }
         $folder = $this->folder();
         is_dir($folder) || @mkdir($folder, 0750, true);
         $lock = @fopen($folder.DIRECTORY_SEPARATOR.'lock', 'c');
@@ -522,16 +816,20 @@ class SchoolBackup
         }
         if (! flock($lock, LOCK_EX | LOCK_NB)) {
             fclose($lock);
-            throw new BackupFailed(__('A backup is being made at this moment. Wait for it to end.'));
+            throw new BackupFailed(__('A backup is being made, tried or put back at this moment. Wait for it to end.'));
         }
+        $this->holding = true;
         try {
             // Left behind when the computer went off in the middle of one.
-            foreach (glob($folder.DIRECTORY_SEPARATOR.'work-*', GLOB_ONLYDIR) ?: [] as $left) {
-                @filemtime($left) < time() - 7200 && File::deleteDirectory($left);
+            // Nobody else is at work here: this run holds the lock.
+            foreach ([$folder.DIRECTORY_SEPARATOR.'work-*', storage_path('app/tmp/restore-*')] as $left) {
+                array_map(File::deleteDirectory(...), glob($left, GLOB_ONLYDIR) ?: []);
             }
+            rescue(fn () => $this->database->sweep(), report: false);
 
             return $work();
         } finally {
+            $this->holding = false;
             flock($lock, LOCK_UN);
             fclose($lock);
         }

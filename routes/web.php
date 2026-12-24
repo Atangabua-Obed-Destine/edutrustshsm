@@ -332,6 +332,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/', 'store')->name('store');
                 Route::put('/', 'update')->name('update');
                 Route::post('{name}/test', 'test')->name('test');
+                Route::post('{name}/set-aside', 'setAside')->name('set-aside');
                 Route::get('{name}/download', 'download')->name('download');
             });
             Route::get('branches', [\App\Http\Controllers\Admin\BranchController::class, 'index'])->name('branches.index');
@@ -696,6 +697,7 @@ Route::middleware('auth')->group(function () {
         // Payment Plans
         Route::get('payment-plans', [PaymentPlanController::class, 'index'])->name('payment-plans.index');
         Route::get('payment-plans/create', [PaymentPlanController::class, 'create'])->name('payment-plans.create');
+        Route::get('payment-plans/search-students', [PaymentPlanController::class, 'searchStudents'])->name('payment-plans.search-students');
         Route::get('payment-plans/student-fees/{student}', [PaymentPlanController::class, 'studentFees'])->name('payment-plans.student-fees');
         Route::post('payment-plans', [PaymentPlanController::class, 'store'])->name('payment-plans.store');
         Route::get('payment-plans/{paymentPlan}', [PaymentPlanController::class, 'show'])->name('payment-plans.show');

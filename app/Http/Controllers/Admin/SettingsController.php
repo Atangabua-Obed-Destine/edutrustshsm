@@ -38,7 +38,9 @@ class SettingsController extends Controller implements HasMiddleware
         $gradeScales = GradeScale::orderBy('display_order')->get();
         $kv = Setting::allForBranch();
 
-        return view('admin.settings.index', compact('settings', 'gradeScales', 'kv'));
+        $nextReceipt = app(\App\Services\PaymentRecorder::class)->nextReceiptNumber();
+
+        return view('admin.settings.index', compact('settings', 'gradeScales', 'kv', 'nextReceipt'));
     }
 
     /**
@@ -165,6 +167,7 @@ class SettingsController extends Controller implements HasMiddleware
             'motto' => ['nullable', 'string', 'max:255'],
             'currency' => ['required', 'string', 'max:10'],
             'receipt_prefix' => ['required', 'string', 'max:20'],
+            'receipts_after' => ['nullable', 'integer', 'min:0', 'max:99999999'],
             'pass_mark' => ['required', 'numeric', 'min:0', 'max:20'],
             'promotion_threshold' => ['required', 'numeric', 'min:0', 'max:20'],
             'max_mark' => ['required', 'numeric', 'min:1', 'max:100'],
@@ -180,8 +183,16 @@ class SettingsController extends Controller implements HasMiddleware
             $validated['logo'] = $request->file('logo')->store('logos', 'public');
         }
 
+        $receiptsAfter = $validated['receipts_after'] ?? null;
+        unset($validated['receipts_after']);
+
         $settings->fill($validated);
         $settings->save();
+
+        // After a backup was put back, or paper receipts were given out.
+        if (filled($receiptsAfter)) {
+            app(\App\Services\PaymentRecorder::class)->continueAfter((int) $receiptsAfter);
+        }
 
         return redirect()->route('admin.settings.index')
             ->with('success', __('School settings updated successfully.'));

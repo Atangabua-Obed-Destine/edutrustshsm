@@ -28,7 +28,7 @@ class RoleController extends Controller implements HasMiddleware
     public function create()
     {
         $permissionGroups = Permission::allGrouped();
-        $totalPermissions = Permission::count();
+        $totalPermissions = collect($permissionGroups)->flatten(1)->count();
 
         return view('admin.roles.create', compact('permissionGroups', 'totalPermissions'));
     }
@@ -76,7 +76,7 @@ class RoleController extends Controller implements HasMiddleware
     public function edit(Role $role)
     {
         $permissionGroups = Permission::allGrouped();
-        $totalPermissions = Permission::count();
+        $totalPermissions = collect($permissionGroups)->flatten(1)->count();
         $rolePermissionIds = $role->permissions()->pluck('permissions.id')->toArray();
 
         return view('admin.roles.edit', compact('role', 'permissionGroups', 'totalPermissions', 'rolePermissionIds'));

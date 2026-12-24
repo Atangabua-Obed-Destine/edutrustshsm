@@ -287,6 +287,7 @@
 @push('scripts')
 <script>
     let searchTimeout = null;
+    let foundPupils = [];
     let suggestedAmount = null;
 
     const searchInput = document.getElementById('studentSearch');
@@ -318,10 +319,11 @@
                         dropdown.style.display = 'block';
                         return;
                     }
-                    dropdown.innerHTML = data.map(s =>
+                    foundPupils = data;
+                    dropdown.innerHTML = data.map((s, i) =>
                         `<div style="padding: 10px 16px; cursor: pointer; font-size: 0.83rem; border-bottom: 1px solid #f1f5f9;"
                               onmouseover="this.style.background='#f0f9ff'" onmouseout="this.style.background='#fff'"
-                              onclick="selectStudent(${s.enrollment_id}, '${escapeHtml(s.student_id)}', '${escapeHtml(s.name)}', '${escapeHtml(s.class)}', '${escapeHtml(s.stream)}', ${s.form_id || 'null'}, ${s.stream_id || 'null'})">
+                              onclick="pickPupil(${i})">
                             <span style="font-weight: 600; color: #1e293b;">${escapeHtml(s.student_id)}</span>
                             <span style="color: #64748b;"> — ${escapeHtml(s.name)}</span>
                             <br><span style="font-size: 0.72rem; color: #94a3b8;">${escapeHtml(s.class)}${s.stream ? ' / ' + escapeHtml(s.stream) : ''}</span>
@@ -331,6 +333,12 @@
                 });
         }, 300);
     });
+
+    // By its place in the list: a name such as N'Dongo would end the text early.
+    function pickPupil(i) {
+        const s = foundPupils[i];
+        selectStudent(s.enrollment_id, s.student_id, s.name, s.class, s.stream, s.form_id, s.stream_id);
+    }
 
     // Close dropdown on outside click
     document.addEventListener('click', function (e) {

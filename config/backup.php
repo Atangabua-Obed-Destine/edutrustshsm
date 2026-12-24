@@ -19,9 +19,14 @@ return [
     // (as in XAMPP) or on the PATH.
     'mysql_bin' => env('MYSQL_BIN'),
 
-    // Every backup of the last days, then the last one of each month.
-    'keep_days' => 14,
-    'keep_months' => 12,
+    // Every backup of the last days, then the last one of each month. Each
+    // holds all the uploaded files, so this is some thirteen copies of them.
+    'keep_days' => 7,
+    'keep_months' => 6,
+
+    // What a backup leaves free on the disk of the database, which stops
+    // working when its disk is full.
+    'keep_free_mb' => 2048,
 
     // Minutes allowed for one dump or one load.
     'timeout_minutes' => 60,

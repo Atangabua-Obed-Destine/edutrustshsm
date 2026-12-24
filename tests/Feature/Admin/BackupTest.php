@@ -7,13 +7,13 @@ use App\Models\Branch;
 use App\Models\SchoolSetting;
 use App\Models\Setting;
 use App\Models\User;
-use App\Services\Backup\BackupFailed;
 use App\Services\Backup\DatabaseDump;
 use App\Services\Backup\SchoolBackup;
 use App\Services\ConfigurationHealthService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\FakeDump;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -25,7 +25,7 @@ class BackupTest extends TestCase
     private Branch $branch;
     private User $admin;
     private string $root;
-    private DatabaseDump $dump;
+    private FakeDump $dump;
 
     protected function setUp(): void
     {
@@ -43,32 +43,7 @@ class BackupTest extends TestCase
         $this->admin = $this->person('super_admin');
         $this->actingAs($this->admin);
 
-        // The tools of MySQL are not there in a test; what surrounds them is.
-        $this->dump = new class extends DatabaseDump
-        {
-            public string $sql = "INSERT INTO students;\n-- Dump completed";
-            public array $rows = ['students' => 3, 'payments' => 7];
-            public ?array $back = null;
-            public ?string $fails = null;
-
-            public function write(string $file): void
-            {
-                if ($this->fails) {
-                    throw new BackupFailed($this->fails);
-                }
-                file_put_contents($file, $this->sql);
-            }
-
-            public function rows(?string $database = null): array
-            {
-                return $this->rows;
-            }
-
-            public function tryOut(string $file): array
-            {
-                return file_get_contents($file) === $this->sql ? ($this->back ?? $this->rows) : [];
-            }
-        };
+        $this->dump = new FakeDump;
         $this->app->instance(DatabaseDump::class, $this->dump);
     }
 
@@ -165,25 +140,30 @@ class BackupTest extends TestCase
         $this->assertNull($this->backups()->copyFolder());
     }
 
-    public function test_two_weeks_then_one_a_month_are_kept_and_another_school_is_left_alone(): void
+    public function test_a_week_then_one_a_month_are_kept_and_another_school_is_left_alone(): void
     {
         $usb = $this->root.DIRECTORY_SEPARATOR.'usb';
         $here = $this->root.DIRECTORY_SEPARATOR.'here';
         File::makeDirectory($here);
-        $names = ['2025-06-30', '2026-08-01', '2026-08-31', '2026-09-10', '2026-09-20', '2026-09-28', '2026-10-01'];
+        $names = ['2025-06-30', '2026-08-01', '2026-08-31', '2026-09-10', '2026-09-20', '2026-09-28', '2026-09-29', '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04'];
         foreach ($names as $day) {
             file_put_contents("{$here}/edutrust_college-test_{$day}_160000_0123abcd.zip", 'x');
         }
         file_put_contents("{$usb}/edutrust_another-school_2024-01-01_160000_0123abcd.zip", 'x');
         file_put_contents("{$usb}/holiday photos.zip", 'x');
         $this->backups()->choose($usb, 16);
-
-        $this->artisan('edutrust:backup')->assertSuccessful();
-
         $days = fn (string $in) => collect(glob($in.'/edutrust_college-test_*.zip'))->map(fn ($f) => substr(basename($f), 22, 10))->sort()->values()->all();
-        $kept = ['2026-08-31', '2026-09-28', '2026-10-01', '2026-10-05'];
-        $this->assertSame($kept, $days($here));
-        $this->assertSame($kept, $days($usb));
+        $kept = ['2026-08-31', '2026-09-28', '2026-09-29', '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05'];
+
+        // Two at the most go in one run, the oldest first.
+        $this->artisan('edutrust:backup')->assertSuccessful();
+        $this->assertSame(array_slice($names, 2), array_slice($days($here), 0, -1));
+        $this->assertSame($kept, $days($usb), 'what is about to go is not copied first');
+
+        $this->travelTo('2026-10-05 16:00:00');
+        $this->artisan('edutrust:backup')->assertSuccessful();
+        $this->assertSame([...$kept, '2026-10-05'], $days($here));
+        $this->assertSame([...$kept, '2026-10-05'], $days($usb));
         $this->assertFileExists("{$usb}/edutrust_another-school_2024-01-01_160000_0123abcd.zip");
         $this->assertFileExists("{$usb}/holiday photos.zip");
     }
@@ -209,7 +189,7 @@ class BackupTest extends TestCase
         $name = $this->backups()->last()['name'];
         $this->assertTrue($this->backups()->remembered()['tested']['ok']);
 
-        $this->dump->back = ['students' => 3, 'payments' => 6];
+        $this->dump->back = ['payments' => 6] + $this->dump->rows;
         $this->post(route('admin.backups.test', $name))->assertSessionHas('error');
         $this->assertSame('error', $this->backups()->verdict()['level']);
 

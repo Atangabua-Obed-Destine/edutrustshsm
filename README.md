@@ -165,10 +165,10 @@ EduTrust then opens from a desktop or taskbar icon in its own window, without th
 
 Once the scheduler runs (see above), EduTrust makes one backup a day: a zip with the database and the uploaded files, in `storage/app/backups`. Sign in as the super admin, open **System Settings → Backups** and:
 
-- choose a **second folder**: a USB disk, a second disk, or a folder that Google Drive or OneDrive sends to the internet. A backup that is only on the server is lost with it.
+- choose a **second folder**: a USB disk, a second disk, or a folder that Google Drive or OneDrive sends to the internet. A backup that is only on the server is lost with it. With Google Drive choose **Mirror files** in its settings and give the folder on `C:`; its own drive letter exists only for the person signed in, and the daily backup does not see it.
 - press **Back up now**, then **Try it**, which reads the backup back into a database of its own and counts the rows.
 
-Every backup of the last 14 days is kept, then the last one of each month for a year. The dashboard warns the super admin when backups are late, failed or not copied.
+Every backup of the last 7 days is kept, then the last one of each month for six months, and never fewer than the newest seven. The dashboard warns the super admin when backups are late, failed or not copied, when the disk fills up, and when the clock of the computer is wrong.
 
 Keep a copy of `.env` somewhere else. It is not in the backups, and without its `APP_KEY` the saved e-mail and EdutrustPay passwords have to be typed again.
 
@@ -176,10 +176,9 @@ To put a backup back, on this computer or on a new one where EduTrust is install
 
 ```
 php artisan edutrust:restore "E:\EduTrust backups\edutrust_my-school_2026-12-24_160000_1a2b3c4d.zip"
-php artisan migrate --force
 ```
 
-It backs up what is there first and asks before replacing it. If `mysqldump` is not found, set `MYSQL_BIN` in `.env` to the folder it is in; `BACKUP_FOLDER` moves the backups of the server elsewhere.
+It reads the backup through and loads it into a second database first, so a damaged file changes nothing. It keeps what is there now, as far as it can still be read, and asks before replacing it. EduTrust is closed meanwhile and opens again when its database is whole. At the end it asks for the last number in the receipt book, so that no receipt number is given out twice; the same can be set in **School Settings**. If `mysqldump` is not found, set `MYSQL_BIN` in `.env` to the folder it is in; `BACKUP_FOLDER` moves the backups of the server elsewhere.
 
 ## 7. Updating a school
 

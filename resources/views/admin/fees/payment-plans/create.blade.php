@@ -39,14 +39,14 @@
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
                 {{-- Student --}}
                 <div>
-                    <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Student') }} <span style="color: #dc2626;">*</span></label>
-                    <select id="studentSelect"
-                            style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; outline: none; appearance: auto; -webkit-appearance: menulist; background: #fff;">
-                        <option value="">{{ __('-- Select Student --') }}</option>
-                        @foreach($students as $s)
-                            <option value="{{ $s->id }}">{{ $s->student_id }} — {{ $s->full_name }}</option>
-                        @endforeach
-                    </select>
+                    <label for="studentSearch" style="display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 6px;">{{ __('Student') }} <span style="color: #dc2626;">*</span></label>
+                    <div id="studentBox" style="position: relative;">
+                        <input type="search" id="studentSearch" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="studentList" aria-autocomplete="list"
+                               placeholder="{{ __('Type student ID or name to search...') }}"
+                               style="width: 100%; padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.85rem; background: #fff;">
+                        <div id="studentList" role="listbox" aria-label="{{ __('Student') }}" style="display: none; position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 30;"></div>
+                    </div>
+                    <p id="studentChosen" style="font-size: 0.75rem; color: #64748b; margin-top: 6px;" role="status"></p>
                 </div>
 
                 {{-- Fee --}}
@@ -157,7 +157,9 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const studentSelect = document.getElementById('studentSelect');
+    const studentSearch = document.getElementById('studentSearch');
+    const studentList   = document.getElementById('studentList');
+    const studentChosen = document.getElementById('studentChosen');
     const feeSelect     = document.getElementById('feeSelect');
     const feeDetailsCard = document.getElementById('feeDetailsCard');
     const planConfigCard = document.getElementById('planConfigCard');
@@ -175,13 +177,91 @@ document.addEventListener('DOMContentLoaded', function () {
         'over' => __('Over by'),
         'under' => __('Under by'),
         'order' => __('Each instalment must be due after the one before it.'),
+        'nobody' => __('No students found.'),
+        'offline' => __('The server does not answer. Try again in a moment.'),
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 
     let selectedFee = null;
     let feesData = [];
 
-    // Student changed: load fees via AJAX
-    studentSelect.addEventListener('change', function () {
+    // Pupils as they are typed, with the arrow keys and Enter to choose
+    let waiting = null, asked = 0, found = [], at = -1;
+
+    studentSearch.addEventListener('input', function () {
+        clearTimeout(waiting);
+        const q = this.value.trim();
+        if (q.length < 2) { closeList(); return; }
+        waiting = setTimeout(() => {
+            const mine = ++asked;
+            fetch(baseUrl + '/search-students?q=' + encodeURIComponent(q), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(r => { if (!r.ok) throw r; return r.json(); })
+            .then(data => { if (mine === asked) showList(data); })
+            .catch(() => { if (mine === asked) showList([], PLAN_T.offline); });
+        }, 250);
+    });
+
+    studentSearch.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { closeList(); return; }
+        if (studentList.style.display === 'none') return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (found.length) mark((at + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (found.length) choose(found[Math.max(at, 0)]);
+        }
+    });
+
+    document.addEventListener('click', e => { if (!document.getElementById('studentBox').contains(e.target)) closeList(); });
+
+    function showList(data, instead) {
+        found = data; at = -1;
+        studentList.innerHTML = '';
+        if (!data.length) {
+            const none = document.createElement('div');
+            none.style.cssText = 'padding: 12px 14px; font-size: 0.83rem; color: #64748b;';
+            none.textContent = instead || PLAN_T.nobody;
+            studentList.appendChild(none);
+        }
+        data.forEach((s, i) => {
+            const row = document.createElement('div');
+            row.id = 'studentOption' + i;
+            row.setAttribute('role', 'option');
+            row.style.cssText = 'padding: 9px 14px; cursor: pointer; font-size: 0.83rem; border-bottom: 1px solid #f1f5f9;';
+            row.innerHTML = '<span style="font-weight: 600; color: #1e293b;">' + escapeHtml(s.name) + '</span><br><span style="font-size: 0.72rem; color: #64748b;">' + escapeHtml(s.about) + '</span>';
+            row.addEventListener('mouseenter', () => mark(i));
+            row.addEventListener('click', () => choose(s));
+            studentList.appendChild(row);
+        });
+        studentList.style.display = 'block';
+        studentSearch.setAttribute('aria-expanded', 'true');
+    }
+
+    function mark(i) {
+        at = i;
+        [...studentList.children].forEach((row, n) => {
+            row.style.background = n === i ? '#f0f9ff' : '';
+            row.setAttribute('aria-selected', n === i ? 'true' : 'false');
+        });
+        studentList.children[i].scrollIntoView({ block: 'nearest' });
+        studentSearch.setAttribute('aria-activedescendant', 'studentOption' + i);
+    }
+
+    function closeList() {
+        asked++;
+        studentList.style.display = 'none';
+        studentSearch.setAttribute('aria-expanded', 'false');
+        studentSearch.removeAttribute('aria-activedescendant');
+    }
+
+    // Student chosen: load fees via AJAX
+    function choose(student) {
+        clearTimeout(waiting);
+        closeList();
+        studentSearch.value = student.name;
+        studentChosen.textContent = student.about;
         feeSelect.innerHTML = '<option value="">{{ __("Loading...") }}</option>';
         feeDetailsCard.style.display = 'none';
         planConfigCard.style.display = 'none';
@@ -189,13 +269,7 @@ document.addEventListener('DOMContentLoaded', function () {
         selectedFee = null;
         feesData = [];
 
-        const studentId = this.value;
-        if (!studentId) {
-            feeSelect.innerHTML = '<option value="">{{ __("Select a student first") }}</option>';
-            return;
-        }
-
-        fetch(baseUrl + '/student-fees/' + studentId, {
+        fetch(baseUrl + '/student-fees/' + student.id, {
             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(r => r.json())
@@ -216,7 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .catch(() => {
             feeSelect.innerHTML = '<option value="">{{ __("Error loading fees") }}</option>';
         });
-    });
+    }
 
     // Fee changed: show what it is made of and what is still owed
     feeSelect.addEventListener('change', function () {
@@ -307,10 +381,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    if (typed) {
-        studentSelect.value = typed.student;
-        studentSelect.dispatchEvent(new Event('change'));
-    }
+    if (typed && typed.student) choose(typed.student);
 
     function numberFormat(num) {
         return parseFloat(num).toLocaleString('en', { maximumFractionDigits: 2 });

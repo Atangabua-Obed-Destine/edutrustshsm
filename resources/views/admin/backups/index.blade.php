@@ -74,7 +74,17 @@
     <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div class="px-5 py-4 border-b border-gray-200">
             <h2 class="font-semibold text-gray-800">{{ __('Backups on this computer') }}</h2>
-            <p class="text-xs text-gray-500 mt-0.5">{{ __('Every backup of the last :days days is kept, then the last one of each month for a year.', ['days' => config('backup.keep_days')]) }}</p>
+            <p class="text-xs text-gray-500 mt-0.5">{{ __('Every backup of the last :days days is kept, then the last one of each month for :months months.', ['days' => config('backup.keep_days'), 'months' => config('backup.keep_months')]) }}</p>
+            @foreach ($room as $where => $r)
+                <p class="text-xs text-gray-500 mt-0.5">
+                    <span class="font-medium text-gray-700">{{ $where === 'here' ? __('On this computer') : __('Second folder') }}:</span>
+                    {{ __(':count backups take :size. :free is free, room for :more more.', [
+                        'count' => $r['count'], 'size' => \Illuminate\Support\Number::fileSize($r['size'], 1),
+                        'free' => \Illuminate\Support\Number::fileSize($r['free'], 1),
+                        'more' => $r['more'] > 999 ? __('over 1 000') : $r['more'],
+                    ]) }}
+                </p>
+            @endforeach
         </div>
         @if ($backups->isEmpty())
             <p class="px-5 py-8 text-center text-sm text-gray-500">{{ __('None yet. Press “Back up now” to make the first one.') }}</p>
@@ -94,6 +104,9 @@
                     <tr>
                         <td class="px-5 py-3 whitespace-nowrap">
                             <span class="font-medium text-gray-900">{{ $b['at']->format('d/m/Y H:i') }}</span>
+                            @if ($b['future'])
+                                <span class="block text-xs text-red-600">{{ __('This date is still to come') }}</span>
+                            @endif
                             @if (($known['tested']['name'] ?? null) === $b['name'] && $known['tested']['ok'] !== null)
                                 <span class="block text-xs {{ $known['tested']['ok'] ? 'text-emerald-700' : 'text-red-600' }}">{{ $known['tested']['ok'] ? __('Read back in full') : __('Could not be read back') }}</span>
                             @endif
@@ -102,6 +115,12 @@
                         <td class="px-5 py-3 text-gray-600">{{ $b['copied'] ? __('Copied') : __('Not copied') }}</td>
                         <td class="px-5 py-3">
                             <div class="flex items-center justify-end gap-4">
+                                @if ($b['future'])
+                                <form method="POST" action="{{ route('admin.backups.set-aside', $b['name']) }}" data-ask="{{ __('This computer says it is :now. Set this backup aside only if that is right.', ['now' => now()->format('d/m/Y H:i')]) }}">
+                                    @csrf
+                                    <button type="submit" class="text-red-600 hover:text-red-800 font-medium whitespace-nowrap">{{ __('Set aside') }}</button>
+                                </form>
+                                @endif
                                 <form method="POST" action="{{ route('admin.backups.test', $b['name']) }}">
                                     @csrf
                                     <button type="submit" class="text-blue-600 hover:text-blue-800 font-medium whitespace-nowrap">{{ __('Try it') }}</button>

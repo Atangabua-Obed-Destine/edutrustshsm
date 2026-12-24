@@ -80,4 +80,13 @@ class MenuReachesEveryScreenTest extends TestCase
         $this->assertNotContains(route('admin.payroll.index'), $links);
         $this->assertNotContains(route('admin.settings.index'), $links);
     }
+
+    /** Ticked for a role, the rights over branches opened nothing. */
+    public function test_a_role_is_not_offered_rights_that_only_the_super_admin_has(): void
+    {
+        $offered = collect(Permission::allGrouped())->flatten(1)->pluck('name');
+
+        $this->assertTrue($offered->contains('student.view'));
+        $this->assertSame([], $offered->filter(fn ($name) => str_starts_with($name, 'branch.'))->values()->all());
+    }
 }

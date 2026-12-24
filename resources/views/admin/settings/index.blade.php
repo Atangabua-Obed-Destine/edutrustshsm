@@ -114,6 +114,12 @@
                         <input type="text" name="receipt_prefix" value="{{ old('receipt_prefix', $settings->receipt_prefix ?? 'RCP') }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div>
+                        <label for="receipts_after" class="block text-sm font-medium text-gray-700">{{ __('Last receipt on paper') }}</label>
+                        <input type="number" min="0" id="receipts_after" name="receipts_after" value="{{ old('receipts_after') }}" aria-describedby="receipts_after_hint" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        @error('receipts_after') <span class="text-red-500 text-xs" role="alert">{{ $message }}</span> @enderror
+                        <p id="receipts_after_hint" class="text-xs text-gray-500 mt-1">{{ __('The next receipt will be :number. Fill this in only when the receipt book is ahead of that.', ['number' => $nextReceipt]) }}</p>
+                    </div>
+                    <div>
                         <label class="block text-sm font-medium text-gray-700">{{ __('Max Mark') }}</label>
                         <input type="number" step="0.1" name="max_mark" value="{{ old('max_mark', $settings->max_mark ?? 20) }}" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
