@@ -120,6 +120,8 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
             'payment_account_id.required' => __('Choose the cash box or bank account the money was paid into.'),
         ])['payment_account_id'] ?? null;
 
+        \App\Support\MoneyPlace::check($submission->payment_method, $accountId, $request->boolean('place_checked'));
+
         // The same bank or mobile-money reference already paid for something:
         // most often one transfer sent in twice. The reviewer checks the
         // statement and says so before it can count again.

@@ -15,16 +15,6 @@
     </div>
 
     {{-- Success Message --}}
-    @if(session('success'))
-    <div id="successAlert" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
-        <div style="width: 26px; height: 26px; background: #22c55e; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-            <svg width="14" height="14" fill="none" stroke="#fff" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-        </div>
-        <span style="font-size: 0.85rem; color: #166534; font-weight: 500;">{{ session('success') }}</span>
-        <button onclick="document.getElementById('successAlert').style.display='none'" style="margin-left: auto; background: none; border: none; color: #166534; cursor: pointer; font-size: 1.1rem; padding: 0 4px;">&times;</button>
-    </div>
-    @endif
-
     {{-- Validation Errors --}}
     @if($errors->any())
     <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px 18px; margin-bottom: 20px;">
@@ -284,6 +274,8 @@
 </div>
 @endsection
 
+{{-- The form is only on the page when a school year is open. --}}
+@if($currentSession)
 @push('scripts')
 <script>
     let searchTimeout = null;
@@ -497,3 +489,4 @@
     });
 </script>
 @endpush
+@endif

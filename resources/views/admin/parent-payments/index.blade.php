@@ -12,9 +12,6 @@
 @endphp
 
 <div class="max-w-6xl mx-auto">
-    @if(session('success'))
-        <div class="mb-5 bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800">{{ session('success') }}</div>
-    @endif
     @if(session('error'))
         <div class="mb-5 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{{ session('error') }}</div>
     @endif

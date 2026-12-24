@@ -58,6 +58,12 @@ class Form extends Model
      * offering "First Cycle / Second Cycle" to a nursery school — and, because
      * its form dropdown matches on this value, offering no classes at all.
      */
+    /** The section a filter opens on: French only for a school with no English class in it. */
+    public static function systemOf(\Illuminate\Support\Collection $forms): string
+    {
+        return $forms->contains('education_system', 'english') ? 'english' : ($forms->first()?->education_system ?? 'english');
+    }
+
     public static function levelLabel(?string $level): string
     {
         return match ($level) {

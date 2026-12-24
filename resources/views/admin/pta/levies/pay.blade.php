@@ -94,6 +94,7 @@
                         @foreach($categories as $c)<option value="{{ $c->id }}" @selected((string) $kind === (string) $c->id)>{{ $c->title }}</option>@endforeach
                     </select>
                 </div>
+                @include('partials.money-place', ['class' => 'md:col-span-2'])
             </div>
         </fieldset>
         @else

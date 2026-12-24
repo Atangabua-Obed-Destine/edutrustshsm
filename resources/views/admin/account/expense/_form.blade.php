@@ -43,20 +43,22 @@
             <select name="payment_method" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
                 <option value="">{{ __('Select') }}</option>
                 @foreach($methods as $m)
-                    <option value="{{ $m }}" {{ old('payment_method', $expense?->payment_method) === $m ? 'selected' : '' }}>{{ $m }}</option>
+                    <option value="{{ $m }}" {{ old('payment_method', $expense?->payment_method) === $m ? 'selected' : '' }}>{{ __($m) }}</option>
                 @endforeach
             </select>
         </div>
         <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Payment Account') }}</label>
-            <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                <option value="">{{ __('Select Payment Account (Optional)') }}</option>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Payment Account') }} @if($accounts->isNotEmpty() && (! $expense || $expense->payment_account_id)) <span class="text-red-500">*</span> @endif</label>
+            <select name="payment_account_id" @required($accounts->isNotEmpty() && (! $expense || $expense->payment_account_id)) style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                <option value="">{{ __('Select') }}</option>
                 @foreach($accounts as $a)
                     <option value="{{ $a->id }}" {{ (string) old('payment_account_id', $expense?->payment_account_id) === (string) $a->id ? 'selected' : '' }}>{{ $a->title }} ({{ format_amount($a->current_balance) }})</option>
                 @endforeach
             </select>
-            <p class="text-xs text-gray-400 mt-1">{{ __('If selected, this expense is debited from the account (needs sufficient funds).') }}</p>
+            @error('payment_account_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+            <p class="text-xs text-gray-400 mt-1">{{ __('The money leaves this account. It must have enough in it.') }}</p>
         </div>
+        @include('partials.money-place', ['class' => 'md:col-span-2'])
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Attachment') }}</label>
             <input type="file" name="attach" class="w-full text-sm text-gray-600">

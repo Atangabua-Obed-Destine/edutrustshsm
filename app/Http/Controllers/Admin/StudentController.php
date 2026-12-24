@@ -144,9 +144,7 @@ class StudentController extends Controller implements HasMiddleware
         // The class dropdown is filtered by education system as well as level,
         // so a school whose classes are all French would open on an empty list
         // with nothing to say why. Start on a system that actually has classes.
-        $educationSystem = $forms->contains('education_system', 'english')
-            ? 'english'
-            : ($forms->first()->education_system ?? 'english');
+        $educationSystem = Form::systemOf($forms);
 
         return view('admin.students.create', compact(
             'currentSession', 'settings', 'batches', 'forms', 'terms',

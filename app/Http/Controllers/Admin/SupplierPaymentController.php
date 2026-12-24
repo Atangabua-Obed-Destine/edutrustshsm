@@ -81,7 +81,13 @@ class SupplierPaymentController extends Controller implements HasMiddleware
             return $this->previewResponse($p);
         }
 
-        return $this->previewResponse($this->preview->pay($this->payload($validator->validated()), auth()->id()));
+        $data = $validator->validated();
+        $p = $this->preview->pay($this->payload($data), auth()->id());
+        if ($why = \App\Support\MoneyPlace::doubt($data['payment_method'] ?? null, $data['payment_account_id'])) {
+            $p['warnings'][] = $why;
+        }
+
+        return $this->previewResponse($p);
     }
 
     public function store(Request $request)

@@ -35,12 +35,10 @@
         @endcan
     </div>
 
-    @if(session('success'))
+    @if(session('pta_receipt'))
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-            <span>{{ session('success') }}</span>
-            @if(session('pta_receipt'))
-                <a href="{{ route('admin.pta.payments.receipt', session('pta_receipt')) }}" target="_blank" rel="noopener" class="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700">{{ __('Print the receipt') }}</a>
-            @endif
+            <span>{{ __('The payment is recorded.') }}</span>
+            <a href="{{ route('admin.pta.payments.receipt', session('pta_receipt')) }}" target="_blank" rel="noopener" class="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700">{{ __('Print the receipt') }}</a>
         </div>
     @endif
     @if(session('error'))

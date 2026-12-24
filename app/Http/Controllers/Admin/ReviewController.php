@@ -83,6 +83,10 @@ class ReviewController extends Controller
         }
 
         $this->replay($request, $uri, $fields, $p);
+        if (is_string($fields['payment_method'] ?? null) && is_numeric($fields['payment_account_id'] ?? null)
+            && ($why = \App\Support\MoneyPlace::doubt($fields['payment_method'], $fields['payment_account_id']))) {
+            $p['warnings'][] = $why;
+        }
 
         $p['problems'] = array_values(array_unique($p['problems']));
         if ($p['problems']) {

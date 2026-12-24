@@ -19,14 +19,6 @@
     @endif
 
     {{-- Alerts --}}
-    @if(session('success'))
-    <div class="bg-green-50 border border-green-200 rounded-lg p-4">
-        <div class="flex items-center">
-            <svg class="w-5 h-5 text-green-500 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span class="text-green-800 text-sm font-medium">{{ session('success') }}</span>
-        </div>
-    </div>
-    @endif
     @if(session('error'))
     <div class="bg-red-50 border border-red-200 rounded-lg p-4">
         <div class="flex items-center">
@@ -45,6 +37,8 @@
     </div>
     @endif
 
+
+    @include('admin.marks._left-open')
 
     {{-- My assigned subjects, as cards. A tap on a sequence opens its grid. --}}
     @if($cards->isNotEmpty())
@@ -742,7 +736,7 @@
             .then(r => r.json())
             .then(data => {
                 let html = '<option value="">' + @json(__('— Select Section —')) + '</option>';
-                data.forEach(s => { html += '<option value="' + s.id + '">' + escapeHtml(s.name) + '</option>'; });
+                data.forEach(s => { html += '<option value="' + s.id + '"' + (data.length === 1 ? ' selected' : '') + '>' + escapeHtml(s.name) + '</option>'; });
                 document.getElementById('sectionSelect').innerHTML = html;
             });
 
@@ -758,27 +752,37 @@
             .then(r => r.json())
             .then(data => {
                 let html = '<option value="">' + @json(__('— Select Term —')) + '</option>';
-                data.forEach(t => { html += '<option value="' + t.id + '">' + escapeHtml(t.name) + '</option>'; });
+                // The term the school is in, without asking.
+                data.forEach(t => { html += '<option value="' + t.id + '"' + (t.is_current || data.length === 1 ? ' selected' : '') + '>' + escapeHtml(t.name) + '</option>'; });
                 document.getElementById('termSelect').innerHTML = html;
+                loadSequences();
             });
     });
 
-    // ── Term → Sequence (AJAX) ──
-    document.getElementById('termSelect').addEventListener('change', function() {
-        const termId = this.value;
+    // ── Term → Sequence (AJAX), opening on the first sheet still to be filled in ──
+    let asked = 0;
+    function loadSequences() {
+        const mine = ++asked;
+        const termId = document.getElementById('termSelect').value;
+        const section = document.getElementById('sectionSelect').value;
+        const subject = document.getElementById('subjectSelect').value;
         const formId = document.getElementById('formSelect').value;
         clearSelect('sequenceSelect', @json(__('— Select Sequence —')));
 
         if (!termId || !formId) return;
 
-        fetch(baseUrl + '/sequences-by-form-term/' + formId + '/' + termId)
+        const sheet = new URLSearchParams({ class_section_id: section, subject_id: subject, academic_session_id: document.getElementById('sessionSelect').value });
+        fetch(baseUrl + '/sequences-by-form-term/' + formId + '/' + termId + '?' + sheet)
             .then(r => r.json())
             .then(data => {
                 let html = '<option value="">' + @json(__('— Select Sequence —')) + '</option>';
-                data.forEach(s => { html += '<option value="' + s.id + '">' + escapeHtml(s.name) + '</option>'; });
+                if (mine !== asked) return; // a later choice has been made since
+                const next = data.find((s) => s.waiting) || (data.length === 1 ? data[0] : null);
+                data.forEach(s => { html += '<option value="' + s.id + '"' + (s === next ? ' selected' : '') + '>' + escapeHtml(s.name + (s.state ? ' · ' + s.state : '')) + '</option>'; });
                 document.getElementById('sequenceSelect').innerHTML = html;
             });
-    });
+    }
+    ['termSelect', 'sectionSelect', 'subjectSelect', 'sessionSelect'].forEach((id) => document.getElementById(id).addEventListener('change', loadSequences));
 
     // ── Init ──
     filterFormsBySystem();
@@ -814,7 +818,7 @@
             const rowId = this.dataset.row;
             const gradeEl = document.getElementById('grade-' + rowId);
             const val = parseFloat(this.value);
-            if (!isNaN(val) && val >= 0 && val <= 20) {
+            if (!isNaN(val) && val >= 0 && val <= {{ $maxMark }}) {
                 gradeEl.textContent = getGrade(val);
                 gradeEl.style.cssText = 'background-color: #dbeafe; color: #1d4ed8;';
                 gradeEl.className = 'inline-flex px-2 py-0.5 text-xs font-semibold rounded-full';

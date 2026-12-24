@@ -10,9 +10,6 @@
         <p class="mt-2 text-xs text-gray-600">{{ __('Give it to them privately now, with their e-mail :email. They sign in with it once, then choose their own. It is not shown again once you leave this page; after that, set a new one from Edit.', ['email' => $staff->email]) }}</p>
     </div>
     @endif
-    @if(session('success'))
-    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-sm text-emerald-700">{{ session('success') }}</div>
-    @endif
     @if($errors->any())
     <div class="bg-red-50 border border-red-200 rounded-xl p-3"><ul class="text-sm text-red-700 list-disc list-inside">@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul></div>
     @endif

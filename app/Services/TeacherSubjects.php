@@ -8,6 +8,7 @@ use App\Models\NurseryAssessment;
 use App\Models\Sequence;
 use App\Models\StudentEnrollment;
 use App\Models\Term;
+use App\Models\TermResult;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -98,6 +99,39 @@ class TeacherSubjects
         }
 
         return $cards->values();
+    }
+
+    /**
+     * Sheets of this year's earlier terms that never reached the head: not
+     * started, half filled in, or sent back. The dashboard said "Everything
+     * due is done" in January over a First Term sheet still open (round 4,
+     * section 5, 9). A term whose cards are with the parents is over.
+     *
+     * @return Collection<int, array{term: Term, class: string, subject: string, sequence: string, label: string, tone: string, url: string}>
+     */
+    public function leftOpen(User $user, ?AcademicSession $session, ?Term $current): Collection
+    {
+        $open = collect();
+        if (! $session || ! $current) {
+            return $open;
+        }
+        foreach (Term::where('term_number', '<', $current->term_number)->orderBy('term_number')->get() as $term) {
+            foreach ($this->cards($user, $session, $term)->where('nursery', false) as $card) {
+                $class = StudentEnrollment::where('class_section_id', $card['section']->id)->inTerm($term, $session->id);
+                $waiting = collect($card['sequences'])->whereIn('status', ['none', 'draft', 'returned']);
+                if ($waiting->isEmpty() || ! (clone $class)->exists()
+                    || TermResult::where('term_id', $term->id)->where('is_published', true)->whereIn('student_enrollment_id', $class->select('student_enrollments.id'))->exists()) {
+                    continue;
+                }
+                foreach ($waiting as $cell) {
+                    [$label, $tone] = self::badge($cell, $card['pupils']);
+                    $open->push(['term' => $term, 'class' => $card['section']->name, 'subject' => $card['subject']->name,
+                        'sequence' => $cell['sequence']->name, 'label' => $label, 'tone' => $tone, 'url' => $cell['url']]);
+                }
+            }
+        }
+
+        return $open;
     }
 
     /** The first sequence still waiting on the teacher, for a card's main button. */

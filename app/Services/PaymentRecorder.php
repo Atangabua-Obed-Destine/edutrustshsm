@@ -13,6 +13,7 @@ use App\Models\StudentCredit;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Support\BranchContext;
+use App\Support\MoneyPlace;
 use App\Support\NextNumber;
 use App\Support\PaymentReference;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,7 @@ class PaymentRecorder
      *                       payment_account_id? (the cash box or bank credited),
      *                       accept_credit? (see assertCreditAccepted),
      *                       reference_checked? (see assertReferenceNew),
+     *                       place_checked? (see App\Support\MoneyPlace),
      *                       request_key? (see alreadySent)
      *
      *                       `allocations` is an operator-chosen split:
@@ -60,6 +62,10 @@ class PaymentRecorder
                 return $first;
             }
             $this->assertReferenceNew($data);
+            // Only when the caller passes the key: an import asks nobody.
+            if (array_key_exists('place_checked', $data)) {
+                MoneyPlace::check($data['payment_method'], $data['payment_account_id'] ?? null, (bool) $data['place_checked']);
+            }
             $this->assertCreditAccepted($data);
 
             $payment = Payment::create([

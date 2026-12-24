@@ -14,9 +14,6 @@
 @endphp
 
 <div class="max-w-5xl mx-auto" x-data="{ showReject: false }">
-    @if(session('success'))
-        <div class="mb-5 bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800">{{ session('success') }}</div>
-    @endif
     @if(session('error'))
         <div class="mb-5 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{{ session('error') }}</div>
     @endif
@@ -129,6 +126,7 @@
                                     </select>
                                     @error('payment_account_id') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                                 </div>
+                                @include('partials.money-place', ['method' => $submission->payment_method, 'class' => 'mb-3 max-w-xl'])
                             @endif
                             <x-fees.accept-credit :amount="$creditIfApproved" class="max-w-xl" />
                             @if($sameReference->isNotEmpty())

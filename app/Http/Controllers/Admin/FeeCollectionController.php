@@ -222,6 +222,7 @@ class FeeCollectionController extends Controller implements HasMiddleware
             'payment_account_id'    => $validated['payment_account_id'] ?? null,
             'accept_credit'         => $request->boolean('accept_credit'),
             'reference_checked'     => $request->boolean('reference_checked'),
+            'place_checked'         => $request->boolean('place_checked'),
             'request_key'           => $validated['request_key'] ?? null,
         ]);
 

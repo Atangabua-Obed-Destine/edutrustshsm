@@ -20,15 +20,6 @@
     </div>
 
     {{-- Success Alert --}}
-    @if(session('success'))
-    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-            <svg width="18" height="18" style="color: #22c55e; flex-shrink: 0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span style="font-size: 0.85rem; color: #166534; font-weight: 500;">{{ session('success') }}</span>
-        </div>
-    </div>
-    @endif
-
     {{-- Error Alert --}}
     @if(session('error'))
     <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;">

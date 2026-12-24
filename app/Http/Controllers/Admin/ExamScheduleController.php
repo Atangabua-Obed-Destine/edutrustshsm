@@ -46,7 +46,7 @@ class ExamScheduleController extends Controller implements HasMiddleware
             ->get();
 
         $sessionId = $request->input('academic_session_id');
-        $educationSystem = $request->input('education_system');
+        $educationSystem = $request->input('education_system') ?: Form::systemOf($forms);
         $formId = $request->input('form_id');
         $classSectionId = $request->input('class_section_id');
 

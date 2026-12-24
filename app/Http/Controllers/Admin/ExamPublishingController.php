@@ -50,7 +50,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
         $forms = Form::active()->forCurrentLevel()->ordered()->get();
 
         $sessionId = $request->input('academic_session_id');
-        $educationSystem = $request->input('education_system', 'english');
+        $educationSystem = $request->input('education_system') ?: Form::systemOf($forms);
         $formId = $request->input('form_id');
         $classSectionId = $request->input('class_section_id');
         $termId = $request->input('term_id');
@@ -389,7 +389,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
             ->where('form_id', $form->id)
             ->distinct()
             ->pluck('term_id');
-        return response()->json(Term::whereIn('id', $termIds)->orderBy('term_number')->get(['id', 'name']));
+        return response()->json(Term::whereIn('id', $termIds)->orderBy('term_number')->get(['id', 'name', 'is_current']));
     }
 
     public function sequencesByFormTerm(Form $form, Term $term)

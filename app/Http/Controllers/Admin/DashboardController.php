@@ -126,9 +126,14 @@ class DashboardController extends Controller implements HasMiddleware
                 ? (int) (! $card['done'] && $card['pupils'] > 0)
                 : collect($card['sequences'])->filter(fn ($cell, $i) => $cell['status'] === 'returned' || ($i === 0 && in_array($cell['status'], ['none', 'draft'], true)))->count());
 
+        // An earlier term's sheet never sent in is still waiting, whatever the term.
+        $leftOpen = app(\App\Services\TeacherSubjects::class)->leftOpen($user, $currentSession, $term);
+        $todo += $leftOpen->count();
+
         $notices = Announcement::published()->forStaff()->orderByDesc('published_at')->take(5)->get();
 
         return view('admin.dashboard-teacher', [
+            'leftOpen' => $leftOpen,
             'school' => $school,
             'currentSession' => $currentSession,
             'term' => $term,

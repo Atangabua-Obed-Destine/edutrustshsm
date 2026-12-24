@@ -54,7 +54,7 @@ class MarksController extends Controller implements HasMiddleware
         $nurseryClasses = $scope->scopeForms(Form::active()->forCurrentLevel()->where('level', 'nursery'), $user)->count();
 
         $sessionId = $request->input('academic_session_id');
-        $educationSystem = $request->input('education_system', 'english');
+        $educationSystem = $request->input('education_system') ?: Form::systemOf($forms);
         $formId = $request->input('form_id');
         $classSectionId = $request->input('class_section_id');
         $subjectId = $request->input('subject_id');
@@ -209,6 +209,7 @@ class MarksController extends Controller implements HasMiddleware
             ? app(\App\Services\TeacherSubjects::class)->cards($user, $current, $cardsTerm)
             : collect();
         $showDone = $request->boolean('show_done');
+        $leftOpen = $cards->isEmpty() || $filtered ? collect() : app(\App\Services\TeacherSubjects::class)->leftOpen($user, $current, Term::current());
 
         // When entry closes for this sequence this year, and what was
         // corrected on this sheet after approval.
@@ -224,7 +225,7 @@ class MarksController extends Controller implements HasMiddleware
             'enrollments', 'existingMarks', 'submission', 'gradeScales',
             'classSection', 'subject', 'sequence', 'filtered', 'coefficient',
             'recentSubmissions', 'termOf', 'withoutMark'
-        , 'nurseryClasses', 'cards', 'cardsTerm', 'cardTerms', 'showDone', 'current'));
+        , 'nurseryClasses', 'leftOpen', 'cards', 'cardsTerm', 'cardTerms', 'showDone', 'current'));
     }
 
     /**
@@ -259,7 +260,7 @@ class MarksController extends Controller implements HasMiddleware
             ->distinct()
             ->pluck('term_id');
 
-        $terms = Term::whereIn('id', $termIds)->orderBy('term_number')->get(['id', 'name']);
+        $terms = Term::whereIn('id', $termIds)->orderBy('term_number')->get(['id', 'name', 'is_current']);
 
         return response()->json($terms);
     }
@@ -276,7 +277,22 @@ class MarksController extends Controller implements HasMiddleware
 
         $sequences = Sequence::whereIn('id', $seqIds)->orderBy('sequence_number')->get(['id', 'name']);
 
-        return response()->json($sequences);
+        // How that sheet stands, so the page can open on the first one still
+        // to be filled in (round 4, section 5, 1).
+        $section = request()->integer('class_section_id');
+        $subject = request()->integer('subject_id');
+        $sheets = $section && $subject && app(\App\Services\TeachingScope::class)->canMark(auth()->user(), $section, $subject)
+            ? MarksSubmission::forSession(request()->integer('academic_session_id') ?: null)->where('class_section_id', $section)->where('subject_id', $subject)->get()->keyBy('sequence_id')
+            : null;
+
+        return response()->json($sequences->map(function ($sequence) use ($sheets) {
+            $sheet = $sheets?->get($sequence->id);
+
+            return ['id' => $sequence->id, 'name' => $sequence->name] + ($sheets === null ? [] : [
+                'state' => \App\Services\TeacherSubjects::badge(['status' => $sheet?->status ?? 'none', 'entered' => (int) $sheet?->marks_entered], (int) $sheet?->total_students)[0],
+                'waiting' => in_array($sheet?->status ?? 'none', ['none', 'draft', 'returned'], true),
+            ]);
+        }));
     }
 
     /**

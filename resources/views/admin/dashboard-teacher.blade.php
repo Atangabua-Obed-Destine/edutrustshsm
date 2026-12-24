@@ -157,6 +157,8 @@
         </div>
     </div>
 
+    @include('admin.marks._left-open')
+
     {{-- My subjects, as cards --}}
     @if($cards->isNotEmpty())
         <section>

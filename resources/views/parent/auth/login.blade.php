@@ -1,15 +1,10 @@
 @php
     use App\Models\SchoolSetting;
-    use App\Models\Student;
-    use App\Models\Guardian;
 
     $setting = SchoolSetting::current();
     $schoolName = $setting->school_name ?? 'EduTrust School';
     $schoolShort = $setting->school_short_name ?? $schoolName;
     $logo = ($setting && $setting->logo) ? \Illuminate\Support\Facades\Storage::url($setting->logo) : null;
-
-    $studentCount = Student::count();
-    $guardianCount = Guardian::where('portal_access', true)->whereNotNull('password')->count();
 
     $features = [
         ['title' => __('Academic Progress'), 'desc' => __('View report cards, grades and class rankings at a glance'),
@@ -69,24 +64,6 @@
                         </div>
                     </div>
                     @endforeach
-                </div>
-            </div>
-
-            {{-- Stats --}}
-            <div class="relative mt-10 pt-6 border-t border-white/15">
-                <div class="grid grid-cols-3 gap-6 max-w-md">
-                    <div>
-                        <p class="text-3xl font-extrabold" style="color:#5eead4;">{{ number_format($studentCount) }}+</p>
-                        <p class="text-sm text-emerald-100/70 mt-1">{{ __('Students') }}</p>
-                    </div>
-                    <div>
-                        <p class="text-3xl font-extrabold" style="color:#5eead4;">{{ number_format($guardianCount) }}+</p>
-                        <p class="text-sm text-emerald-100/70 mt-1">{{ __('Active Parents') }}</p>
-                    </div>
-                    <div>
-                        <p class="text-3xl font-extrabold" style="color:#5eead4;">24/7</p>
-                        <p class="text-sm text-emerald-100/70 mt-1">{{ __('Portal Access') }}</p>
-                    </div>
                 </div>
             </div>
         </aside>

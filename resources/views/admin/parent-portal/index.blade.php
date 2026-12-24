@@ -24,8 +24,6 @@
                 </div>
             </div>
         </div>
-    @elseif(session('success'))
-        <div class="mb-5 bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800">{{ session('success') }}</div>
     @endif
 
     @if(session('error'))

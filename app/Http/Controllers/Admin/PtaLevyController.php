@@ -169,6 +169,10 @@ class PtaLevyController extends Controller implements HasMiddleware
             'category_id.required_if' => __('Choose the kind of income this is for the school.'),
         ]);
 
+        if ($validated['into'] === 'school') {
+            \App\Support\MoneyPlace::check($validated['payment_method'], $validated['payment_account_id'], $request->boolean('place_checked'));
+        }
+
         $payment = $this->money->record($levy, $student, $validated, $request->user());
 
         return redirect()->route('admin.pta.levies.show', $levy)

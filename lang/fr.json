@@ -6907,5 +6907,19 @@
     "Tick all of :level": "Cocher tout le niveau :level",
     "Replace what a ticked class already has": "Remplacer ce qu'une classe cochée a déjà",
     "Copy to the ticked classes": "Copier vers les classes cochées",
-    "{1} :count sequence|[2,*] :count sequences": "{1} :count séquence|[2,*] :count séquences"
+    "{1} :count sequence|[2,*] :count sequences": "{1} :count séquence|[2,*] :count séquences",
+    "Choose the cash box or bank account it was paid from.": "Choisissez la caisse ou le compte bancaire d'où l'argent est sorti.",
+    "Choose the cash box or bank account the money went into.": "Choisissez la caisse ou le compte bancaire où l'argent est entré.",
+    "An account is linked to the wrong ledger account": "Un compte est lié au mauvais compte du grand livre",
+    "Look at: :names. A bank account belongs to a bank account of the ledger (52), a cash box to a cash account (57).": "À voir : :names. Un compte bancaire se rattache à un compte de banque du grand livre (52), une caisse à un compte de caisse (57).",
+    "Open the Accounts": "Ouvrir les comptes",
+    "This is a :type, and :ledger is a bank account in the ledger. Choose a cash account (57).": "Ceci est de type « :type », et :ledger est un compte de banque du grand livre. Choisissez un compte de caisse (57).",
+    "This is a :type, and :ledger is the cash account of the ledger. Choose its own account (52 for a bank).": "Ceci est de type « :type », et :ledger est le compte de caisse du grand livre. Choisissez son propre compte (52 pour une banque).",
+    "This is cash, and :account is not a cash box. Choose the cash box, or say that it is right.": "C'est de l'argent liquide, et :account n'est pas une caisse. Choisissez la caisse, ou confirmez que c'est exact.",
+    "This is not cash, and :account is a cash box. Choose the bank or mobile-money account, or say that it is right.": "Ce n'est pas de l'argent liquide, et :account est une caisse. Choisissez le compte bancaire ou mobile money, ou confirmez que c'est exact.",
+    "The money leaves this account. It must have enough in it.": "L'argent sort de ce compte. Il doit en contenir assez.",
+    "The money goes into this account.": "L'argent entre dans ce compte.",
+    "The payment is recorded.": "Le paiement est enregistré.",
+    "This is right: the money is in that account.": "C'est exact : l'argent est bien dans ce compte.",
+    "{1} :count sheet of an earlier term is not finished|[2,*] :count sheets of an earlier term are not finished": "{1} :count fiche d'un trimestre précédent n'est pas terminée|[2,*] :count fiches d'un trimestre précédent ne sont pas terminées"
 }

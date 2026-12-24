@@ -134,7 +134,7 @@ class ExpenseController extends Controller implements HasMiddleware
 
     public function update(Request $request, Expense $expense)
     {
-        $data = $this->validateExpense($request);
+        $data = $this->validateExpense($request, $expense);
         // Only a change that could make it a double count is questioned: a
         // note or a receipt added to an old salary expense is not.
         $moved = (int) $data['category_id'] !== (int) $expense->category_id
@@ -213,9 +213,9 @@ class ExpenseController extends Controller implements HasMiddleware
             ->with('success', __('Expense deleted successfully.'));
     }
 
-    private function validateExpense(Request $request): array
+    private function validateExpense(Request $request, ?Expense $expense = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'category_id'        => ['required', 'exists:expense_categories,id'],
             'title'              => ['required', 'string', 'max:191'],
             'invoice_id'         => ['nullable', 'string', 'max:191'],
@@ -223,14 +223,28 @@ class ExpenseController extends Controller implements HasMiddleware
             'date'               => ['required', 'date', 'before_or_equal:today'],
             'reference'          => ['nullable', 'string', 'max:191'],
             'payment_method'     => ['nullable', 'string', 'max:191'],
-            'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
+            // One recorded without an account before now stays as it is: it is on the Unlinked screen.
+            'payment_account_id' => $expense && ! $expense->payment_account_id ? ['nullable', 'exists:payment_accounts,id'] : \App\Services\PaymentRecorder::accountRules(),
             'budget_line_id'     => ['nullable', 'exists:budget_lines,id'],
             'budget_id'          => ['nullable', 'exists:budgets,id'],
             'budget_allocation_id' => ['nullable', 'exists:budget_allocations,id'],
             'note'               => ['nullable', 'string'],
             'attach'             => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,csv,zip', 'max:20480'],
             'salary_expense_checked' => ['nullable', 'boolean'],
-        ]);
+        ], ['payment_account_id.required' => __('Choose the cash box or bank account it was paid from.')]);
+        $this->checkPlace($request, $data, $expense);
+
+        return $data;
+    }
+
+    /** Asked again only when the method or the account changes. */
+    private function checkPlace(Request $request, array $data, ?Expense $expense): void
+    {
+        $method = $data['payment_method'] ?? null;
+        $account = $data['payment_account_id'] ?? null;
+        if (! $expense || $expense->payment_method !== $method || (int) $expense->payment_account_id !== (int) $account) {
+            \App\Support\MoneyPlace::check($method, $account, $request->boolean('place_checked'));
+        }
     }
 
     /**

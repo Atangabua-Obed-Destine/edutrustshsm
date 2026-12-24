@@ -124,7 +124,7 @@ class IncomeController extends Controller implements HasMiddleware
 
     public function update(Request $request, Income $income)
     {
-        $data = $this->validateIncome($request);
+        $data = $this->validateIncome($request, $income);
         $old = $income->toArray();
 
         DB::transaction(function () use ($request, $income, $data) {
@@ -186,9 +186,9 @@ class IncomeController extends Controller implements HasMiddleware
         }
     }
 
-    private function validateIncome(Request $request): array
+    private function validateIncome(Request $request, ?Income $income = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'category_id'        => ['required', 'exists:income_categories,id'],
             'budget_line_id'     => ['nullable', 'exists:budget_lines,id'],
             'title'              => ['required', 'string', 'max:191'],
@@ -197,10 +197,20 @@ class IncomeController extends Controller implements HasMiddleware
             'date'               => ['required', 'date', 'before_or_equal:today'],
             'reference'          => ['nullable', 'string', 'max:191'],
             'payment_method'     => ['nullable', 'string', 'max:191'],
-            'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
+            // One recorded without an account before now stays as it is: it is on the Unlinked screen.
+            'payment_account_id' => $income && ! $income->payment_account_id ? ['nullable', 'exists:payment_accounts,id'] : \App\Services\PaymentRecorder::accountRules(),
             'note'               => ['nullable', 'string'],
             'attach'             => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,csv,zip', 'max:20480'],
-        ]);
+        ], ['payment_account_id.required' => __('Choose the cash box or bank account the money went into.')]);
+
+        // Asked again only when the method or the account changes.
+        $method = $data['payment_method'] ?? null;
+        $account = $data['payment_account_id'] ?? null;
+        if (! $income || $income->payment_method !== $method || (int) $income->payment_account_id !== (int) $account) {
+            \App\Support\MoneyPlace::check($method, $account, $request->boolean('place_checked'));
+        }
+
+        return $data;
     }
 
     /**

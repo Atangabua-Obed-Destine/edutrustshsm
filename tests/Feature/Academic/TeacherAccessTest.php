@@ -302,4 +302,45 @@ class TeacherAccessTest extends TestCase
         $this->assertSame($this->teacher->id, $this->p4->fresh()->class_teacher_id);
         $this->assertSame(1, TeacherSubjectAssignment::where('class_section_id', $this->p4->id)->count());
     }
+
+    public function test_a_first_term_sheet_still_open_is_not_everything_done(): void
+    {
+        // The First Term sheets are in: nothing waits in the second.
+        $second = Term::create(['branch_id' => $this->branch->id, 'term_number' => 2, 'name' => 'Second Term', 'start_date' => '2026-01-05', 'end_date' => '2026-03-31', 'is_current' => false]);
+        $this->term->update(['is_current' => false]);
+        $second->update(['is_current' => true]);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-10 09:00')); // a Saturday: no register is due
+        $this->actingAs($this->teacher);
+        $sheet = fn (Subject $subject, string $status) => MarksSubmission::updateOrCreate(['class_section_id' => $this->p3->id, 'subject_id' => $subject->id, 'sequence_id' => $this->seq->id, 'academic_session_id' => $this->session->id], ['branch_id' => $this->branch->id, 'teacher_id' => $this->teacher->id, 'status' => $status, 'total_students' => 1, 'marks_entered' => 0]);
+        $sheet($this->maths, 'approved');
+        $sheet($this->english, 'submitted');
+        $this->get(route('admin.dashboard'))->assertOk()->assertSee('Everything due is done.')->assertDontSee('data-left-open', false);
+
+        $sheet($this->english, 'draft');
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('Everything due is done.')
+            ->assertSee('1 sheet of an earlier term is not finished')->assertSee('First Term, Seq 1');
+        $this->get(route('admin.marks.index'))->assertOk()->assertSee('1 sheet of an earlier term is not finished');
+
+        // Never started counts too; a term whose cards are out does not.
+        MarksSubmission::where('subject_id', $this->maths->id)->delete();
+        $this->get(route('admin.dashboard'))->assertSee('2 sheets of an earlier term are not finished');
+        \App\Models\TermResult::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $this->p3Pupil->id, 'term_id' => $this->term->id, 'average' => 12, 'is_published' => true]);
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('data-left-open', false);
+    }
+
+    public function test_the_filters_open_on_this_term_and_the_first_sheet_still_to_fill_in(): void
+    {
+        $two = Sequence::create(['branch_id' => $this->branch->id, 'name' => 'Seq 2', 'sequence_number' => 2, 'weight' => 1]);
+        DB::table('form_sequence')->insert(['form_id' => $this->p3->form_id, 'term_id' => $this->term->id, 'sequence_id' => $two->id]);
+        MarksSubmission::create(['branch_id' => $this->branch->id, 'class_section_id' => $this->p3->id, 'subject_id' => $this->maths->id, 'sequence_id' => $this->seq->id, 'academic_session_id' => $this->session->id, 'teacher_id' => $this->teacher->id, 'status' => 'approved', 'total_students' => 1, 'marks_entered' => 1]);
+        $this->actingAs($this->admin);
+
+        $this->getJson(route('admin.marks.termsByForm', $this->p3->form_id))->assertOk()->assertJsonPath('0.is_current', true);
+        $url = route('admin.marks.sequencesByFormTerm', [$this->p3->form_id, $this->term->id]);
+        $this->getJson($url)->assertOk()->assertExactJson([['id' => $this->seq->id, 'name' => 'Seq 1'], ['id' => $two->id, 'name' => 'Seq 2']]);
+        $this->getJson($url.'?class_section_id='.$this->p3->id.'&subject_id='.$this->maths->id)->assertOk()->assertExactJson([
+            ['id' => $this->seq->id, 'name' => 'Seq 1', 'state' => 'Approved', 'waiting' => false],
+            ['id' => $two->id, 'name' => 'Seq 2', 'state' => 'Not started', 'waiting' => true],
+        ]);
+    }
 }

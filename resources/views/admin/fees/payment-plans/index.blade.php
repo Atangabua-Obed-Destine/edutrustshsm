@@ -20,9 +20,6 @@
         </a>
     </div>
 
-    @if(session('success'))
-        <div style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 0.875rem;">{{ session('success') }}</div>
-    @endif
     @if(session('error'))
         <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 0.875rem;">{{ session('error') }}</div>
     @endif

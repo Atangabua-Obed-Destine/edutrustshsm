@@ -12,7 +12,7 @@
 @endphp
 
 <div class="max-w-5xl mx-auto" x-data="{ edit: false, setPass: false }">
-    @if(session('success'))
+    @if(str_contains((string) session('success'), 'http'))
         @php $msg = session('success'); $hasLink = \Illuminate\Support\Str::contains($msg, 'http'); @endphp
         <div class="mb-5 bg-green-50 border border-green-200 rounded-lg p-4">
             <p class="text-sm text-green-800">{{ $hasLink ? \Illuminate\Support\Str::before($msg, 'http') : $msg }}</p>

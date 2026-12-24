@@ -354,6 +354,16 @@ class ConfigurationHealthService
                 : $this->warn('Accounting', __('Some fees do not reach the accounts'), __('Money received for :names is recorded and waits on the Unmapped screen, because these fees have no ledger account.', ['names' => $blank->join(', ')]), 'admin.account-mappings.index', __('Configure Mappings'));
         }
 
+        // A bank account posting to cash, or the other way round: the ledger's
+        // till and bank are then both wrong, and nothing else says so.
+        $wrong = PaymentAccount::active()->with(['accountType', 'ledgerAccount'])->get()
+            ->filter(fn ($a) => \App\Support\MoneyPlace::wrongLedger($a->accountType, $a->ledgerAccount));
+        if ($wrong->isNotEmpty()) {
+            $this->warn('Accounting', __('An account is linked to the wrong ledger account'), __('Look at: :names. A bank account belongs to a bank account of the ledger (52), a cash box to a cash account (57).', [
+                'names' => $wrong->map(fn ($a) => $a->title.' ('.$a->ledgerAccount->account_code.')')->implode(', '),
+            ]), 'admin.payment-account.index', __('Open the Accounts'));
+        }
+
         // Salaries with no tax at all are nearly always a set-up not finished.
         if (\App\Models\User::where('is_active', true)->where('basic_salary', '>', 0)->exists()
             && ! \App\Models\TaxSetting::where('status', true)->exists()) {

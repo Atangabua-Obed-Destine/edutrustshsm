@@ -650,6 +650,7 @@
 </div>
 
 @push('scripts')
+@include('partials.money-place-script')
 <style>
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 </style>
@@ -984,6 +985,9 @@ document.getElementById('paymentForm').addEventListener('submit', async function
     if (method.value !== 'cash' && !reference) issues.push({ level: 'stop', text: CONFIRM_T.noReference });
     const account = document.getElementById('modalPaymentAccount');
     if (account && !account.value) issues.push({ level: 'stop', text: CONFIRM_T.noAccount });
+    // Cash into the bank, a transfer into the till: asked here, and confirming answers it.
+    const doubt = account ? window.moneyPlaceDoubt(method.value, account.value) : '';
+    if (doubt) issues.push({ level: 'warn', text: doubt });
 
     // The split as it will be recorded, fee by fee, read back in the dialog.
     const split = amount > 0
@@ -1028,6 +1032,7 @@ document.getElementById('paymentForm').addEventListener('submit', async function
 
     const formData = new FormData(this);
     if (credit > 0) formData.append('accept_credit', '1');
+    if (doubt) formData.set('place_checked', '1');
 
     const resetButton = () => {
         submitBtn.disabled = false;

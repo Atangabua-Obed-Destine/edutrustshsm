@@ -64,6 +64,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'description'     => ['nullable', 'string'],
             'status'          => ['required', 'boolean'],
         ]);
+        $this->checkLedger($validated);
 
         DB::transaction(function () use ($validated) {
             $account = PaymentAccount::create([
@@ -110,6 +111,9 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'status'          => ['required', 'boolean'],
         ]);
         $validated['chart_of_account_id'] ??= null;
+        if ((int) $validated['chart_of_account_id'] !== (int) $payment_account->chart_of_account_id || (int) $validated['account_type_id'] !== (int) $payment_account->account_type_id) {
+            $this->checkLedger($validated);
+        }
 
         // Note: opening_balance/current_balance are not editable here (would desync the ledger).
         $old = $payment_account->toArray();
@@ -131,6 +135,18 @@ class PaymentAccountController extends Controller implements HasMiddleware
     private function ledgerRule(): array
     {
         return ['nullable', \App\Models\ChartOfAccount::postableRule()->where('class_number', 5)];
+    }
+
+    /** A bank account is not the cash account of the ledger, nor a cash box a bank (round 4, M18). */
+    private function checkLedger(array $validated): void
+    {
+        $why = \App\Support\MoneyPlace::wrongLedger(
+            PaymentAccountType::find($validated['account_type_id']),
+            \App\Models\ChartOfAccount::find($validated['chart_of_account_id'] ?? null),
+        );
+        if ($why) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['chart_of_account_id' => $why]);
+        }
     }
 
     public function destroy(PaymentAccount $payment_account)

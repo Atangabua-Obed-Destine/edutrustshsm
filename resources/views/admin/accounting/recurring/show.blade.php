@@ -59,9 +59,6 @@
         </div>
     </div>
 
-    @if(session('success'))
-    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-700 font-medium">{{ session('success') }}</div>
-    @endif
     @if(session('error'))
     <div class="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 font-medium">{{ session('error') }}</div>
     @endif
