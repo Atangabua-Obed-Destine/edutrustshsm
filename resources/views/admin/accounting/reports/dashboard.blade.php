@@ -44,6 +44,11 @@
             'blurb' => __('Revenue against expenses for the period.'),
         ],
         [
+            'route' => 'admin.accounting-reports.ledger-health',
+            'title' => __('Ledger Health'),
+            'blurb' => __('Checks that every record is posted once, correctly, in the right year.'),
+        ],
+        [
             'route' => 'admin.accounting-reports.cash-flow-statement',
             'title' => __('Cash Flow Statement'),
             'blurb' => __('Where the cash came from and where it went.'),
@@ -65,7 +70,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Outstanding Fees') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($outstandingFees, 0) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($outstandingFees) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ $currency }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
@@ -74,12 +79,12 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Receivables') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($receivables, 0) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($receivables) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ __('posted ledger') }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Payables') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($payables, 0) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($payables) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ __('posted ledger') }}</p>
         </div>
     </div>

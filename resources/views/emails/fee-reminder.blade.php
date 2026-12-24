@@ -7,9 +7,9 @@
 | {{ __('Student') }} | {{ __('Fee') }} | {{ __('Due') }} | {{ __('Balance') }} |
 |:--------------------|:----------------|:----------------|--------------------:|
 @foreach($lines as $line)
-| {{ $line->student }} | {{ $line->category }} | {{ $line->due_date ?? '—' }} | {{ number_format($line->balance, 0, '.', ' ') }} |
+| {{ $line->student }} | {{ $line->category }} | {{ $line->due_date ?? '—' }} | {{ format_amount($line->balance) }} |
 @endforeach
-| | | **{{ __('Total') }}** | **{{ number_format($total, 0, '.', ' ') }} {{ $currency }}** |
+| | | **{{ __('Total') }}** | **{{ format_amount($total) }} {{ $currency }}** |
 @endcomponent
 
 @component('mail::button', ['url' => route('parent.login')])

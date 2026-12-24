@@ -25,9 +25,9 @@
                 @forelse($budgets as $row)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $row->budget->title }} <span class="text-xs text-gray-400">{{ $row->budget->budget_code }}</span></td>
-                    <td class="px-4 py-3 text-sm text-right">{{ number_format($row->budget->total_amount, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ number_format($row->budget->spent_amount, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-medium {{ $row->variance < 0 ? 'text-red-700' : 'text-green-700' }}">{{ number_format($row->variance, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right">{{ format_amount($row->budget->total_amount) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ format_amount($row->budget->spent_amount) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium {{ $row->variance < 0 ? 'text-red-700' : 'text-green-700' }}">{{ format_amount($row->variance) }}</td>
                     <td class="px-4 py-3 text-sm text-right {{ $row->variance < 0 ? 'text-red-700' : 'text-green-700' }}">{{ $row->variance_pct }}%</td>
                 </tr>
                 @empty

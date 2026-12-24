@@ -89,7 +89,7 @@
                             </form>
                             <div class="flex items-center gap-3 shrink-0" x-show="editing !== 'c-{{ $competence->id }}'">
                                 <button type="button" @click="editing = 'c-{{ $competence->id }}'" class="text-xs text-gray-500 hover:text-gray-800">{{ __('Edit') }}</button>
-                                <form method="POST" action="{{ route('admin.nursery.competences.destroy', $competence) }}">
+                                <form method="POST" action="{{ route('admin.nursery.competences.destroy', $competence) }}" data-ask="{{ __('Delete this competence?') }}">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="text-xs text-red-500 hover:text-red-700">{{ __('Remove') }}</button>
                                 </form>

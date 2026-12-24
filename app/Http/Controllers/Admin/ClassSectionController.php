@@ -39,18 +39,28 @@ class ClassSectionController extends Controller implements HasMiddleware
         return view('admin.class-sections.create', compact('forms', 'teachers', 'rooms', 'streams'));
     }
 
+    /** "Form 1 A already exists", rather than "The section has already been taken". */
+    private function sectionExists(Request $request): string
+    {
+        $form = \App\Models\Form::find((int) $request->input('form_id'))?->name ?? '';
+
+        return __(':form :section already exists.', ['form' => $form, 'section' => strtoupper((string) $request->input('section'))]);
+    }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
             'form_id' => ['required', 'exists:forms,id'],
-            'section' => ['required', 'string', 'max:5'],
+            // One section letter per form (cs_form_section_unique): a second
+            // "Form 1 A" used to end on the server-error page (paxhitestbed round 4, H2).
+            'section' => ['required', 'string', 'max:5', \Illuminate\Validation\Rule::unique('class_sections', 'section')->where('form_id', (int) $request->input('form_id'))],
             'name' => ['required', 'string', 'max:100'],
             'class_teacher_id' => ['nullable', 'exists:users,id'],
             'room_id' => ['nullable', 'exists:rooms,id'],
             'max_students' => ['required', 'integer', 'min:1', 'max:200'],
             // A stream the class's form actually has.
             'stream_id' => ['nullable', \Illuminate\Validation\Rule::exists('form_stream', 'stream_id')->where('form_id', (int) $request->input('form_id'))],
-        ]);
+        ], ['section.unique' => $this->sectionExists($request)]);
         $validated['stream_id'] = $validated['stream_id'] ?? null;
 
         ClassSection::create($validated);
@@ -73,14 +83,14 @@ class ClassSectionController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'form_id' => ['required', 'exists:forms,id'],
-            'section' => ['required', 'string', 'max:5'],
+            'section' => ['required', 'string', 'max:5', \Illuminate\Validation\Rule::unique('class_sections', 'section')->where('form_id', (int) $request->input('form_id'))->ignore($classSection->id)],
             'name' => ['required', 'string', 'max:100'],
             'class_teacher_id' => ['nullable', 'exists:users,id'],
             'room_id' => ['nullable', 'exists:rooms,id'],
             'max_students' => ['required', 'integer', 'min:1', 'max:200'],
             // A stream the class's form actually has.
             'stream_id' => ['nullable', \Illuminate\Validation\Rule::exists('form_stream', 'stream_id')->where('form_id', (int) $request->input('form_id'))],
-        ]);
+        ], ['section.unique' => $this->sectionExists($request)]);
         $validated['stream_id'] = $validated['stream_id'] ?? null;
 
         $classSection->update($validated);

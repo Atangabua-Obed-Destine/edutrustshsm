@@ -7,7 +7,7 @@
     $currency = \App\Models\SchoolSetting::current()?->currency ?? 'FCFA';
     $current = $comparative ? $report['current'] : $report;
     $previous = $comparative ? $report['previous'] : null;
-    $money = fn ($v) => number_format((float) $v, 2);
+    $money = fn ($v) => format_amount((float) $v, true);
     $exportQuery = request()->query() + ['comparative' => $comparative ? 1 : null];
 @endphp
 

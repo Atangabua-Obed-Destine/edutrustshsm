@@ -13,51 +13,23 @@
 
     {{-- KPI Cards --}}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-gradient-to-br from-blue-600 to-blue-700 rounded-xl shadow p-5 text-white">
-            <div class="flex items-center justify-between">
-                <p class="text-xs uppercase tracking-wider opacity-80">{{ __('Students') }}</p>
-                <svg class="w-8 h-8 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/></svg>
-            </div>
-            <p class="text-3xl font-bold mt-2">{{ number_format($totalStudents) }}</p>
-            <p class="text-xs opacity-60 mt-1">{{ __('Active enrollments') }}</p>
-        </div>
-        <div class="bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-xl shadow p-5 text-white">
-            <div class="flex items-center justify-between">
-                <p class="text-xs uppercase tracking-wider opacity-80">{{ __('Teachers') }}</p>
-                <svg class="w-8 h-8 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
-            </div>
-            <p class="text-3xl font-bold mt-2">{{ number_format($totalTeachers) }}</p>
-            <p class="text-xs opacity-60 mt-1">{{ __('Active staff') }}</p>
-        </div>
-        <div class="bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-xl shadow p-5 text-white">
-            <div class="flex items-center justify-between">
-                <p class="text-xs uppercase tracking-wider opacity-80">{{ __('Classes') }}</p>
-                <svg class="w-8 h-8 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-            </div>
-            <p class="text-3xl font-bold mt-2">{{ number_format($totalClasses) }}</p>
-            <p class="text-xs opacity-60 mt-1">{{ __('Active sections') }}</p>
-        </div>
-        <div class="bg-gradient-to-br from-amber-500 to-amber-600 rounded-xl shadow p-5 text-white">
-            <div class="flex items-center justify-between">
-                <p class="text-xs uppercase tracking-wider opacity-80">{{ __('Attendance (30d)') }}</p>
-                <svg class="w-8 h-8 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-            </div>
-            <p class="text-3xl font-bold mt-2">{{ $attendanceRate }}%</p>
-            <div class="w-full bg-white/20 rounded-full h-1.5 mt-2">
-                <div class="bg-white h-1.5 rounded-full" style="width: {{ min($attendanceRate, 100) }}%"></div>
-            </div>
-        </div>
+        <x-stat :label="__('Students')" :value="number_format($totalStudents)" :hint="__('Active enrollments')" />
+        <x-stat :label="__('Teachers')" :value="number_format($totalTeachers)" :hint="__('Active staff')" />
+        <x-stat :label="__('Classes')" :value="number_format($totalClasses)" :hint="__('Active sections')" />
+        <x-stat :label="__('Attendance (30d)')" :value="$attendanceRate.'%'">
+            <div class="w-full bg-gray-100 rounded-full h-1.5 mt-2"><div class="bg-slate-500 h-1.5 rounded-full" style="width: {{ min($attendanceRate, 100) }}%"></div></div>
+        </x-stat>
     </div>
 
     {{-- Fee Overview --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs text-gray-500 uppercase tracking-wider">{{ __('Fee Expected') }}</p>
-            <p class="text-2xl font-bold text-gray-800 mt-2">{{ number_format($feeExpected) }} <span class="text-sm font-normal text-gray-400">XAF</span></p>
+            <p class="text-2xl font-bold text-gray-800 mt-2">{{ format_amount($feeExpected) }} <span class="text-sm font-normal text-gray-400">XAF</span></p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-emerald-200 p-5">
             <p class="text-xs text-emerald-600 uppercase tracking-wider">{{ __('Fee Collected') }}</p>
-            <p class="text-2xl font-bold text-emerald-700 mt-2">{{ number_format($feeCollected) }} <span class="text-sm font-normal text-emerald-400">XAF</span></p>
+            <p class="text-2xl font-bold text-emerald-700 mt-2">{{ format_amount($feeCollected) }} <span class="text-sm font-normal text-emerald-400">XAF</span></p>
             @if($feeExpected > 0)
             <div class="w-full bg-emerald-100 rounded-full h-2 mt-2">
                 <div class="bg-emerald-500 h-2 rounded-full" style="width: {{ min(round(($feeCollected / $feeExpected) * 100), 100) }}%"></div>
@@ -67,7 +39,7 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-red-200 p-5">
             <p class="text-xs text-red-600 uppercase tracking-wider">{{ __('Outstanding') }}</p>
-            <p class="text-2xl font-bold text-red-700 mt-2">{{ number_format($feeExpected - $feeCollected) }} <span class="text-sm font-normal text-red-400">XAF</span></p>
+            <p class="text-2xl font-bold text-red-700 mt-2">{{ format_amount($feeExpected - $feeCollected) }} <span class="text-sm font-normal text-red-400">XAF</span></p>
         </div>
     </div>
 
@@ -215,14 +187,14 @@
                     <tr class="hover:bg-gray-50">
                         <td class="px-6 py-3 font-mono text-xs text-gray-600">{{ $p->receipt_number }}</td>
                         <td class="px-6 py-3 font-medium text-gray-900">{{ $p->enrollment?->student?->full_name ?? 'N/A' }}</td>
-                        <td class="px-6 py-3 text-right font-semibold text-gray-800">{{ number_format($p->amount) }} XAF</td>
+                        <td class="px-6 py-3 text-right font-semibold text-gray-800">{{ format_amount($p->amount) }} XAF</td>
                         <td class="px-6 py-3 text-center">
                             @php $methodColors = ['cash' => 'emerald', 'bank_transfer' => 'blue', 'mtn_momo' => 'yellow', 'orange_money' => 'orange']; @endphp
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-{{ $methodColors[$p->payment_method] ?? 'gray' }}-100 text-{{ $methodColors[$p->payment_method] ?? 'gray' }}-700">
                                 {{ \App\Models\Payment::methodLabel($p->payment_method) }}
                             </span>
                         </td>
-                        <td class="px-6 py-3 text-gray-500">{{ \Carbon\Carbon::parse($p->payment_date)->format('M d, Y') }}</td>
+                        <td class="px-6 py-3 text-gray-500">{{ \Carbon\Carbon::parse($p->payment_date)->format('d/m/Y') }}</td>
                     </tr>
                     @empty
                     <tr><td colspan="5" class="px-6 py-8 text-center text-gray-400">{{ __('No payments recorded yet.') }}</td></tr>

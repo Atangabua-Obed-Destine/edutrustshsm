@@ -16,11 +16,18 @@ class PayrollDetail extends Model
     use BelongsToBranch;
 
     protected $fillable = [
-        'branch_id','payroll_id', 'title', 'amount', 'status'];
+        'branch_id', 'payroll_id', 'title', 'amount', 'status',
+        'is_taxable', 'deduction_type_id', 'liability_account_id', 'staff_loan_id',
+    ];
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2'];
+        return ['amount' => 'decimal:2', 'is_taxable' => 'boolean'];
+    }
+
+    public function loan()
+    {
+        return $this->belongsTo(StaffLoan::class, 'staff_loan_id');
     }
 
     public function payroll()

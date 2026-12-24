@@ -10,10 +10,10 @@ class AllowanceType extends Model
     use BelongsToBranch;
 
     protected $fillable = [
-        'branch_id','title', 'status'];
+        'branch_id', 'title', 'is_taxable', 'status'];
 
     protected function casts(): array
     {
-        return ['status' => 'boolean'];
+        return ['status' => 'boolean', 'is_taxable' => 'boolean'];
     }
 }

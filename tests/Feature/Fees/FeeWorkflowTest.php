@@ -163,7 +163,7 @@ class FeeWorkflowTest extends TestCase
         $this->get(route('admin.parent-payments.show', $submission))
             ->assertOk()
             ->assertSee('name="accept_credit"', false)
-            ->assertSee('4 000');
+            ->assertSee(format_amount(4000));
 
         $this->post(route('admin.parent-payments.approve', $submission))->assertSessionHasErrors('accept_credit');
         $this->assertTrue($submission->fresh()->isPending());
@@ -240,7 +240,7 @@ class FeeWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee(__('Genuine receipt, recorded by the school.'))
             ->assertSee($payment->receipt_number)
-            ->assertSee('20 000')
+            ->assertSee(format_amount(20000))
             ->assertSee('Bih');
 
         // Typed in by hand, with dashes and small letters.

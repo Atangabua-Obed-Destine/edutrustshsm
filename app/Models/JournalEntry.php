@@ -66,6 +66,30 @@ class JournalEntry extends Model
         return $this->belongsTo(JournalEntry::class, 'reversed_entry_id');
     }
 
+    /**
+     * Where a posting the system makes on someone's behalf belongs in time.
+     *
+     * The record's own date, unless that month or that year is closed: then
+     * today, the standard correcting-entry treatment. The auto-poster used to
+     * build the entry on the closed date and let post() refuse it, which threw
+     * away the cashier's receipt with it (paxhitestbed parity, 2026-11-24).
+     * A person's own journal entry is still refused instead.
+     *
+     * @return array{0: string, 1: bool} the date to file on, and whether it moved
+     */
+    public static function fileDate(string $date): array
+    {
+        $date = \Carbon\Carbon::parse($date)->toDateString();
+        $period = AccountingPeriod::forDate($date);
+        $year = FiscalYear::forDate($date);
+
+        if (($period && $period->is_closed) || ($year && $year->is_closed)) {
+            return [now()->toDateString(), true];
+        }
+
+        return [$date, false];
+    }
+
     /** Unified entry number: JE-YYYY-NNNN everywhere (guide gotcha #7). */
     public static function generateEntryNumber(?string $date = null): string
     {
@@ -81,6 +105,16 @@ class JournalEntry extends Model
             ->max() ?? 0;
 
         return $prefix . str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Drafts still waiting to be posted. A closing entry undone by reopening
+     * the year is un-posted AND marked reversed: it is history, not a draft,
+     * and must not stop the year being closed again.
+     */
+    public function scopeDraft($query)
+    {
+        return $query->where('is_posted', false)->where('is_reversed', false);
     }
 
     public function isBalanced(): bool
@@ -107,14 +141,19 @@ class JournalEntry extends Model
         if ($this->is_posted) {
             return false;
         }
+        if ($this->is_reversed) {
+            // An undone year-end closing: posting it again would close the
+            // year's result a second time.
+            throw new RuntimeException(__('This entry was reversed and cannot be posted again.'));
+        }
         if (! $this->isBalanced()) {
             throw new RuntimeException('Cannot post: journal entry is not balanced (debits ≠ credits).');
         }
         if ($this->accountingPeriod && $this->accountingPeriod->is_closed) {
-            throw new RuntimeException('Cannot post into a closed accounting period.');
+            throw new \App\Exceptions\ClosedPeriodException(__('Nothing was saved: :month is closed, so nothing can be posted into it. An administrator can reopen it from Fiscal Years → Months, with a reason.', ['month' => $this->accountingPeriod->name]));
         }
         if ($this->fiscalYear && $this->fiscalYear->is_closed) {
-            throw new RuntimeException('Cannot post into a closed fiscal year.');
+            throw new \App\Exceptions\ClosedPeriodException(__('Nothing was saved: the fiscal year :year is closed, so nothing can be posted into it.', ['year' => $this->fiscalYear->name]));
         }
 
         DB::transaction(function () use ($userId) {
@@ -132,13 +171,28 @@ class JournalEntry extends Model
         return true;
     }
 
-    public function unpost(): bool
+    /**
+     * Take a posted entry back to draft.
+     *
+     * Only for entries typed in by hand. An entry the system wrote for a
+     * receipt, expense, payroll or depreciation is corrected through that
+     * source (edit, reverse, un-pay), which writes a reversing entry; un-posting
+     * it here would leave the source saying one thing and the ledger another.
+     * $bySystem is for the code that owns the entry (year-end reopen).
+     */
+    public function unpost(bool $bySystem = false): bool
     {
         if (! $this->is_posted) {
             return false;
         }
+        if ($this->is_system_generated && ! $bySystem) {
+            throw new RuntimeException(__('This entry was written by the system for a receipt, expense, payroll or other record. Correct it through that record; it cannot be un-posted by hand.'));
+        }
         if ($this->accountingPeriod && $this->accountingPeriod->is_closed) {
-            throw new RuntimeException('Cannot un-post in a closed accounting period.');
+            throw new RuntimeException(__('Cannot un-post in a closed accounting period.'));
+        }
+        if ($this->fiscalYear && $this->fiscalYear->is_closed) {
+            throw new RuntimeException(__('Cannot un-post in a closed fiscal year.'));
         }
 
         DB::transaction(function () {

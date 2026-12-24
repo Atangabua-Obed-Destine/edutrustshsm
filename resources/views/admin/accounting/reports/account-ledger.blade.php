@@ -23,15 +23,15 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-200">
-                <tr class="bg-gray-50"><td colspan="5" class="px-4 py-2 text-sm font-medium text-right">{{ __('Opening Balance') }}</td><td class="px-4 py-2 text-sm text-right font-semibold">{{ number_format($opening, 2) }}</td></tr>
+                <tr class="bg-gray-50"><td colspan="5" class="px-4 py-2 text-sm font-medium text-right">{{ __('Opening Balance') }}</td><td class="px-4 py-2 text-sm text-right font-semibold">{{ format_amount($opening) }}</td></tr>
                 @forelse($rows as $r)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-2.5 text-sm text-gray-600">{{ $r->date->format('d/m/Y') }}</td>
                     <td class="px-4 py-2.5 text-sm font-mono text-gray-700">{{ $r->entry_number }}</td>
                     <td class="px-4 py-2.5 text-sm text-gray-700">{{ $r->description }}</td>
-                    <td class="px-4 py-2.5 text-sm text-right">{{ $r->debit > 0 ? number_format($r->debit, 2) : '' }}</td>
-                    <td class="px-4 py-2.5 text-sm text-right">{{ $r->credit > 0 ? number_format($r->credit, 2) : '' }}</td>
-                    <td class="px-4 py-2.5 text-sm text-right font-medium">{{ number_format($r->balance, 2) }}</td>
+                    <td class="px-4 py-2.5 text-sm text-right">{{ $r->debit > 0 ? format_amount($r->debit) : '' }}</td>
+                    <td class="px-4 py-2.5 text-sm text-right">{{ $r->credit > 0 ? format_amount($r->credit) : '' }}</td>
+                    <td class="px-4 py-2.5 text-sm text-right font-medium">{{ format_amount($r->balance) }}</td>
                 </tr>
                 @empty
                 <tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">{{ __('No posted movements in this period.') }}</td></tr>

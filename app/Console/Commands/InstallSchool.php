@@ -81,6 +81,19 @@ class InstallSchool extends Command
         $this->components->task('Linking uploaded files', fn () => $this->linkStorage());
         $this->components->task('Building the screens', fn () => $this->buildAssets());
 
+        $exposure = \App\Support\SecretExposure::check($url);
+        if ($exposure['exposed'] !== []) {
+            $this->newLine();
+            $this->components->error('Anyone on the network can download '.implode(', ', $exposure['exposed']).'. They hold the database password and the application key.');
+            $this->line('  Put the .htaccess file that comes with EduTrust back in the project folder, or point the web server at the public folder only (README, step 5).');
+            $this->line('  Then run this command again.');
+
+            return self::FAILURE;
+        }
+        if (! $exposure['checked']) {
+            $this->components->warn('Could not reach '.$url.' to check that .env is not served. Open Configuration Health once the school is set up: it checks again.');
+        }
+
         $link = $url.'/install/'.$installer->issueToken();
 
         $this->newLine();

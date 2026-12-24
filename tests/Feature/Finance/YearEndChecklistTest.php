@@ -56,8 +56,8 @@ class YearEndChecklistTest extends TestCase
 
         $this->cash = $this->account('521', 5, 'debit', 'Bank');
         $this->tuition = $this->account('706', 7, 'credit', 'Tuition Revenue');
-        $this->account('120', 1, 'credit', 'Income Summary');
-        $this->account('110', 1, 'credit', 'Retained Earnings');
+        $this->account('131', 1, 'credit', 'Net Result: Profit');
+        $this->account('139', 1, 'debit', 'Net Result: Loss');
     }
 
     private function account(string $code, int $class, string $normal, string $name): ChartOfAccount
@@ -150,12 +150,12 @@ class YearEndChecklistTest extends TestCase
         $this->postRevenue();
         $this->closePeriods();
 
-        $this->post(route('admin.fiscal-years.close', $this->year))->assertSessionHas('error');
+        $this->post(route('admin.fiscal-years.close', $this->year), ['reviewed' => 1])->assertSessionHas('error');
         $this->assertFalse($this->year->fresh()->is_closed);
 
         $this->confirmAll();
 
-        $this->post(route('admin.fiscal-years.close', $this->year))->assertSessionHas('success');
+        $this->post(route('admin.fiscal-years.close', $this->year), ['reviewed' => 1])->assertSessionHas('success');
         $this->assertTrue($this->year->fresh()->is_closed);
     }
 
@@ -165,7 +165,7 @@ class YearEndChecklistTest extends TestCase
         $this->confirmAll();
         // Periods left open.
 
-        $this->post(route('admin.fiscal-years.close', $this->year))->assertSessionHas('error');
+        $this->post(route('admin.fiscal-years.close', $this->year), ['reviewed' => 1])->assertSessionHas('error');
         $this->assertFalse($this->year->fresh()->is_closed);
     }
 
@@ -190,7 +190,7 @@ class YearEndChecklistTest extends TestCase
         $this->closePeriods();
         $this->confirmAll();
 
-        $this->post(route('admin.fiscal-years.close', $this->year));
+        $this->post(route('admin.fiscal-years.close', $this->year), ['reviewed' => 1]);
 
         $closing = YearEndClosing::firstOrFail();
         $this->assertSame(YearEndClosing::STATUS_CLOSED, $closing->status);
@@ -204,12 +204,12 @@ class YearEndChecklistTest extends TestCase
         $this->postRevenue();
         $this->closePeriods();
         $this->confirmAll();
-        $this->post(route('admin.fiscal-years.close', $this->year));
+        $this->post(route('admin.fiscal-years.close', $this->year), ['reviewed' => 1]);
 
-        $this->post(route('admin.fiscal-years.reopen', $this->year), ['reason' => ''])->assertSessionHasErrors('reason');
+        $this->post(route('admin.fiscal-years.reopen', $this->year), ['reviewed' => 1, 'reason' => ''])->assertSessionHasErrors('reason');
         $this->assertTrue($this->year->fresh()->is_closed);
 
-        $this->post(route('admin.fiscal-years.reopen', $this->year), ['reason' => 'Late supplier invoice'])->assertSessionHas('success');
+        $this->post(route('admin.fiscal-years.reopen', $this->year), ['reviewed' => 1, 'reason' => 'Late supplier invoice'])->assertSessionHas('success');
 
         $this->assertFalse($this->year->fresh()->is_closed);
         $closing = YearEndClosing::firstOrFail();

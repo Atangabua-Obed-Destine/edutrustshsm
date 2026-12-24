@@ -54,6 +54,17 @@ class ChartOfAccount extends Model
         return $this->account_category === 'detail' && $this->is_active;
     }
 
+    /**
+     * Validation rule: an id of an account that can take postings (active
+     * detail account). Headings are totals of their children; money posted
+     * on one is missed by every report that reads the detail accounts.
+     */
+    public static function postableRule(): \Illuminate\Validation\Rules\Exists
+    {
+        return \Illuminate\Validation\Rule::exists('chart_of_accounts', 'id')
+            ->where('account_category', 'detail')->where('is_active', true)->whereNull('deleted_at');
+    }
+
     public function scopePostable($query)
     {
         return $query->where('account_category', 'detail')->where('is_active', true);

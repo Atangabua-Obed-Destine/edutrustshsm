@@ -170,4 +170,21 @@ class FeePaymentAccountTest extends TestCase
         $this->assertEquals(15000, (float) $bank->fresh()->current_balance);
         $this->assertSame($bank->id, $submission->fresh()->payment->payment_account_id);
     }
+
+    public function test_a_receipt_into_a_linked_bank_posts_to_that_bank_in_the_books(): void
+    {
+        $bank = \App\Models\ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '521', 'account_name' => 'Bank', 'class_number' => 5, 'account_type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true]);
+        $cash = \App\Models\ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '571', 'account_name' => 'Cash', 'class_number' => 5, 'account_type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true]);
+        $fees = \App\Models\ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '706', 'account_name' => 'Fees', 'class_number' => 7, 'account_type' => 'revenue', 'normal_balance' => 'credit', 'is_active' => true]);
+        \App\Models\DefaultAccountMapping::create(['branch_id' => $this->branch->id, 'mapping_type' => 'fee_payment', 'category_id' => $this->fee->fee_category_id,
+            'debit_account_id' => $cash->id, 'credit_account_id' => $fees->id, 'status' => 'active']);
+        $account = $this->account('School bank');
+        $account->update(['chart_of_account_id' => $bank->id]);
+
+        $this->collect(['payment_account_id' => $account->id])->assertOk();
+
+        $this->assertEqualsWithDelta(25000, (float) $bank->postedBalance(), 0.01);
+        $this->assertEqualsWithDelta(0, (float) $cash->postedBalance(), 0.01);
+        $this->assertEqualsWithDelta(25000, (float) $fees->postedBalance(), 0.01);
+    }
 }

@@ -49,10 +49,7 @@ class StudentExitController extends Controller implements HasMiddleware
             ]);
 
         if ($search = $request->input('search')) {
-            $query->where(fn ($q) => $q
-                ->where('student_id', 'like', "%{$search}%")
-                ->orWhere('first_name', 'like', "%{$search}%")
-                ->orWhere('last_name', 'like', "%{$search}%"));
+            \App\Support\Search::apply($query, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']);
         }
 
         if ($status = $request->input('status')) {

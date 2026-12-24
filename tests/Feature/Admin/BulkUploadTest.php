@@ -115,4 +115,13 @@ class BulkUploadTest extends TestCase
         $this->assertSame('NGWA', $pupil->last_name);
         $this->assertSame('2018-05-15', $pupil->date_of_birth->toDateString());
     }
+
+    /** Excel's 2.37677E+11 is not a phone number: refused, not stored (paxhitestbed round 4, U6). */
+    public function test_a_phone_excel_turned_into_a_number_is_refused(): void
+    {
+        $this->upload("Nom;Prénom;Date de naissance;Sexe;Father_Phone\r\nNGOE;Marie;05/06/2017;F;2.37677E+11\r\n")->assertRedirect();
+
+        $this->assertSame(0, Student::count());
+        $this->assertStringContainsString('lost its digits in Excel', implode("\n", session('upload_errors')));
+    }
 }

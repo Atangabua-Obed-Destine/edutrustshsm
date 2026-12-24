@@ -42,7 +42,7 @@
             </div>
             <div style="text-align:right;">
                 <div style="font-size:0.66rem; color:#94a3b8; text-transform:uppercase;">{{ __('Balance') }}</div>
-                <div style="font-size:1.15rem; font-weight:800; color:{{ $t['balance'] > 0 ? '#fca5a5' : '#86efac' }};">{{ number_format($t['balance'],0) }} <span style="font-size:0.7rem; color:#94a3b8;">{{ $currency }}</span></div>
+                <div style="font-size:1.15rem; font-weight:800; color:{{ $t['balance'] > 0 ? '#fca5a5' : '#86efac' }};">{{ format_amount($t['balance']) }} <span style="font-size:0.7rem; color:#94a3b8;">{{ $currency }}</span></div>
             </div>
         </div>
 
@@ -67,9 +67,9 @@
                         @endphp
                         <tr style="border-bottom:1px solid #f8fafc;">
                             <td style="padding:13px 20px; font-weight:600; color:#1e293b;">{{ $fee->feeCategory->name ?? '—' }}@if($fee->enrollment && $fee->enrollment->status !== 'active')<span style="display:block; font-size:0.72rem; color:#dc2626; font-weight:600;">{{ __('Arrears :year', ['year' => $fee->enrollment->academicSession?->name]) }}</span>@endif</td>
-                            <td style="padding:13px 12px; text-align:right; color:#475569;">{{ number_format($fee->net_amount,0) }}</td>
-                            <td style="padding:13px 12px; text-align:right; color:#16a34a;">{{ number_format($fee->paid_amount,0) }}</td>
-                            <td style="padding:13px 12px; text-align:right; font-weight:600; color:{{ $fee->balance > 0 ? '#dc2626' : '#16a34a' }};">{{ number_format($fee->balance,0) }}</td>
+                            <td style="padding:13px 12px; text-align:right; color:#475569;">{{ format_amount($fee->net_amount) }}</td>
+                            <td style="padding:13px 12px; text-align:right; color:#16a34a;">{{ format_amount($fee->paid_amount) }}</td>
+                            <td style="padding:13px 12px; text-align:right; font-weight:600; color:{{ $fee->balance > 0 ? '#dc2626' : '#16a34a' }};">{{ format_amount($fee->balance) }}</td>
                             <td style="padding:13px 12px; text-align:center;">
                                 <span style="font-size:0.68rem; font-weight:600; padding:3px 9px; border-radius:99px; background:{{ $sc[0] }}; color:{{ $sc[1] }}; text-transform:capitalize;">{{ $fee->status }}</span>
                             </td>
@@ -128,7 +128,7 @@
                                     <div style="color:#1e293b; font-weight:600;">{{ $s->enrollment->student->first_name ?? '—' }} {{ $s->enrollment->student->last_name ?? '' }}</div>
                                     <div style="font-size:0.72rem; color:#94a3b8;">{{ $s->studentFee->feeCategory->name ?? __('General payment') }}</div>
                                 </td>
-                                <td style="padding:13px 18px; text-align:right; font-weight:600; color:#0f172a;">{{ number_format($s->amount,0) }} {{ $currency }}</td>
+                                <td style="padding:13px 18px; text-align:right; font-weight:600; color:#0f172a;">{{ format_amount($s->amount) }} {{ $currency }}</td>
                                 <td style="padding:13px 18px; text-align:center;">
                                     <span style="font-size:0.68rem; font-weight:600; padding:3px 10px; border-radius:99px; background:{{ $ssc[0] }}; color:{{ $ssc[1] }};">{{ $ssc[2] }}</span>
                                 </td>

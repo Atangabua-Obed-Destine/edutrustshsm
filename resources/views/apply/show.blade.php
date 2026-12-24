@@ -21,7 +21,7 @@
                 <span style="background: {{ $badge['bg'] }}; color: {{ $badge['color'] }}; padding: 3px 12px; border-radius: 20px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase;">{{ $badge['label'] }}</span>
             </div>
             <div style="font-size: 0.82rem; color: #64748b;">
-                {{ __('Submitted:') }} {{ $application->created_at->format('F d, Y \a\t g:i A') }}
+                {{ __('Submitted:') }} {{ $application->created_at->format('d/m/Y H:i') }}
             </div>
         </div>
     </div>
@@ -41,7 +41,7 @@
 
     @if($application->status === 'enrolled' && $application->student)
     <div style="margin-top: 14px; background: #eff6ff; border-radius: 8px; padding: 12px 14px;">
-        <span style="font-size: 0.82rem; color: #1e40af; font-weight: 500;">🎓 {{ __('You have been enrolled! Your Student ID is:') }} <strong>{{ $application->student->student_id }}</strong></span>
+        <span style="font-size: 0.82rem; color: #1e40af; font-weight: 500;">{{ __('You have been enrolled! Your Student ID is:') }} <strong>{{ $application->student->student_id }}</strong></span>
     </div>
     @endif
 </div>
@@ -65,7 +65,7 @@
         <h3 style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 2px solid #e2e8f0;">{{ __('Personal Information') }}</h3>
         <table style="width: 100%; font-size: 0.82rem;">
             <tr><td style="padding: 5px 0; color: #64748b; width: 40%;">{{ __('Full Name') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->full_name }}</td></tr>
-            <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Date of Birth') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->date_of_birth?->format('M d, Y') ?? '—' }}</td></tr>
+            <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Date of Birth') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->date_of_birth?->format('d/m/Y') ?? '—' }}</td></tr>
             <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Gender') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500; text-transform: capitalize;">{{ $application->gender ?? '—' }}</td></tr>
             <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Blood Group') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->blood_group ?? '—' }}</td></tr>
             <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Nationality') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->nationality ?? '—' }}</td></tr>
@@ -148,7 +148,7 @@
         <div style="position: relative; padding-bottom: 16px;">
             <div style="position: absolute; left: -27px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #22c55e; border: 2px solid #fff;"></div>
             <div style="font-size: 0.82rem; font-weight: 600; color: #0f172a;">{{ __('Application Submitted') }}</div>
-            <div style="font-size: 0.75rem; color: #94a3b8;">{{ $application->created_at->format('M d, Y \a\t g:i A') }}</div>
+            <div style="font-size: 0.75rem; color: #94a3b8;">{{ $application->created_at->format('d/m/Y H:i') }}</div>
         </div>
 
         {{-- The steps the school has signed off (no internal notes). --}}
@@ -157,7 +157,7 @@
             <div style="position: relative; padding-bottom: 16px;" data-applicant-step="{{ $__step }}">
                 <div style="position: absolute; left: -27px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #22c55e; border: 2px solid #fff;"></div>
                 <div style="font-size: 0.82rem; font-weight: 600; color: #0f172a;">{{ \App\Models\AdmissionApplication::stepLabels()[$__step] }}</div>
-                <div style="font-size: 0.75rem; color: #94a3b8;">{{ $__row->outcome === 'waived' ? __('Not required') : $__row->decided_at->format('M d, Y') }}</div>
+                <div style="font-size: 0.75rem; color: #94a3b8;">{{ $__row->outcome === 'waived' ? __('Not required') : $__row->decided_at->format('d/m/Y') }}</div>
             </div>
         @endforeach
 
@@ -174,7 +174,7 @@
             <div style="position: absolute; left: -27px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #22c55e; border: 2px solid #fff;"></div>
             <div style="font-size: 0.82rem; font-weight: 600; color: #166534;">{{ __('Accepted') }}</div>
             @if($application->reviewed_at)
-            <div style="font-size: 0.75rem; color: #94a3b8;">{{ $application->reviewed_at->format('M d, Y \a\t g:i A') }}</div>
+            <div style="font-size: 0.75rem; color: #94a3b8;">{{ $application->reviewed_at->format('d/m/Y H:i') }}</div>
             @endif
         </div>
         @endif
@@ -192,7 +192,7 @@
             <div style="position: absolute; left: -27px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #ef4444; border: 2px solid #fff;"></div>
             <div style="font-size: 0.82rem; font-weight: 600; color: #dc2626;">{{ __('Rejected') }}</div>
             @if($application->reviewed_at)
-            <div style="font-size: 0.75rem; color: #94a3b8;">{{ $application->reviewed_at->format('M d, Y \a\t g:i A') }}</div>
+            <div style="font-size: 0.75rem; color: #94a3b8;">{{ $application->reviewed_at->format('d/m/Y H:i') }}</div>
             @endif
         </div>
         @endif

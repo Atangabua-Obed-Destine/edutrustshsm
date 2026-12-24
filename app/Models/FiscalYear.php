@@ -51,6 +51,35 @@ class FiscalYear extends Model
         return static::where('is_active', true)->first();
     }
 
+    /** Years sharing at least one day with the given span. */
+    public static function overlapping(string $start, string $end, ?int $exceptId = null)
+    {
+        return static::whereDate('start_date', '<=', $end)
+            ->whereDate('end_date', '>=', $start)
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId));
+    }
+
+    /**
+     * The fiscal year an entry dated $date belongs to, open or closed.
+     *
+     * Entries are filed by their own date, never by whichever year happens to
+     * be active: a back-dated receipt, or a reversal of last year's entry,
+     * filed under the active year lands in the wrong exercice (paxhitestbed
+     * found 912 entries misfiled that way). Returning a closed year lets
+     * JournalEntry::post() refuse it rather than slipping it into the open one.
+     */
+    public static function forDate(?string $date): ?self
+    {
+        if (! $date) {
+            return null;
+        }
+
+        return static::whereDate('start_date', '<=', $date)
+            ->whereDate('end_date', '>=', $date)
+            ->orderBy('start_date')
+            ->first();
+    }
+
     /** Create monthly accounting periods spanning the year. */
     public function generatePeriods(): void
     {
@@ -77,6 +106,6 @@ class FiscalYear extends Model
     public function canClose(): bool
     {
         return ! $this->periods()->where('is_closed', false)->exists()
-            && ! $this->journalEntries()->where('is_posted', false)->exists();
+            && ! $this->journalEntries()->draft()->exists();
     }
 }

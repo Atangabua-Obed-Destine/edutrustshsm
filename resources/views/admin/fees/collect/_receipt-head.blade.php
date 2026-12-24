@@ -27,7 +27,7 @@
         /* Top decorative border bar */
         .top-bar {
             height: 6px;
-            background: linear-gradient(90deg, #1e3a5f, #0ea5e9, #1e3a5f);
+            background: #1e3a5f;
         }
 
         /* Header section */
@@ -351,7 +351,7 @@
         /* Bottom bar */
         .bottom-bar {
             height: 6px;
-            background: linear-gradient(90deg, #1e3a5f, #0ea5e9, #1e3a5f);
+            background: #1e3a5f;
         }
 
         /* Watermark for duplicate */

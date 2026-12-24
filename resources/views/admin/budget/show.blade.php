@@ -45,10 +45,10 @@
 
     {{-- Summary cards --}}
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total') }}</p><p class="text-lg font-bold text-gray-800">{{ number_format($budget->total_amount, 2) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Allocated') }}</p><p class="text-lg font-bold text-blue-700">{{ number_format($budget->allocated_amount, 2) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Spent') }}</p><p class="text-lg font-bold text-red-700">{{ number_format($budget->spent_amount, 2) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Remaining') }}</p><p class="text-lg font-bold text-green-700">{{ number_format($budget->remaining_amount, 2) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total') }}</p><p class="text-lg font-bold text-gray-800">{{ format_amount($budget->total_amount) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Allocated') }}</p><p class="text-lg font-bold text-blue-700">{{ format_amount($budget->allocated_amount) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Spent') }}</p><p class="text-lg font-bold text-red-700">{{ format_amount($budget->spent_amount) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Remaining') }}</p><p class="text-lg font-bold text-green-700">{{ format_amount($budget->remaining_amount) }}</p></div>
         <div class="bg-white rounded-xl border border-gray-200 p-4">
             <p class="text-xs text-gray-500">{{ __('Utilization') }}</p>
             <p class="text-lg font-bold" style="color: {{ $uColor }};">{{ $budget->utilization_percentage }}%</p>
@@ -61,7 +61,7 @@
     @endif
 
     @if($budget->isOverBudget())
-    <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg text-sm">{{ __('⚠ This budget is over its total amount.') }}</div>
+    <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg text-sm">{{ __('This budget is over its total amount.') }}</div>
     @endif
 
     {{-- Revise (approved/active only) --}}
@@ -89,7 +89,7 @@
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between mb-4">
             <h4 class="text-base font-semibold text-gray-700">{{ __('Allocations') }}</h4>
-            <span class="text-sm text-gray-500">{{ __('Available to allocate') }}: <span class="font-semibold">{{ number_format($budget->total_amount - $budget->allocated_amount, 2) }} {{ $currency }}</span></span>
+            <span class="text-sm text-gray-500">{{ __('Available to allocate') }}: <span class="font-semibold">{{ format_amount($budget->total_amount - $budget->allocated_amount) }} {{ $currency }}</span></span>
         </div>
 
         @unless($locked)
@@ -147,9 +147,9 @@
                         <td class="px-3 py-2 text-sm font-medium text-gray-900">{{ $a->title }}</td>
                         <td class="px-3 py-2 text-sm text-gray-600">{{ $a->expenseCategory?->title }}</td>
                         <td class="px-3 py-2 text-sm text-gray-600">{{ ucfirst($a->period) }}</td>
-                        <td class="px-3 py-2 text-sm text-right text-gray-900">{{ number_format($a->allocated_amount, 2) }}</td>
-                        <td class="px-3 py-2 text-sm text-right text-red-700">{{ number_format($a->spent_amount, 2) }}</td>
-                        <td class="px-3 py-2 text-sm text-right text-green-700">{{ number_format($a->remaining_amount, 2) }}</td>
+                        <td class="px-3 py-2 text-sm text-right text-gray-900">{{ format_amount($a->allocated_amount) }}</td>
+                        <td class="px-3 py-2 text-sm text-right text-red-700">{{ format_amount($a->spent_amount) }}</td>
+                        <td class="px-3 py-2 text-sm text-right text-green-700">{{ format_amount($a->remaining_amount) }}</td>
                         <td class="px-3 py-2 text-sm" style="color: {{ $aColor }};">{{ $a->utilization_percentage }}%</td>
                         @unless($locked)
                         <td class="px-3 py-2 text-right">
@@ -173,7 +173,7 @@
                 @forelse($expenses as $e)
                 <div class="flex items-center justify-between text-sm border-b border-gray-50 pb-1.5">
                     <span class="text-gray-700">{{ $e->date->format('d/m/Y') }} · {{ $e->title }}</span>
-                    <span class="font-medium text-red-700">{{ number_format($e->amount, 2) }}</span>
+                    <span class="font-medium text-red-700">{{ format_amount($e->amount) }}</span>
                 </div>
                 @empty
                 <p class="text-sm text-gray-500">{{ __('No expenses on this budget yet. Expenses join it by themselves, by category and date, once it is active.') }}</p>
@@ -186,7 +186,7 @@
                 @forelse($budget->revisions as $r)
                 <div class="text-sm border-b border-gray-50 pb-1.5">
                     <span class="font-medium text-gray-800">#{{ $r->revision_number }}</span>
-                    <span class="text-gray-600">{{ number_format($r->previous_amount, 2) }} → {{ number_format($r->new_amount, 2) }}</span>
+                    <span class="text-gray-600">{{ format_amount($r->previous_amount) }} → {{ format_amount($r->new_amount) }}</span>
                     <span class="text-xs px-1.5 py-0.5 rounded {{ $r->change_type === 'increase' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">{{ $r->change_type }}</span>
                     <p class="text-xs text-gray-500">{{ $r->reason }}</p>
                 </div>

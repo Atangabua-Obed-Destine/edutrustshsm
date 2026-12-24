@@ -297,8 +297,11 @@ class MarksController extends Controller implements HasMiddleware
             'marks' => ['required', 'array'],
             'marks.*.enrollment_id' => ['required', 'exists:student_enrollments,id'],
             // Bounds come from School Settings, not a hardcoded /20.
-            'marks.*.score' => ['nullable', 'numeric', 'min:0', 'max:'.$maxMark],
+            'marks.*.score' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:'.$maxMark],
             'marks.*.is_absent' => ['nullable'],
+            // When the sheet was opened, and whether blanks may erase saved marks.
+            'opened_at' => ['nullable', 'integer'],
+            'clear_blanks' => ['nullable', 'boolean'],
         ]);
 
         if (! app(\App\Services\TeachingScope::class)->canMark(auth()->user(), (int) $validated['class_section_id'], (int) $validated['subject_id'])) {
@@ -336,15 +339,65 @@ class MarksController extends Controller implements HasMiddleware
 
         $gradeScales = GradeScale::orderByDesc('min_mark')->get();
 
-        DB::transaction(function () use ($validated, $gradeScales) {
-            $marksEntered = 0;
-            $scores = [];
+        // Two teachers on one sheet (paxhitestbed round 4, U7, R4, R8):
+        //  - a mark a colleague saved after this sheet was opened is not
+        //    overwritten by what this sheet still shows: the teacher chooses,
+        //    with their typed value beside the colleague's, and everything
+        //    else on the sheet is saved meanwhile;
+        //  - a blank box never erases a saved mark unless that is asked for;
+        //  - only rows that change are written, so "changed by" names who
+        //    really changed a mark, and nothing is restamped for nothing.
+        $saved = Mark::with('enteredBy')->whereIn('student_enrollment_id', collect($validated['marks'])->pluck('enrollment_id'))
+            ->where('subject_id', $validated['subject_id'])->where('sequence_id', $validated['sequence_id'])
+            ->get()->keyBy('student_enrollment_id');
+        $names = StudentEnrollment::with('student')->whereIn('id', collect($validated['marks'])->pluck('enrollment_id'))->get()
+            ->mapWithKeys(fn ($e) => [$e->id => $e->student?->full_name ?? '#'.$e->id]);
+        $openedAt = isset($validated['opened_at']) ? (int) $validated['opened_at'] : null;
+        $resolve = (array) $request->input('resolve', []);   // enrollment id => mine | saved
 
-            foreach ($validated['marks'] as $markData) {
-                $isAbsent = !empty($markData['is_absent']);
-                $score = $isAbsent ? null : ($markData['score'] ?? null);
+        $writes = [];          // enrollment id => [score, is_absent]
+        $conflicts = [];       // enrollment id => what the screen shows
+        $blankOverSaved = [];
+        foreach ($validated['marks'] as $markData) {
+            $eid = (int) $markData['enrollment_id'];
+            $mark = $saved->get($eid);
+            $isAbsent = ! empty($markData['is_absent']);
+            $score = $isAbsent ? null : (($markData['score'] ?? '') === '' || ($markData['score'] ?? null) === null ? null : round((float) $markData['score'], 2));
+
+            if (! $mark) {
+                if ($score !== null || $isAbsent) {
+                    $writes[$eid] = [$score, $isAbsent];
+                }
+                continue;
+            }
+            $sameAsSaved = (bool) $mark->is_absent === $isAbsent
+                && ($mark->score === null ? $score === null : ($score !== null && abs((float) $mark->score - $score) < 0.001));
+            if ($sameAsSaved) {
+                continue;
+            }
+            if ($openedAt && $mark->updated_at && $mark->updated_at->timestamp > $openedAt && ($resolve[$eid] ?? null) !== 'mine') {
+                if (($resolve[$eid] ?? null) === 'saved') {
+                    continue;
+                }
+                $conflicts[$eid] = [
+                    'pupil' => $names[$eid] ?? '?',
+                    'yours' => $isAbsent ? __('Absent') : ($score === null ? '—' : rtrim(rtrim(number_format($score, 2, '.', ''), '0'), '.')),
+                    'saved' => $mark->is_absent ? __('Absent') : ($mark->score === null ? '—' : rtrim(rtrim((string) $mark->score, '0'), '.')),
+                    'who' => $mark->enteredBy?->full_name ?? __('someone'),
+                    'time' => $mark->updated_at->format('H:i'),
+                ];
+                continue;
+            }
+            if ($score === null && ! $isAbsent && ! $request->boolean('clear_blanks')) {
+                $blankOverSaved[$eid] = $names[$eid] ?? '?';
+                continue;
+            }
+            $writes[$eid] = [$score, $isAbsent];
+        }
+
+        DB::transaction(function () use ($validated, $gradeScales, $writes) {
+            foreach ($writes as $eid => [$score, $isAbsent]) {
                 $grade = null;
-
                 if ($score !== null) {
                     // Scales are ordered by min_mark descending: the first
                     // band the score reaches is its band.
@@ -354,15 +407,11 @@ class MarksController extends Controller implements HasMiddleware
                             break;
                         }
                     }
-                    $scores[] = $score;
-                    $marksEntered++;
-                } elseif ($isAbsent) {
-                    $marksEntered++;
                 }
 
                 Mark::updateOrCreate(
                     [
-                        'student_enrollment_id' => $markData['enrollment_id'],
+                        'student_enrollment_id' => $eid,
                         'subject_id' => $validated['subject_id'],
                         'sequence_id' => $validated['sequence_id'],
                     ],
@@ -394,6 +443,12 @@ class MarksController extends Controller implements HasMiddleware
                 ]
             );
 
+            // The sheet's figures from what is saved, not from what was sent.
+            $all = Mark::whereIn('student_enrollment_id', StudentEnrollment::where('class_section_id', $validated['class_section_id'])->pluck('id'))
+                ->where('subject_id', $validated['subject_id'])->where('sequence_id', $validated['sequence_id'])->get();
+            $scores = $all->whereNotNull('score')->pluck('score')->map(fn ($v) => (float) $v)->all();
+            $marksEntered = $all->filter(fn ($m) => $m->score !== null || $m->is_absent)->count();
+
             if ($submission) {
                 $passmark = (float) (SchoolSetting::current()?->pass_mark ?? 10);
                 $submission->update([
@@ -408,7 +463,23 @@ class MarksController extends Controller implements HasMiddleware
             }
         });
 
-        return redirect()->back()->with('success', __('Marks saved successfully.'));
+        if ($conflicts !== []) {
+            // Keep what was typed on screen, and the original opening time,
+            // so a second Save cannot overwrite without the question answered.
+            return back()->withInput()
+                ->with('mark_conflicts', $conflicts)
+                ->with('warning', trans_choice(
+                    'The other marks are saved. :count mark was changed by a colleague after you opened the sheet: choose which to keep, then save again.|The other marks are saved. :count marks were changed by a colleague after you opened the sheet: choose which to keep for each, then save again.',
+                    count($conflicts), ['count' => count($conflicts)]
+                ));
+        }
+
+        $response = redirect()->back()->with('success', __('Marks saved successfully.'));
+        if ($blankOverSaved !== []) {
+            $response->with('warning', __('A blank box does not erase a saved mark: :list kept their marks. To erase them, tick "Erase saved marks left blank" and save again.', ['list' => implode(', ', $blankOverSaved)]));
+        }
+
+        return $response;
     }
 
     /**
@@ -470,7 +541,7 @@ class MarksController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'enrollment_id' => ['required', 'integer'],
-            'score' => ['nullable', 'numeric'],
+            'score' => ['nullable', 'numeric', 'decimal:0,2'],
             'is_absent' => ['nullable', 'boolean'],
             'reason' => ['required', 'string', 'max:500'],
         ], ['reason.required' => __('Say why the mark is being corrected.')]);

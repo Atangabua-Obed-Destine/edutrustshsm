@@ -47,7 +47,7 @@
         ] as [$label, $value, $tone])
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ $label }}</p>
-            <p class="text-xl font-bold {{ $tone }} mt-1">{{ number_format((float) $value, 0, '.', ' ') }}</p>
+            <p class="text-xl font-bold {{ $tone }} mt-1">{{ format_amount((float) $value) }}</p>
             <p class="text-xs text-gray-400">{{ $currency }}</p>
         </div>
         @endforeach
@@ -63,7 +63,7 @@
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Amount') }}</label>
                 <input type="number" name="amount" step="0.01" min="0.01" max="{{ $refundable }}" value="{{ old('amount', $refundable) }}" required
                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                <p class="text-xs text-gray-400 mt-1">{{ __('Up to :amount', ['amount' => number_format($refundable, 0, '.', ' ')]) }}</p>
+                <p class="text-xs text-gray-400 mt-1">{{ __('Up to :amount', ['amount' => format_amount($refundable)]) }}</p>
             </div>
             <div class="md:col-span-2">
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Reason') }}</label>
@@ -85,7 +85,7 @@
             <div class="px-5 py-4 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <p class="text-lg font-semibold text-gray-900">{{ number_format((float) $refund->amount, 0, '.', ' ') }} {{ $currency }}</p>
+                        <p class="text-lg font-semibold text-gray-900">{{ format_amount((float) $refund->amount) }} {{ $currency }}</p>
                         <p class="text-sm text-gray-600">{{ $refund->reason }}</p>
                         <p class="text-xs text-gray-400 mt-1">
                             {{ __('Requested :date by :user', ['date' => $refund->requested_at?->format('d/m/Y H:i') ?? '—', 'user' => $refund->requestedBy?->full_name ?? '—']) }}
@@ -116,7 +116,7 @@
                     <form method="POST" action="{{ route('admin.student-credits.refunds.approve', $refund) }}">@csrf
                         <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm">{{ __('Approve') }}</button>
                     </form>
-                    <form method="POST" action="{{ route('admin.student-credits.refunds.reject', $refund) }}" class="flex gap-2">@csrf
+                    <form method="POST" action="{{ route('admin.student-credits.refunds.reject', $refund) }}" class="flex gap-2" data-ask="{{ __('Reject this refund request?') }}">@csrf
                         <input type="text" name="rejection_reason" required minlength="5" maxlength="500" placeholder="{{ __('Why is it rejected?') }}"
                                class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
                         <button type="submit" class="border border-red-200 text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg text-sm">{{ __('Reject') }}</button>
@@ -127,9 +127,8 @@
 
                 @if($refund->status === 'approved')
                 @can('student-credit.process-refund')
-                @php $__confirm1 = ['title' => __('Pay this refund?'), 'warning' => __('The money leaves the chosen account and the student\'s credit goes down by this amount.'), 'amountLabel' => __('Refund to pay'), 'amount' => (float) $refund->amount, 'rows' => [[__('Method'), 'field:method'], [__('Paid From'), 'field:payment_account_id'], [__('Reference'), 'field:reference']], 'rules' => [['rule' => 'empty', 'field' => 'reference', 'when' => ['field' => 'method', 'not' => 'cash'], 'text' => __('There is no reference for a payment that is not cash.')]], 'tick' => __('I have paid, or am about to pay, exactly this amount.'), 'confirm' => __('Yes, pay the refund')]; @endphp
                 <form method="POST" action="{{ route('admin.student-credits.refunds.process', $refund) }}"
-                      data-confirm='@json($__confirm1)'
+                      data-review="{{ __('I have paid, or am about to pay, exactly this amount.') }}"
                       class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-gray-50 rounded-lg p-3">
                     @csrf
                     <div>
@@ -143,7 +142,7 @@
                         <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm">
                             <option value="">{{ __('Not from a payment account') }}</option>
                             @foreach($accounts as $account)
-                            <option value="{{ $account->id }}">{{ $account->title }} ({{ number_format((float) $account->current_balance, 0, '.', ' ') }})</option>
+                            <option value="{{ $account->id }}">{{ $account->title }} ({{ format_amount((float) $account->current_balance) }})</option>
                             @endforeach
                         </select>
                     </div>
@@ -161,7 +160,7 @@
                 </form>
                 @endcan
                 @can('student-credit.approve-refund')
-                <form method="POST" action="{{ route('admin.student-credits.refunds.reject', $refund) }}" class="flex gap-2">@csrf
+                <form method="POST" action="{{ route('admin.student-credits.refunds.reject', $refund) }}" class="flex gap-2" data-ask="{{ __('Reject this refund request?') }}">@csrf
                     <input type="text" name="rejection_reason" required minlength="5" maxlength="500" placeholder="{{ __('Cancel reason') }}"
                            class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
                     <button type="submit" class="border border-red-200 text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg text-sm">{{ __('Reject') }}</button>

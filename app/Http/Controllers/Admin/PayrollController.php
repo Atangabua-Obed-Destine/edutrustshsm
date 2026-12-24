@@ -36,10 +36,12 @@ class PayrollController extends Controller implements HasMiddleware
         return [
             static::can('payroll.view', ['index']),
             static::can('payroll.generate', ['generate', 'store']),
-            static::can('payroll.pay', ['pay']),
+            static::can('payroll.approve', ['approve']),
+            static::can('payroll.pay', ['pay', 'bankFile', 'email']),
             static::can('payroll.unpay', ['unpay']),
             static::can('payroll.report', ['report', 'payslips']),
             static::can('payroll.view', ['payslip']),
+            static::can('payroll.view', ['bulk']),
         ];
     }
 
@@ -47,6 +49,9 @@ class PayrollController extends Controller implements HasMiddleware
         private TaxCalculationService $tax,
         private PayrollAccountingService $gl,
         private PaymentAccountService $accounts,
+        private \App\Services\PayrollWriter $writer,
+        private \App\Services\PayrollCalculator $calculator,
+        private \App\Services\PayslipMailer $mailer,
     ) {
     }
 
@@ -63,16 +68,21 @@ class PayrollController extends Controller implements HasMiddleware
             ->whereNotNull('basic_salary')
             ->orderBy('staff_id')->get();
 
-        $existing = Payroll::where('salary_month', $salaryMonth)->pluck('id', 'user_id');
+        $payrolls = Payroll::where('salary_month', $salaryMonth)->get()->keyBy('user_id');
+        $existing = $payrolls->map->id;
 
         return view('admin.hr.payroll.index', [
             'staff' => $staff,
             'existing' => $existing,
+            'payrolls' => $payrolls,
+            'paymentAccounts' => $this->paymentAccounts(),
+            'requireApproval' => (bool) setting('payroll.require_approval', false),
             'month' => $month,
             'year' => $year,
             'salaryMonth' => $salaryMonth,
             'departments' => Department::orderBy('name')->get(),
             'designations' => Designation::orderBy('title')->get(),
+            'salaryExpenses' => app(\App\Services\SalaryOverlap::class)->salaryExpensesNear($salaryMonth),
         ]);
     }
 
@@ -86,7 +96,8 @@ class PayrollController extends Controller implements HasMiddleware
 
         $existing = Payroll::with('details')->where('user_id', $staff->id)->where('salary_month', $salaryMonth)->first();
 
-        $breakdown = $this->tax->calculate((float) $staff->basic_salary, $payDate, $staff);
+        $starting = $this->writer->startingLines($staff, $salaryMonth, $existing);
+        $preview = $this->calculator->calculate($staff, $salaryMonth, $starting['allowances'], $starting['deductions'], $starting['bonus'], $existing?->id);
 
         return view('admin.hr.payroll.generate', [
             'staff' => $staff,
@@ -95,84 +106,62 @@ class PayrollController extends Controller implements HasMiddleware
             'salaryMonth' => $salaryMonth,
             'payDate' => $payDate,
             'existing' => $existing,
-            'taxBreakdown' => $breakdown,
+            'starting' => $starting,
+            'startingRows' => array_merge(
+                array_map(fn ($l) => ['title' => $l['title'], 'amount' => (float) $l['amount'], 'allow' => true, 'loan' => null], $starting['allowances']),
+                array_map(fn ($l) => ['title' => $l['title'], 'amount' => (float) $l['amount'], 'allow' => false, 'loan' => $l['staff_loan_id'] ?? null], $starting['deductions']),
+            ),
+            'preview' => $preview,
+            'taxBreakdown' => ['employee_tax' => $preview['tax'], 'employer_tax' => $preview['employer_tax'], 'lines' => $preview['tax_lines']],
             'allowanceTypes' => AllowanceType::where('status', true)->orderBy('title')->get(),
             'deductionTypes' => DeductionType::where('status', true)->orderBy('title')->get(),
+            'paymentAccounts' => $this->paymentAccounts(),
+            'requireApproval' => (bool) setting('payroll.require_approval', false),
+            'salaryExpenses' => app(\App\Services\SalaryOverlap::class)->salaryExpensesNear($salaryMonth),
         ]);
     }
 
     public function store(Request $request, User $staff)
     {
         $validated = $request->validate([
-            'salary_month' => ['required', 'string'],
+            'salary_month' => ['required', 'string', 'regex:/^\d{4}-\d{2}$/'],
             'bonus' => ['nullable', 'numeric', 'min:0'],
             'allowances' => ['nullable', 'array'],
             'allowances.*.title' => ['required_with:allowances', 'string'],
             'allowances.*.amount' => ['required_with:allowances', 'numeric', 'min:0'],
             'deductions' => ['nullable', 'array'],
-            'deductions.*.title' => ['required_with:deductions', 'string'],
+            'deductions.*.title' => ['nullable', 'string'],
             'deductions.*.amount' => ['required_with:deductions', 'numeric', 'min:0'],
+            'deductions.*.staff_loan_id' => ['nullable', 'integer'],
         ]);
 
-        // A paid payslip is a fact: its cash has left and its entry is in the
-        // ledger. Re-saving it used to reset it to unpaid with new figures
-        // while the cash and the entry stayed, so paying again took the
-        // money twice. Un-pay it first.
-        if (Payroll::where('user_id', $staff->id)->where('salary_month', $validated['salary_month'])->where('status', Payroll::STATUS_PAID)->exists()) {
-            return back()->with('error', __('This payslip has already been paid. Un-pay it first if it needs correcting.'));
+        // Every figure is computed here, never taken from the page.
+        try {
+            $payroll = $this->writer->save($staff, $validated['salary_month'], $validated);
+        } catch (RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
-
-        $payDate = Carbon::parse($validated['salary_month'] . '-01')->endOfMonth()->toDateString();
-        $basic = (float) $staff->basic_salary;
-        $bonus = (float) ($validated['bonus'] ?? 0);
-        $allowances = collect($validated['allowances'] ?? []);
-        $deductions = collect($validated['deductions'] ?? []);
-
-        $totalAllowance = (float) $allowances->sum('amount');
-        $totalDeduction = (float) $deductions->sum('amount');
-        $gross = $basic + $totalAllowance + $bonus - $totalDeduction;
-
-        $breakdown = $this->tax->calculate($gross, $payDate, $staff);
-        $employeeTax = $breakdown['employee_tax'];
-        $employerTax = $breakdown['employer_tax'];
-        $net = $gross - $employeeTax;
-        $totalCost = $net + $employeeTax + $employerTax;
-
-        $payroll = DB::transaction(function () use ($staff, $validated, $basic, $bonus, $totalAllowance, $totalDeduction, $gross, $employeeTax, $employerTax, $net, $totalCost, $allowances, $deductions) {
-            $payroll = Payroll::updateOrCreate(
-                ['user_id' => $staff->id, 'salary_month' => $validated['salary_month']],
-                [
-                    'basic_salary' => $basic,
-                    'salary_type' => $staff->salary_type ?? 1,
-                    'total_earning' => $basic,
-                    'total_allowance' => $totalAllowance,
-                    'bonus' => $bonus,
-                    'total_deduction' => $totalDeduction,
-                    'gross_salary' => $gross,
-                    'tax' => $employeeTax,
-                    'employer_tax' => $employerTax,
-                    'net_salary' => $net,
-                    'total_cost' => $totalCost,
-                    'status' => Payroll::STATUS_UNPAID,
-                    'created_by' => auth()->id(),
-                ]
-            );
-
-            $payroll->details()->delete();
-            foreach ($allowances as $a) {
-                $payroll->details()->create(['title' => $a['title'], 'amount' => $a['amount'], 'status' => 1]);
-            }
-            foreach ($deductions as $d) {
-                $payroll->details()->create(['title' => $d['title'], 'amount' => $d['amount'], 'status' => 0]);
-            }
-
-            return $payroll;
-        });
 
         AuditLog::log('generated', Payroll::class, $payroll->id, null, $payroll->toArray());
 
         return redirect()->route('admin.payroll.generate', ['staff' => $staff->id, 'month' => (int) substr($validated['salary_month'], 5), 'year' => (int) substr($validated['salary_month'], 0, 4)])
             ->with('success', __('Payroll saved.'));
+    }
+
+    /** A second person confirms the figures before the salary can be paid (when the school asks for it). */
+    public function approve(Payroll $payroll)
+    {
+        if ($payroll->isPaid()) {
+            return back()->with('error', __('This payroll has already been paid.'));
+        }
+        // Approval is the second pair of eyes: never one's own payslip.
+        if ($payroll->user_id === auth()->id()) {
+            return back()->with('error', __('You cannot approve your own payslip. Someone else must.'));
+        }
+        $payroll->update(['approved_by' => auth()->id(), 'approved_at' => now()]);
+        AuditLog::log('approved', Payroll::class, $payroll->id, null, null);
+
+        return back()->with('success', __('Payslip approved.'));
     }
 
     public function pay(Request $request, Payroll $payroll)
@@ -181,43 +170,186 @@ class PayrollController extends Controller implements HasMiddleware
             'payment_method' => ['required', 'string'],
             'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
             'bank_account_id' => ['nullable', 'exists:staff_bank_accounts,id'],
-            'pay_date' => ['required', 'date'],
+            'pay_date' => ['required', 'date', 'before_or_equal:today'],
+            'salary_expense_ok' => ['nullable', 'boolean'],
         ]);
 
         try {
-            DB::transaction(function () use (&$payroll, $validated) {
-                // Re-read under a lock: a double-click must not pay twice.
-                $payroll = Payroll::lockForUpdate()->findOrFail($payroll->id);
-                if ($payroll->isPaid()) {
-                    throw new RuntimeException(__('This payroll has already been paid.'));
-                }
-
-                $payroll->update($validated + ['status' => Payroll::STATUS_PAID]);
-
-                // Money actually leaves the chosen account. Without this the GL
-                // recorded the outflow but the treasury balance never moved, so
-                // cash overstated by the full payroll every month.
-                if ($payroll->payment_account_id) {
-                    $account = PaymentAccount::findOrFail($payroll->payment_account_id);
-                    $this->accounts->debit($account, $payroll->net_salary, [
-                        'reference_type' => PaymentAccountTransaction::REF_PAYROLL,
-                        'reference_id' => $payroll->id,
-                        'transaction_date' => $payroll->pay_date,
-                        'description' => __('Salary payment').' - '.$payroll->salary_month
-                            .' - '.($payroll->user?->full_name ?? ''),
-                    ]);
-                }
-
-                // Post to the OHADA ledger.
-                $this->gl->createPayrollJournalEntry($payroll);
-            });
+            $payroll = $this->payOne($payroll, $validated);
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        AuditLog::log('paid', Payroll::class, $payroll->id, null, null);
+        $message = __('Payroll paid and posted to the ledger.');
+        if (setting('payroll.email_payslip_on_pay', false)) {
+            $sent = $this->mailer->send($payroll);
+            $message .= ' '.($sent === true ? __('The payslip was emailed.') : $sent);
+        }
 
-        return back()->with('success', __('Payroll paid and posted to the ledger.'));
+        return back()->with('success', $message);
+    }
+
+    /**
+     * Pay one payslip: the cash leaves its account and the entry is posted,
+     * together or not at all.
+     *
+     * @param  array{payment_method: string, payment_account_id?: ?int, bank_account_id?: ?int, pay_date: string}  $data
+     *
+     * @throws RuntimeException
+     */
+    public function payOne(Payroll $payroll, array $data): Payroll
+    {
+        DB::transaction(function () use (&$payroll, $data) {
+            // Re-read under a lock: a double-click must not pay twice.
+            $payroll = Payroll::lockForUpdate()->findOrFail($payroll->id);
+            if ($payroll->isPaid()) {
+                throw new RuntimeException(__('This payroll has already been paid.'));
+            }
+            if (setting('payroll.require_approval', false) && ! $payroll->isApproved()) {
+                throw new RuntimeException(__('This payslip must be approved before it is paid.'));
+            }
+            if (! empty($data['bank_account_id']) && ! $payroll->user?->bankAccounts()->whereKey($data['bank_account_id'])->exists()) {
+                throw new RuntimeException(__('That bank account does not belong to this member of staff.'));
+            }
+            // The same salaries may already be in the books as an expense
+            // (paxhitestbed round 4, point 10): say which, and go on only
+            // once someone has checked.
+            $overlap = app(\App\Services\SalaryOverlap::class);
+            $expenses = $overlap->salaryExpensesNear($payroll->salary_month);
+            if ($expenses->isNotEmpty() && empty($data['salary_expense_ok'])) {
+                throw new RuntimeException(__('Salaries are already recorded as an expense in this month or the next: :list. Paying this payslip too would count them twice. Tick that you checked they are not these salaries.', [
+                    'list' => $overlap->describe($expenses),
+                ]));
+            }
+
+            $payroll->update([
+                'payment_method' => $data['payment_method'],
+                'payment_account_id' => $data['payment_account_id'] ?? null,
+                'bank_account_id' => $data['bank_account_id'] ?? null,
+                'pay_date' => $data['pay_date'],
+                'status' => Payroll::STATUS_PAID,
+            ]);
+
+            // Money actually leaves the chosen account. Without this the GL
+            // recorded the outflow but the treasury balance never moved, so
+            // cash overstated by the full payroll every month.
+            if ($payroll->payment_account_id) {
+                $account = PaymentAccount::findOrFail($payroll->payment_account_id);
+                $this->accounts->debit($account, $payroll->net_salary, [
+                    'reference_type' => PaymentAccountTransaction::REF_PAYROLL,
+                    'reference_id' => $payroll->id,
+                    'transaction_date' => $payroll->pay_date,
+                    'description' => __('Salary payment').' - '.$payroll->salary_month
+                        .' - '.($payroll->user?->full_name ?? ''),
+                ]);
+            }
+
+            // Post to the OHADA ledger.
+            $this->gl->createPayrollJournalEntry($payroll);
+        });
+
+        // Paying one's own payslip is allowed (one bursar often runs the whole
+        // payroll), but it is marked so it can be found (paxhitestbed round 4).
+        AuditLog::log($payroll->user_id === auth()->id() ? 'paid_own_payslip' : 'paid', Payroll::class, $payroll->id, null, null);
+
+        return $payroll;
+    }
+
+    /**
+     * Generate, approve or pay a whole month for the staff ticked, one person
+     * at a time: one failure is reported and the rest carry on.
+     */
+    public function bulk(Request $request)
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'in:generate,approve,pay'],
+            'salary_month' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'users' => ['required', 'array', 'min:1'],
+            'users.*' => ['integer'],
+            'payment_method' => ['required_if:action,pay', 'nullable', 'string'],
+            'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
+            'pay_date' => ['required_if:action,pay', 'nullable', 'date', 'before_or_equal:today'],
+            'salary_expense_ok' => ['nullable', 'boolean'],
+        ]);
+        $user = $request->user();
+        $needed = ['generate' => 'payroll.generate', 'approve' => 'payroll.approve', 'pay' => 'payroll.pay'][$validated['action']];
+        abort_unless($user->can($needed), 403);
+
+        $month = $validated['salary_month'];
+        $done = [];
+        $skipped = [];
+        foreach (User::staff()->whereIn('id', $validated['users'])->orderBy('staff_id')->get() as $staff) {
+            $label = $staff->full_name.($staff->staff_id ? ' ('.$staff->staff_id.')' : '');
+            $payroll = Payroll::where('user_id', $staff->id)->where('salary_month', $month)->first();
+            try {
+                match ($validated['action']) {
+                    'generate' => $payroll
+                        ? throw new RuntimeException($payroll->isPaid() ? __('already paid') : __('already generated'))
+                        : $this->writer->save($staff, $month, $this->writer->startingLines($staff, $month)),
+                    'approve' => match (true) {
+                        ! $payroll => throw new RuntimeException(__('not generated')),
+                        $payroll->isPaid() => throw new RuntimeException(__('already paid')),
+                        $payroll->user_id === $user->id => throw new RuntimeException(__('your own payslip: someone else must approve it')),
+                        default => $payroll->update(['approved_by' => $user->id, 'approved_at' => now()]),
+                    },
+                    'pay' => $payroll
+                        ? $this->payOne($payroll, [
+                            'payment_method' => $validated['payment_method'],
+                            'payment_account_id' => $validated['payment_account_id'] ?? null,
+                            // The account marked default, else the newest.
+                            'bank_account_id' => $staff->bankAccounts()->orderByDesc('is_default')->orderByDesc('id')->value('id'),
+                            'pay_date' => $validated['pay_date'],
+                            'salary_expense_ok' => $validated['salary_expense_ok'] ?? false,
+                        ])
+                        : throw new RuntimeException(__('not generated')),
+                };
+                $done[] = $label;
+                if ($validated['action'] === 'pay' && setting('payroll.email_payslip_on_pay', false)) {
+                    $sent = $this->mailer->send($payroll->fresh());
+                    if ($sent !== true) {
+                        $skipped[] = $label.': '.$sent;
+                    }
+                }
+            } catch (RuntimeException $e) {
+                $skipped[] = $label.': '.$e->getMessage();
+            }
+        }
+
+        AuditLog::log('bulk_'.$validated['action'], Payroll::class, null, null, ['month' => $month, 'done' => count($done), 'skipped' => count($skipped)]);
+
+        return back()->with('payroll_bulk_result', ['action' => $validated['action'], 'done' => $done, 'skipped' => $skipped])
+            ->with('success', trans_choice(':count payslip done.|:count payslips done.', count($done), ['count' => count($done)]));
+    }
+
+    /** The file the bank needs to pay the month's salaries by transfer. */
+    public function bankFile(Request $request, \App\Services\PayrollBankFile $file)
+    {
+        $validated = $request->validate([
+            'salary_month' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'which' => ['nullable', 'in:unpaid,paid,all'],
+        ]);
+        $result = $file->build($validated['salary_month'], $validated['which'] ?? 'unpaid');
+
+        if ($result['rows'] === 0) {
+            return back()->with('error', __('No payslip with a bank account to pay for :month.', ['month' => $validated['salary_month']]));
+        }
+
+        return response($result['csv'], 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="salaries-'.$validated['salary_month'].'.csv"',
+            'X-Payroll-Rows' => (string) $result['rows'],
+            'X-Payroll-Missing' => implode('; ', $result['missing']),
+        ]);
+    }
+
+    /** Email one paid payslip to its member of staff. */
+    public function email(Payroll $payroll)
+    {
+        $sent = $this->mailer->send($payroll);
+
+        return $sent === true
+            ? back()->with('success', __('The payslip was emailed to :email.', ['email' => $payroll->user?->email]))
+            : back()->with('error', $sent);
     }
 
     public function unpay(Payroll $payroll)
@@ -302,10 +434,21 @@ class PayrollController extends Controller implements HasMiddleware
         $payrolls = new \Illuminate\Database\Eloquent\Collection($payrolls->all());
         $payrolls->load(['user.department', 'user.designation', 'details', 'bankAccount']);
 
+        $payrolls->load('taxLines');
+
         $slips = $payrolls->sortBy(fn ($p) => $p->user?->staff_id)->values()->map(function (Payroll $payroll) {
+            // The tax lines saved with the payslip are what was withheld.
+            if ($payroll->taxLines->isNotEmpty()) {
+                return (object) [
+                    'payroll' => $payroll,
+                    'taxLines' => $payroll->taxLines->map(fn ($l) => ['title' => $l->label, 'employee' => (float) $l->employee_amount, 'employer' => (float) $l->employer_amount])->all(),
+                    'itemised' => true,
+                ];
+            }
+
             $asOf = Carbon::parse($payroll->salary_month.'-01')->endOfMonth()->toDateString();
             $breakdown = $payroll->user
-                ? $this->tax->calculate((float) $payroll->gross_salary, $asOf, $payroll->user)
+                ? $this->tax->calculate((float) ($payroll->taxable_salary ?? $payroll->gross_salary), $asOf, $payroll->user)
                 : null;
 
             $matches = $breakdown
@@ -323,7 +466,7 @@ class PayrollController extends Controller implements HasMiddleware
     }
 
     /** @param  \Illuminate\Support\Collection<int, Payroll>  $payrolls */
-    private function payslipPdf($payrolls)
+    public function payslipPdf($payrolls)
     {
         return Pdf::loadView('admin.hr.payroll.payslip', [
             'slips' => $this->slipsFor($payrolls),

@@ -27,9 +27,9 @@
 <table class="buckets" style="margin-bottom: 10px;">
     <tr>
         @foreach($buckets as $bucket)
-        <td><div class="label">{{ $bucket }} {{ __('days') }}</div><div class="num" style="text-align:center;">{{ number_format($totals[$bucket] ?? 0, 0, '.', ' ') }}</div></td>
+        <td><div class="label">{{ $bucket }} {{ __('days') }}</div><div class="num" style="text-align:center;">{{ format_amount($totals[$bucket] ?? 0) }}</div></td>
         @endforeach
-        <td><div class="label">{{ __('Total') }}</div><div class="num" style="text-align:center; font-weight:bold;">{{ number_format($totals['total'] ?? 0, 0, '.', ' ') }}</div></td>
+        <td><div class="label">{{ __('Total') }}</div><div class="num" style="text-align:center; font-weight:bold;">{{ format_amount($totals['total'] ?? 0) }}</div></td>
     </tr>
 </table>
 
@@ -60,7 +60,7 @@
             @endif
             <td class="num {{ $row->days_overdue > 90 ? 'old' : '' }}">{{ $row->days_overdue }}</td>
             <td>{{ $row->bucket }}</td>
-            <td class="num">{{ number_format($row->balance, 2, '.', ' ') }}</td>
+            <td class="num">{{ format_amount($row->balance) }}</td>
         </tr>
         @empty
         <tr><td colspan="{{ $student ? 7 : 5 }}" style="text-align:center; color:#9ca3af; padding: 14px;">{{ __('Nothing outstanding.') }}</td></tr>

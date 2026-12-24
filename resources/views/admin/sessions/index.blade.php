@@ -27,8 +27,8 @@
                 @forelse($sessions as $session)
                 <tr class="hover:bg-gray-50">
                     <td class="px-6 py-4 text-sm font-medium text-gray-900">{{ $session->name }}</td>
-                    <td class="px-6 py-4 text-sm text-gray-600">{{ $session->start_date->format('M d, Y') }}</td>
-                    <td class="px-6 py-4 text-sm text-gray-600">{{ $session->end_date->format('M d, Y') }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600">{{ $session->start_date->format('d/m/Y') }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600">{{ $session->end_date->format('d/m/Y') }}</td>
                     <td class="px-6 py-4">
                         @if($session->is_current)
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">{{ __('Active') }}</span>

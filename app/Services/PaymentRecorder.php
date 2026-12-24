@@ -68,6 +68,11 @@ class PaymentRecorder
                 'verification_status'   => 'verified',
                 'received_by'           => $data['received_by'] ?? auth()->id(),
                 'notes'                 => $data['notes'] ?? null,
+                // Set now, not after allocating: each allocation posts to the
+                // ledger as it is created, and the cash side follows this
+                // account. creditPaymentAccount() still validates and credits it.
+                'payment_account_id'    => in_array($data['payment_method'], Payment::NON_CASH_METHODS, true)
+                    ? null : ($data['payment_account_id'] ?? null),
             ]);
 
             $allocated = $this->allocate(

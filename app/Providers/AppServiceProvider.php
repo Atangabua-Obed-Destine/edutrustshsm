@@ -48,6 +48,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->trustTheTunnel();
+
+        // PDFs embed only the letters they use. DejaVu (which draws French
+        // accents and FCFA) is embedded whole otherwise: paxhitestbed measured
+        // a payslip at 880 KB, 27 KB with subsetting.
+        config(['dompdf.options.enable_font_subsetting' => true]);
+
         $this->registerAuthorization();
         $this->registerRateLimiters();
 
@@ -73,6 +79,10 @@ class AppServiceProvider extends ServiceProvider
 
         // An over-payment is a liability until it is applied to a fee.
         StudentCredit::observe(StudentCreditObserver::class);
+
+        // Fees on accrual (off until php artisan fees:accrual --enable): a
+        // fee's billing to 411 follows the fee record.
+        \App\Models\StudentFee::observe(\App\Observers\StudentFeeObserver::class);
     }
 
     /**

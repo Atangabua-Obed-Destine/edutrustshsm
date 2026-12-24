@@ -48,15 +48,15 @@
     <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px;">
         <div style="background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
             <div style="font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Total Amount') }}</div>
-            <div style="font-size: 1.25rem; font-weight: 700; color: #1e293b; margin-top: 4px;">{{ number_format($paymentPlan->total_amount, 0) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">XAF</span></div>
+            <div style="font-size: 1.25rem; font-weight: 700; color: #1e293b; margin-top: 4px;">{{ format_amount($paymentPlan->total_amount) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">XAF</span></div>
         </div>
         <div style="background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
             <div style="font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Paid') }}</div>
-            <div style="font-size: 1.25rem; font-weight: 700; color: #059669; margin-top: 4px;">{{ number_format($paid, 0) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">XAF</span></div>
+            <div style="font-size: 1.25rem; font-weight: 700; color: #059669; margin-top: 4px;">{{ format_amount($paid) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">XAF</span></div>
         </div>
         <div style="background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
             <div style="font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Remaining') }}</div>
-            <div style="font-size: 1.25rem; font-weight: 700; color: {{ $remaining > 0 ? '#dc2626' : '#059669' }}; margin-top: 4px;">{{ number_format($remaining, 0) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">XAF</span></div>
+            <div style="font-size: 1.25rem; font-weight: 700; color: {{ $remaining > 0 ? '#dc2626' : '#059669' }}; margin-top: 4px;">{{ format_amount($remaining) }} <span style="font-size: 0.7rem; font-weight: 400; color: #94a3b8;">XAF</span></div>
         </div>
         <div style="background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
             <div style="font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Status') }}</div>
@@ -161,10 +161,10 @@
                     <tr style="border-bottom: 1px solid #f1f5f9; {{ $isOverdue ? 'background: #fff5f5;' : '' }}"
                         onmouseover="this.style.background='{{ $isOverdue ? '#fef2f2' : '#fafbfc' }}'" onmouseout="this.style.background='{{ $isOverdue ? '#fff5f5' : 'transparent' }}'">
                         <td style="padding: 10px 14px; text-align: center; font-weight: 600; color: #475569;">{{ $inst->installment_number }}</td>
-                        <td style="padding: 10px 14px; text-align: right; font-weight: 600; color: #1e293b;">{{ number_format($inst->amount, 0) }}</td>
+                        <td style="padding: 10px 14px; text-align: right; font-weight: 600; color: #1e293b;">{{ format_amount($inst->amount) }}</td>
                         <td style="padding: 10px 14px; text-align: center; color: {{ $isOverdue ? '#dc2626' : '#334155' }}; font-weight: {{ $isOverdue ? '600' : '400' }};">{{ $inst->due_date->format('d M Y') }}</td>
-                        <td style="padding: 10px 14px; text-align: right; font-weight: 600; color: #059669;">{{ $inst->paid_amount > 0 ? number_format($inst->paid_amount, 0) : '—' }}</td>
-                        <td style="padding: 10px 14px; text-align: right; color: {{ $inst->late_fee_amount > 0 ? '#dc2626' : '#94a3b8' }};">{{ $inst->late_fee_amount > 0 ? number_format($inst->late_fee_amount, 0) : '—' }}</td>
+                        <td style="padding: 10px 14px; text-align: right; font-weight: 600; color: #059669;">{{ $inst->paid_amount > 0 ? format_amount($inst->paid_amount) : '—' }}</td>
+                        <td style="padding: 10px 14px; text-align: right; color: {{ $inst->late_fee_amount > 0 ? '#dc2626' : '#94a3b8' }};">{{ $inst->late_fee_amount > 0 ? format_amount($inst->late_fee_amount) : '—' }}</td>
                         <td style="padding: 10px 14px; text-align: center; color: #475569;">{{ $inst->paid_date ? $inst->paid_date->format('d M Y') : '—' }}</td>
                         <td style="padding: 10px 14px; text-align: center;">
                             <span style="display: inline-block; padding: 2px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; background: {{ $isc['bg'] }}; color: {{ $isc['text'] }};">

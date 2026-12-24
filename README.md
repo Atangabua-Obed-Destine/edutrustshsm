@@ -69,7 +69,7 @@ On Windows, run it in PowerShell or Command Prompt rather than Git Bash, which c
 
 The installer asks for:
 
-- **The address** the school's computers will type to reach EduTrust, for example `http://192.168.1.10/edutrust/public`. Use the server's network address (`ipconfig` on Windows, `ip a` on Linux), not `localhost`, or other computers will not load uploaded logos. On Linux with the document root on `public` (step 5), the address is `http://192.168.1.10`.
+- **The address** the school's computers will type to reach EduTrust, for example `http://192.168.1.10/edutrust/public`. Use the server's network address (`ipconfig` on Windows, `ip a` on Linux), not `localhost`, or other computers will not load uploaded logos. With the document root on `public` (step 5), the address is `http://192.168.1.10`.
 - **The database details**: host, name, user and password. It creates the database if it does not exist.
 
 It then checks every PHP extension above and names any that is missing, writes `.env`, builds the screens, creates the tables and links storage. It finishes by printing a private link.
@@ -87,9 +87,25 @@ You arrive on the dashboard, signed in, with a list of what to set up next: the 
 
 The link works once. If it gets lost, run `php artisan edutrust:install` again for a new one.
 
-## 5. Linux only: the web server
+## 5. The web server
 
-- Point the web server's document root at the `public` folder, with `AllowOverride All` on Apache.
+Only the `public` folder may be served. Everything else in the project folder is private: `.env` holds the database password and the application key, and `storage` holds the logs and pupils' documents.
+
+- **Best:** point the web server's document root at the `public` folder, with `AllowOverride All` on Apache. On Windows with XAMPP, add a virtual host in `C:\xampp\apache\conf\extra\httpd-vhosts.conf`:
+
+  ```
+  <VirtualHost *:80>
+      DocumentRoot "C:/xampp/htdocs/edutrust/public"
+      <Directory "C:/xampp/htdocs/edutrust/public">
+          AllowOverride All
+          Require all granted
+      </Directory>
+  </VirtualHost>
+  ```
+
+  and the address becomes `http://192.168.1.10`.
+- **Otherwise** (reached as `http://192.168.1.10/edutrust/public`): keep the `.htaccess` file that comes in the project folder. It sends every address outside `public` to the application, so `http://192.168.1.10/edutrust/.env` is refused. Do not delete it.
+- The installer, and Configuration Health afterwards, ask the server for `.env`, `.git` and the log the way anyone on the network could, and stop or warn if any answers.
 - Make the folders EduTrust writes to writable by the web server's user:
 
   ```

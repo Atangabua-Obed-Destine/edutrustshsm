@@ -30,9 +30,11 @@ class ParentFeesController extends Controller
             ];
         }
 
-        // Recent verified payments for this enrollment (the official receipts).
+        // Recent verified receipts of the school year, whichever term each was
+        // taken in (paxhitestbed round 4, U9).
         $payments = $enrollment
-            ? Payment::where('student_enrollment_id', $enrollment->id)
+            ? Payment::whereIn('student_enrollment_id', \App\Models\StudentEnrollment::where('student_id', $enrollment->student_id)
+                    ->where('academic_session_id', $enrollment->academic_session_id)->pluck('id'))
                 ->where('verification_status', 'verified')
                 ->orderByDesc('payment_date')
                 ->limit(15)

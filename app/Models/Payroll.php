@@ -18,9 +18,10 @@ class Payroll extends Model
     protected $fillable = [
         'branch_id',
         'user_id', 'basic_salary', 'salary_type', 'total_earning', 'total_allowance',
-        'bonus', 'total_deduction', 'gross_salary', 'tax', 'employer_tax',
+        'bonus', 'total_deduction', 'gross_salary', 'taxable_salary', 'tax', 'employer_tax',
         'net_salary', 'total_cost', 'salary_month', 'pay_date', 'payment_method',
         'payment_account_id', 'bank_account_id', 'status', 'note', 'created_by',
+        'paid_days', 'period_days', 'approved_by', 'approved_at', 'payslip_emailed_at',
     ];
 
     protected function casts(): array
@@ -36,7 +37,12 @@ class Payroll extends Model
             'employer_tax' => 'decimal:2',
             'net_salary' => 'decimal:2',
             'total_cost' => 'decimal:2',
+            'taxable_salary' => 'decimal:2',
+            'paid_days' => 'decimal:2',
+            'period_days' => 'decimal:2',
             'pay_date' => 'date',
+            'approved_at' => 'datetime',
+            'payslip_emailed_at' => 'datetime',
         ];
     }
 
@@ -68,6 +74,21 @@ class Payroll extends Model
     public function bankAccount()
     {
         return $this->belongsTo(StaffBankAccount::class, 'bank_account_id');
+    }
+
+    public function taxLines()
+    {
+        return $this->hasMany(PayrollTaxLine::class);
+    }
+
+    public function approvedBy()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->approved_at !== null;
     }
 
     public function isPaid(): bool

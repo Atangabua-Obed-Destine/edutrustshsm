@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * figure the monthly summary carries are the same figure by construction.
  *
  * Fees, incomes and expenses are read from their own tables, so the sheet
- * works whether or not the ledger has been mapped. Salaries are read from
+ * works whether or not the ledger has been mapped. Approved supplier bills
+ * count on their bill date, like an expense. Salaries are read from
  * paid payroll runs at their full cost to the school.
  *
  * Two rules matter more than the rest:
@@ -37,6 +38,7 @@ class BudgetActualsService
         $unallocated = [];
 
         $this->addExpenses($lines, $unallocated, $from, $to);
+        $this->addSupplierBills($lines, $unallocated, $from, $to);
         $this->addIncomes($lines, $unallocated, $from, $to);
         $this->addFees($lines, $unallocated, $from, $to);
         $this->addPayroll($lines, $unallocated, $from, $to);
@@ -60,6 +62,32 @@ class BudgetActualsService
             ->get();
 
         $this->place($rows, $lines, $unallocated, 'expenses');
+    }
+
+    /**
+     * Supplier bills: an approved bill is spending against its category's
+     * line on the bill date, routed by the same mapping an expense uses.
+     * Paying the bill later is not a second cost, so payments never appear
+     * here. A void bill is not spending; an opening balance is last year's
+     * cost and has no category.
+     */
+    private function addSupplierBills(array &$lines, array &$unallocated, ?string $from, ?string $to): void
+    {
+        $rows = DB::table('supplier_bill_lines as l')
+            ->join('supplier_bills as b', 'b.id', '=', 'l.supplier_bill_id')
+            ->leftJoin('default_account_mappings as m', function ($join) {
+                $join->on('m.category_id', '=', 'l.expense_category_id')->where('m.mapping_type', '=', 'expense');
+            })
+            ->selectRaw('m.budget_line_id as line_id, SUM(l.amount) as total')
+            ->where('b.status', 'approved')
+            ->where('b.kind', 'bill')
+            ->whereNotNull('l.expense_category_id')
+            ->when($from, fn ($q) => $q->whereDate('b.bill_date', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('b.bill_date', '<=', $to))
+            ->groupBy('line_id')
+            ->get();
+
+        $this->place($rows, $lines, $unallocated, 'supplier_bills');
     }
 
     /** Recorded income other than pupils' fees. */

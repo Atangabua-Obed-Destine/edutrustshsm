@@ -50,7 +50,7 @@
 
                 @can('class-council.conclude')
                     @if($locked)
-                        <form method="POST" action="{{ route('admin.councils.reopen', $council) }}">
+                        <form method="POST" action="{{ route('admin.councils.reopen', $council) }}" data-ask="{{ __('Reopen these minutes? They can be edited again and must be signed again.') }}">
                             @csrf
                             <button class="px-3 py-2 rounded-lg border border-amber-300 text-sm text-amber-700 hover:bg-amber-50 transition">
                                 {{ __('Reopen') }}
@@ -284,7 +284,7 @@
                         <span class="text-gray-800">{{ $signature->name }}</span>
                         @if($signature->role)<span class="text-xs text-gray-400">{{ $signature->role }}</span>@endif
                         @unless($locked)
-                            <form method="POST" action="{{ route('admin.councils.signatures.destroy', [$council, $signature]) }}">
+                            <form method="POST" action="{{ route('admin.councils.signatures.destroy', [$council, $signature]) }}" data-ask="{{ __('Remove this signature?') }}">
                                 @csrf @method('DELETE')
                                 <button class="text-gray-300 hover:text-rose-600 transition" title="{{ __('Remove') }}">&times;</button>
                             </form>

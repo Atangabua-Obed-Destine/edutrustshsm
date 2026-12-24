@@ -24,18 +24,9 @@
     </form>
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#2dd4bf,#06b6d4);">
-            <p class="text-sm opacity-90">{{ __('Overall Income') }}</p>
-            <p class="text-3xl font-bold">{{ $currency }} {{ number_format($totalIncome, 2) }}</p>
-        </div>
-        <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#a78bfa,#6366f1);">
-            <p class="text-sm opacity-90">{{ __('Overall Expense') }}</p>
-            <p class="text-3xl font-bold">{{ $currency }} {{ number_format($totalExpense, 2) }}</p>
-        </div>
-        <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#38bdf8,#3b82f6);">
-            <p class="text-sm opacity-90">{{ __('Total Outcome') }}</p>
-            <p class="text-3xl font-bold">{{ $currency }} {{ number_format($net, 2) }}</p>
-        </div>
+        <x-stat :label="__('Overall Income')" :value="format_amount($totalIncome).' '.$currency" tone="green" />
+        <x-stat :label="__('Overall Expense')" :value="format_amount($totalExpense).' '.$currency" tone="red" />
+        <x-stat :label="__('Total Outcome')" :value="format_amount($net).' '.$currency" :tone="$net < 0 ? 'red' : 'blue'" />
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

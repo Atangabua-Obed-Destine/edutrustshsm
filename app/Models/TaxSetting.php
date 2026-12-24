@@ -21,7 +21,7 @@ class TaxSetting extends Model
         'max_no_taxable_amount', 'tax_type', 'percentage', 'fixed_amount',
         'employer_percentage', 'employer_fixed_amount', 'paid_by', 'is_shared',
         'is_dependent', 'depends_on_type', 'depends_on_id', 'effective_from',
-        'effective_to', 'status',
+        'effective_to', 'status', 'liability_account_id',
     ];
 
     protected function casts(): array
@@ -72,7 +72,9 @@ class TaxSetting extends Model
         if (! in_array($this->paid_by, ['employee', 'both'])) {
             return 0;
         }
-        if ($exemption && ! $exemption->isExpired()) {
+        // The caller passes only an exemption in force for the payroll's month
+        // (TaxCalculationService::exemptionMap).
+        if ($exemption) {
             if ($this->tax_type == self::TYPE_PERCENTAGE && $exemption->custom_percentage !== null) {
                 return round($this->taxableBase($amount) * (float) $exemption->custom_percentage / 100, 2);
             }
@@ -93,7 +95,7 @@ class TaxSetting extends Model
         if (! in_array($this->paid_by, ['employer', 'both'])) {
             return 0;
         }
-        if ($exemption && ! $exemption->isExpired()) {
+        if ($exemption) {
             return 0;
         }
 

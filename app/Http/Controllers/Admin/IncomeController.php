@@ -8,6 +8,7 @@ use App\Models\Income;
 use App\Models\IncomeCategory;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
+use App\Services\IncomeExpenseRecorder;
 use App\Services\PaymentAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -24,7 +25,7 @@ class IncomeController extends Controller implements HasMiddleware
     /** Payment method options shared across finance forms. */
     public const METHODS = ['Cash', 'Bank', 'MTN Mobile Money', 'Orange Money', 'Cheque', 'Other'];
 
-    public function __construct(private PaymentAccountService $accounts)
+    public function __construct(private PaymentAccountService $accounts, private IncomeExpenseRecorder $recorder)
     {
     }
 
@@ -39,7 +40,7 @@ class IncomeController extends Controller implements HasMiddleware
             ->whereBetween('date', [$from, $to]);
 
         if ($title = $request->input('title')) {
-            $query->where('title', 'like', "%{$title}%");
+            \App\Support\Search::apply($query, $title, ['title', 'reference', 'note']);
         }
         if ($categoryId = $request->input('category_id')) {
             $query->where('category_id', $categoryId);
@@ -97,19 +98,11 @@ class IncomeController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $data = $this->validateIncome($request);
+        unset($data['attach']);
 
-        DB::transaction(function () use ($request, $data) {
-            $income = new Income($data);
-            $income->status = true;
-            $income->created_by = auth()->id();
-            if ($request->hasFile('attach')) {
-                $income->attach = $request->file('attach')->store('accounts/income', 'local');
-            }
-            $income->save();
-
-            $this->linkToAccount($income);
-
-        });
+        // One way to record an income: bank interest from a bank
+        // reconciliation goes through the same recorder.
+        $this->recorder->recordIncome($data, auth()->id(), $request->file('attach'));
 
         return redirect()->route('admin.account.income.index')
             ->with('success', __('Income recorded successfully.'));
@@ -193,19 +186,7 @@ class IncomeController extends Controller implements HasMiddleware
      */
     private function linkToAccount(Income $income): void
     {
-        if (! $income->payment_account_id) {
-            return;
-        }
-
-        $account = PaymentAccount::findOrFail($income->payment_account_id);
-
-        $this->accounts->credit($account, $income->amount, [
-            'transaction_date' => $income->date,
-            'title'            => 'Income - ' . $income->title,
-            'reference_type'   => PaymentAccountTransaction::REF_INCOME,
-            'reference_id'     => $income->id,
-            'payment_method'   => $income->payment_method,
-            'payment_reference' => $income->reference,
-        ]);
+        // Shared with bank interest posted from a bank reconciliation.
+        $this->recorder->creditAccount($income);
     }
 }

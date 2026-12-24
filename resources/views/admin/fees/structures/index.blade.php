@@ -101,7 +101,7 @@
             </div>
             <div style="display: flex; align-items: center; gap: 12px;">
                 <span style="font-family: monospace; font-weight: 700; color: #15803d; font-size: 0.9rem; background: #f0fdf4; padding: 4px 14px; border-radius: 6px; border: 1px solid #bbf7d0;">
-                    {{ number_format($items->sum('amount')) }} XAF
+                    {{ format_amount($items->sum('amount')) }} XAF
                 </span>
                 <svg class="grp-chevron" style="width: 18px; height: 18px; color: #94a3b8; transition: transform .2s; transform: rotate(0deg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </div>
@@ -148,7 +148,7 @@
                                     @foreach($item->breakdowns as $bd)
                                         <div style="display: flex; align-items: center; justify-content: space-between; padding: 3px 10px; background: #f8fafc; border-radius: 4px; border: 1px solid #f1f5f9;">
                                             <span style="font-size: 0.78rem; color: #475569;">{{ $bd->name }}</span>
-                                            <span style="font-size: 0.78rem; font-family: monospace; color: #334155; font-weight: 500;">{{ number_format($bd->amount) }}</span>
+                                            <span style="font-size: 0.78rem; font-family: monospace; color: #334155; font-weight: 500;">{{ format_amount($bd->amount) }}</span>
                                         </div>
                                     @endforeach
                                 </div>
@@ -157,7 +157,7 @@
                             @endif
                         </td>
                         <td style="padding: 14px 20px; text-align: right; font-family: monospace; font-weight: 700; color: #1e293b; font-size: 0.9rem;">
-                            {{ number_format($item->amount) }}
+                            {{ format_amount($item->amount) }}
                         </td>
                         <td style="padding: 14px 20px; text-align: center;">
                             <div style="display: flex; align-items: center; justify-content: center; gap: 6px;">
@@ -184,7 +184,7 @@
                     {{-- Group Total Footer --}}
                     <tr style="border-top: 2px solid #e2e8f0; background: #f8fafc;">
                         <td style="padding: 12px 20px; font-weight: 700; color: #334155; font-size: 0.85rem;" colspan="2">{{ __('Total') }}</td>
-                        <td style="padding: 12px 20px; text-align: right; font-family: monospace; font-weight: 700; color: #15803d; font-size: 0.95rem;">{{ number_format($items->sum('amount')) }}</td>
+                        <td style="padding: 12px 20px; text-align: right; font-family: monospace; font-weight: 700; color: #15803d; font-size: 0.95rem;">{{ format_amount($items->sum('amount')) }}</td>
                         <td></td>
                     </tr>
                 </tbody>

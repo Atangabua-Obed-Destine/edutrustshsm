@@ -26,9 +26,9 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $r->department }}</td>
                     <td class="px-4 py-3 text-sm text-right text-gray-600">{{ $r->count }}</td>
-                    <td class="px-4 py-3 text-sm text-right">{{ number_format($r->total, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ number_format($r->spent, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ number_format($r->remaining, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right">{{ format_amount($r->total) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ format_amount($r->spent) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ format_amount($r->remaining) }}</td>
                 </tr>
                 @empty
                 <tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">{{ __('No departmental budgets.') }}</td></tr>
@@ -37,9 +37,9 @@
             <tfoot class="bg-gray-50 border-t border-gray-200">
                 <tr>
                     <td colspan="2" class="px-4 py-3 text-sm font-semibold text-right">{{ __('Total') }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold">{{ number_format($rows->sum('total'), 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ number_format($rows->sum('spent'), 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-green-700">{{ number_format($rows->sum('remaining'), 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold">{{ format_amount($rows->sum('total')) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ format_amount($rows->sum('spent')) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-green-700">{{ format_amount($rows->sum('remaining')) }} {{ $currency }}</td>
                 </tr>
             </tfoot>
         </table>

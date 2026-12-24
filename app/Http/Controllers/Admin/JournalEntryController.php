@@ -82,7 +82,10 @@ class JournalEntryController extends Controller implements HasMiddleware
             'journal_type' => ['required', 'in:general,sales,purchase,cash,bank,adjustment,opening,closing'],
             'description' => ['nullable', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:2'],
-            'lines.*.account_id' => ['required', 'exists:chart_of_accounts,id'],
+            // Only detail accounts take postings. A heading (10, 41, 52...)
+            // is a total of its children; money posted on it disappears from
+            // every report that reads the detail accounts.
+            'lines.*.account_id' => ['required', ChartOfAccount::postableRule()],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
         ]);
@@ -103,12 +106,19 @@ class JournalEntryController extends Controller implements HasMiddleware
             return back()->withInput()->with('error', __('Entry is not balanced: debits (:d) must equal credits (:c).', ['d' => number_format($totalDebit, 2), 'c' => number_format($totalCredit, 2)]));
         }
 
-        $fy = FiscalYear::active();
+        // Filed in the year its date falls in, not whichever year is active.
+        $fy = FiscalYear::forDate($validated['entry_date']);
+        if (! $fy && FiscalYear::exists()) {
+            return back()->withInput()->with('error', __('No fiscal year covers :date. Create that year first, or check the date.', ['date' => \Illuminate\Support\Carbon::parse($validated['entry_date'])->format('d/m/Y')]));
+        }
+        if ($fy?->is_closed) {
+            return back()->withInput()->with('error', __('The fiscal year :year is closed. Entries can no longer be added to it.', ['year' => $fy->name]));
+        }
         $period = AccountingPeriod::forDate($validated['entry_date']);
 
         $entry = DB::transaction(function () use ($validated, $fy, $period, $totalDebit, $totalCredit) {
             $entry = JournalEntry::create([
-                'entry_number' => JournalEntry::generateEntryNumber(),
+                'entry_number' => JournalEntry::generateEntryNumber($validated['entry_date']),
                 'entry_date' => $validated['entry_date'],
                 'fiscal_year_id' => $fy?->id,
                 'accounting_period_id' => $period?->id,

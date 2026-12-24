@@ -41,7 +41,7 @@
                         </span>
                     </td>
                     <td class="px-4 py-3 text-sm text-gray-900">{{ $r['title'] }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-medium {{ $r['direction'] === 'credit' ? 'text-green-700' : 'text-red-700' }}">{{ number_format($r['amount'], 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium {{ $r['direction'] === 'credit' ? 'text-green-700' : 'text-red-700' }}">{{ format_amount($r['amount']) }} {{ $currency }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $r['method'] ?? '—' }}</td>
                     <td class="px-4 py-3 text-right">
                         <form method="POST" action="{{ route('admin.payment-account-report.link') }}" class="flex items-center gap-2 justify-end">
@@ -59,7 +59,7 @@
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">{{ __('No unlinked transactions. All clear!') }}</td></tr>
+                <tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">{{ __('No unlinked transactions. Every transaction is linked.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -11,7 +11,7 @@
         <div>
             <h3 class="text-lg font-semibold text-gray-700">{{ $account->title }}</h3>
             <p class="text-sm text-gray-500">{{ $account->accountType?->title }} · {{ __('Balance') }}:
-                <span class="font-bold text-blue-700">{{ number_format($account->current_balance, 2) }} {{ $currency }}</span>
+                <span class="font-bold text-blue-700">{{ format_amount($account->current_balance) }} {{ $currency }}</span>
             </p>
         </div>
         <div class="space-x-2">
@@ -54,9 +54,9 @@
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600">{{ $txn->reference_type ? str_replace('_', ' ', $txn->reference_type) : 'manual' }}</span>
                     </td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->payment_method ?? '—' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? number_format($txn->amount, 2) : '' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? number_format($txn->amount, 2) : '' }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-medium text-gray-900">{{ number_format($txn->balance_after, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? format_amount($txn->amount) : '' }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? format_amount($txn->amount) : '' }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium text-gray-900">{{ format_amount($txn->balance_after) }}</td>
                     <td class="px-4 py-3 text-right">
                         @unless($txn->isLinked())
                         @php $__confirm2 = ['title' => __('Delete this transaction?'), 'warning' => __('The account balance moves back by this amount.'), 'amount' => (float) $txn->amount, 'rows' => [[__('Date'), $txn->transaction_date?->format('d/m/Y')], [__('Description'), $txn->title]], 'tick' => __('I have checked this is the transaction to delete.'), 'confirm' => __('Yes, delete it')]; @endphp

@@ -49,8 +49,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
             ->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->input('status') === 'active'))
             ->when($request->filled('frequency'), fn ($q) => $q->where('frequency', $request->input('frequency')))
             ->when($request->filled('search'), function ($q) use ($request) {
-                $term = '%'.$request->input('search').'%';
-                $q->where(fn ($w) => $w->where('title', 'like', $term)->orWhere('description', 'like', $term));
+                \App\Support\Search::apply($q, $request->input('search'), ['title', 'description']);
             });
 
         $frequencies = RecurringJournalEntry::FREQUENCIES;
@@ -247,7 +246,8 @@ class RecurringEntryController extends Controller implements HasMiddleware
             ]));
         }
 
-        return back()->with('success', __('Generated journal entry :number.', ['number' => $entry->entry_number]));
+        return back()->with('success', __('Generated journal entry :number.', ['number' => $entry->entry_number])
+            .($entry->is_posted ? '' : ' '.__('It is a draft: check it and post it from Journal Entries.')));
     }
 
     public function processAll()
@@ -289,7 +289,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'auto_post' => ['nullable', 'boolean'],
             'lines' => ['required', 'array', 'min:2'],
-            'lines.*.account_id' => ['required', 'exists:chart_of_accounts,id'],
+            'lines.*.account_id' => ['required', \App\Models\ChartOfAccount::postableRule()],
             'lines.*.description' => ['nullable', 'string', 'max:255'],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
@@ -350,8 +350,9 @@ class RecurringEntryController extends Controller implements HasMiddleware
 
     private function accounts()
     {
-        return ChartOfAccount::where('is_active', true)
-            ->where('account_type', 'detail')
+        // Detail accounts: account_category, not account_type (which is asset,
+        // liability, ... and never 'detail', so the list used to be empty).
+        return ChartOfAccount::postable()
             ->orderBy('account_code')
             ->get(['id', 'account_code', 'account_name']);
     }

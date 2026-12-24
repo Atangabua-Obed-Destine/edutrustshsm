@@ -19,7 +19,7 @@
         .toolbar button { padding: 8px 20px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
         .cards-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; max-width: 800px; margin: 20px auto; padding: 20px; }
         .id-card { width: 100%; aspect-ratio: 8.56 / 10.8; border-radius: 10px; overflow: hidden; background: white; box-shadow: 0 2px 10px rgba(0,0,0,0.15); display: flex; flex-direction: column; page-break-inside: avoid; }
-        .card-header { background: linear-gradient(135deg, #0f766e 0%, #115e59 100%); color: white; padding: 8px 12px 6px; text-align: center; }
+        .card-header { background: #0f766e; color: white; padding: 8px 12px 6px; text-align: center; }
         .school-logo { width: 36px; height: 36px; border-radius: 50%; object-fit: contain; background: white; padding: 2px; }
         .school-name { font-size: 11px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; margin-top: 2px; line-height: 1.2; }
         .school-location { font-size: 7px; color: #ccfbf1; margin-top: 1px; }

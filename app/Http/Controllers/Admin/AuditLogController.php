@@ -134,11 +134,7 @@ class AuditLogController extends Controller implements HasMiddleware
             ->when($request->input('from'), fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
             ->when($request->input('to'), fn ($q, $v) => $q->whereDate('created_at', '<=', $v))
             ->when($request->input('search'), function ($q, $v) {
-                $q->where(function ($inner) use ($v) {
-                    $inner->where('ip_address', 'like', "%{$v}%")
-                        ->orWhere('old_values', 'like', "%{$v}%")
-                        ->orWhere('new_values', 'like', "%{$v}%");
-                });
+                \App\Support\Search::apply($q, $v, ['ip_address', 'old_values', 'new_values']);
             });
     }
 

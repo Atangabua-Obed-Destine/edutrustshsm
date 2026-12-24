@@ -105,16 +105,16 @@
                     @foreach($fees as $fee)
                     <tr>
                         <td class="px-3 py-2">{{ $fee->feeCategory->name }}</td>
-                        <td class="px-3 py-2 text-right font-mono">{{ number_format($fee->net_amount) }}</td>
-                        <td class="px-3 py-2 text-right font-mono text-green-600">{{ number_format($fee->paid_amount) }}</td>
-                        <td class="px-3 py-2 text-right font-mono text-red-600 font-semibold">{{ number_format($fee->balance) }}</td>
+                        <td class="px-3 py-2 text-right font-mono">{{ format_amount($fee->net_amount) }}</td>
+                        <td class="px-3 py-2 text-right font-mono text-green-600">{{ format_amount($fee->paid_amount) }}</td>
+                        <td class="px-3 py-2 text-right font-mono text-red-600 font-semibold">{{ format_amount($fee->balance) }}</td>
                     </tr>
                     @endforeach
                     <tr class="bg-gray-50 font-semibold">
                         <td class="px-3 py-2">{{ __('Total') }}</td>
-                        <td class="px-3 py-2 text-right font-mono">{{ number_format($fees->sum('net_amount')) }}</td>
-                        <td class="px-3 py-2 text-right font-mono text-green-600">{{ number_format($fees->sum('paid_amount')) }}</td>
-                        <td class="px-3 py-2 text-right font-mono text-red-600">{{ number_format($fees->sum('balance')) }}</td>
+                        <td class="px-3 py-2 text-right font-mono">{{ format_amount($fees->sum('net_amount')) }}</td>
+                        <td class="px-3 py-2 text-right font-mono text-green-600">{{ format_amount($fees->sum('paid_amount')) }}</td>
+                        <td class="px-3 py-2 text-right font-mono text-red-600">{{ format_amount($fees->sum('balance')) }}</td>
                     </tr>
                 </tbody>
             </table>

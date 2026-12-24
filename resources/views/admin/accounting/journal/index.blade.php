@@ -62,8 +62,8 @@
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $e->entry_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600 capitalize">{{ $e->journal_type }}</td>
                     <td class="px-4 py-3 text-sm text-gray-700">{{ $e->description }} @if($e->is_system_generated)<span class="text-xs text-blue-500">[auto]</span>@endif</td>
-                    <td class="px-4 py-3 text-sm text-right">{{ number_format($e->total_debit, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right">{{ number_format($e->total_credit, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right">{{ format_amount($e->total_debit) }}</td>
+                    <td class="px-4 py-3 text-sm text-right">{{ format_amount($e->total_credit) }}</td>
                     <td class="px-4 py-3">
                         @if($e->is_posted)<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-green-100 text-green-800">{{ __('Posted') }}</span>
                         @else<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-600">{{ __('Draft') }}</span>@endif

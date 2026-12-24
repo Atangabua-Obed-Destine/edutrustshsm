@@ -21,17 +21,17 @@
     <p class="text-xs text-gray-400">{{ __('Recomputed under current tax rules — matches what the payslip would pay today.') }}</p>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total Gross') }}</p><p class="text-lg font-bold text-gray-800">{{ number_format($totals['gross'], 0) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Employee Tax') }}</p><p class="text-lg font-bold text-red-700">{{ number_format($totals['employee_tax'], 0) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Employer Tax') }}</p><p class="text-lg font-bold text-amber-600">{{ number_format($totals['employer_tax'], 0) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total Net') }}</p><p class="text-lg font-bold text-green-700">{{ number_format($totals['net'], 0) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total Gross') }}</p><p class="text-lg font-bold text-gray-800">{{ format_amount($totals['gross']) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Employee Tax') }}</p><p class="text-lg font-bold text-red-700">{{ format_amount($totals['employee_tax']) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Employer Tax') }}</p><p class="text-lg font-bold text-amber-600">{{ format_amount($totals['employer_tax']) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total Net') }}</p><p class="text-lg font-bold text-green-700">{{ format_amount($totals['net']) }}</p></div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <h4 class="font-semibold text-gray-700 mb-3">{{ __('By Salary Band') }}</h4>
             @foreach($distribution as $b)
-            <div class="flex justify-between text-sm py-1 border-b border-gray-50"><span class="text-gray-600">{{ $b->label }} <span class="text-xs text-gray-400">({{ $b->count }})</span></span><span class="text-red-700">{{ number_format($b->employee_tax, 0) }}</span></div>
+            <div class="flex justify-between text-sm py-1 border-b border-gray-50"><span class="text-gray-600">{{ $b->label }} <span class="text-xs text-gray-400">({{ $b->count }})</span></span><span class="text-red-700">{{ format_amount($b->employee_tax) }}</span></div>
             @endforeach
         </div>
 
@@ -51,10 +51,10 @@
                     @forelse($rows as $r)
                     <tr class="hover:bg-gray-50">
                         <td class="px-3 py-2 text-sm font-medium text-gray-900">{{ $r->staff->full_name }} <span class="text-xs text-gray-400">{{ $r->staff->staff_id }}</span></td>
-                        <td class="px-3 py-2 text-sm text-right">{{ number_format($r->gross, 0) }}</td>
-                        <td class="px-3 py-2 text-sm text-right text-red-700">{{ number_format($r->employee_tax, 0) }}</td>
-                        <td class="px-3 py-2 text-sm text-right text-amber-600">{{ number_format($r->employer_tax, 0) }}</td>
-                        <td class="px-3 py-2 text-sm text-right text-green-700">{{ number_format($r->net, 0) }}</td>
+                        <td class="px-3 py-2 text-sm text-right">{{ format_amount($r->gross) }}</td>
+                        <td class="px-3 py-2 text-sm text-right text-red-700">{{ format_amount($r->employee_tax) }}</td>
+                        <td class="px-3 py-2 text-sm text-right text-amber-600">{{ format_amount($r->employer_tax) }}</td>
+                        <td class="px-3 py-2 text-sm text-right text-green-700">{{ format_amount($r->net) }}</td>
                         <td class="px-3 py-2 text-sm text-right">{{ $r->effective }}%</td>
                     </tr>
                     @empty

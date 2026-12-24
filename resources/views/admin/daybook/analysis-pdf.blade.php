@@ -30,7 +30,7 @@
 </head>
 <body>
 @php
-    $fmt = fn ($n) => number_format((float) $n, 0);
+    $fmt = fn ($n) => format_amount((float) $n);
     $a = $analysis;
     $c = $collection;
     $pacing = $a['pacing'];
@@ -134,7 +134,7 @@
 
 @if($a['unanalysed']['count'] > 0)
 <h2>{{ __('Money on no budget line') }}</h2>
-<p class="note">{{ __(':amount, :share% of all the money that moved. It is in the book, but the Income & Expenditure sheet leaves it out, so the sheet understates the year by this much.', ['amount' => $fmt($a['unanalysed']['amount']), 'share' => number_format($a['unanalysed']['share'], 0)]) }}</p>
+<p class="note">{{ __(':amount, :share% of all the money that moved. It is in the book, but the Income & Expenditure sheet leaves it out, so the sheet understates the year by this much.', ['amount' => $fmt($a['unanalysed']['amount']), 'share' => format_amount($a['unanalysed']['share'])]) }}</p>
 @endif
 @endif
 

@@ -104,7 +104,7 @@
                                         {{ $slot->label ?? ($slot->type === 'teaching' ? 'Period ' . $slot->period_number : ucfirst($slot->type)) }}
                                     </div>
                                     <div class="text-xs text-gray-500">
-                                        {{ \Carbon\Carbon::parse($slot->start_time)->format('g:i A') }} — {{ \Carbon\Carbon::parse($slot->end_time)->format('g:i A') }}
+                                        {{ \Carbon\Carbon::parse($slot->start_time)->format('H:i') }} — {{ \Carbon\Carbon::parse($slot->end_time)->format('H:i') }}
                                     </div>
                                 </div>
                             </div>

@@ -13,10 +13,10 @@
     </div>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#818cf8,#6366f1);"><p class="text-2xl font-bold">{{ $stats['total'] }}</p><p class="text-sm opacity-90">{{ __('Total Accounts') }}</p></div>
-        <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#34d399,#10b981);"><p class="text-2xl font-bold">{{ $stats['active'] }}</p><p class="text-sm opacity-90">{{ __('Active Accounts') }}</p></div>
-        <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#f472b6,#ec4899);"><p class="text-2xl font-bold">{{ $stats['detail'] }}</p><p class="text-sm opacity-90">{{ __('Detail Accounts') }}</p></div>
-        <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#fb923c,#f59e0b);"><p class="text-2xl font-bold">{{ number_format($stats['balance'], 0) }} {{ $currency }}</p><p class="text-sm opacity-90">{{ __('Total Balance') }}</p></div>
+        <x-stat :label="__('Total Accounts')" :value="$stats['total']" />
+        <x-stat :label="__('Active Accounts')" :value="$stats['active']" />
+        <x-stat :label="__('Detail Accounts')" :value="$stats['detail']" />
+        <x-stat :label="__('Total Balance')" :value="format_amount($stats['balance']).' '.$currency" />
     </div>
 
     <div class="flex flex-wrap gap-2">
@@ -48,7 +48,7 @@
                     <td class="px-4 py-2.5 text-sm text-gray-600">{{ $a->class_number }}</td>
                     <td class="px-4 py-2.5 text-sm text-gray-600 capitalize">{{ $a->account_type }}</td>
                     <td class="px-4 py-2.5 text-sm text-gray-600 capitalize">{{ $a->normal_balance }}</td>
-                    <td class="px-4 py-2.5 text-sm text-right text-gray-700">{{ number_format($a->current_balance, 2) }}</td>
+                    <td class="px-4 py-2.5 text-sm text-right text-gray-700">{{ format_amount($a->current_balance) }}</td>
                     <td class="px-4 py-2.5">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs {{ $a->is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500' }}">{{ $a->is_active ? __('Active') : __('Inactive') }}</span>
                         @if($a->is_system)<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-blue-50 text-blue-600">{{ __('System') }}</span>@endif

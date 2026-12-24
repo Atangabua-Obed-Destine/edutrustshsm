@@ -84,7 +84,7 @@
         <span>{{ __('Report Card Preview') }} — {{ $termResult->enrollment->student->last_name }} {{ $termResult->enrollment->student->first_name }}</span>
         <div style="display:flex; gap:10px; align-items:center;">
             <a href="{{ route('admin.report-cards.index', ['class_section_id' => $termResult->enrollment->class_section_id, 'term_id' => $termResult->term_id]) }}" style="color:#94a3b8; text-decoration:none; font-size:12px;">&larr; {{ __('Back to List') }}</a>
-            <button onclick="window.print()">🖨️ {{ __('Print Report Card') }}</button>
+            <button onclick="window.print()">{{ __('Print Report Card') }}</button>
         </div>
     </div>
     <div style="height:56px;" class="no-print"></div>
@@ -93,16 +93,7 @@
     <div class="page">
         {{-- Header --}}
         <div class="header">
-            <div class="republic">{{ __('Republic of Cameroon — Peace, Work, Fatherland') }}</div>
-            <div class="school-name">{{ $school->school_name ?? 'School Name' }}</div>
-            <div class="school-info">
-                {{ $school->address ?? '' }}{{ $school->city ? ', '.$school->city : '' }}{{ $school->region ? ' — '.$school->region : '' }}
-                @if($school->phone) &middot; {{ __('Tel:') }} {{ $school->phone }} @endif
-                @if($school->po_box) &middot; {{ __('P.O. Box:') }} {{ $school->po_box }} @endif
-            </div>
-            @if($school->motto)
-            <div class="motto">"{{ $school->motto }}"</div>
-            @endif
+            @include('admin.documents._letterhead', ['forPdf' => (bool) ($pdfMode ?? false)])
             <div class="report-title">{{ __('Term Report Card') }}</div>
         </div>
 
@@ -204,8 +195,8 @@
                     @endif
                     @endforeach
                     @if($sequences->isEmpty())
-                    <td>{{ $sr->sequence_1_score !== null ? number_format($sr->sequence_1_score, 1) : '-' }}</td>
-                    <td>{{ $sr->sequence_2_score !== null ? number_format($sr->sequence_2_score, 1) : '-' }}</td>
+                    <td>{{ $sr->sequence_1_score !== null ? rtrim(rtrim(number_format($sr->sequence_1_score, 2, '.', ''), '0'), '.') : '-' }}</td>
+                    <td>{{ $sr->sequence_2_score !== null ? rtrim(rtrim(number_format($sr->sequence_2_score, 2, '.', ''), '0'), '.') : '-' }}</td>
                     @endif
                     @if($weighted)
                     <td>{{ number_format($sr->coefficient, 1) }}</td>
@@ -308,7 +299,7 @@
             $markLabel = number_format($passMark, $passMark == floor($passMark) ? 0 : 1).'/'.number_format($maxMark, 0);
         @endphp
         <div class="decision-bar {{ $passed ? 'decision-pass' : 'decision-fail' }}">
-            {{ $passed ? __('✓ PASS — Average at or above :mark', ['mark' => $markLabel]) : __('✗ BELOW PASS MARK — Average below :mark', ['mark' => $markLabel]) }}
+            {{ $passed ? __('PASS — Average at or above :mark', ['mark' => $markLabel]) : __('BELOW PASS MARK — Average below :mark', ['mark' => $markLabel]) }}
         </div>
 
         {{-- The class council's decision, once the council has concluded. --}}

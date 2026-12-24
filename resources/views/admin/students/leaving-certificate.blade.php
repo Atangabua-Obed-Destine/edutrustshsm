@@ -24,13 +24,7 @@
 </head>
 <body>
 
-<div class="school">
-    <div class="name">{{ $school?->school_name ?? __('School') }}</div>
-    <div class="meta">
-        {{ collect([$school?->address, $school?->city, $school?->region])->filter()->join(' · ') }}
-        @if($school?->phone) · {{ $school->phone }} @endif
-    </div>
-</div>
+@include('admin.documents._letterhead')
 
 <h1>{{ __('Leaving Certificate') }}</h1>
 <div class="ref">{{ __('Ref') }}: {{ $student->student_id }}</div>

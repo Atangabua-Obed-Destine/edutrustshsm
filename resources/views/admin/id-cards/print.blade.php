@@ -57,7 +57,7 @@
 
         /* Header band */
         .card-header {
-            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            background: #1e293b;
             color: white;
             padding: 8px 12px 6px;
             text-align: center;
@@ -141,7 +141,7 @@
         .card-back { display: flex; flex-direction: column; height: 100%; }
 
         .card-back .back-header {
-            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            background: #1e293b;
             color: white; text-align: center;
             padding: 8px 12px 6px;
         }

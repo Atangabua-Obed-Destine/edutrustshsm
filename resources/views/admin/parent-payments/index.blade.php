@@ -65,7 +65,7 @@
                                 @endif
                             </td>
                             <td class="px-6 py-4 text-gray-600">{{ \App\Models\Payment::methodLabel($s->payment_method) }}</td>
-                            <td class="px-6 py-4 text-right font-semibold text-gray-800">{{ number_format($s->amount, 0) }} {{ $currency }}</td>
+                            <td class="px-6 py-4 text-right font-semibold text-gray-800">{{ format_amount($s->amount) }} {{ $currency }}</td>
                             <td class="px-6 py-4 text-center">
                                 <span class="px-2.5 py-1 rounded-full {{ $sc[0] }} {{ $sc[1] }} text-xs font-medium capitalize">{{ $s->status }}</span>
                             </td>

@@ -53,6 +53,17 @@
 
     <form method="POST" action="{{ route('admin.students.store') }}" enctype="multipart/form-data" id="registrationForm">
         @csrf
+        @if(session('guardian_question'))
+            <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-lg mb-6 text-sm" role="alert">
+                <p class="font-medium">{{ __('A parent\'s phone number is already on file for :family.', ['family' => session('guardian_question')['name']]) }}</p>
+                @if(session('guardian_question')['children'])<p class="mt-1">{{ __('Their children: :list.', ['list' => implode(', ', session('guardian_question')['children'])]) }}</p>@endif
+                <p class="mt-1">{{ __('Two families can share a number. Is this pupil of the same family? Answer, then press Register Student again. Uploaded files must be chosen again.') }}</p>
+                <div class="mt-2 flex flex-wrap gap-4">
+                    <label class="flex items-center gap-2"><input type="radio" name="same_family" value="{{ session('guardian_question')['id'] }}" required> {{ __('Yes, the same family: brothers and sisters share one parent account') }}</label>
+                    <label class="flex items-center gap-2"><input type="radio" name="same_family" value="no" required> {{ __('No, a different family') }}</label>
+                </div>
+            </div>
+        @endif
 
         {{-- ================================================================ --}}
         {{-- TAB 1: ADMISSION & CLASS ASSIGNMENT                              --}}
@@ -700,6 +711,7 @@
     </form>
 </div>
 
+@include('partials.starred-required', ['form' => 'registrationForm', 'star' => 'span.text-red-500', 'panel' => '.tab-panel'])
 <script>
 // ===================================================================
 // TAB MANAGEMENT
@@ -736,8 +748,37 @@ function goToTab(tab) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function nextTab() { if (currentTab < totalTabs) goToTab(currentTab + 1); }
+// A step's required boxes are checked before moving on, so a missed one is
+// not discovered only at the end (paxhitestbed round 4, H1).
+function stepIsValid(tab) {
+    window.syncStarredRequired && window.syncStarredRequired();
+    for (const field of document.querySelectorAll('#tab-' + tab + ' input, #tab-' + tab + ' select, #tab-' + tab + ' textarea')) {
+        if (!field.disabled && !field.checkValidity()) {
+            field.reportValidity();
+            return false;
+        }
+    }
+    return true;
+}
+function nextTab() { if (currentTab < totalTabs && stepIsValid(currentTab)) goToTab(currentTab + 1); }
 function prevTab() { if (currentTab > 1) goToTab(currentTab - 1); }
+
+// On Register, a missed box on another step: the browser cannot show a box on
+// a hidden step, so it did nothing at all. Open that step and show the box.
+(function () {
+    let shown = false;
+    const form = document.getElementById('registrationForm');
+    // The browser checks required boxes before submit fires: mark them on the click.
+    document.getElementById('submitBtn').addEventListener('click', function () { window.syncStarredRequired && window.syncStarredRequired(); });
+    form.addEventListener('invalid', function (e) {
+        if (shown) return;
+        const panel = e.target.closest('.tab-panel');
+        if (!panel) return;
+        shown = true;
+        goToTab(parseInt(panel.id.replace('tab-', ''), 10));
+        setTimeout(function () { e.target.reportValidity(); shown = false; }, 60);
+    }, true);
+})();
 
 // ===================================================================
 // FORMS DATA (from server)
@@ -930,6 +971,12 @@ document.addEventListener('DOMContentLoaded', function() {
             break;
         }
     }
+    @endif
+
+    // After "same family as …?", open where Register is: the question is
+    // answered there and the form sent again (paxhitestbed round 4, R6).
+    @if(session('guardian_question'))
+    goToTab(totalTabs);
     @endif
 });
 </script>

@@ -23,14 +23,14 @@ class AllowanceTypeController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
-        $data = $request->validate(['title' => ['required', 'string', 'max:191']]);
-        AllowanceType::create($data + ['status' => true]);
+        $data = $request->validate(['title' => ['required', 'string', 'max:191'], 'is_taxable' => ['nullable', 'boolean']]);
+        AllowanceType::create(['title' => $data['title'], 'is_taxable' => (bool) ($data['is_taxable'] ?? true), 'status' => true]);
         return back()->with('success', __('Allowance type created.'));
     }
 
     public function update(Request $request, AllowanceType $allowance_type)
     {
-        $data = $request->validate(['title' => ['required', 'string', 'max:191'], 'status' => ['required', 'boolean']]);
+        $data = $request->validate(['title' => ['required', 'string', 'max:191'], 'status' => ['required', 'boolean'], 'is_taxable' => ['sometimes', 'boolean']]);
         $allowance_type->update($data);
         return back()->with('success', __('Allowance type updated.'));
     }

@@ -141,31 +141,31 @@
                     <svg width="16" height="16" style="color: #2563eb;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 8px;">{{ number_format($totalExpected) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 8px;">{{ format_amount($totalExpected) }}</p>
             <p style="font-size: 0.7rem; color: #94a3b8;">XAF</p>
         </div>
 
         {{-- Collected --}}
-        <div style="background: linear-gradient(135deg, #f0fdf4, #ffffff); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #bbf7d0; padding: 18px;">
+        <div style="background: #ffffff; border-radius: 8px; border: 1px solid #e5e7eb; border-left: 4px solid #10b981; padding: 18px;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
                 <p style="font-size: 0.7rem; color: #15803d; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px;">{{ __('Total Paid') }}</p>
                 <span style="width: 32px; height: 32px; background: #dcfce7; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
                     <svg width="16" height="16" style="color: #16a34a;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;">{{ number_format($totalPaid) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;">{{ format_amount($totalPaid) }}</p>
             <p style="font-size: 0.7rem; color: #86efac;">XAF</p>
         </div>
 
         {{-- Outstanding --}}
-        <div style="background: linear-gradient(135deg, #fef2f2, #ffffff); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #fecaca; padding: 18px;">
+        <div style="background: #ffffff; border-radius: 8px; border: 1px solid #e5e7eb; border-left: 4px solid #ef4444; padding: 18px;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
                 <p style="font-size: 0.7rem; color: #dc2626; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px;">{{ __('Remaining Balance') }}</p>
                 <span style="width: 32px; height: 32px; background: #fee2e2; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
                     <svg width="16" height="16" style="color: #dc2626;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;">{{ number_format($totalBalance) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;">{{ format_amount($totalBalance) }}</p>
             <p style="font-size: 0.7rem; color: #fca5a5;">XAF</p>
         </div>
     </div>
@@ -280,13 +280,13 @@
                             <span style="font-weight: 500; color: #475569; font-size: 0.8rem;">{{ $fee->enrollment->academicSession->name ?? '—' }}</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 500; color: #1e293b;">
-                            {{ number_format($fee->net_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
+                            {{ format_amount($fee->net_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 600; color: #16a34a;">
-                            {{ number_format($fee->paid_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
+                            {{ format_amount($fee->paid_amount) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 600; color: {{ $balanceVal > 0 ? '#dc2626' : ($balanceVal < 0 ? '#0369a1' : '#16a34a') }};">
-                            {{ number_format($fee->balance) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
+                            {{ format_amount($fee->balance) }} <span style="font-size: 0.7rem; color: #94a3b8;">XAF</span>
                         </td>
                         <td style="padding: 12px 14px; text-align: center;">
                             <span style="display: inline-block; padding: 3px 12px; font-size: 0.72rem; font-weight: 600; border-radius: 9999px; background: {{ $sc['bg'] }}; color: {{ $sc['text'] }}; border: 1px solid {{ $sc['border'] }};">
@@ -350,13 +350,13 @@
                             {{ __('Total') }} ({{ $studentFees->count() }} {{ __('records') }})
                         </td>
                         <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #1e293b; font-size: 0.9rem;">
-                            {{ number_format($totalExpected) }}
+                            {{ format_amount($totalExpected) }}
                         </td>
                         <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #16a34a; font-size: 0.9rem;">
-                            {{ number_format($totalPaid) }}
+                            {{ format_amount($totalPaid) }}
                         </td>
                         <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #dc2626; font-size: 0.9rem;">
-                            {{ number_format($totalBalance) }}
+                            {{ format_amount($totalBalance) }}
                         </td>
                         <td colspan="2"></td>
                     </tr>
@@ -391,7 +391,7 @@
     <div style="position: relative; z-index: 10; max-width: 560px; margin: 40px auto; background: #fff; border-radius: 16px; box-shadow: 0 25px 50px rgba(0,0,0,0.25); overflow: hidden;">
 
         {{-- Modal Header --}}
-        <div style="background: linear-gradient(135deg, #0ea5e9, #0284c7); padding: 20px 24px; color: #fff;">
+        <div style="background: #1e293b; padding: 20px 24px; color: #fff;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <div style="width: 36px; height: 36px; background: rgba(255,255,255,0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
@@ -588,7 +588,7 @@
             <svg width="18" height="18" style="color: #16a34a;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
         </div>
         <div style="flex: 1;">
-            <p style="font-weight: 700; color: #15803d; font-size: 0.88rem; margin: 0;">{{ __('Payment Recorded!') }}</p>
+            <p style="font-weight: 700; color: #15803d; font-size: 0.88rem; margin: 0;">{{ __('Payment recorded') }}</p>
             <p id="toastReceipt" style="font-size: 0.8rem; color: #334155; margin: 4px 0 0 0;"></p>
         </div>
         <button onclick="document.getElementById('successToast').style.display='none'"

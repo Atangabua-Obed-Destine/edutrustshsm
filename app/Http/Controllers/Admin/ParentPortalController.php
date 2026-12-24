@@ -56,21 +56,15 @@ class ParentPortalController extends Controller implements HasMiddleware
                     // Every name and phone column, not only the ones the
                     // intake form happens to leave blank. A parent searched
                     // for by the name the school typed used to find nothing.
-                    foreach ([
-                        'guardian_name', 'father_name', 'mother_name', 'emergency_contact_name',
-                        'guardian_email', 'father_email', 'mother_email', 'login_email',
-                        'guardian_phone', 'father_phone', 'mother_phone', 'emergency_contact_phone',
-                    ] as $column) {
-                        $sub->orWhere($column, 'like', "%{$search}%");
-                    }
-
                     // And by the name of any child they are linked to.
                     // Qualified: student_id is the matricule on students and
                     // the foreign key on the pivot the relation joins through.
-                    $sub->orWhereHas('students', fn ($child) => $child
-                        ->where('students.first_name', 'like', "%{$search}%")
-                        ->orWhere('students.last_name', 'like', "%{$search}%")
-                        ->orWhere('students.student_id', 'like', "%{$search}%"));
+                    \App\Support\Search::apply($sub, $search, [
+                        'guardian_name', 'father_name', 'mother_name', 'emergency_contact_name',
+                        'guardian_email', 'father_email', 'mother_email', 'login_email',
+                        'guardian_phone', 'father_phone', 'mother_phone', 'emergency_contact_phone',
+                        'students.first_name', 'students.last_name', 'students.student_id',
+                    ]);
                 });
             });
 
@@ -333,10 +327,24 @@ class ParentPortalController extends Controller implements HasMiddleware
     {
         $groups = $merges->candidates();
 
+        // Families with several children and no parent phone or e-mail of
+        // their own: only the emergency contact can have joined them, which
+        // the old matching did for families sharing a neighbour or a pastor
+        // (paxhitestbed round 4, R6). Listed to be checked; nothing changes.
+        $emergencyOnly = Guardian::withCount('students')->with('students')
+            ->where(fn ($q) => $q->whereNull('guardian_phone')->orWhere('guardian_phone', ''))
+            ->where(fn ($q) => $q->whereNull('father_phone')->orWhere('father_phone', ''))
+            ->where(fn ($q) => $q->whereNull('mother_phone')->orWhere('mother_phone', ''))
+            ->where(fn ($q) => $q->whereNull('guardian_email')->orWhere('guardian_email', ''))
+            ->where(fn ($q) => $q->whereNull('father_email')->orWhere('father_email', ''))
+            ->where(fn ($q) => $q->whereNull('mother_email')->orWhere('mother_email', ''))
+            ->get()->filter(fn ($g) => $g->students_count > 1)->values();
+
         return view('admin.parent-portal.duplicates', [
             'groups' => $groups->map(fn (array $group) => $group + [
                 'suggested' => $merges->suggestKeeper($group['guardians']),
             ]),
+            'emergencyOnly' => $emergencyOnly,
         ]);
     }
 

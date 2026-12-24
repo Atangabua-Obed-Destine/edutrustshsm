@@ -49,7 +49,8 @@ class PaymentAccountController extends Controller implements HasMiddleware
     public function create()
     {
         $types = PaymentAccountType::where('status', true)->orderBy('title')->get();
-        return view('admin.payment-account.create', compact('types'));
+        $ledgerAccounts = $this->ledgerAccounts();
+        return view('admin.payment-account.create', compact('types', 'ledgerAccounts'));
     }
 
     public function store(Request $request)
@@ -58,6 +59,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'title'           => ['required', 'string', 'max:191'],
             'account_number'  => ['nullable', 'string', 'max:191'],
             'account_type_id' => ['required', 'exists:payment_account_types,id'],
+            'chart_of_account_id' => $this->ledgerRule(),
             'opening_balance' => ['required', 'numeric', 'min:0'],
             'description'     => ['nullable', 'string'],
             'status'          => ['required', 'boolean'],
@@ -68,6 +70,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
                 'title'           => $validated['title'],
                 'account_number'  => $validated['account_number'] ?? null,
                 'account_type_id' => $validated['account_type_id'],
+                'chart_of_account_id' => $validated['chart_of_account_id'] ?? null,
                 'opening_balance' => $validated['opening_balance'],
                 'current_balance' => 0,
                 'description'     => $validated['description'] ?? null,
@@ -93,7 +96,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
     public function edit(PaymentAccount $payment_account)
     {
         $types = PaymentAccountType::where('status', true)->orderBy('title')->get();
-        return view('admin.payment-account.edit', ['account' => $payment_account, 'types' => $types]);
+        return view('admin.payment-account.edit', ['account' => $payment_account, 'types' => $types, 'ledgerAccounts' => $this->ledgerAccounts()]);
     }
 
     public function update(Request $request, PaymentAccount $payment_account)
@@ -102,9 +105,11 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'title'           => ['required', 'string', 'max:191'],
             'account_number'  => ['nullable', 'string', 'max:191'],
             'account_type_id' => ['required', 'exists:payment_account_types,id'],
+            'chart_of_account_id' => $this->ledgerRule(),
             'description'     => ['nullable', 'string'],
             'status'          => ['required', 'boolean'],
         ]);
+        $validated['chart_of_account_id'] ??= null;
 
         // Note: opening_balance/current_balance are not editable here (would desync the ledger).
         $old = $payment_account->toArray();
@@ -113,6 +118,19 @@ class PaymentAccountController extends Controller implements HasMiddleware
 
         return redirect()->route('admin.payment-account.index')
             ->with('success', __('Payment account updated successfully.'));
+    }
+
+    /** Class 5 detail accounts a cash box or bank account can be linked to (not 59, provisions). */
+    private function ledgerAccounts()
+    {
+        return \App\Models\ChartOfAccount::postable()->where('account_code', 'like', '5%')
+            ->where('account_code', 'not like', '59%')->orderBy('account_code')->get();
+    }
+
+    /** @return array<int, mixed> */
+    private function ledgerRule(): array
+    {
+        return ['nullable', \App\Models\ChartOfAccount::postableRule()->where('class_number', 5)];
     }
 
     public function destroy(PaymentAccount $payment_account)

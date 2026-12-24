@@ -15,7 +15,7 @@
             @foreach($upcoming as $m)
                 <div class="pp-card" style="padding:18px; border-left:3px solid #14b8a6;">
                     <div style="font-size:0.95rem; font-weight:700; color:#0f172a;">{{ $m->title }}</div>
-                    <div style="font-size:0.82rem; color:#64748b; margin-top:4px;">📅 {{ $m->meeting_date->format('l, d M Y · H:i') }}@if($m->venue) · 📍 {{ $m->venue }}@endif</div>
+                    <div style="font-size:0.82rem; color:#64748b; margin-top:4px;">{{ $m->meeting_date->format('l, d M Y · H:i') }}@if($m->venue) · {{ $m->venue }}@endif</div>
                     @if($m->agenda)<p style="font-size:0.83rem; color:#475569; margin-top:8px; white-space:pre-line;">{{ $m->agenda }}</p>@endif
                 </div>
             @endforeach
@@ -38,7 +38,7 @@
                             <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">{{ $m->meeting_date->format('d M Y') }}</div>
                         </div>
                         @if($m->minutes_path)
-                            <a href="{{ route('parent.files.pta-minutes', $m) }}" target="_blank" style="font-size:0.76rem; color:#14b8a6; font-weight:600; white-space:nowrap;">📄 {{ __('Minutes') }}</a>
+                            <a href="{{ route('parent.files.pta-minutes', $m) }}" target="_blank" style="font-size:0.76rem; color:#14b8a6; font-weight:600; white-space:nowrap;">{{ __('Minutes') }}</a>
                         @endif
                     </div>
                 </div>

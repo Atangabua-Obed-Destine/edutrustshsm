@@ -81,17 +81,36 @@ class RecurringJournalEntry extends Model
         return abs($this->totalDebit() - $this->totalCredit()) < 0.01;
     }
 
-    /** The run date following a given one. */
+    /**
+     * The run date following a given one.
+     *
+     * Months are stepped without overflow (31 January is followed by
+     * 28 February, not 3 March) and the template keeps its day: a template
+     * on the 31st runs on 31 March after 28 February. Stepping from the
+     * previous run alone used to stay on the 28th from then on. The day is
+     * the start date's, unless the run was moved to another day (resumed on a
+     * chosen date), which then becomes its day.
+     */
     public function advanceFrom(Carbon $date): Carbon
     {
-        return match ($this->frequency) {
-            'weekly' => $date->copy()->addWeek(),
-            'quarterly' => $date->copy()->addMonthsNoOverflow(3),
-            'yearly' => $date->copy()->addYearNoOverflow(),
-            // addMonthsNoOverflow keeps the 31st from sliding into the 1st or
-            // 2nd of the following month.
-            default => $date->copy()->addMonthNoOverflow(),
+        if ($this->frequency === 'weekly') {
+            return $date->copy()->addWeek();
+        }
+
+        $months = match ($this->frequency) {
+            'quarterly' => 3,
+            'yearly' => 12,
+            default => 1,
         };
+
+        $day = $this->start_date?->day ?? $date->day;
+        if ($date->day !== min($day, $date->daysInMonth)) {
+            $day = $date->day;
+        }
+
+        $next = $date->copy()->startOfMonth()->addMonthsNoOverflow($months);
+
+        return $next->day(min($day, $next->daysInMonth));
     }
 
     public function hasFinished(): bool

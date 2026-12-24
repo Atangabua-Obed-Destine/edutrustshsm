@@ -237,6 +237,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/palette/pupils', [\App\Http\Controllers\AppShellController::class, 'pupils'])
         ->middleware('throttle:120,1')->name('admin.palette.pupils');
 
+    // Any member of staff: their own paid payslips, when the school allows it.
+    Route::get('/admin/my-payslips', [\App\Http\Controllers\Admin\MyPayslipController::class, 'index'])->name('admin.my-payslips.index');
+    Route::get('/admin/my-payslips/{payroll}/pdf', [\App\Http\Controllers\Admin\MyPayslipController::class, 'pdf'])->name('admin.my-payslips.pdf');
+
     // Admin routes (super_admin and admin only)
     // ── Teaching ──────────────────────────────────────────────────────────
     // The screens a teacher works in. Admins reach them too; a teacher sees
@@ -838,7 +842,8 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('fiscal-years/{fiscalYear}/closing', [FiscalYearController::class, 'previewClosing'])->name('fiscal-years.closing');
     Route::post('fiscal-years/{fiscalYear}/closing/confirm', [FiscalYearController::class, 'confirmChecklist'])->name('fiscal-years.closing.confirm');
     Route::post('fiscal-years/{fiscalYear}/reopen', [FiscalYearController::class, 'reopen'])->name('fiscal-years.reopen');
-    Route::post('accounting-periods/{period}/toggle', [FiscalYearController::class, 'togglePeriod'])->name('accounting-periods.toggle');
+    Route::post('fiscal-years/{fiscalYear}/allocate-result', [FiscalYearController::class, 'allocateResult'])->name('fiscal-years.allocate-result');
+    Route::post('fiscal-years/{fiscalYear}/allocate-result/undo', [FiscalYearController::class, 'undoAllocation'])->name('fiscal-years.allocate-result.undo');
     Route::resource('fiscal-years', FiscalYearController::class)->only(['index', 'store', 'destroy']);
 
     // Journal Entries
@@ -860,6 +865,12 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::post('journal-entries/{journal_entry}/post', [JournalEntryController::class, 'post'])->name('journal-entries.post');
     Route::post('journal-entries/{journal_entry}/unpost', [JournalEntryController::class, 'unpost'])->name('journal-entries.unpost');
     Route::resource('journal-entries', JournalEntryController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
+
+    // Month controls, supplier bills, bank reconciliation, financial health
+    // (paxhitestbed parity, 2026-11-24). One file each.
+    foreach (['periods', 'payables', 'bank', 'health', 'review', 'accrual'] as $accountingRoutes) {
+        require __DIR__.'/accounting/'.$accountingRoutes.'.php';
+    }
 
     // Transaction Mappings (auto-posting config)
     // Staff attendance (daily register + monthly summary)
@@ -911,6 +922,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::post('fixed-assets/{fixedAsset}/generate', [FixedAssetController::class, 'generate'])->name('fixed-assets.generate');
     Route::post('fixed-assets/{fixedAsset}/dispose', [FixedAssetController::class, 'dispose'])->name('fixed-assets.dispose');
     Route::post('depreciation/{schedule}/post', [FixedAssetController::class, 'postPeriod'])->name('depreciation.post');
+    Route::post('depreciation/{schedule}/reverse', [FixedAssetController::class, 'reversePeriod'])->name('depreciation.reverse');
 
     // Accounting reports (read-only analysis)
     Route::prefix('accounting-reports')->name('accounting-reports.')->group(function () {
@@ -936,6 +948,9 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('accounting-reports/trial-balance', [GeneralLedgerController::class, 'trialBalance'])->name('accounting-reports.trial-balance');
     Route::get('accounting-reports/balance-sheet', [GeneralLedgerController::class, 'balanceSheet'])->name('accounting-reports.balance-sheet');
     Route::get('accounting-reports/income-statement', [GeneralLedgerController::class, 'incomeStatement'])->name('accounting-reports.income-statement');
+    Route::get('accounting-reports/ledger-health', [GeneralLedgerController::class, 'health'])->name('accounting-reports.ledger-health');
+    Route::get('accounting-reports/statements/{report}/export', [GeneralLedgerController::class, 'export'])
+        ->whereIn('report', ['trial-balance', 'balance-sheet', 'income-statement'])->name('accounting-reports.statement-export');
 
     // ═══════════════════════════════════════════════════════════════
     // Human Resources (Staff + Payroll + Tax)
@@ -977,4 +992,13 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::post('payroll/generate/{staff}', [PayrollController::class, 'store'])->name('payroll.store');
     Route::post('payroll/{payroll}/pay', [PayrollController::class, 'pay'])->name('payroll.pay');
     Route::post('payroll/{payroll}/unpay', [PayrollController::class, 'unpay'])->name('payroll.unpay');
+    Route::post('payroll/{payroll}/approve', [PayrollController::class, 'approve'])->name('payroll.approve');
+    Route::post('payroll/{payroll}/email', [PayrollController::class, 'email'])->name('payroll.email');
+    Route::post('payroll/bulk', [PayrollController::class, 'bulk'])->name('payroll.bulk');
+    Route::get('payroll/bank-file', [PayrollController::class, 'bankFile'])->name('payroll.bank-file');
+    Route::get('payroll/settings', [\App\Http\Controllers\Admin\PayrollSettingController::class, 'index'])->name('payroll-settings.index');
+    Route::put('payroll/settings', [\App\Http\Controllers\Admin\PayrollSettingController::class, 'update'])->name('payroll-settings.update');
+    Route::get('staff-loans', [\App\Http\Controllers\Admin\StaffLoanController::class, 'index'])->name('staff-loans.index');
+    Route::post('staff-loans', [\App\Http\Controllers\Admin\StaffLoanController::class, 'store'])->name('staff-loans.store');
+    Route::post('staff-loans/{staffLoan}/cancel', [\App\Http\Controllers\Admin\StaffLoanController::class, 'cancel'])->name('staff-loans.cancel');
 });

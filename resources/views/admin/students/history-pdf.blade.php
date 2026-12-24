@@ -32,12 +32,7 @@
 </head>
 <body>
 
-<div class="school">
-    <div class="name">{{ $school?->school_name ?? __('School') }}</div>
-    @if($school?->address || $school?->city)
-        <div class="meta">{{ collect([$school?->address, $school?->city, $school?->region])->filter()->join(' · ') }}</div>
-    @endif
-</div>
+@include('admin.documents._letterhead')
 
 <h1>{{ __('Academic Record') }}</h1>
 <div class="muted">

@@ -21,15 +21,15 @@
             <p class="text-xs text-gray-500 uppercase tracking-wider">{{ __('Total Discounts') }}</p>
             <p class="text-2xl font-bold text-gray-800 mt-1">{{ $stats['total'] }}</p>
         </div>
-        <div class="bg-gradient-to-br from-purple-50 to-white rounded-xl shadow-sm border border-purple-100 p-4">
+        <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-purple-500 p-4">
             <p class="text-xs text-purple-600 uppercase tracking-wider">{{ __('Scholarships') }}</p>
             <p class="text-2xl font-bold text-purple-700 mt-1">{{ $stats['scholarship'] }}</p>
         </div>
-        <div class="bg-gradient-to-br from-blue-50 to-white rounded-xl shadow-sm border border-blue-100 p-4">
+        <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-blue-500 p-4">
             <p class="text-xs text-blue-600 uppercase tracking-wider">{{ __('Staff Children') }}</p>
             <p class="text-2xl font-bold text-blue-700 mt-1">{{ $stats['staff_child'] }}</p>
         </div>
-        <div class="bg-gradient-to-br from-amber-50 to-white rounded-xl shadow-sm border border-amber-100 p-4">
+        <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-amber-500 p-4">
             <p class="text-xs text-amber-600 uppercase tracking-wider">{{ __('Financial Hardship') }}</p>
             <p class="text-2xl font-bold text-amber-700 mt-1">{{ $stats['hardship'] }}</p>
         </div>
@@ -82,7 +82,7 @@
                         <span class="font-mono text-xs bg-gray-100 px-2 py-0.5 rounded">{{ $d->discount_type }}</span>
                     </td>
                     <td class="px-6 py-4 text-right font-semibold">
-                        {{ $d->discount_type === 'percentage' ? number_format($d->value, 1) . '%' : number_format($d->value) . ' XAF' }}
+                        {{ $d->discount_type === 'percentage' ? number_format($d->value, 1) . '%' : format_amount($d->value) . ' XAF' }}
                     </td>
                     <td class="px-6 py-4 text-gray-600 text-xs">
                         {{ $d->apply_to === 'all_fees' ? __('All fees') : ($d->feeCategory->name ?? __('Specific')) }}

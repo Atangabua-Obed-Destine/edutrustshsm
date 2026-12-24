@@ -47,7 +47,7 @@
                 <select name="academic_session_id" style="width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.82rem; outline: none;">
                     <option value="">{{ __('All Sessions') }}</option>
                     @foreach($sessions as $session)
-                    <option value="{{ $session->id }}" {{ request('academic_session_id') == $session->id ? 'selected' : '' }}>{{ $session->name }}{{ $session->is_current ? ' ✦' : '' }}</option>
+                    <option value="{{ $session->id }}" {{ request('academic_session_id') == $session->id ? 'selected' : '' }}>{{ $session->name }}{{ $session->is_current ? ' ('.__('current').')' : '' }}</option>
                     @endforeach
                 </select>
             </div>
@@ -127,7 +127,7 @@
                         <td style="padding: 12px 16px; font-weight: 600; color: #0f172a;">{{ $app->application_number }}</td>
                         <td style="padding: 12px 16px;">
                             <div style="font-weight: 500; color: #0f172a;">{{ $app->full_name }}</div>
-                            <div style="font-size: 0.72rem; color: #94a3b8;">{{ $app->gender ? ucfirst($app->gender) : '' }}{{ $app->date_of_birth ? ' · ' . $app->date_of_birth->format('M d, Y') : '' }}</div>
+                            <div style="font-size: 0.72rem; color: #94a3b8;">{{ $app->gender ? ucfirst($app->gender) : '' }}{{ $app->date_of_birth ? ' · ' . $app->date_of_birth->format('d/m/Y') : '' }}</div>
                         </td>
                         <td style="padding: 12px 16px; color: #475569; font-size: 0.78rem; white-space: nowrap;">{{ $app->academicSession->name ?? '—' }}</td>
                         <td style="padding: 12px 16px; color: #475569;">{{ $app->form->name ?? '—' }}</td>
@@ -135,7 +135,7 @@
                         <td style="padding: 12px 16px; text-align: center;">
                             <span style="background: {{ $badge['bg'] }}; color: {{ $badge['color'] }}; padding: 3px 10px; border-radius: 20px; font-size: 0.68rem; font-weight: 600; text-transform: uppercase; white-space: nowrap;">{{ $badge['label'] }}</span>
                         </td>
-                        <td style="padding: 12px 16px; color: #94a3b8; font-size: 0.78rem; white-space: nowrap;">{{ $app->created_at->format('M d, Y') }}</td>
+                        <td style="padding: 12px 16px; color: #94a3b8; font-size: 0.78rem; white-space: nowrap;">{{ $app->created_at->format('d/m/Y') }}</td>
                         <td style="padding: 12px 16px; text-align: center;">
                             <a href="{{ route('admin.admissions.applications.show', $app) }}"
                                style="display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #2563eb; padding: 5px 12px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; transition: all 0.2s;"

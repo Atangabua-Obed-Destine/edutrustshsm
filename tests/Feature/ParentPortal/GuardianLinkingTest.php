@@ -147,18 +147,31 @@ class GuardianLinkingTest extends TestCase
     public function test_a_parent_registering_a_second_child_is_recognised_by_phone(): void
     {
         $first = app(GuardianResolver::class)->resolve([
-            'emergency_contact_name' => 'Mami Ngwa',
-            'emergency_contact_phone' => '677 123 456',
+            'mother_name' => 'Mami Ngwa', 'mother_phone' => '677 123 456',
+            'emergency_contact_name' => 'Mami Ngwa', 'emergency_contact_phone' => '677 123 456',
         ]);
-
         // Same number, typed with a country code the second time.
-        $second = app(GuardianResolver::class)->resolve([
-            'emergency_contact_name' => 'Mami Ngwa',
-            'emergency_contact_phone' => '+237677123456',
-        ]);
+        $second = ['mother_name' => 'Mami Ngwa', 'mother_phone' => '+237677123456',
+            'emergency_contact_name' => 'Mami Ngwa', 'emergency_contact_phone' => '+237677123456'];
 
-        $this->assertSame($first->id, $second->id);
+        // Recognised, and asked about rather than merged (paxhitestbed round 4, U6).
+        try {
+            app(GuardianResolver::class)->resolve($second, canAsk: true);
+            $this->fail('the shared number is asked about');
+        } catch (\App\Exceptions\GuardianMatchNeedsAnswer $question) {
+            $this->assertSame($first->id, $question->guardian->id);
+        }
+
+        $this->assertSame($first->id, app(GuardianResolver::class)->resolve($second, (string) $first->id, canAsk: true)->id, 'joined once confirmed');
         $this->assertSame(1, Guardian::count());
+    }
+
+    public function test_a_shared_emergency_contact_alone_does_not_join_families(): void
+    {
+        $first = app(GuardianResolver::class)->resolve(['mother_phone' => '677111222', 'emergency_contact_name' => 'Pastor', 'emergency_contact_phone' => '699000111']);
+        $second = app(GuardianResolver::class)->resolve(['mother_phone' => '677333444', 'emergency_contact_name' => 'Pastor', 'emergency_contact_phone' => '+237699000111'], canAsk: true);
+
+        $this->assertNotSame($first->id, $second->id);
     }
 
     public function test_phones_are_compared_on_their_last_nine_digits(): void

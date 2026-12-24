@@ -14,24 +14,35 @@
             <div><label class="block text-xs text-gray-500 mb-1">{{ __('To') }}</label><input type="date" name="end_date" value="{{ $to }}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
             <button class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
         </form>
+        @include('admin.accounting.reports.partials.export-links', ['report' => 'income-statement'])
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
         <h4 class="font-semibold text-gray-700 mb-3 border-b pb-2">{{ __('Revenue') }} (Class 7)</h4>
         @forelse($revenue as $row)
-        <div class="flex justify-between text-sm py-1"><span class="text-gray-700"><span class="font-mono text-gray-400">{{ $row->account->account_code }}</span> {{ $row->account->account_name }}</span><span>{{ number_format($row->balance, 2) }}</span></div>
+        @include('admin.accounting.reports.partials.balance-row', ['row' => $row])
         @empty<p class="text-sm text-gray-500">{{ __('No revenue posted.') }}</p>@endforelse
-        <div class="flex justify-between text-sm font-bold border-t mt-2 pt-2 text-green-700"><span>{{ __('Total Revenue') }}</span><span>{{ number_format($totalRevenue, 2) }}</span></div>
+        <div class="flex justify-between text-sm font-bold border-t mt-2 pt-2 text-green-700"><span>{{ __('Total Revenue') }}</span><span>{{ format_amount($totalRevenue, true) }}</span></div>
 
         <h4 class="font-semibold text-gray-700 mb-3 mt-5 border-b pb-2">{{ __('Expenses') }} (Class 6)</h4>
         @forelse($expense as $row)
-        <div class="flex justify-between text-sm py-1"><span class="text-gray-700"><span class="font-mono text-gray-400">{{ $row->account->account_code }}</span> {{ $row->account->account_name }}</span><span>{{ number_format($row->balance, 2) }}</span></div>
+        @include('admin.accounting.reports.partials.balance-row', ['row' => $row])
         @empty<p class="text-sm text-gray-500">{{ __('No expenses posted.') }}</p>@endforelse
-        <div class="flex justify-between text-sm font-bold border-t mt-2 pt-2 text-red-700"><span>{{ __('Total Expenses') }}</span><span>{{ number_format($totalExpense, 2) }}</span></div>
+        <div class="flex justify-between text-sm font-bold border-t mt-2 pt-2 text-red-700"><span>{{ __('Total Expenses') }}</span><span>{{ format_amount($totalExpense, true) }}</span></div>
+
+        @if($hao->isNotEmpty())
+        <div class="flex justify-between text-sm font-semibold border-t mt-4 pt-2"><span>{{ __('Result of ordinary activities') }}</span><span>{{ format_amount($operatingResult, true) }}</span></div>
+
+        <h4 class="font-semibold text-gray-700 mb-3 mt-5 border-b pb-2">{{ __('Out of ordinary activities (HAO)') }} (Class 8)</h4>
+        @foreach($hao as $row)
+        @include('admin.accounting.reports.partials.balance-row', ['row' => $row])
+        @endforeach
+        <div class="flex justify-between text-sm font-bold border-t mt-2 pt-2"><span>{{ __('HAO result') }}</span><span>{{ format_amount($totalHao, true) }}</span></div>
+        @endif
 
         <div class="flex justify-between text-base font-bold border-t-2 border-gray-300 mt-4 pt-3">
             <span>{{ __('Net Result') }}</span>
-            <span class="{{ $netResult >= 0 ? 'text-green-700' : 'text-red-700' }}">{{ number_format($netResult, 2) }} {{ $currency }}</span>
+            <span class="{{ $netResult >= 0 ? 'text-green-700' : 'text-red-700' }}">{{ format_amount($netResult, true) }} {{ $currency }}</span>
         </div>
     </div>
 </div>

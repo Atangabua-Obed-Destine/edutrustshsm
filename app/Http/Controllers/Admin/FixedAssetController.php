@@ -8,9 +8,11 @@ use App\Models\ChartOfAccount;
 use App\Models\DepreciationSchedule;
 use App\Models\FixedAsset;
 use App\Models\FixedAssetCategory;
+use App\Models\PaymentAccount;
 use App\Services\DepreciationService;
 use App\Models\FiscalYear;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -28,7 +30,7 @@ class FixedAssetController extends Controller implements HasMiddleware
     {
         return [
             static::can('fixed-asset.view', ['schedule', 'categories', 'register', 'depreciationReport']),
-            static::can('fixed-asset.depreciate', ['generate', 'postPeriod', 'postDue']),
+            static::can('fixed-asset.depreciate', ['generate', 'postPeriod', 'postDue', 'reversePeriod']),
             static::can('fixed-asset.dispose', ['dispose']),
             static::can('fixed-asset.create', ['storeCategory']),
         ];
@@ -120,6 +122,7 @@ class FixedAssetController extends Controller implements HasMiddleware
     {
         return view('admin.accounting.assets.schedule', [
             'asset' => $fixedAsset->load('category', 'schedules.journalEntry'),
+            'accounts' => PaymentAccount::active()->orderBy('title')->get(['id', 'title', 'current_balance']),
         ]);
     }
 
@@ -149,13 +152,39 @@ class FixedAssetController extends Controller implements HasMiddleware
         return back()->with('success', __('Depreciation posted. Entry :n.', ['n' => $entry->entry_number]));
     }
 
+    /**
+     * Take a posted period back out of the ledger with a reversing entry. The
+     * period returns to pending and can be posted again.
+     *
+     * Needs the route POST depreciation/{schedule}/reverse
+     * (admin.depreciation.reverse); the schedule screen shows the button only
+     * once it exists.
+     */
+    public function reversePeriod(Request $request, DepreciationSchedule $schedule, DepreciationService $depreciation)
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:255'],
+        ]);
+
+        try {
+            $reversal = $depreciation->reverse($schedule, $validated['reason']);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', __('Depreciation reversed. Entry :n. The period can be posted again.', ['n' => $reversal->entry_number]));
+    }
+
     /** Post every period that has come due, across all active assets. */
     public function postDue(DepreciationService $depreciation)
     {
         $result = $depreciation->postDue();
 
         if ($result['errors']) {
-            return back()->with('error', implode(' | ', $result['errors']));
+            // Each period posts on its own: say what did post as well as what did not.
+            return back()
+                ->with('success', $result['posted'] > 0 ? trans_choice(':count period posted.|:count periods posted.', $result['posted'], ['count' => $result['posted']]) : null)
+                ->with('error', implode(' | ', $result['errors']));
         }
 
         return back()->with('success', trans_choice(
@@ -171,6 +200,11 @@ class FixedAssetController extends Controller implements HasMiddleware
             'disposal_date' => ['required', 'date'],
             'disposal_amount' => ['required', 'numeric', 'min:0'],
             'disposal_note' => ['nullable', 'string', 'max:255'],
+            // Money received goes into a cash box or bank, so its book and the
+            // ledger take it in together.
+            'payment_account_id' => [Rule::requiredIf(fn () => (float) $request->input('disposal_amount') > 0), 'nullable', 'exists:payment_accounts,id'],
+        ], [
+            'payment_account_id.required' => __('Choose the cash box or bank the proceeds were paid into.'),
         ]);
 
         try {
@@ -178,7 +212,8 @@ class FixedAssetController extends Controller implements HasMiddleware
                 $fixedAsset,
                 (float) $validated['disposal_amount'],
                 $validated['disposal_date'],
-                $validated['disposal_note'] ?? null
+                $validated['disposal_note'] ?? null,
+                isset($validated['payment_account_id']) ? (int) $validated['payment_account_id'] : null,
             );
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
@@ -204,9 +239,9 @@ class FixedAssetController extends Controller implements HasMiddleware
             'useful_life_years' => ['required', 'integer', 'min:1', 'max:100'],
             'method' => ['required', 'in:straight_line,declining'],
             'declining_rate' => ['nullable', 'numeric', 'min:0.01', 'max:100'],
-            'asset_account_id' => ['required', 'exists:chart_of_accounts,id'],
-            'depreciation_account_id' => ['required', 'exists:chart_of_accounts,id'],
-            'accumulated_account_id' => ['required', 'exists:chart_of_accounts,id'],
+            'asset_account_id' => ['required', \App\Models\ChartOfAccount::postableRule()],
+            'depreciation_account_id' => ['required', \App\Models\ChartOfAccount::postableRule()],
+            'accumulated_account_id' => ['required', \App\Models\ChartOfAccount::postableRule()],
         ]);
 
         FixedAssetCategory::create($validated + ['is_active' => true]);

@@ -40,8 +40,8 @@
                     <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $account->title }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $account->account_number ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $account->accountType?->title }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-gray-600">{{ number_format($account->opening_balance, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-gray-900">{{ number_format($account->current_balance, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-gray-600">{{ format_amount($account->opening_balance) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-gray-900">{{ format_amount($account->current_balance) }}</td>
                     <td class="px-4 py-3">
                         @if($account->status)
                             <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">{{ __('Active') }}</span>
@@ -67,7 +67,7 @@
             <tfoot class="bg-gray-50 border-t border-gray-200">
                 <tr>
                     <td colspan="5" class="px-4 py-3 text-sm font-semibold text-gray-700 text-right">{{ __('Total Balance:') }}</td>
-                    <td class="px-4 py-3 text-sm font-bold text-blue-700 text-right">{{ number_format($totalBalance, 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm font-bold text-blue-700 text-right">{{ format_amount($totalBalance) }} {{ $currency }}</td>
                     <td colspan="2"></td>
                 </tr>
             </tfoot>

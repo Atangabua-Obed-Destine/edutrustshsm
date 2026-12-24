@@ -5,7 +5,7 @@
 
 @section('content')
 @php
-    $fmt = fn ($n) => number_format((float) $n, 0);
+    $fmt = fn ($n) => format_amount((float) $n);
     $a = $analysis;
     $c = $collection;
     $pacing = $a['pacing'];
@@ -156,7 +156,7 @@
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <h4 class="text-sm font-semibold text-gray-700">{{ $title }}</h4>
             @if($conc['count'] > 0)
-                <p class="mt-1 text-xs text-gray-500">{{ __('The top :count headings are :share% of it.', ['count' => $conc['count'], 'share' => number_format($conc['share'], 0)]) }} {{ $why }}</p>
+                <p class="mt-1 text-xs text-gray-500">{{ __('The top :count headings are :share% of it.', ['count' => $conc['count'], 'share' => format_amount($conc['share'])]) }} {{ $why }}</p>
             @endif
             <div class="mt-3">
             @forelse($rows as $r)
@@ -230,7 +230,7 @@
     <div class="bg-white rounded-xl shadow-sm border border-amber-200 overflow-hidden">
         <div class="px-5 py-3 border-b border-amber-100 bg-amber-50">
             <h4 class="text-sm font-semibold text-amber-900">{{ __('Money on no budget line') }}</h4>
-            <p class="text-xs text-amber-800">{{ __(':amount, :share% of all the money that moved. It is in the book, but the Income & Expenditure sheet leaves it out, so the sheet understates the year by this much.', ['amount' => $fmt($a['unanalysed']['amount']), 'share' => number_format($a['unanalysed']['share'], 0)]) }}
+            <p class="text-xs text-amber-800">{{ __(':amount, :share% of all the money that moved. It is in the book, but the Income & Expenditure sheet leaves it out, so the sheet understates the year by this much.', ['amount' => $fmt($a['unanalysed']['amount']), 'share' => format_amount($a['unanalysed']['share'])]) }}
                 @if(Route::has('admin.account-mappings.index'))<a href="{{ route('admin.account-mappings.index') }}" class="underline whitespace-nowrap">{{ __('Point the categories at lines') }}</a>@endif
             </p>
         </div>

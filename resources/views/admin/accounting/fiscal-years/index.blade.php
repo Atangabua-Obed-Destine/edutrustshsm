@@ -54,6 +54,7 @@
                         @else<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-600">{{ __('Inactive') }}</span>@endif
                     </td>
                     <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                        <a href="{{ route('admin.accounting-periods.index', $fy) }}" class="text-slate-700 hover:text-slate-900 text-xs font-medium">{{ __('Months') }}</a>
                         @unless($fy->is_active || $fy->is_closed)
                         <form method="POST" action="{{ route('admin.fiscal-years.set-active', $fy) }}" class="inline">@csrf<button class="text-green-600 hover:text-green-800 text-xs font-medium">{{ __('Set Active') }}</button></form>
                         @endunless

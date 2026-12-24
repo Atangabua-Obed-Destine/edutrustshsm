@@ -88,6 +88,13 @@ class FeeCategoryController extends Controller implements HasMiddleware
         if ($feeCategory->feeStructures()->exists()) {
             return back()->with('error', 'Cannot delete — this category has fee structures assigned.');
         }
+        // Deleting it deletes every pupil's fee of this category and the
+        // receipts' allocations to them (cascade), whether the fee came from a
+        // structure or from Quick Assign (paxhitestbed round 4, U4).
+        $fees = \App\Models\StudentFee::where('fee_category_id', $feeCategory->id)->count();
+        if ($fees > 0) {
+            return back()->with('error', __('Cannot delete: :count pupil fee(s) of this category exist, with what was paid on them. Make the category inactive instead.', ['count' => $fees]));
+        }
 
         $feeCategory->delete();
 

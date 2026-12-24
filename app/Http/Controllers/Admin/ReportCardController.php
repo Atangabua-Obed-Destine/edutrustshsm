@@ -212,7 +212,16 @@ class ReportCardController extends Controller implements HasMiddleware
         $request->validate([
             'class_section_id' => 'required|exists:class_sections,id',
             'term_id' => 'required|exists:terms,id',
+            'academic_session_id' => 'nullable|exists:academic_sessions,id',
         ]);
+        $sessionId = $request->integer('academic_session_id') ?: AcademicSession::current()?->id;
+
+        // Results calculated before a mark was entered, approved or corrected
+        // are not what the marks say: publishing them would show parents old
+        // averages and ranks (paxhitestbed round 4, U8).
+        if ($stale = $this->whyResultsAreStale((int) $request->class_section_id, (int) $request->term_id, (int) $sessionId)) {
+            return back()->with('error', $stale);
+        }
 
         // A subject whose marks are not approved simply drops out of every
         // pupil's average, and the card still looks finished. Say which ones
@@ -226,7 +235,7 @@ class ReportCardController extends Controller implements HasMiddleware
 
         $count = TermResult::where('term_id', $request->term_id)
             ->whereHas('enrollment', fn ($q) => $q->where('class_section_id', $request->class_section_id)
-                ->where('academic_session_id', $request->integer('academic_session_id') ?: AcademicSession::current()?->id))
+                ->where('academic_session_id', $sessionId))
             ->update(['is_published' => true]);
 
         AuditLog::log('published', 'report-cards', null, null, [
@@ -234,6 +243,35 @@ class ReportCardController extends Controller implements HasMiddleware
         ]);
 
         return back()->with('success', trans_choice(':count report card published.|:count report cards published.', $count, ['count' => $count]));
+    }
+
+    /**
+     * Why the cards about to be published may not show what the marks say,
+     * or null. Results recorded from paper are what was proclaimed at the
+     * time and are left out; cards already published are left alone.
+     */
+    private function whyResultsAreStale(int $classSectionId, int $termId, int $sessionId): ?string
+    {
+        $enrolments = \App\Models\StudentEnrollment::where('class_section_id', $classSectionId)->where('academic_session_id', $sessionId)->pluck('id');
+        // The cards about to be published; published ones are left alone.
+        $cards = TermResult::where('term_id', $termId)->whereIn('student_enrollment_id', $enrolments)
+            ->where('is_published', false)
+            ->where(fn ($q) => $q->whereNull('source')->orWhere('source', '!=', 'recorded'));
+        if (! (clone $cards)->exists()) {
+            return null;
+        }
+        // Calculated before this was recorded: not known, so generate again.
+        if ((clone $cards)->whereNull('calculated_at')->exists()) {
+            return __('Not published: these results were calculated before the system recorded when. Press Generate again, check the cards, then publish.');
+        }
+        $calculated = (clone $cards)->min('calculated_at');
+        $formId = (int) \App\Models\ClassSection::whereKey($classSectionId)->value('form_id');
+        $sequences = app(\App\Services\TermResultCalculator::class)->sequencesFor($formId, $termId)->pluck('id');
+        $changed = \App\Models\Mark::whereIn('student_enrollment_id', $enrolments)->whereIn('sequence_id', $sequences)->max('updated_at');
+
+        return $changed && \Illuminate\Support\Carbon::parse($changed)->gt(\Illuminate\Support\Carbon::parse($calculated))
+            ? __('Not published: marks changed on :date, after these results were calculated. Press Generate again, check the cards, then publish.', ['date' => format_date(\Illuminate\Support\Carbon::parse($changed), true)])
+            : null;
     }
 
     /**

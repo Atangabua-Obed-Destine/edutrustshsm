@@ -51,16 +51,16 @@
             <div class="flex items-center gap-6 text-sm">
                 <div class="text-right">
                     <p class="text-xs text-gray-500">{{ __('Planned (Total)') }}</p>
-                    <p class="font-semibold text-gray-900">{{ number_format($row->planned, 0) }}</p>
+                    <p class="font-semibold text-gray-900">{{ format_amount($row->planned) }}</p>
                 </div>
                 <div class="text-right">
                     <p class="text-xs text-gray-500">{{ __('Actual (Spent)') }}</p>
-                    <p class="font-semibold text-gray-900">{{ number_format($row->spent, 0) }}</p>
+                    <p class="font-semibold text-gray-900">{{ format_amount($row->spent) }}</p>
                 </div>
                 <div class="text-right">
                     <p class="text-xs text-gray-500">{{ __('Variance') }}</p>
                     <p class="font-semibold {{ $row->variance < 0 ? 'text-red-600' : 'text-emerald-600' }}">
-                        {{ number_format($row->variance, 0) }}
+                        {{ format_amount($row->variance) }}
                     </p>
                 </div>
                 <div class="text-right w-24">
@@ -89,10 +89,10 @@
                     @foreach($row->lines as $line)
                     <tr class="hover:bg-gray-50">
                         <td class="px-6 py-3 text-gray-900">{{ $line->label }}</td>
-                        <td class="px-6 py-3 text-right text-gray-600">{{ number_format($line->planned, 2) }}</td>
-                        <td class="px-6 py-3 text-right text-gray-600">{{ number_format($line->spent, 2) }}</td>
+                        <td class="px-6 py-3 text-right text-gray-600">{{ format_amount($line->planned) }}</td>
+                        <td class="px-6 py-3 text-right text-gray-600">{{ format_amount($line->spent) }}</td>
                         <td class="px-6 py-3 text-right font-medium {{ $line->variance < 0 ? 'text-red-600' : 'text-gray-900' }}">
-                            {{ number_format($line->variance, 2) }}
+                            {{ format_amount($line->variance) }}
                         </td>
                     </tr>
                     @endforeach

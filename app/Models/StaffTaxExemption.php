@@ -39,6 +39,18 @@ class StaffTaxExemption extends Model
         return $this->expires_at !== null && $this->expires_at->isPast();
     }
 
+    /**
+     * In force for the payroll month containing $date: not yet expired when
+     * that month began, so one ending in the middle of a month still covers
+     * it. Judged on the payroll's month, never on the day it is prepared
+     * (paxhitestbed cc18923).
+     */
+    public function inForceFor(string $date): bool
+    {
+        return $this->expires_at === null
+            || $this->expires_at->toDateString() >= \Illuminate\Support\Carbon::parse($date)->startOfMonth()->toDateString();
+    }
+
     public function scopeNotExpired($query)
     {
         return $query->where(fn ($q) => $q->whereNull('expires_at')->orWhereDate('expires_at', '>=', now()->toDateString()));

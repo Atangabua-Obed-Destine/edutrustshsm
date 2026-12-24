@@ -63,7 +63,7 @@
                 @can('gce-registration.edit')
                 <form method="POST" action="{{ route('admin.gce.candidates.payment', $candidate) }}" class="flex gap-2 pt-1">
                     @csrf
-                    <input type="number" step="0.01" min="0" name="amount" value="{{ (float) $candidate->amount_paid }}"
+                    <input type="number" step="0.01" min="0" name="amount" value="{{ old('amount', (float) $candidate->amount_paid) }}"
                            class="w-full rounded-lg border-gray-200 text-sm">
                     <button type="submit" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-3 py-2 whitespace-nowrap">{{ __('Set') }}</button>
                 </form>
@@ -78,7 +78,7 @@
                     @csrf
                     <select name="status" class="w-full rounded-lg border-gray-200 text-sm">
                         @foreach(['draft', 'submitted', 'confirmed', 'withdrawn'] as $option)
-                            <option value="{{ $option }}" @selected($candidate->status === $option)>{{ __(ucfirst($option)) }}</option>
+                            <option value="{{ $option }}" @selected(old('status', $candidate->status) === $option)>{{ __(ucfirst($option)) }}</option>
                         @endforeach
                     </select>
                     <button type="submit" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-3 py-2">{{ __('Apply') }}</button>

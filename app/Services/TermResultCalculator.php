@@ -131,6 +131,10 @@ class TermResultCalculator
                     // is_published is never touched here: regenerating after a
                     // mark correction must not revoke parent access.
                 ]);
+                // When it was calculated, set here only: publishing compares it
+                // with the latest mark change. Not updated_at, which saving
+                // remarks or publishing also moves (paxhitestbed round 4, R1).
+                $termResult->calculated_at = now();
                 $termResult->save();
 
                 foreach ($student->subjects as $subject) {

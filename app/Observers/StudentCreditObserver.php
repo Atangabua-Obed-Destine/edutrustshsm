@@ -23,6 +23,7 @@ class StudentCreditObserver
         $this->mapper->autoMap('student_credit', $credit->id, null, [
             'amount' => $credit->amount,
             'date' => optional($credit->payment?->payment_date)->toDateString() ?? now()->toDateString(),
+            'payment_account_id' => $credit->payment?->payment_account_id,
             'description' => __('Student credit').' - '.($credit->payment?->receipt_number ?? $credit->id),
         ]);
     }

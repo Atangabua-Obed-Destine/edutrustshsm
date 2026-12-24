@@ -2,123 +2,208 @@
 @section('title', __('My Classes'))
 @section('breadcrumb', __('Dashboard'))
 
+{{--
+    A teacher's own desk: a welcome that says how their day stands, today's
+    periods in order with the one in progress and the next one marked, what
+    only the class teacher does (the register and the remarks), every subject
+    they teach as a card that opens straight into its marks, their week, and
+    what the school has told its staff. Built by DashboardController::teacher().
+--}}
+
 @php
     $time = fn ($entry) => substr((string) ($entry->start_time ?? $entry->slot?->start_time), 0, 5);
     $until = fn ($entry) => substr((string) ($entry->end_time ?? $entry->slot?->end_time), 0, 5);
     $subjectCards = $cards->where('nursery', false);
+
+    $now = now();
+    $part = $now->hour < 12 ? __('morning') : ($now->hour < 17 ? __('afternoon') : __('evening'));
+
+    // Where the day stands: each period is finished, in progress, next, or later.
+    $clock = $now->format('H:i');
+    $states = $today->mapWithKeys(fn ($entry, $i) => [$i => $until($entry) <= $clock ? 'done' : ($time($entry) <= $clock ? 'now' : 'later')]);
+    $nowIndex = $states->search('now');
+    $nextIndex = $states->search('later');
+    if ($nextIndex !== false) $states[$nextIndex] = 'next';
+    $periodNow = $nowIndex !== false ? $today[$nowIndex] : null;
+    $periodNext = $nextIndex !== false ? $today[$nextIndex] : null;
+    $subjectOf = fn ($entry) => $entry->subject?->name ?? $entry->subject?->code ?? '';
+
+    // The school week, Monday first; Saturday only if something is taught on it.
+    $days = collect(['monday' => __('Monday'), 'tuesday' => __('Tuesday'), 'wednesday' => __('Wednesday'), 'thursday' => __('Thursday'), 'friday' => __('Friday'), 'saturday' => __('Saturday')])
+        ->filter(fn ($label, $day) => $day !== 'saturday' || $week->where('day_of_week', 'saturday')->isNotEmpty());
+    $todayKey = strtolower($now->englishDayOfWeek);
 @endphp
 
 @section('content')
-<div class="space-y-5">
-    <div class="bg-gradient-to-r from-[#1e293b] to-[#334155] rounded-xl p-6 text-white">
-        <h2 class="text-2xl font-bold">{{ __('Good :part, :name', ['part' => now()->hour < 12 ? __('morning') : (now()->hour < 17 ? __('afternoon') : __('evening')), 'name' => auth()->user()->first_name]) }}</h2>
-        <p class="text-gray-300 mt-1">{{ $school?->school_name }} · {{ $currentSession?->name }}{{ $term ? ' · '.$term->name : '' }}</p>
-        @if($todo > 0)
-            <p class="text-sm text-amber-200 mt-2">{{ trans_choice('{1} :count thing is waiting for you below.|[2,*] :count things are waiting for you below.', $todo, ['count' => $todo]) }}</p>
-        @else
-            <p class="text-sm text-emerald-200 mt-2">{{ __('Nothing is waiting for you. Everything due is done.') }}</p>
-        @endif
-    </div>
+@include('admin.partials.dashboard-style')
+<div class="et-dash">
 
-    {{-- The day and the week at a glance --}}
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="rounded-xl p-4 text-white bg-gradient-to-br from-indigo-500 to-violet-600">
-            <p class="text-3xl font-bold">{{ $today->count() }}</p>
-            <p class="text-sm font-medium">{{ __('Periods today') }}</p>
-            <p class="text-xs text-white/80">{{ now()->translatedFormat('l') }}</p>
+    {{-- ══ Masthead ══ --}}
+    <header id="welcome-card" class="et-mast">
+        <div class="et-date" aria-hidden="true">
+            <span class="et-date-day">{{ $now->format('j') }}</span>
+            <span class="et-date-week">{{ $now->translatedFormat('l') }}</span>
+            <span class="et-date-month">{{ $now->translatedFormat('M Y') }}</span>
         </div>
-        <div class="rounded-xl p-4 text-white bg-gradient-to-br from-pink-500 to-rose-500">
-            <p class="text-3xl font-bold">{{ $subjectCards->count() }}</p>
-            <p class="text-sm font-medium">{{ __('Subjects I teach') }}</p>
-            <p class="text-xs text-white/80">{{ $currentSession?->name }}</p>
+
+        <div class="et-mast-main">
+            <p class="et-eyebrow">{{ $school?->school_name }}</p>
+            <h1 class="et-greet">{{ __('Good :part, :name', ['part' => $part, 'name' => auth()->user()->first_name]) }}</h1>
+            <p class="et-lede">
+                @if($periodNow)
+                    {!! __('You are teaching :subject to :class now, until :end.', [
+                        'subject' => '<strong>' . e($subjectOf($periodNow)) . '</strong>',
+                        'class' => '<strong>' . e($periodNow->classSection?->name) . '</strong>',
+                        'end' => e($until($periodNow)),
+                    ]) !!}
+                @elseif($periodNext)
+                    {!! __('Your next period is :subject with :class at :time.', [
+                        'subject' => '<strong>' . e($subjectOf($periodNext)) . '</strong>',
+                        'class' => '<strong>' . e($periodNext->classSection?->name) . '</strong>',
+                        'time' => e($time($periodNext)),
+                    ]) !!}
+                @elseif($today->isNotEmpty())
+                    {{ __('That was your last period today. Thank you for your work.') }}
+                @else
+                    {{ today()->isWeekend() ? __('No school today.') : __('No period on your timetable today.') }}
+                @endif
+                @if($todo > 0)
+                    {{ trans_choice('{1} :count thing is waiting for you below.|[2,*] :count things are waiting for you below.', $todo, ['count' => $todo]) }}
+                @else
+                    {{ __('Nothing is waiting for you. Everything due is done.') }}
+                @endif
+            </p>
         </div>
-        <div class="rounded-xl p-4 text-white bg-gradient-to-br from-sky-500 to-cyan-500">
-            <p class="text-3xl font-bold">{{ $week->count() }}</p>
-            <p class="text-sm font-medium">{{ __('Periods a week') }}</p>
-            <a href="{{ route('admin.timetable.teacher-schedule', ['teacher_id' => auth()->id()]) }}" class="text-xs text-white/90 underline">{{ __('My Timetable') }}</a>
+
+        <div class="et-mast-side">
+            @if($currentSession)
+                <span class="et-chip">{{ $currentSession->name }}{{ $term ? ' · ' . $term->name : '' }}</span>
+            @endif
+            <a href="{{ route('admin.timetable.teacher-schedule', ['teacher_id' => auth()->id()]) }}" class="et-link">{{ __('My Timetable') }} →</a>
         </div>
+    </header>
+
+    {{-- The day and the week, in three numbers --}}
+    <div class="et-trio">
+        <div><b>{{ $today->count() }}</b><span>{{ __('Periods today') }}</span></div>
+        <div><b>{{ $subjectCards->count() }}</b><span>{{ __('Subjects I teach') }}</span></div>
+        <a href="{{ route('admin.timetable.teacher-schedule', ['teacher_id' => auth()->id()]) }}"><b>{{ $week->count() }}</b><span>{{ __('Periods a week') }}</span></a>
     </div>
 
     @if($cards->isEmpty() && $duties->isEmpty())
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-10 text-center">
-            <h3 class="font-semibold text-gray-800">{{ __('You have no class yet.') }}</h3>
-            <p class="text-sm text-gray-500 mt-1">{{ __('The head teacher assigns classes and subjects. Once that is done, your classes appear here with their registers and marks.') }}</p>
+        <div class="et-panel" style="padding: 36px 24px; text-align: center">
+            <h3 class="et-panel-title">{{ __('You have no class yet.') }}</h3>
+            <p class="et-item-text" style="max-width: 52ch; margin: 6px auto 0">{{ __('The head teacher assigns classes and subjects. Once that is done, your classes appear here with their registers and marks.') }}</p>
         </div>
     @endif
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {{-- Today's periods --}}
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden lg:col-span-2">
-            <div class="px-5 py-3 border-b border-gray-100"><h3 class="font-semibold text-gray-800">{{ __("Today's periods") }}</h3></div>
+    <div class="et-row">
+        {{-- Today's periods, in order --}}
+        <div class="et-panel et-wide">
+            <div class="et-panel-head">
+                <h3 class="et-panel-title">{{ __("Today's periods") }}</h3>
+                <span class="et-note">{{ $now->translatedFormat('l') }}</span>
+            </div>
             @if($today->isEmpty())
-                <p class="px-5 py-6 text-sm text-gray-400">{{ today()->isWeekend() ? __('No school today.') : __('No period on your timetable today.') }}</p>
+                <div class="et-empty" style="color: var(--et-faint)">{{ today()->isWeekend() ? __('No school today.') : __('No period on your timetable today.') }}</div>
             @else
-                <ul class="divide-y divide-gray-100">
-                    @foreach($today as $entry)
-                        <li class="px-5 py-2.5 flex items-center gap-3 text-sm">
-                            <span class="w-24 shrink-0 font-semibold text-gray-800 tabular-nums">{{ $time($entry) }}–{{ $until($entry) }}</span>
-                            <span class="flex-1 min-w-0">
-                                @if($entry->subject?->code)<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[0.7rem] font-semibold mr-1">{{ $entry->subject->code }}</span>@endif
-                                <span class="text-gray-700">{{ $entry->subject?->name }}</span>
-                            </span>
-                            <span class="text-gray-500">{{ $entry->classSection?->name }}</span>
-                            @if($entry->room)<span class="hidden sm:inline text-xs text-gray-400">{{ $entry->room->name }}</span>@endif
+                <ol class="et-timeline">
+                    @foreach($today as $i => $entry)
+                        @php $state = $states[$i]; @endphp
+                        <li class="et-period is-{{ $state }}">
+                            <div class="et-period-time"><b>{{ $time($entry) }}</b><span>{{ $until($entry) }}</span></div>
+                            <div class="et-node" aria-hidden="true"></div>
+                            <div>
+                                <p class="et-period-title">
+                                    @if($entry->subject?->code)<span class="et-code">{{ $entry->subject->code }}</span>@endif{{ $entry->subject?->name }}
+                                    @if($state === 'now')<span class="et-pill good">{{ __('Now') }}</span>
+                                    @elseif($state === 'next')<span class="et-pill accent">{{ __('Next') }}</span>
+                                    @elseif($state === 'done')<span class="et-pill quiet">{{ __('Finished') }}</span>@endif
+                                </p>
+                                <p class="et-period-meta">{{ $entry->classSection?->name }}@if($entry->room) · {{ $entry->room->name }}@endif</p>
+                            </div>
                         </li>
                     @endforeach
-                </ul>
+                </ol>
             @endif
         </div>
 
         {{-- What only the class teacher does --}}
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-            <div class="px-5 py-3 border-b border-gray-100"><h3 class="font-semibold text-gray-800">{{ __('My class') }}</h3></div>
+        <div class="et-panel">
+            <div class="et-panel-head"><h3 class="et-panel-title">{{ __('My class') }}</h3></div>
             @forelse($duties as $d)
-                <div class="divide-y divide-gray-100 border-b border-gray-100 last:border-0">
-                    <p class="px-5 pt-3 pb-1 text-sm font-semibold text-gray-700">{{ $d['section']->name }} <span class="text-xs font-normal text-gray-400">· {{ trans_choice('{0} no pupils|{1} :count pupil|[2,*] :count pupils', $d['pupils'], ['count' => $d['pupils']]) }}</span></p>
+                <div class="et-duty">
+                    <p class="et-duty-name">{{ $d['section']->name }} <span>· {{ trans_choice('{0} no pupils|{1} :count pupil|[2,*] :count pupils', $d['pupils'], ['count' => $d['pupils']]) }}</span></p>
                     @can('attendance.mark')
-                        <a href="{{ route('admin.attendance.index', ['class_section_id' => $d['section']->id]) }}" class="flex items-center justify-between px-5 py-2.5 hover:bg-gray-50">
-                            <span class="text-sm text-gray-700">{{ __("Today's register") }}</span>
+                        <a href="{{ route('admin.attendance.index', ['class_section_id' => $d['section']->id]) }}">
+                            <span class="et-item-title" style="font-weight:500">{{ __("Today's register") }}</span>
                             @if($d['register_taken'])
-                                <span class="text-xs font-medium text-emerald-700">{{ __('Taken') }} · {{ __(':n absent', ['n' => $d['absent_today']]) }}</span>
+                                <span class="et-pill good">{{ __('Taken') }} · {{ __(':n absent', ['n' => $d['absent_today']]) }}</span>
                             @else
-                                <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">{{ __('Not taken yet') }}</span>
+                                <span class="et-pill warn">{{ __('Not taken yet') }}</span>
                             @endif
                         </a>
                     @endcan
                     @if($term)
-                        <a href="{{ route('admin.report-cards.remarks', ['class_section_id' => $d['section']->id, 'term_id' => $term->id]) }}" class="flex items-center justify-between px-5 py-2.5 hover:bg-gray-50">
-                            <span class="text-sm text-gray-700">{{ __('Report card remarks') }}</span>
-                            <span class="text-xs text-teal-700 font-medium">{{ __('Write') }} &rarr;</span>
+                        <a href="{{ route('admin.report-cards.remarks', ['class_section_id' => $d['section']->id, 'term_id' => $term->id]) }}">
+                            <span class="et-item-title" style="font-weight:500">{{ __('Report card remarks') }}</span>
+                            <span class="et-link">{{ __('Write') }} &rarr;</span>
                         </a>
                     @endif
                 </div>
             @empty
-                <p class="px-5 py-6 text-sm text-gray-400">{{ __('You are not class teacher of a class.') }}</p>
+                <div class="et-empty" style="color: var(--et-faint)">{{ __('You are not class teacher of a class.') }}</div>
             @endforelse
         </div>
     </div>
 
     {{-- My subjects, as cards --}}
     @if($cards->isNotEmpty())
-        <div>
-            <div class="flex items-center justify-between mb-3">
-                <h3 class="font-semibold text-gray-800">{{ __('My subjects') }}{{ $term ? ' · '.$term->name : '' }}</h3>
-                @can('marks-entry.view')<a href="{{ route('admin.marks.index') }}" class="text-sm text-indigo-700 hover:underline">{{ __('Marks Entry') }} &rarr;</a>@endcan
+        <section>
+            <div class="et-section-head">
+                <h2 class="et-section-title">{{ __('My subjects') }}{{ $term ? ' · '.$term->name : '' }}</h2>
+                @can('marks-entry.view')<a href="{{ route('admin.marks.index') }}" class="et-link">{{ __('Marks Entry') }} &rarr;</a>@endcan
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 @foreach($cards as $card)
                     @include('admin.marks._subject-card', ['card' => $card, 'term' => $term])
                 @endforeach
             </div>
-        </div>
+        </section>
+    @endif
+
+    {{-- The week --}}
+    @if($week->isNotEmpty())
+        <section>
+            <div class="et-section-head">
+                <h2 class="et-section-title">{{ __('My week') }}</h2>
+                <a href="{{ route('admin.timetable.teacher-schedule', ['teacher_id' => auth()->id()]) }}" class="et-link">{{ __('My Timetable') }} →</a>
+            </div>
+            <div class="et-week" style="--et-days: {{ $days->count() }}">
+                @foreach($days as $day => $label)
+                    @php $slots = $week->where('day_of_week', $day)->sortBy(fn ($e) => $time($e))->values(); @endphp
+                    <div class="et-weekday {{ $day === $todayKey ? 'is-today' : '' }} {{ $slots->isEmpty() ? 'is-empty' : '' }}">
+                        <div class="et-weekday-name">{{ $label }}</div>
+                        @forelse($slots as $slot)
+                            <div class="et-slot" title="{{ $slot->subject?->name }}">
+                                <b>{{ $time($slot) }} · {{ $slot->subject?->code ?: $slot->subject?->name }}</b>
+                                <span>{{ $slot->classSection?->name }}@if($slot->room) · {{ $slot->room->name }}@endif</span>
+                            </div>
+                        @empty
+                            <div class="et-slot-none">—</div>
+                        @endforelse
+                    </div>
+                @endforeach
+            </div>
+        </section>
     @endif
 
     @if($notices->isNotEmpty())
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-            <h3 class="font-semibold text-gray-800 mb-3">{{ __('Notices for staff') }}</h3>
-            <ul class="divide-y divide-gray-100">
+        <div class="et-panel">
+            <div class="et-panel-head"><h3 class="et-panel-title">{{ __('Notices for staff') }}</h3></div>
+            <ul class="et-list">
                 @foreach($notices as $notice)
-                    <li class="py-2 text-sm"><span class="font-medium text-gray-800">{{ $notice->title }}</span> <span class="text-xs text-gray-400">· {{ optional($notice->published_at)->format('d M') }}</span></li>
+                    <li style="display:flex;justify-content:space-between;gap:12px"><span class="et-item-title">{{ $notice->title }}</span> <span class="et-when">{{ optional($notice->published_at)->format('d M') }}</span></li>
                 @endforeach
             </ul>
         </div>

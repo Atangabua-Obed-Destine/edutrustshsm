@@ -182,8 +182,15 @@ class CashFlowStatementService
      */
     private function movements(string $from, string $to): Collection
     {
+        // The year-end closing entry moves no cash; it only carries the
+        // result from classes 6-8 into equity. Counted, it would cancel the
+        // net result line and show the profit as financing (paxhitestbed
+        // review, 2026-11-23).
         $rows = JournalEntryLine::query()
             ->whereHas('journalEntry', fn ($q) => $q->where('is_posted', true)
+                ->where('journal_type', '!=', 'closing')
+                // Allocating last year's result (13 -> 11/12) moves no cash either.
+                ->where(fn ($r) => $r->whereNull('reference_type')->orWhere('reference_type', '!=', \App\Services\ResultAllocationService::REFERENCE))
                 ->whereDate('entry_date', '>=', $from)
                 ->whereDate('entry_date', '<=', $to))
             ->selectRaw('account_id, SUM(debit) as debit_total, SUM(credit) as credit_total')

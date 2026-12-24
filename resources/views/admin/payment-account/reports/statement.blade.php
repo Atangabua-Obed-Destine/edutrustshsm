@@ -24,10 +24,10 @@
     </form>
 
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Opening Balance') }}</p><p class="text-xl font-bold text-gray-800">{{ number_format($opening, 2) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Period Credit') }}</p><p class="text-xl font-bold text-green-700">{{ number_format($periodCredit, 2) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Period Debit') }}</p><p class="text-xl font-bold text-red-700">{{ number_format($periodDebit, 2) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Closing Balance') }}</p><p class="text-xl font-bold text-blue-700">{{ number_format($closing, 2) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Opening Balance') }}</p><p class="text-xl font-bold text-gray-800">{{ format_amount($opening) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Period Credit') }}</p><p class="text-xl font-bold text-green-700">{{ format_amount($periodCredit) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Period Debit') }}</p><p class="text-xl font-bold text-red-700">{{ format_amount($periodDebit) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Closing Balance') }}</p><p class="text-xl font-bold text-blue-700">{{ format_amount($closing) }}</p></div>
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
@@ -46,9 +46,9 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->transaction_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->title ?? '—' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? number_format($txn->amount, 2) : '' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? number_format($txn->amount, 2) : '' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-gray-900">{{ number_format($txn->balance_after, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? format_amount($txn->amount) : '' }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? format_amount($txn->amount) : '' }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-gray-900">{{ format_amount($txn->balance_after) }}</td>
                 </tr>
                 @empty
                 <tr><td colspan="5" class="px-4 py-8 text-center text-gray-500">{{ __('No transactions in this period.') }}</td></tr>

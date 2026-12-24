@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
+use App\Http\Controllers\Concerns\GuardsPrivilege;
 use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Routing\Controllers\Middleware;
 class RoleController extends Controller implements HasMiddleware
 {
     use AuthorizesModule;
+    use GuardsPrivilege;
 
     protected static string $access = 'role-and-permission';
 
@@ -40,6 +42,10 @@ class RoleController extends Controller implements HasMiddleware
         ]);
 
         $name = strtolower(str_replace(' ', '_', trim($validated['display_name'])));
+
+        if ($why = $this->permissionsRefusal($validated['permissions'] ?? [])) {
+            return back()->withInput()->with('error', $why);
+        }
 
         // Ensure uniqueness
         if (Role::where('name', $name)->exists()) {
@@ -93,6 +99,23 @@ class RoleController extends Controller implements HasMiddleware
         // Don't rename system roles
         if (!$role->is_system) {
             $role->name = $name;
+        }
+
+        // Nobody puts on a role rights they do not hold (U2).
+        $added = array_diff(array_map('intval', $validated['permissions'] ?? []), $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->all());
+        if ($why = $this->permissionsRefusal(array_values($added))) {
+            return back()->withInput()->with('error', $why);
+        }
+
+        // Nobody widens or narrows the rights of a role they hold themselves,
+        // except a super admin (paxhitestbed 09ee472).
+        $user = auth()->user();
+        if (! $user->isSuperAdmin() && $user->roles()->whereKey($role->id)->exists()) {
+            $current = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $wanted = collect($validated['permissions'] ?? [])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+            if ($current !== $wanted) {
+                return back()->withInput()->with('error', __('You cannot change the permissions of a role you hold. Another administrator must do it.'));
+            }
         }
 
         $role->display_name = $validated['display_name'];

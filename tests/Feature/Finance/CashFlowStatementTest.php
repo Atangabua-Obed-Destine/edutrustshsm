@@ -61,7 +61,7 @@ class CashFlowStatementTest extends TestCase
         ] as [$code, $class, $normal, $name]) {
             $this->accounts[$code] = ChartOfAccount::create([
                 'branch_id' => $this->branch->id, 'account_code' => $code, 'account_name' => $name,
-                'class_number' => $class, 'account_type' => 'detail', 'account_category' => 'detail',
+                'class_number' => $class, 'account_type' => match ((int) $class) { 1 => 'equity', 4 => 'liability', 6 => 'expense', 7 => 'revenue', 8 => 'other', default => 'asset' }, 'account_category' => 'detail',
                 'normal_balance' => $normal, 'is_active' => true,
             ]);
         }

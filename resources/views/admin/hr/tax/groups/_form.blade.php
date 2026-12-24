@@ -13,6 +13,16 @@
             <input type="text" name="code" value="{{ old('code', $group?->code) }}" placeholder="PIT, CRTV…" class="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none">
         </div>
         <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Owed to') }}</label>
+            <select name="liability_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    <option value="">{{ __('Default (State taxes payable)') }}</option>
+                    @foreach(\App\Models\ChartOfAccount::postable()->where('class_number', 4)->orderBy('account_code')->get() as $acc)
+                        <option value="{{ $acc->id }}" @selected((string) old('liability_account_id', $group?->liability_account_id) === (string) $acc->id)>{{ $acc->account_code }} — {{ $acc->account_name }}</option>
+                    @endforeach
+                </select>
+            <p class="text-xs text-gray-500 mt-1">{{ __('The authority this tax is paid to: the State (447) or CNPS (431). The salary payment credits it, and the tax remittance screen lists what is owed to each.') }}</p>
+        </div>
+        <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Calculation Type') }} <span class="text-red-500">*</span></label>
             <select name="is_progressive" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none">
                 <option value="1" {{ old('is_progressive', $group?->is_progressive) ? 'selected' : '' }}>{{ __('Progressive Tax') }}</option>

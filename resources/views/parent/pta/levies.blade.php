@@ -33,8 +33,8 @@
                         </span>
                     </div>
                     <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:6px;">
-                        <span style="color:#64748b;">{{ __('Paid') }} {{ number_format($row['paid'],0) }} / {{ number_format($row['levy']->amount,0) }} {{ $currency }}</span>
-                        <span style="color:{{ $row['balance'] > 0 ? '#dc2626' : '#16a34a' }}; font-weight:600;">{{ number_format($row['balance'],0) }} {{ $currency }} {{ __('left') }}</span>
+                        <span style="color:#64748b;">{{ __('Paid') }} {{ format_amount($row['paid']) }} / {{ format_amount($row['levy']->amount) }} {{ $currency }}</span>
+                        <span style="color:{{ $row['balance'] > 0 ? '#dc2626' : '#16a34a' }}; font-weight:600;">{{ format_amount($row['balance']) }} {{ $currency }} {{ __('left') }}</span>
                     </div>
                     <div style="height:7px; background:#f1f5f9; border-radius:99px; overflow:hidden;">
                         <div style="height:100%; width:{{ min(100,$pct) }}%; background:{{ $pct >= 100 ? '#16a34a' : '#14b8a6' }}; border-radius:99px;"></div>

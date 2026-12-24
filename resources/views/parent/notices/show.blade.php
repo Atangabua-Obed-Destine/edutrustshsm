@@ -19,7 +19,7 @@
     @if($notice->attachment)
         <a href="{{ route('parent.files.notice', $notice) }}" target="_blank"
            style="display:inline-block; margin-top:18px; font-size:0.8rem; font-weight:600; color:#0d9488;">
-            📎 {{ __('Open the attachment') }}
+            {{ __('Open the attachment') }}
         </a>
     @endif
 

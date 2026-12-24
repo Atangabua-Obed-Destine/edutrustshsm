@@ -16,9 +16,9 @@
             <p class="text-sm font-semibold {{ $text }}">{{ $sentence }}</p>
             <p class="text-xs {{ $text }} opacity-80 mt-1">
                 {{ __(':elapsed% of the period has passed and :consumed% of the money has been spent. At this rate the year ends at :projected. :days days left.', [
-                    'elapsed' => number_format($pacing['elapsed'], 0),
-                    'consumed' => number_format($pacing['consumed'], 0),
-                    'projected' => number_format($pacing['projected'], 0),
+                    'elapsed' => format_amount($pacing['elapsed']),
+                    'consumed' => format_amount($pacing['consumed']),
+                    'projected' => format_amount($pacing['projected']),
                     'days' => $pacing['days_left'],
                 ]) }}
             </p>

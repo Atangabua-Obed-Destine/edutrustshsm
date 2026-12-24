@@ -48,20 +48,20 @@
     <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Cost') }}</p>
-            <p class="text-xl font-bold text-gray-900 mt-1">{{ number_format((float) $asset->cost, 0) }}</p>
+            <p class="text-xl font-bold text-gray-900 mt-1">{{ format_amount((float) $asset->cost) }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Salvage Value') }}</p>
-            <p class="text-xl font-bold text-gray-900 mt-1">{{ number_format((float) $asset->salvage_value, 0) }}</p>
+            <p class="text-xl font-bold text-gray-900 mt-1">{{ format_amount((float) $asset->salvage_value) }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Depreciated') }}</p>
-            <p class="text-xl font-bold text-gray-900 mt-1">{{ number_format($asset->accumulatedDepreciation(), 0) }}</p>
+            <p class="text-xl font-bold text-gray-900 mt-1">{{ format_amount($asset->accumulatedDepreciation()) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ __('posted only') }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Book Value') }}</p>
-            <p class="text-xl font-bold text-gray-900 mt-1">{{ number_format($asset->bookValue(), 0) }}</p>
+            <p class="text-xl font-bold text-gray-900 mt-1">{{ format_amount($asset->bookValue()) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ $currency }}</p>
         </div>
     </div>
@@ -84,9 +84,9 @@
                 <tr class="hover:bg-gray-50 {{ $row->is_posted ? '' : 'bg-amber-50/40' }}">
                     <td class="px-6 py-3 text-gray-600">{{ $row->period_number }}</td>
                     <td class="px-6 py-3 text-gray-600">{{ $row->period_date?->format('m/Y') }}</td>
-                    <td class="px-6 py-3 text-right text-gray-900">{{ number_format((float) $row->amount, 2) }}</td>
-                    <td class="px-6 py-3 text-right text-gray-600">{{ number_format((float) $row->accumulated, 2) }}</td>
-                    <td class="px-6 py-3 text-right text-gray-600">{{ number_format((float) $row->book_value, 2) }}</td>
+                    <td class="px-6 py-3 text-right text-gray-900">{{ format_amount((float) $row->amount) }}</td>
+                    <td class="px-6 py-3 text-right text-gray-600">{{ format_amount((float) $row->accumulated) }}</td>
+                    <td class="px-6 py-3 text-right text-gray-600">{{ format_amount((float) $row->book_value) }}</td>
                     <td class="px-6 py-3 text-center">
                         @if($row->is_posted)
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
@@ -104,9 +104,20 @@
                     <td class="px-6 py-3 text-right">
                         @if(! $row->is_posted && ! $asset->isDisposed())
                         @can('fixed-asset.depreciate')
-                        <form method="POST" action="{{ route('admin.depreciation.post', $row) }}" class="inline">
+                        <form method="POST" action="{{ route('admin.depreciation.post', $row) }}" class="inline"
+                              data-review="{{ __('I have checked the depreciation to be posted.') }}">
                             @csrf
                             <button type="submit" class="text-blue-600 hover:underline">{{ __('Post') }}</button>
+                        </form>
+                        @endcan
+                        @elseif($row->is_posted && ! $asset->isDisposed() && \Illuminate\Support\Facades\Route::has('admin.depreciation.reverse'))
+                        @can('fixed-asset.depreciate')
+                        <form method="POST" action="{{ route('admin.depreciation.reverse', $row) }}" class="inline-flex items-center gap-1"
+                              data-review="{{ __('I have checked the depreciation to be reversed.') }}">
+                            @csrf
+                            <input type="text" name="reason" required minlength="5" maxlength="255" placeholder="{{ __('Why reverse it?') }}"
+                                   class="w-36 px-2 py-1 border border-gray-300 rounded text-xs">
+                            <button type="submit" class="text-red-600 hover:underline text-xs">{{ __('Reverse') }}</button>
                         </form>
                         @endcan
                         @endif
@@ -127,23 +138,33 @@
         <h3 class="text-sm font-semibold text-gray-700 mb-2">{{ __('Dispose of this asset') }}</h3>
         <p class="text-sm text-gray-500 mb-4">
             {{ __('Proceeds above book value are a gain, below it a loss. Unposted periods are voided.') }}
+            {{ __('Money received goes into the cash box or bank chosen, in its book and in the ledger.') }}
         </p>
         <form method="POST" action="{{ route('admin.fixed-assets.dispose', $asset) }}"
-              data-ask="{{ __('Dispose of this asset and post the entry?') }}">
+              data-review="{{ __('I have checked the disposal entry to be posted.') }}">
             @csrf
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Disposal Date') }}</label>
-                    <input type="date" name="disposal_date" required class="w-full rounded-lg border-gray-300 text-sm">
+                    <input type="date" name="disposal_date" required value="{{ old('disposal_date', today()->toDateString()) }}" class="w-full rounded-lg border-gray-300 text-sm">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Proceeds') }}</label>
-                    <input type="number" step="0.01" name="disposal_amount" min="0" required
+                    <input type="number" step="0.01" name="disposal_amount" min="0" required value="{{ old('disposal_amount') }}"
                            class="w-full rounded-lg border-gray-300 text-sm">
                 </div>
                 <div>
+                    <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Paid Into') }}</label>
+                    <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full rounded-lg border-gray-300 text-sm">
+                        <option value="">{{ __('Nothing received') }}</option>
+                        @foreach($accounts as $account)
+                        <option value="{{ $account->id }}" @selected((string) old('payment_account_id') === (string) $account->id)>{{ $account->title }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Note') }}</label>
-                    <input type="text" name="disposal_note" maxlength="255" class="w-full rounded-lg border-gray-300 text-sm">
+                    <input type="text" name="disposal_note" maxlength="255" value="{{ old('disposal_note') }}" class="w-full rounded-lg border-gray-300 text-sm">
                 </div>
             </div>
             <button type="submit" class="mt-4 px-4 py-2.5 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-500">
@@ -156,7 +177,7 @@
     <div class="bg-slate-50 border border-slate-200 rounded-xl p-6 text-sm text-slate-700">
         {{ __('Disposed on :date for :amount.', [
             'date' => $asset->disposal_date?->format('d/m/Y'),
-            'amount' => number_format((float) $asset->disposal_amount, 2).' '.$currency,
+            'amount' => format_amount((float) $asset->disposal_amount).' '.$currency,
         ]) }}
         @if($asset->disposal_note)<span class="block mt-1 text-slate-500">{{ $asset->disposal_note }}</span>@endif
     </div>

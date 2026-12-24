@@ -4,7 +4,7 @@
 @section('breadcrumb', __('Fees > Payments') . ' > ' . $payment->receipt_number)
 
 @section('content')
-<div class="max-w-2xl mx-auto">
+<div class="max-w-5xl mx-auto">
     @if(session('success'))
     <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-4 text-sm text-emerald-700 font-medium">{{ session('success') }}</div>
     @endif
@@ -26,8 +26,7 @@
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 {{ $payment->isReversed() ? 'opacity-75' : '' }}" id="receipt">
         {{-- Receipt Header --}}
         <div class="text-center border-b pb-4 mb-4">
-            @php $__school = \App\Models\SchoolSetting::current(); @endphp
-            <h2 class="text-lg font-bold text-gray-800">{{ $__school->school_name ?? __('School Name') }}</h2>
+            @include('admin.documents._letterhead', ['forPdf' => false, 'compact' => true])
             <p class="text-xs text-gray-500 mt-1">{{ __('Payment Receipt') }}</p>
             <p class="text-sm font-mono font-bold text-blue-700 mt-2">{{ $payment->receipt_number }}</p>
         </div>
@@ -57,7 +56,7 @@
             <div class="grid grid-cols-2 gap-3 text-sm">
                 <div>
                     <p class="text-xs text-gray-500">{{ __('Amount Paid') }}</p>
-                    <p class="text-xl font-bold text-green-700 font-mono">{{ number_format($payment->amount) }} XAF</p>
+                    <p class="text-xl font-bold text-green-700 font-mono">{{ format_amount($payment->amount) }} XAF</p>
                 </div>
                 <div>
                     <p class="text-xs text-gray-500">{{ __('Payment Date') }}</p>
@@ -101,7 +100,7 @@
                     @foreach($payment->allocations as $alloc)
                     <tr>
                         <td class="px-3 py-2">{{ $alloc->studentFee->feeCategory->name }}</td>
-                        <td class="px-3 py-2 text-right font-mono">{{ number_format($alloc->amount) }}</td>
+                        <td class="px-3 py-2 text-right font-mono">{{ format_amount($alloc->amount) }}</td>
                     </tr>
                     @endforeach
                 </tbody>

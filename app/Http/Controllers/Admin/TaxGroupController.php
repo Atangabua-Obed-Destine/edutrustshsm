@@ -61,6 +61,8 @@ class TaxGroupController extends Controller implements HasMiddleware
             'effective_from' => ['nullable', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
             'display_order' => ['nullable', 'integer', 'min:0'],
+            // Who the group's taxes are owed to, unless a bracket names its own.
+            'liability_account_id' => ['sometimes', 'nullable', \App\Models\ChartOfAccount::postableRule()->where('class_number', 4)],
         ]) + ['status' => true];
     }
 }

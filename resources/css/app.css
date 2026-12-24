@@ -63,3 +63,155 @@ kbd.sb-key {
 @media print {
     #status-bar, #toast-stack, #busy-bar { display: none !important; }
 }
+
+/* ── Desktop workspace ───────────────────────────────────────────────────
+   On a wide screen the admin opens like an installed program: a title bar
+   with menus, a toolbar, the open screens as tabs, a slim icon rail, and only
+   the screen itself scrolls. Each screen opened as a tab lives in a frame of
+   its own (#app-frames), drawn there without the window's parts (html.framed).
+   Phones keep the page as it was. */
+
+.desk-only { display: none !important; }
+
+@media (min-width: 1024px) {
+    html .desk-only { display: flex !important; }
+    html .desk-hide { display: none !important; }
+
+    html body {
+        font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+        background: #dfe3e8; height: 100vh; overflow: hidden;
+    }
+
+    /* Title bar and menus */
+    html #app-titlebar {
+        height: 32px; align-items: center; gap: 2px; padding: 0 8px;
+        background: #1e293b; color: #e2e8f0; font-size: 13px; user-select: none;
+        position: relative; z-index: 45;
+    }
+    #app-titlebar .tb-brand { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 2px; font-weight: 600; color: #fff; white-space: nowrap; }
+    #app-titlebar .tb-brand img { border-radius: 4px; }
+    #app-titlebar .tb-title { margin-left: auto; color: #94a3b8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
+    #app-menubar { display: flex; align-items: stretch; height: 100%; }
+    .mb-item { position: relative; display: flex; }
+    .mb-top { padding: 0 10px; color: #e2e8f0; font-size: 13px; border-radius: 4px; margin: 4px 0; }
+    .mb-top:hover, .mb-item.open > .mb-top, .mb-top:focus-visible { background: rgba(255,255,255,.14); outline: none; }
+    .mb-item.current > .mb-top { color: #5eead4; }
+    .mb-drop {
+        position: absolute; top: calc(100% - 2px); left: 0; min-width: 230px; max-height: calc(100vh - 60px); overflow-y: auto;
+        background: #fff; color: #1e293b; border: 1px solid #c5ccd5; border-radius: 6px;
+        box-shadow: 0 12px 28px rgba(15,23,42,.22); padding: 4px; display: none; z-index: 60;
+    }
+    .mb-item.open > .mb-drop { display: block; }
+    .mb-head { padding: 6px 10px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+    .mb-head:not(:first-child) { border-top: 1px solid #eef0f3; margin-top: 4px; padding-top: 8px; }
+    .mb-link { display: block; padding: 5px 10px 5px 14px; font-size: 13px; border-radius: 4px; color: #1e293b; white-space: nowrap; }
+    .mb-link:hover, .mb-link:focus { background: #e0f2f1; color: #0f766e; outline: none; }
+    .mb-link.current { font-weight: 600; color: #0f766e; }
+
+    /* The frame: only the screen scrolls. */
+    html #app-frame { height: calc(100vh - 32px); min-height: 0 !important; }
+    html #main-content { height: 100%; min-height: 0 !important; margin-left: 56px !important; }
+    html body.sidebar-full #main-content { margin-left: 16rem !important; }
+    html #main-content > main { overflow: auto; padding: 12px 16px !important; background: #eef0f3; }
+
+    /* Toolbar (the old header) */
+    html #app-toolbar { position: static; background: linear-gradient(#fafbfc, #eef1f4); border-bottom: 1px solid #c5ccd5; box-shadow: none; }
+    html #app-toolbar > div { padding-top: 4px; padding-bottom: 4px; }
+    html #app-toolbar #sidebar-toggle { margin-right: 4px; padding: 6px; }
+    .tb-nav { align-items: center; gap: 2px; }
+    .tb-nav button { display: inline-flex; align-items: center; gap: 6px; height: 30px; min-width: 30px; justify-content: center; padding: 0 6px; border-radius: 4px; color: #334155; font-size: 13px; border: 1px solid transparent; }
+    .tb-nav button:hover { background: #fff; border-color: #c5ccd5; }
+    .tb-nav button svg { width: 17px; height: 17px; }
+    .tb-nav .tb-sep { width: 1px; height: 20px; background: #c5ccd5; margin: 0 4px; }
+    .tb-nav .tb-wide { padding: 0 10px; border-color: #c5ccd5; background: #fff; color: #64748b; min-width: 150px; justify-content: flex-start; }
+
+    /* Tabs: the screens opened in this window */
+    html #app-tabs {
+        align-items: flex-end; gap: 2px; padding: 4px 8px 0; min-height: 31px;
+        background: #e2e6eb; border-bottom: 1px solid #c5ccd5; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+    }
+    .app-tab {
+        display: inline-flex; align-items: center; gap: 6px; max-width: 210px; flex: none;
+        padding: 4px 6px 4px 12px; font-size: 12.5px; color: #475569;
+        background: #edf0f3; border: 1px solid #c5ccd5; border-bottom: none; border-radius: 6px 6px 0 0;
+    }
+    .app-tab:hover { background: #f7f8fa; color: #0f172a; }
+    .app-tab.active { background: #eef0f3; color: #0f172a; font-weight: 600; position: relative; top: 1px; padding-bottom: 5px; box-shadow: inset 0 2px 0 #14b8a6; }
+    .app-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .app-tab .tab-x { width: 18px; height: 18px; border-radius: 4px; line-height: 16px; text-align: center; color: #94a3b8; font-size: 15px; flex: none; }
+    .app-tab .tab-x:hover { background: #cbd5e1; color: #0f172a; }
+    .app-tab.pinned { padding-right: 12px; }
+    .app-tab.loading span::before {
+        content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px;
+        border: 2px solid #cbd5e1; border-top-color: #14b8a6; border-radius: 50%; animation: tab-spin .8s linear infinite;
+    }
+
+    /* The open screens, each in its frame, laid over the screen area
+       (placed by shell.js). Hidden ones stay laid out, so they keep their scroll. */
+    #app-frames { position: fixed; z-index: 15; visibility: hidden; background: #eef0f3; }
+    #app-frames.on { visibility: visible; }
+    #app-frames iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #eef0f3; visibility: hidden; }
+    #app-frames.on iframe.on { visibility: visible; }
+
+    /* Sidebar as an icon rail; the toolbar menu button widens it. */
+    html #sidebar { top: 32px; transform: none !important; transition: width .15s ease; }
+    html body:not(.sidebar-full) #sidebar { width: 56px; }
+    html body:not(.sidebar-full) #sidebar > div:first-child { display: none; }
+    html body:not(.sidebar-full) #sidebar-nav { padding-left: 6px; padding-right: 6px; scrollbar-width: none; }
+    html body:not(.sidebar-full) #sidebar .sidebar-link { font-size: 0; justify-content: center; padding-left: 0; padding-right: 0; }
+    html body:not(.sidebar-full) #sidebar .sidebar-link svg { margin-right: 0; }
+    html body:not(.sidebar-full) #sidebar .sidebar-chevron,
+    html body:not(.sidebar-full) #sidebar .sidebar-submenu { display: none; }
+    html body:not(.sidebar-full) #sidebar > div:last-child { padding: 10px 0; display: flex; justify-content: center; }
+    html body:not(.sidebar-full) #sidebar > div:last-child .ml-3 { display: none; }
+    html #sidebar .sidebar-link.rail-current { background: rgba(20,184,166,.25); box-shadow: inset 3px 0 0 #14b8a6; }
+
+    /* Flatter, denser panels, as in an installed program. */
+    html main :is(.rounded-xl, .rounded-2xl) { border-radius: 6px; }
+    html main :is(.shadow, .shadow-sm, .shadow-md) { box-shadow: 0 0 0 1px #d6dbe1; }
+    html main [style*="border-radius: 12px"],
+    html main [style*="border-radius: 14px"],
+    html main [style*="border-radius: 16px"] { border-radius: 6px !important; }
+    html main [style*="box-shadow: 0 1px 3px"],
+    html main [style*="box-shadow: 0 1px 2px"] { box-shadow: 0 0 0 1px #d6dbe1 !important; }
+
+    /* The dashboard greeting: a slim strip, not a banner. */
+    html #welcome-card { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 10px 16px; background: #fff; color: #0f172a; box-shadow: 0 0 0 1px #d6dbe1; }
+    html #welcome-card h2 { font-size: 1.05rem; }
+    html #welcome-card p { margin-top: 0; color: #475569; }
+    html #welcome-card p span { color: #0f172a; }
+
+    /* Status bar */
+    html #status-bar { position: static; background: #e2e6eb; border-top: 1px solid #c5ccd5; backdrop-filter: none; padding-top: 3px; padding-bottom: 3px; }
+}
+
+@keyframes tab-spin { to { transform: rotate(360deg); } }
+
+/* A screen inside a tab: only the screen. The window around it has the
+   title bar, menus, tabs, toolbar, status bar and busy bar. */
+html.framed :is(#app-titlebar, #sidebar, #app-toolbar, #app-tabs, #status-bar, #sidebar-overlay, #busy-bar) { display: none !important; }
+html.framed body { height: 100vh; overflow: hidden; background: #eef0f3; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+html.framed #app-frame { height: 100vh; min-height: 0 !important; }
+html.framed #app-frame #main-content { margin-left: 0 !important; height: 100%; min-height: 0 !important; }
+html.framed #app-frame #main-content > main { overflow: auto; padding: 12px 16px !important; background: #eef0f3; }
+html.framed .toast-stack { bottom: 1rem; }
+html.framed main :is(.rounded-xl, .rounded-2xl) { border-radius: 6px; }
+html.framed main :is(.shadow, .shadow-sm, .shadow-md) { box-shadow: 0 0 0 1px #d6dbe1; }
+html.framed main [style*="border-radius: 12px"],
+html.framed main [style*="border-radius: 14px"],
+html.framed main [style*="border-radius: 16px"] { border-radius: 6px !important; }
+html.framed main [style*="box-shadow: 0 1px 3px"],
+html.framed main [style*="box-shadow: 0 1px 2px"] { box-shadow: 0 0 0 1px #d6dbe1 !important; }
+html.framed #welcome-card { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 10px 16px; background: #fff; color: #0f172a; box-shadow: 0 0 0 1px #d6dbe1; }
+html.framed #welcome-card h2 { font-size: 1.05rem; }
+html.framed #welcome-card p { margin-top: 0; color: #475569; }
+html.framed #welcome-card p span { color: #0f172a; }
+
+@media print {
+    #app-titlebar, #app-tabs, #app-toolbar, #sidebar, #app-frames { display: none !important; }
+    html.framed body, html.framed #app-frame, html.framed #app-frame #main-content { height: auto; overflow: visible; }
+    html.framed #app-frame #main-content > main { overflow: visible; }
+    html body { height: auto; overflow: visible; background: #fff; }
+    html #app-frame, html #main-content { height: auto; margin-left: 0 !important; }
+    html #main-content > main { overflow: visible; }
+}

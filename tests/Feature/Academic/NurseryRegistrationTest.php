@@ -216,4 +216,67 @@ class NurseryRegistrationTest extends TestCase
 
         $this->assertSame(0, Student::count());
     }
+
+    /** Two families giving the same neighbour as emergency contact are not one family (paxhitestbed round 4, U6). */
+    public function test_a_shared_emergency_contact_does_not_make_one_family(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $pastor = ['emergency_contact_name' => 'Pastor Ndi', 'emergency_contact_phone' => '699123456'];
+
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), $pastor))->assertSessionHasNoErrors();
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), $pastor, ['first_name' => 'Che', 'last_name' => 'Fru',
+            'mother_name' => 'Mama Fru', 'mother_phone' => '677999888']))->assertSessionHasNoErrors()->assertSessionMissing('guardian_question');
+
+        $this->assertSame(2, Student::count());
+        $this->assertSame(2, \App\Models\Guardian::count(), 'two families');
+    }
+
+    /** A parent's phone already on file is a question, not a silent merge (U6). */
+    public function test_a_shared_parent_phone_is_asked_about_before_anything_is_saved(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $this->post(route('admin.students.store'), $this->payload($section))->assertSessionHasNoErrors();
+        $family = \App\Models\Guardian::firstOrFail();
+        $sibling = array_merge($this->payload($section), ['first_name' => 'Ayuk', 'date_of_birth' => '2021-02-02']);
+
+        $this->post(route('admin.students.store'), $sibling)
+            ->assertRedirect()
+            ->assertSessionHas('guardian_question', fn ($q) => $q['id'] === $family->id && str_contains(implode(' ', $q['children']), 'Bih'));
+        $this->assertSame(1, Student::count(), 'nothing saved until answered');
+        $this->get(route('admin.students.create'))->assertOk()->assertSee('Is this pupil of the same family?', false);
+
+        $this->post(route('admin.students.store'), $sibling + ['same_family' => (string) $family->id])->assertSessionHasNoErrors();
+        $this->assertSame(2, Student::count());
+        $this->assertSame(1, \App\Models\Guardian::count(), 'the same family, as answered');
+
+        $this->post(route('admin.students.store'), array_merge($sibling, ['first_name' => 'Other', 'same_family' => 'no']))->assertSessionHasNoErrors();
+        $this->assertSame(2, \App\Models\Guardian::count(), 'a different family, as answered');
+    }
+
+    /** After the family question the form opens where Register is (R6). */
+    public function test_after_the_family_question_the_form_opens_on_the_last_step(): void
+    {
+        $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $this->nurseryForm()->id, 'section' => 'A', 'name' => 'Nursery 1A', 'max_students' => 25, 'is_active' => true]);
+        $this->post(route('admin.students.store'), $this->payload($section))->assertSessionHasNoErrors();
+        $this->post(route('admin.students.store'), array_merge($this->payload($section), ['first_name' => 'Ayuk', 'date_of_birth' => '2021-02-02']))->assertSessionHas('guardian_question');
+
+        $this->get(route('admin.students.create'))->assertOk()->assertSee('goToTab(totalTabs);', false);
+    }
+
+    /** Families joined only by an emergency number before today can be found (R6). */
+    public function test_families_joined_only_by_an_emergency_number_are_listed(): void
+    {
+        $joined = \App\Models\Guardian::create(['branch_id' => $this->branch->id, 'emergency_contact_name' => 'Pastor Ndi', 'emergency_contact_phone' => '699123456']);
+        $real = \App\Models\Guardian::create(['branch_id' => $this->branch->id, 'mother_name' => 'Mami', 'mother_phone' => '677000111', 'emergency_contact_name' => 'Mami', 'emergency_contact_phone' => '677000111']);
+        foreach ([[$joined, 'Ade', 'A1'], [$joined, 'Bisi', 'A2'], [$real, 'Cho', 'B1'], [$real, 'Dan', 'B2']] as [$g, $first, $id]) {
+            $student = \App\Models\Student::create(['branch_id' => $this->branch->id, 'student_id' => 'TS'.$id, 'first_name' => $first, 'last_name' => 'Kid', 'date_of_birth' => '2020-01-01', 'gender' => 'female', 'status' => 'active', 'admission_date' => '2025-09-01']);
+            $g->students()->attach($student->id, ['relationship' => 'Parent', 'is_primary' => true, 'can_access_portal' => true]);
+        }
+
+        $html = $this->get(route('admin.parent-portal.duplicates'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-emergency-only', $html);
+        $this->assertStringContainsString('Pastor Ndi', $html);
+        $this->assertStringContainsString('Ade Kid', $html);
+        $this->assertStringNotContainsString('Cho Kid', $html, 'a family with a parent phone is not listed');
+    }
 }

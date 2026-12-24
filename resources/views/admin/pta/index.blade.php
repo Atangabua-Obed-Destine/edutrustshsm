@@ -73,7 +73,7 @@
                             <tr class="hover:bg-gray-50">
                                 <td class="px-5 py-3 text-gray-700">{{ $levy->academicSession->name ?? '—' }}</td>
                                 <td class="px-5 py-3 text-gray-600">{{ $levy->form->name ?? __('All forms') }}</td>
-                                <td class="px-5 py-3 text-right font-semibold text-gray-800">{{ number_format($levy->amount, 0) }} {{ $currency }}</td>
+                                <td class="px-5 py-3 text-right font-semibold text-gray-800">{{ format_amount($levy->amount) }} {{ $currency }}</td>
                                 <td class="px-5 py-3 text-center text-gray-600">{{ $levy->payments_count }}</td>
                                 <td class="px-5 py-3 text-right">
                                     <form method="POST" action="{{ route('admin.pta.levies.destroy', $levy) }}" data-ask="{{ __('Delete this levy?') }}">
@@ -183,9 +183,9 @@
                                 <h4 class="font-semibold text-gray-800">{{ $m->title }}</h4>
                                 <span class="px-2 py-0.5 rounded-full {{ $statusBadge[0] }} {{ $statusBadge[1] }} text-xs capitalize">{{ $m->status }}</span>
                             </div>
-                            <p class="text-sm text-gray-500 mt-1">📅 {{ $m->meeting_date->format('D, d M Y · H:i') }} @if($m->venue) · 📍 {{ $m->venue }} @endif</p>
+                            <p class="text-sm text-gray-500 mt-1">{{ $m->meeting_date->format('D, d M Y · H:i') }} @if($m->venue) · {{ $m->venue }} @endif</p>
                             @if($m->agenda)<p class="text-sm text-gray-600 mt-2">{{ \Illuminate\Support\Str::limit($m->agenda, 140) }}</p>@endif
-                            @if($m->minutes_path)<a href="{{ private_file_url('pta-minutes', $m, 'minutes_path') }}" target="_blank" class="text-xs text-teal-600 hover:text-teal-700 mt-2 inline-block">📄 {{ __('View Minutes') }}</a>@endif
+                            @if($m->minutes_path)<a href="{{ private_file_url('pta-minutes', $m, 'minutes_path') }}" target="_blank" class="text-xs text-teal-600 hover:text-teal-700 mt-2 inline-block">{{ __('View Minutes') }}</a>@endif
                         </div>
                         <div class="flex flex-col gap-2 shrink-0 items-end">
                             <form method="POST" action="{{ route('admin.pta.meetings.minutes', $m) }}" enctype="multipart/form-data" class="flex flex-col gap-1">

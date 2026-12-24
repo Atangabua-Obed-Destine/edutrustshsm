@@ -22,31 +22,9 @@
     <div class="watermark">{{ $reversed ? __('REVERSED') : ($copy === 'duplicate' ? __('DUPLICATE') : __('ORIGINAL')) }}</div>
     <div class="top-bar"></div>
 
-    {{-- School Header --}}
-    <div class="receipt-header">
-        <div class="country">Republic of Cameroon &mdash; R&eacute;publique du Cameroun</div>
-        <div class="logo-area">
-            @if($school && $school->logo)
-                <img src="{{ asset('storage/' . $school->logo) }}" alt="Logo">
-            @endif
-            <div class="school-info">
-                <div class="school-name">{{ $school->school_name ?? '' }}</div>
-                <div class="school-details">
-                    @if($school)
-                        @if($school->po_box){{ __('P.O. Box') }} {{ $school->po_box }} &bull; @endif
-                        {{ $school->city ?? '' }}{{ $school->region ? ', ' . $school->region : '' }}
-                        @if($school->phone)<br>{{ __('Tel') }}: {{ $school->phone }}@endif
-                        @if($school->email) &bull; {{ $school->email }}@endif
-                    @endif
-                </div>
-                @if($school && $school->motto)
-                    <div class="motto">&ldquo;{{ $school->motto }}&rdquo;</div>
-                @endif
-            </div>
-            @if($school && $school->logo)
-                <img src="{{ asset('storage/' . $school->logo) }}" alt="Logo" style="opacity: 0;">
-            @endif
-        </div>
+    {{-- School header: the one letterhead every document uses. --}}
+    <div class="receipt-letterhead">
+        @include('admin.documents._letterhead', ['forPdf' => false, 'compact' => true])
     </div>
 
     {{-- Receipt Title --}}
@@ -131,21 +109,21 @@
                 <tr>
                     <td style="text-align: center;">{{ $idx + 1 }}</td>
                     <td>{{ $alloc->studentFee->feeCategory->name ?? '—' }}@if($alloc->studentFee?->enrollment && (int) $alloc->studentFee->enrollment->academic_session_id !== (int) $payment->enrollment?->academic_session_id) ({{ __('Arrears :year', ['year' => $alloc->studentFee->enrollment->academicSession?->name]) }})@endif</td>
-                    <td class="right">{{ number_format($alloc->amount) }}</td>
+                    <td class="right">{{ format_amount($alloc->amount) }}</td>
                 </tr>
                 @endforeach
                 @if(($heldAsCredit ?? 0) > 0)
                 <tr>
                     <td style="text-align: center;">{{ $payment->allocations->count() + 1 }}</td>
                     <td>{{ __('Held as credit (advance on future fees)') }}</td>
-                    <td class="right">{{ number_format($heldAsCredit) }}</td>
+                    <td class="right">{{ format_amount($heldAsCredit) }}</td>
                 </tr>
                 @endif
             </tbody>
             <tfoot>
                 <tr style="background: #f1f5f9;">
                     <td colspan="2" style="text-align: right; text-transform: uppercase; font-size: 9.5px;">{{ __('Total Received') }}</td>
-                    <td class="right" style="font-size: 12px; color: #15803d;">{{ number_format($payment->amount) }}</td>
+                    <td class="right" style="font-size: 12px; color: #15803d;">{{ format_amount($payment->amount) }}</td>
                 </tr>
             </tfoot>
         </table>
@@ -175,7 +153,7 @@
                 @endphp
                 <tr>
                     <td>{{ $pa->studentFee->feeCategory->name ?? '—' }}</td>
-                    <td class="right">{{ number_format($pp->total_amount) }}</td>
+                    <td class="right">{{ format_amount($pp->total_amount) }}</td>
                     <td style="text-align: center; font-weight: 600;">{{ $ppPaid }}/{{ $pp->number_of_installments }}</td>
                     <td style="text-align: center;">
                         <span style="display: inline-block; padding: 1px 8px; border-radius: 9999px; font-size: 8px; font-weight: 700; background: {{ $pp->status === 'completed' ? '#dcfce7' : '#eff6ff' }}; color: {{ $pp->status === 'completed' ? '#15803d' : '#2563eb' }}; border: 1px solid {{ $pp->status === 'completed' ? '#bbf7d0' : '#bfdbfe' }};">{{ $pp->progress }}%{{ $pp->status === 'completed' ? ' ✔' : '' }}</span>
@@ -193,22 +171,22 @@
         <div class="summary-grid">
             <div class="summary-box" style="border-color: #bfdbfe;">
                 <div class="box-label" style="color: #2563eb;">{{ __('Total Fees') }}</div>
-                <div class="box-value" style="color: #1e40af;">{{ number_format($totalFees) }}</div>
+                <div class="box-value" style="color: #1e40af;">{{ format_amount($totalFees) }}</div>
                 <div style="font-size: 7px; color: #94a3b8;">{{ $currency }}</div>
             </div>
             <div class="summary-box" style="border-color: #bbf7d0; background: #f0fdf4;">
                 <div class="box-label" style="color: #16a34a;">{{ __('Paid on fees') }}</div>
-                <div class="box-value" style="color: #15803d;">{{ number_format($totalPaidToDate) }}</div>
+                <div class="box-value" style="color: #15803d;">{{ format_amount($totalPaidToDate) }}</div>
                 <div style="font-size: 7px; color: #94a3b8;">{{ $currency }}</div>
             </div>
             <div class="summary-box" style="border-color: {{ $overallBalance > 0 ? '#fecaca' : '#bbf7d0' }}; background: {{ $overallBalance > 0 ? '#fef2f2' : '#f0fdf4' }};">
                 <div class="box-label" style="color: {{ $overallBalance > 0 ? '#dc2626' : '#16a34a' }};">{{ $overallBalance > 0 ? __('Balance Due') : __('Fully paid') }}</div>
-                <div class="box-value" style="color: {{ $overallBalance > 0 ? '#dc2626' : '#15803d' }};">{{ number_format(max(0, $overallBalance)) }}</div>
+                <div class="box-value" style="color: {{ $overallBalance > 0 ? '#dc2626' : '#15803d' }};">{{ format_amount(max(0, $overallBalance)) }}</div>
                 <div style="font-size: 7px; color: #94a3b8;">{{ $currency }}</div>
             </div>
         </div>
         @if(($arrearsOwed ?? 0) > 0)
-        <div style="margin-top: 4px; font-size: 9px; color: #dc2626; font-weight: 600;">{{ __('Arrears from earlier years still owed') }}: {{ number_format($arrearsOwed) }} {{ $currency }}</div>
+        <div style="margin-top: 4px; font-size: 9px; color: #dc2626; font-weight: 600;">{{ __('Arrears from earlier years still owed') }}: {{ format_amount($arrearsOwed) }} {{ $currency }}</div>
         @endif
     </div>
 
@@ -241,7 +219,7 @@
     {{-- Amount in Words --}}
     <div class="amount-words">
         <span class="label">{{ __('Amount in figures') }}:</span>
-        <span class="words">{{ number_format($payment->amount) }} {{ $currency }}</span>
+        <span class="words">{{ format_amount($payment->amount) }} {{ $currency }}</span>
     </div>
 
     {{-- Signatures --}}

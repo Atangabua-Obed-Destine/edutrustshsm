@@ -127,8 +127,18 @@ class StudentCreditRefundTest extends TestCase
         ]);
     }
 
+    /** @var array{0: ChartOfAccount, 1: ChartOfAccount}|null fee rule, applied to each fee category fee() creates */
+    private ?array $feeRule = null;
+
     private function map(string $type, ChartOfAccount $debit, ChartOfAccount $credit): void
     {
+        // Fee rules are per category (no catch-all since 2026-11-23).
+        if ($type === 'fee_payment') {
+            $this->feeRule = [$debit, $credit];
+
+            return;
+        }
+
         DefaultAccountMapping::create([
             'branch_id' => $this->branch->id, 'mapping_type' => $type, 'category_id' => null,
             'debit_account_id' => $debit->id, 'credit_account_id' => $credit->id, 'status' => 'active',
@@ -142,6 +152,12 @@ class StudentCreditRefundTest extends TestCase
             'branch_id' => $this->branch->id,
             'name' => 'Fee '.$this->seq, 'code' => 'F'.$this->seq, 'is_active' => true,
         ]);
+        if ($this->feeRule) {
+            DefaultAccountMapping::create([
+                'branch_id' => $this->branch->id, 'mapping_type' => 'fee_payment', 'category_id' => $category->id,
+                'debit_account_id' => $this->feeRule[0]->id, 'credit_account_id' => $this->feeRule[1]->id, 'status' => 'active',
+            ]);
+        }
 
         return StudentFee::create([
             'branch_id' => $this->branch->id,
@@ -395,7 +411,7 @@ class StudentCreditRefundTest extends TestCase
         $this->post(route('admin.student-credits.refunds.approve', $refund))->assertSessionHas('success');
 
         $this->post(route('admin.student-credits.refunds.process', $refund), [
-            'method' => 'bank_transfer', 'reference' => 'TRF-001',
+            'method' => 'bank_transfer', 'reference' => 'TRF-001', 'reviewed' => 1,
         ])->assertSessionHas('success')->assertSessionMissing('error');
 
         $this->assertSame('processed', $refund->fresh()->status);
@@ -407,7 +423,7 @@ class StudentCreditRefundTest extends TestCase
         DefaultAccountMapping::where('mapping_type', 'credit_refund')->delete();
         $refund = $this->approved($this->credit(), 5000);
 
-        $this->post(route('admin.student-credits.refunds.process', $refund), ['method' => 'cash'])
+        $this->post(route('admin.student-credits.refunds.process', $refund), ['method' => 'cash', 'reviewed' => 1])
             ->assertSessionHas('success')
             ->assertSessionHas('error');
     }

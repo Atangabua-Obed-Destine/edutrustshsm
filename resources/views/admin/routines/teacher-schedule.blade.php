@@ -87,7 +87,7 @@
                                 @endif
                                 <td class="px-4 py-3 border-r border-gray-200 text-sm text-gray-700 whitespace-nowrap">
                                     @if($entry->start_time && $entry->end_time)
-                                        {{ \Carbon\Carbon::parse($entry->start_time)->format('g:i A') }} – {{ \Carbon\Carbon::parse($entry->end_time)->format('g:i A') }}
+                                        {{ \Carbon\Carbon::parse($entry->start_time)->format('H:i') }} – {{ \Carbon\Carbon::parse($entry->end_time)->format('H:i') }}
                                     @else
                                         <span class="text-gray-400">—</span>
                                     @endif

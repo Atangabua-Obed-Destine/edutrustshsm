@@ -36,7 +36,7 @@
             <div style="font-size:0.7rem; color:#0d9488; text-transform:uppercase; letter-spacing:0.04em;">{{ __('Paying for') }}</div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:3px;">
                 <span style="font-size:0.9rem; font-weight:700; color:#0f172a;">{{ $selectedFee->feeCategory->name ?? __('Fee') }}</span>
-                <span style="font-size:0.85rem; font-weight:700; color:#dc2626;">{{ number_format($selectedFee->balance, 0) }} {{ $currency }} {{ __('due') }}</span>
+                <span style="font-size:0.85rem; font-weight:700; color:#dc2626;">{{ format_amount($selectedFee->balance) }} {{ $currency }} {{ __('due') }}</span>
             </div>
         </div>
         @endif
@@ -63,7 +63,7 @@
             @foreach($fees as $fee)
                 <div style="display:flex; justify-content:space-between; font-size:0.8rem; padding:3px 0;">
                     <span style="color:#475569;">{{ $fee->feeCategory->name ?? '—' }}@if($fee->enrollment && $fee->enrollment->status !== 'active')<span style="display:block; font-size:0.72rem; color:#dc2626; font-weight:600;">{{ __('Arrears :year', ['year' => $fee->enrollment->academicSession?->name]) }}</span>@endif</span>
-                    <span style="color:#dc2626; font-weight:600;">{{ number_format($fee->balance, 0) }} {{ $currency }}</span>
+                    <span style="color:#dc2626; font-weight:600;">{{ format_amount($fee->balance) }} {{ $currency }}</span>
                 </div>
             @endforeach
         </div>

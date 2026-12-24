@@ -352,4 +352,107 @@ class MarksWorkflowTest extends TestCase
 
         $this->assertSame('submitted', $submission->fresh()->status);
     }
+
+    private function saveSheet(array $marks, array $extra = [])
+    {
+        return $this->post(route('admin.marks.save'), array_merge(['class_section_id' => $this->section->id, 'subject_id' => $this->subject->id,
+            'sequence_id' => $this->sequence->id, 'marks' => $marks], $extra));
+    }
+
+    private function secondPupil(): StudentEnrollment
+    {
+        $student = Student::create(['branch_id' => $this->branch->id, 'student_id' => 'MAIN0002', 'first_name' => 'Ben', 'last_name' => 'Two',
+            'date_of_birth' => '2012-01-01', 'gender' => 'male', 'status' => 'active', 'admission_date' => '2025-09-01']);
+        $enrollment = StudentEnrollment::create(['branch_id' => $this->branch->id, 'student_id' => $student->id, 'academic_session_id' => $this->enrollment->academic_session_id,
+            'term_id' => $this->term->id, 'class_section_id' => $this->section->id, 'residence_type' => 'day', 'enrollment_date' => '2025-09-01', 'status' => 'active']);
+        StudentSubject::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'subject_id' => $this->subject->id, 'coefficient' => 1]);
+
+        return $enrollment;
+    }
+
+    /**
+     * Two teachers on one sheet: the colleague's mark, saved after this sheet
+     * was opened, is not overwritten; the rest of the sheet is saved; the
+     * teacher's typed value stays on screen beside the colleague's, and a
+     * second Save still asks (paxhitestbed round 4, U7 and R4).
+     */
+    public function test_a_mark_a_colleague_saved_after_the_sheet_was_opened_is_not_overwritten(): void
+    {
+        $ben = $this->secondPupil();
+        $this->travelTo(now()->setTime(9, 0));
+        $openedAt = now()->timestamp;
+
+        $this->travel(10)->minutes();
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 14]]);
+
+        $this->travel(5)->minutes();
+        $sheetA = [['enrollment_id' => $this->enrollment->id, 'score' => 9], ['enrollment_id' => $ben->id, 'score' => 11]];
+        $this->saveSheet($sheetA, ['opened_at' => $openedAt])
+            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'The other marks are saved'))
+            ->assertSessionHas('mark_conflicts', fn ($c) => $c[$this->enrollment->id]['yours'] === '9' && $c[$this->enrollment->id]['saved'] === '14');
+        $this->assertEquals(14, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'), 'B\'s mark stands');
+        $this->assertEquals(11, Mark::where('student_enrollment_id', $ben->id)->value('score'), 'the rest of the sheet is saved');
+
+        $html = $this->get(route('admin.marks.index', ['academic_session_id' => $this->enrollment->academic_session_id, 'form_id' => $this->section->form_id,
+            'class_section_id' => $this->section->id, 'subject_id' => $this->subject->id, 'term_id' => $this->term->id, 'sequence_id' => $this->sequence->id]))->getContent();
+        $this->assertStringContainsString('data-conflict="'.$this->enrollment->id.'"', $html);
+        $this->assertStringContainsString('name="opened_at" value="'.$openedAt.'"', $html);
+
+        $this->saveSheet($sheetA, ['opened_at' => $openedAt])->assertSessionHas('mark_conflicts');
+        $this->assertEquals(14, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'), 'a second Save still asks');
+
+        $this->saveSheet($sheetA, ['opened_at' => $openedAt, 'resolve' => [$this->enrollment->id => 'saved']])->assertSessionHas('success');
+        $this->assertEquals(14, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'));
+        $this->saveSheet($sheetA, ['opened_at' => $openedAt, 'resolve' => [$this->enrollment->id => 'mine']])->assertSessionHas('success');
+        $this->assertEquals(9, Mark::where('student_enrollment_id', $this->enrollment->id)->value('score'));
+    }
+
+    /** Pressing Save on an unchanged sheet changes nothing: "changed by" names only who changed a mark (R8). */
+    public function test_saving_an_unchanged_mark_does_not_restamp_it(): void
+    {
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 12]]);
+        $mark = Mark::firstOrFail();
+        $stamp = $mark->updated_at;
+
+        $other = User::create(['first_name' => 'Tom', 'last_name' => 'Other', 'email' => 'tom@example.test', 'password' => 'password', 'role' => 'super_admin', 'is_active' => true]);
+        $other->branches()->attach($this->branch->id, ['is_default' => true]);
+        $this->travel(30)->minutes();
+        $this->actingAs($other);
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 12]], ['opened_at' => now()->timestamp])->assertSessionHas('success');
+
+        $this->assertSame($this->admin->id, $mark->fresh()->entered_by, 'still the one who entered it');
+        $this->assertTrue($stamp->equalTo($mark->fresh()->updated_at), 'not restamped');
+    }
+
+    /** A blank box never erases a saved mark unless that is asked for (U7). */
+    public function test_a_blank_box_does_not_erase_a_saved_mark_unless_asked(): void
+    {
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 12]]);
+
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => null]], ['opened_at' => now()->addMinute()->timestamp])
+            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'Ann Test'));
+        $this->assertEquals(12, Mark::firstOrFail()->score, 'kept');
+
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => null]], ['opened_at' => now()->addMinute()->timestamp, 'clear_blanks' => 1]);
+        $this->assertNull(Mark::firstOrFail()->score, 'erased when asked');
+    }
+
+    /** A quarter mark is kept as typed, shown as typed, and the sheet saves again (paxhitestbed round 4, R3/A11). */
+    public function test_a_quarter_mark_is_kept_and_the_sheet_saves_again(): void
+    {
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 9.75]])->assertSessionHas('success');
+        $this->assertEquals(9.75, (float) Mark::firstOrFail()->score, 'not rounded to 9.8');
+        $this->assertEquals(9.75, (float) MarksSubmission::firstOrFail()->class_average, 'the average uses the same figure');
+
+        $html = $this->get(route('admin.marks.index', ['academic_session_id' => $this->enrollment->academic_session_id, 'form_id' => $this->section->form_id,
+            'class_section_id' => $this->section->id, 'subject_id' => $this->subject->id, 'term_id' => $this->term->id, 'sequence_id' => $this->sequence->id]))->assertOk()->getContent();
+        $this->assertStringContainsString('value="9.75"', $html);
+        $this->assertStringNotContainsString('step="0.25"', $html, 'no step the browser could hold a saved mark against');
+
+        // Saving the sheet again, unchanged, goes through.
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 9.75]], ['opened_at' => now()->addMinute()->timestamp])->assertSessionHas('success');
+
+        // More than two decimals is refused in words.
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 9.755]])->assertSessionHasErrors('marks.0.score');
+    }
 }

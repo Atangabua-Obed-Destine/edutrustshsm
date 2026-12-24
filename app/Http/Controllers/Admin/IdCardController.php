@@ -69,11 +69,7 @@ class IdCardController extends Controller implements HasMiddleware
             }
 
             if ($search) {
-                $query->whereHas('student', function ($q) use ($search) {
-                    $q->where('first_name', 'like', "%{$search}%")
-                      ->orWhere('last_name', 'like', "%{$search}%")
-                      ->orWhere('student_id', 'like', "%{$search}%");
-                });
+                $query->whereHas('student', fn ($q) => \App\Support\Search::apply($q, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']));
             }
 
             $enrollments = $query->get()->sortBy(fn ($e) => $e->student->last_name);

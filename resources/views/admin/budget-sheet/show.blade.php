@@ -55,8 +55,8 @@
     @if($unallocatedTotal > 0)
         <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900 flex flex-col sm:flex-row sm:items-center gap-3">
             <p class="flex-1">
-                <span class="font-semibold">{{ __(':amount moved in this period but sits on no line.', ['amount' => number_format($unallocatedTotal)]) }}</span>
-                {{ collect($unallocated)->map(fn ($v, $k) => __($k).': '.number_format($v))->join(' · ') }}
+                <span class="font-semibold">{{ __(':amount moved in this period but sits on no line.', ['amount' => format_amount($unallocatedTotal)]) }}</span>
+                {{ collect($unallocated)->map(fn ($v, $k) => __($k).': '.format_amount($v))->join(' · ') }}
                 — {{ __('it is counted nowhere above until the category behind it points at a budget line.') }}
             </p>
             @can('budget-line.edit')
@@ -70,8 +70,8 @@
         @foreach([['income', __('Income'), 'emerald'], ['expenditure', __('Expenditure'), 'red'], ['closing', __('Closing balance'), 'gray'], ['capital', __('Capital'), 'gray']] as [$key, $label, $tone])
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
                 <p class="text-xs text-gray-500 uppercase tracking-wide">{{ $label }}</p>
-                <p class="text-xl font-bold text-gray-800 mt-1 tabular-nums">{{ number_format($totals['actual'][$key]) }}</p>
-                <p class="text-xs text-gray-400 tabular-nums">{{ __('budget :amount', ['amount' => number_format($totals['budget'][$key])]) }}</p>
+                <p class="text-xl font-bold text-gray-800 mt-1 tabular-nums">{{ format_amount($totals['actual'][$key]) }}</p>
+                <p class="text-xs text-gray-400 tabular-nums">{{ __('budget :amount', ['amount' => format_amount($totals['budget'][$key])]) }}</p>
             </div>
         @endforeach
     </div>
@@ -119,9 +119,9 @@
                     @foreach($ledger as $section => $row)
                         <tr>
                             <td class="py-1.5">{{ $sectionLabels[$section] }}</td>
-                            <td class="py-1.5 text-right tabular-nums">{{ number_format($row['sheet']) }}</td>
-                            <td class="py-1.5 text-right tabular-nums">{{ number_format($row['ledger']) }}</td>
-                            <td class="py-1.5 text-right tabular-nums {{ abs($row['difference']) < 1 ? 'text-emerald-700' : 'text-amber-700' }}">{{ abs($row['difference']) < 1 ? __('agrees') : number_format($row['difference']) }}</td>
+                            <td class="py-1.5 text-right tabular-nums">{{ format_amount($row['sheet']) }}</td>
+                            <td class="py-1.5 text-right tabular-nums">{{ format_amount($row['ledger']) }}</td>
+                            <td class="py-1.5 text-right tabular-nums {{ abs($row['difference']) < 1 ? 'text-emerald-700' : 'text-amber-700' }}">{{ abs($row['difference']) < 1 ? __('agrees') : format_amount($row['difference']) }}</td>
                         </tr>
                     @endforeach
                 </tbody>

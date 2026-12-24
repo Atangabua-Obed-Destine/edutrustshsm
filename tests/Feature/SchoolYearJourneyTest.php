@@ -166,11 +166,11 @@ class SchoolYearJourneyTest extends TestCase
         $this->assertEquals(100000, (float) $payment->amount);
         $this->assertNotEmpty($payment->receipt_number, 'step 4: a receipt number is issued');
         $this->assertEquals(50000, (float) $tuitionFee->fresh()->balance, 'step 4: the balance moves');
-        $this->get(route('admin.collect-fees.receipt', $payment))->assertSuccessful()->assertSee($payment->receipt_number)->assertSee('100,000');
+        $this->get(route('admin.collect-fees.receipt', $payment))->assertSuccessful()->assertSee($payment->receipt_number)->assertSee(format_amount(100000));
 
         // The money shows in the cash book and lands on the tuition line of the sheet.
-        $this->get(route('admin.daybook.index', ['month' => '2025-09']))->assertSuccessful()->assertSee('100,000')->assertSee('611');
-        $this->get(route('admin.budget-sheet.show', $sheet))->assertSuccessful()->assertSee('100,000');
+        $this->get(route('admin.daybook.index', ['month' => '2025-09']))->assertSuccessful()->assertSee(format_amount(100000))->assertSee('611');
+        $this->get(route('admin.budget-sheet.show', $sheet))->assertSuccessful()->assertSee(format_amount(100000));
         $this->assertSame(0, (int) array_sum(app(\App\Services\BudgetActualsService::class)->forPeriod('2025-09-01', '2026-07-31')['unallocated']), 'step 4: nothing unallocated');
 
         // ------------------------------------------------ 5. marks, two sequences, two subjects
@@ -244,7 +244,7 @@ class SchoolYearJourneyTest extends TestCase
         // ------------------------------------------------ 9. the year's money, at a glance
         $this->actingAs($this->admin);
         $r = $this->get(route('admin.daybook.summary', ['budget' => $sheet->id, 'month' => '2025-09']))->assertSuccessful();
-        $r->assertSee('100,000');
+        $r->assertSee(format_amount(100000));
         $this->get(route('admin.dashboard'))->assertSuccessful();
     }
 }

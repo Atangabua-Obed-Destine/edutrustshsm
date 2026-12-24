@@ -10,8 +10,7 @@
 @endphp
 <div class="record bg-white rounded-xl shadow-sm border border-gray-200 p-5 sm:p-8 text-gray-800">
     <div class="text-center mb-5">
-        <div class="text-base font-bold uppercase">{{ $school?->school_name }}</div>
-        <div class="text-xs text-gray-500">{{ $school?->city }}{{ $school?->phone ? ' — '.__('Tel').': '.$school->phone : '' }}</div>
+        @include('admin.documents._letterhead', ['forPdf' => false, 'compact' => true])
         <div class="text-sm font-semibold mt-3 uppercase">{{ __('Record of results') }} — {{ $year->name }}</div>
     </div>
 

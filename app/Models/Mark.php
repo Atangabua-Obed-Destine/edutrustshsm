@@ -26,7 +26,7 @@ class Mark extends Model
     protected function casts(): array
     {
         return [
-            'score' => 'decimal:1',
+            'score' => 'decimal:2',
             'is_absent' => 'boolean',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',

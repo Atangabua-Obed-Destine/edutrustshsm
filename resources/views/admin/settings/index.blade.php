@@ -152,6 +152,43 @@
     </form>
 
     {{-- School Level Mode --}}
+    <form action="{{ route('admin.settings.group.update', 'letterhead') }}" method="POST" class="bg-white rounded-xl shadow-sm border border-gray-200">
+        @csrf
+        @method('PUT')
+        <div class="p-6 space-y-4">
+            <div>
+                <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ __('Letterhead') }}</h3>
+                <p class="text-sm text-gray-500">{{ __('Every printed document (receipts, report cards, certificates, statements, payslips) uses one letterhead built from the school details above. Switch on the state block to print the bilingual Republic of Cameroon heading with your ministry above it.') }}</p>
+            </div>
+            <label class="flex items-center gap-2 text-sm text-gray-700">
+                <input type="hidden" name="letterhead_state_block" value="0">
+                <input type="checkbox" name="letterhead_state_block" value="1" @checked(old('letterhead_state_block', $kv['letterhead.state_block'] ?? false)) class="rounded border-gray-300">
+                {{ __('Print the Republic of Cameroon state block') }}
+            </label>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">{{ __('Ministry (English)') }}</label>
+                    <input type="text" name="letterhead_ministry_en" value="{{ old('letterhead_ministry_en', $kv['letterhead.ministry_en'] ?? '') }}" placeholder="MINISTRY OF SECONDARY EDUCATION" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">{{ __('Ministry (French)') }}</label>
+                    <input type="text" name="letterhead_ministry_fr" value="{{ old('letterhead_ministry_fr', $kv['letterhead.ministry_fr'] ?? '') }}" placeholder="MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">{{ __('Regional or divisional delegation (English)') }}</label>
+                    <input type="text" name="letterhead_delegation_en" value="{{ old('letterhead_delegation_en', $kv['letterhead.delegation_en'] ?? '') }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">{{ __('Regional or divisional delegation (French)') }}</label>
+                    <input type="text" name="letterhead_delegation_fr" value="{{ old('letterhead_delegation_fr', $kv['letterhead.delegation_fr'] ?? '') }}" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm">
+                </div>
+            </div>
+            <div class="flex justify-end">
+                <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium">{{ __('Save letterhead') }}</button>
+            </div>
+        </div>
+    </form>
+
     <form id="level-mode" action="{{ route('admin.settings.level-mode') }}" method="POST" class="bg-white rounded-xl shadow-sm border border-gray-200">
         @csrf
         <div class="p-6">

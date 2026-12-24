@@ -37,11 +37,13 @@
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $t->transfer_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-3 text-sm text-gray-900">{{ $t->fromAccount?->title }}</td>
                     <td class="px-4 py-3 text-sm text-gray-900">{{ $t->toAccount?->title }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-medium text-blue-700">{{ number_format($t->amount, 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium text-blue-700">{{ format_amount($t->amount) }} {{ $currency }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $t->note ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $t->createdBy?->full_name ?? '—' }}</td>
                     <td class="px-4 py-3 text-right">
-                        <form method="POST" action="{{ route('admin.payment-account-transfer.destroy', $t) }}" class="inline" data-ask="{{ __('Reverse and delete this transfer?') }}">
+                        <form method="POST" action="{{ route('admin.payment-account-transfer.destroy', $t) }}" class="inline"
+                              data-review="{{ __('I want this transfer reversed and deleted; both accounts go back to what they held before it.') }}"
+                              data-review-label="{{ __('Yes, reverse and delete') }}" data-review-tone="danger">
                             @csrf @method('DELETE')
                             <button type="submit" class="text-red-600 hover:text-red-800 text-sm font-medium">{{ __('Delete') }}</button>
                         </form>

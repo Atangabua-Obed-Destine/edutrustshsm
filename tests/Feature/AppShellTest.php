@@ -145,6 +145,37 @@ class AppShellTest extends TestCase
         $this->assertStringContainsString('data-key="{{ $label }}"', $register);
     }
 
+    public function test_every_screen_opens_in_the_desktop_workspace(): void
+    {
+        // Title bar (menus are built from the sidebar by shell.js), toolbar,
+        // tab strip, and the screen's name for its tab. There is no classic
+        // layout to switch to any more.
+        $this->actingAs($this->admin)
+            ->get(route('admin.terms.index'))
+            ->assertOk()
+            ->assertSee('id="app-titlebar"', false)
+            ->assertSee('id="app-menubar"', false)
+            ->assertSee('data-tb="back"', false)
+            ->assertSee('id="app-tabs"', false)
+            ->assertSee('<meta name="edutrust-page" content="'.e(__('Terms')), false)
+            ->assertDontSee('id="sb-layout"', false)
+            ->assertDontSee('"layout_classic":', false);
+    }
+
+    public function test_tabs_keep_their_screens_and_ask_before_closing_one(): void
+    {
+        // A screen opened inside a tab is marked before it draws, so it shows
+        // without a second title bar; and the window has the words to ask
+        // before a third screen closes the one used longest ago.
+        $this->actingAs($this->admin)
+            ->get(route('admin.terms.index'))
+            ->assertOk()
+            ->assertSee("window.parent.EDUTRUST_DESK) d.classList.add('framed')", false)
+            ->assertSee('"tabs_full":', false)
+            ->assertSee('"tabs_full_ok":', false)
+            ->assertSee('"tab_dropped":', false);
+    }
+
     public function test_a_delete_asks_in_the_apps_own_dialog(): void
     {
         $this->actingAs($this->admin)

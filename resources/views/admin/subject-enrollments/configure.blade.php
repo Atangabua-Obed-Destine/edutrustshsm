@@ -151,7 +151,7 @@
                     </td>
                     <td class="px-4 py-3 text-gray-500">{{ $subject->department?->name ?? '—' }}</td>
                     <td class="px-4 py-3 text-center">
-                        <input type="number" min="1" max="9" step="1"
+                        <input type="number" min="0.5" max="9.9" step="0.1"
                                class="coeff-input w-16 text-center text-sm border border-gray-200 rounded-lg py-1 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
                                data-sid="{{ $subject->id }}"
                                value=""
@@ -284,7 +284,7 @@ function syncCurrentStream() {
         const typeSelect = row.querySelector('.type-select');
         const masterSelect = row.querySelector('.master-select');
         const num = parseFloat(coeffInput.value);
-        if (!isNaN(num) && num >= 1 && num <= 9) {
+        if (coefficientIsValid(num)) {
             enrollmentMap[sk][sid].coefficient = num;
         }
         enrollmentMap[sk][sid].type = typeSelect.value;
@@ -412,11 +412,23 @@ function updateCheckAll() {
 }
 
 // ── Coefficient Update ──
+// The server's range. A box outside it used to be ignored without a word: the
+// page said "saved" while the old coefficient was kept (paxhitestbed round 4, H3).
+const COEF_MIN = 0.5, COEF_MAX = 9.9;
+// One decimal, as the column keeps it (2.55 would be stored as 2.6); empty is wrong too (R7).
+function coefficientIsValid(num) { return !isNaN(num) && num >= COEF_MIN && num <= COEF_MAX && Math.abs(num * 10 - Math.round(num * 10)) < 1e-9; }
+function markCoefficient(input, ok) {
+    input.setCustomValidity(ok ? '' : @json(__('A coefficient is between 0.5 and 9.9, with at most one decimal.')));
+    input.classList.toggle('border-red-500', !ok);
+    input.classList.toggle('bg-red-50', !ok);
+}
 function updateCoefficient(subjectId, value) {
     const sk = getStreamKey();
     if (!enrollmentMap[sk]?.[String(subjectId)]) return;
     const num = parseFloat(value);
-    if (isNaN(num) || num < 1 || num > 9) return;
+    const input = document.querySelector('.coeff-input[data-sid="' + subjectId + '"]');
+    if (input) markCoefficient(input, coefficientIsValid(num));
+    if (!coefficientIsValid(num)) return;
     enrollmentMap[sk][String(subjectId)].coefficient = num;
     markDirty();
     updateStats();
@@ -558,6 +570,15 @@ function updateDirtyUI() {
 // ── Save ──
 async function saveEnrollments() {
     if (saving || dirtyStreams.size === 0) return;
+    // Nothing is saved while a coefficient is out of range: the box says why.
+    // A ticked subject's box left empty used to be saved as 1, or its old value.
+    const bad = [...document.querySelectorAll('.coeff-input:not([disabled])')].find(i => !coefficientIsValid(parseFloat(i.value)));
+    if (bad) {
+        markCoefficient(bad, false);
+        bad.reportValidity();
+        showToast('error', @json(__('Not saved: every ticked subject needs a coefficient between 0.5 and 9.9, with at most one decimal.')));
+        return;
+    }
     syncCurrentStream();
     saving = true;
 

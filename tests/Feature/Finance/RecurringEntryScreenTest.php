@@ -141,7 +141,7 @@ class RecurringEntryScreenTest extends TestCase
     {
         $template = $this->template();
 
-        $this->post(route('admin.recurring-entries.process', $template))->assertSessionHas('success');
+        $this->post(route('admin.recurring-entries.process', $template), ['reviewed' => 1])->assertSessionHas('success');
 
         $this->assertSame(1, JournalEntry::where('reference_type', 'recurring_entry')->count());
         $this->assertSame(1, $template->fresh()->runs_generated);
@@ -151,7 +151,7 @@ class RecurringEntryScreenTest extends TestCase
     {
         $template = $this->template(['start_date' => today()->addMonth()->toDateString()]);
 
-        $this->post(route('admin.recurring-entries.process', $template))->assertSessionHas('error');
+        $this->post(route('admin.recurring-entries.process', $template), ['reviewed' => 1])->assertSessionHas('error');
 
         $this->assertSame(0, JournalEntry::count());
     }
@@ -162,7 +162,7 @@ class RecurringEntryScreenTest extends TestCase
         $this->template(['title' => 'Insurance']);
         $this->template(['title' => 'Later', 'start_date' => today()->addMonth()->toDateString()]);
 
-        $this->post(route('admin.recurring-entries.process-all'))->assertSessionHas('success');
+        $this->post(route('admin.recurring-entries.process-all'), ['reviewed' => 1])->assertSessionHas('success');
 
         $this->assertSame(2, JournalEntry::where('reference_type', 'recurring_entry')->count());
     }
@@ -172,7 +172,7 @@ class RecurringEntryScreenTest extends TestCase
         $template = $this->template();
 
         $this->post(route('admin.recurring-entries.pause', $template))->assertSessionHas('success');
-        $this->post(route('admin.recurring-entries.process-all'));
+        $this->post(route('admin.recurring-entries.process-all'), ['reviewed' => 1]);
 
         $this->assertFalse($template->fresh()->is_active);
         $this->assertSame(0, JournalEntry::count());
@@ -216,7 +216,7 @@ class RecurringEntryScreenTest extends TestCase
     public function test_duplicate_starts_paused_with_no_history(): void
     {
         $template = $this->template();
-        $this->post(route('admin.recurring-entries.process', $template));
+        $this->post(route('admin.recurring-entries.process', $template), ['reviewed' => 1]);
 
         $this->post(route('admin.recurring-entries.duplicate', $template))->assertRedirect();
 
@@ -231,7 +231,7 @@ class RecurringEntryScreenTest extends TestCase
     public function test_editing_a_template_that_has_run_keeps_its_place(): void
     {
         $template = $this->template();
-        $this->post(route('admin.recurring-entries.process', $template));
+        $this->post(route('admin.recurring-entries.process', $template), ['reviewed' => 1]);
         $next = $template->fresh()->next_run_date->toDateString();
 
         $this->put(route('admin.recurring-entries.update', $template), $this->payload([
@@ -248,7 +248,7 @@ class RecurringEntryScreenTest extends TestCase
     public function test_a_template_that_has_run_cannot_be_deleted(): void
     {
         $template = $this->template();
-        $this->post(route('admin.recurring-entries.process', $template));
+        $this->post(route('admin.recurring-entries.process', $template), ['reviewed' => 1]);
 
         $this->delete(route('admin.recurring-entries.destroy', $template))->assertSessionHas('error');
 
@@ -276,6 +276,6 @@ class RecurringEntryScreenTest extends TestCase
         $clerk->branches()->attach($this->branch->id, ['is_default' => true]);
 
         $this->actingAs($clerk)->get(route('admin.recurring-entries.index'))->assertForbidden();
-        $this->actingAs($clerk)->post(route('admin.recurring-entries.process', $template))->assertForbidden();
+        $this->actingAs($clerk)->post(route('admin.recurring-entries.process', $template), ['reviewed' => 1])->assertForbidden();
     }
 }

@@ -48,11 +48,11 @@
                             <span class="font-medium text-gray-800">{{ $line['title'] }}</span>
                             @if($line['category'] && $line['category'] !== $line['title'])<span class="text-xs text-gray-400"> · {{ $line['category'] }}</span>@endif
                         </td>
-                        <td class="px-4 py-2 text-right text-gray-700">{{ number_format($line['budget'], 0) }}</td>
-                        <td class="px-4 py-2 text-right text-gray-700">{{ $line['monthly'] ? number_format($line['monthly'], 0) : '—' }}</td>
-                        <td class="px-4 py-2 text-right text-gray-500">{{ $line['brought'] ? number_format($line['brought'], 0) : '—' }}</td>
-                        <td class="px-4 py-2 text-right font-medium text-gray-800">{{ number_format($line['cumulative'], 0) }}</td>
-                        <td class="px-4 py-2 text-right font-medium {{ $line['balance'] < 0 ? 'text-red-700' : 'text-emerald-700' }}">{{ number_format($line['balance'], 0) }}</td>
+                        <td class="px-4 py-2 text-right text-gray-700">{{ format_amount($line['budget']) }}</td>
+                        <td class="px-4 py-2 text-right text-gray-700">{{ $line['monthly'] ? format_amount($line['monthly']) : '—' }}</td>
+                        <td class="px-4 py-2 text-right text-gray-500">{{ $line['brought'] ? format_amount($line['brought']) : '—' }}</td>
+                        <td class="px-4 py-2 text-right font-medium text-gray-800">{{ format_amount($line['cumulative']) }}</td>
+                        <td class="px-4 py-2 text-right font-medium {{ $line['balance'] < 0 ? 'text-red-700' : 'text-emerald-700' }}">{{ format_amount($line['balance']) }}</td>
                         <td class="px-4 py-2">
                             <div class="flex items-center gap-2">
                                 <div class="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden"><div class="h-1.5 {{ $used > 100 ? 'bg-red-500' : ($used > 90 ? 'bg-amber-500' : 'bg-emerald-500') }}" style="width: {{ min(100, round($used)) }}%"></div></div>
@@ -67,11 +67,11 @@
                 <tfoot class="bg-gray-50 border-t border-gray-200 font-semibold text-gray-800">
                     <tr>
                         <td class="px-4 py-3">{{ __('Total') }}</td>
-                        <td class="px-4 py-3 text-right">{{ number_format($summary['totals']['budget'], 0) }}</td>
-                        <td class="px-4 py-3 text-right">{{ number_format($summary['totals']['monthly'], 0) }}</td>
-                        <td class="px-4 py-3 text-right">{{ number_format($summary['totals']['brought'], 0) }}</td>
-                        <td class="px-4 py-3 text-right">{{ number_format($summary['totals']['cumulative'], 0) }}</td>
-                        <td class="px-4 py-3 text-right {{ $summary['totals']['balance'] < 0 ? 'text-red-700' : 'text-emerald-700' }}">{{ number_format($summary['totals']['balance'], 0) }}</td>
+                        <td class="px-4 py-3 text-right">{{ format_amount($summary['totals']['budget']) }}</td>
+                        <td class="px-4 py-3 text-right">{{ format_amount($summary['totals']['monthly']) }}</td>
+                        <td class="px-4 py-3 text-right">{{ format_amount($summary['totals']['brought']) }}</td>
+                        <td class="px-4 py-3 text-right">{{ format_amount($summary['totals']['cumulative']) }}</td>
+                        <td class="px-4 py-3 text-right {{ $summary['totals']['balance'] < 0 ? 'text-red-700' : 'text-emerald-700' }}">{{ format_amount($summary['totals']['balance']) }}</td>
                         <td class="px-4 py-3 text-xs text-gray-400 font-normal">{{ $currency }}</td>
                     </tr>
                 </tfoot>
@@ -90,10 +90,10 @@
             </thead>
             <tbody class="text-amber-900">
                 @foreach($summary['outside'] as $o)
-                <tr><td class="py-1">{{ $o['heading'] }}</td><td class="py-1 text-right">{{ $o['monthly'] ? number_format($o['monthly'], 0) : '—' }}</td><td class="py-1 text-right font-medium">{{ number_format($o['cumulative'], 0) }}</td></tr>
+                <tr><td class="py-1">{{ $o['heading'] }}</td><td class="py-1 text-right">{{ $o['monthly'] ? format_amount($o['monthly']) : '—' }}</td><td class="py-1 text-right font-medium">{{ format_amount($o['cumulative']) }}</td></tr>
                 @endforeach
                 @if($summary['salaries']['cumulative'] > 0)
-                <tr><td class="py-1">{{ __('Salaries paid') }} <span class="text-xs text-amber-700">· {{ __('net, from payroll') }}</span></td><td class="py-1 text-right">{{ $summary['salaries']['monthly'] ? number_format($summary['salaries']['monthly'], 0) : '—' }}</td><td class="py-1 text-right font-medium">{{ number_format($summary['salaries']['cumulative'], 0) }}</td></tr>
+                <tr><td class="py-1">{{ __('Salaries paid') }} <span class="text-xs text-amber-700">· {{ __('net, from payroll') }}</span></td><td class="py-1 text-right">{{ $summary['salaries']['monthly'] ? format_amount($summary['salaries']['monthly']) : '—' }}</td><td class="py-1 text-right font-medium">{{ format_amount($summary['salaries']['cumulative']) }}</td></tr>
                 @endif
             </tbody>
         </table>

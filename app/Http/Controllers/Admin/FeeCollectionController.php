@@ -330,15 +330,22 @@ class FeeCollectionController extends Controller implements HasMiddleware
 
         $school = SchoolSetting::current();
 
-        // Get ALL fees for this enrollment to show a full account summary
+        // The pupil's whole school year, not this one enrolment: the year's
+        // fees move to each new term's enrolment, while a receipt stays on
+        // the term it was taken in, so counting by enrolment dropped First
+        // Term's money from a Second Term receipt (paxhitestbed round 4, U9).
+        $yearEnrolments = \App\Models\StudentEnrollment::where('student_id', $payment->enrollment?->student_id)
+            ->where('academic_session_id', $payment->enrollment?->academic_session_id)
+            ->pluck('id')->push($payment->student_enrollment_id)->unique();
+
         $allFees = StudentFee::with('feeCategory')
-            ->where('student_enrollment_id', $payment->student_enrollment_id)
+            ->whereIn('student_enrollment_id', $yearEnrolments)
             ->orderBy('fee_category_id')
             ->get();
 
-        // Get ALL payments for this enrollment up to and including this payment's date
+        // Every receipt of the year up to and including this one.
         // A reversed receipt is kept as a record but is not money received.
-        $allPayments = Payment::where('student_enrollment_id', $payment->student_enrollment_id)
+        $allPayments = Payment::whereIn('student_enrollment_id', $yearEnrolments)
             ->where('verification_status', '!=', 'reversed')
             ->where('id', '<=', $payment->id)
             ->orderBy('payment_date')

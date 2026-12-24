@@ -28,7 +28,7 @@
 @php
     $p = $slip->payroll;
     $u = $p->user;
-    $money = fn ($v) => number_format((float) $v, 0, '.', ' ');
+    $money = fn ($v) => format_amount((float) $v);
     $month = \Illuminate\Support\Carbon::parse($p->salary_month.'-01')->translatedFormat('F Y');
 @endphp
 <div class="slip">

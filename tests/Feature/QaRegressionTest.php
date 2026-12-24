@@ -178,7 +178,7 @@ class QaRegressionTest extends TestCase
         $e->student->update(['guardian_id' => $guardian->id]);
 
         $this->get(route('admin.fee-reports.defaulters'))->assertSuccessful()
-            ->assertSee('Form 1A')->assertSee('Mami A1')->assertSee('677123456')->assertSee('60,000');
+            ->assertSee('Form 1A')->assertSee('Mami A1')->assertSee('677123456')->assertSee(format_amount(60000));
 
         $csv = $this->get(route('admin.fee-reports.defaulters.csv'))->assertSuccessful()->streamedContent();
         $this->assertStringContainsString('677123456', $csv);

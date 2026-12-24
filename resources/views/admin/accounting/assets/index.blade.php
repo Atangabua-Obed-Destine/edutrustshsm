@@ -26,7 +26,8 @@
             @endcan
             @if($dueCount > 0)
             @can('fixed-asset.depreciate')
-            <form method="POST" action="{{ route('admin.fixed-assets.post-due') }}">
+            <form method="POST" action="{{ route('admin.fixed-assets.post-due') }}"
+                  data-review="{{ __('I have checked the depreciation to be posted.') }}">
                 @csrf
                 <button type="submit" class="inline-flex items-center px-4 py-2.5 bg-slate-800 text-white rounded-lg hover:bg-slate-700 font-medium text-sm">
                     {{ trans_choice('Post :count due period|Post :count due periods', $dueCount, ['count' => $dueCount]) }}
@@ -52,7 +53,7 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Total Cost') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($totalCost, 0) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($totalCost) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ $currency }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
@@ -88,9 +89,9 @@
                     </td>
                     <td class="px-6 py-3 text-gray-600">{{ $asset->category?->name }}</td>
                     <td class="px-6 py-3 text-gray-600">{{ $asset->acquisition_date?->format('d/m/Y') }}</td>
-                    <td class="px-6 py-3 text-right text-gray-900">{{ number_format((float) $asset->cost, 0) }}</td>
-                    <td class="px-6 py-3 text-right text-gray-600">{{ number_format($asset->accumulated, 0) }}</td>
-                    <td class="px-6 py-3 text-right font-semibold text-gray-900">{{ number_format($asset->net_book_value, 0) }}</td>
+                    <td class="px-6 py-3 text-right text-gray-900">{{ format_amount((float) $asset->cost) }}</td>
+                    <td class="px-6 py-3 text-right text-gray-600">{{ format_amount($asset->accumulated) }}</td>
+                    <td class="px-6 py-3 text-right font-semibold text-gray-900">{{ format_amount($asset->net_book_value) }}</td>
                     <td class="px-6 py-3 text-center">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold
                             {{ $asset->status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600' }}">

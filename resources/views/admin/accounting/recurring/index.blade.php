@@ -13,7 +13,8 @@
         <div class="flex gap-2">
             @can('recurring-entry.process')
             @if($summary['due'] > 0)
-            <form method="POST" action="{{ route('admin.recurring-entries.process-all') }}">
+            <form method="POST" action="{{ route('admin.recurring-entries.process-all') }}"
+                  data-review="{{ __('I have checked the recurring entries to be written.') }}">
                 @csrf
                 <button type="submit" class="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-2 rounded-lg text-sm font-medium">
                     {{ __('Run :count due now', ['count' => $summary['due']]) }}
@@ -100,7 +101,7 @@
                         @if($template->description)<div class="text-xs text-gray-400">{{ $template->description }}</div>@endif
                     </td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ __($frequencies[$template->frequency] ?? $template->frequency) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-mono">{{ number_format($template->totalDebit(), 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-mono">{{ format_amount($template->totalDebit()) }}</td>
                     <td class="px-4 py-3 text-sm {{ $template->is_active && $template->next_run_date->lte(today()) ? 'text-amber-700 font-medium' : 'text-gray-600' }}">
                         {{ $template->is_active ? $template->next_run_date->format('d/m/Y') : '—' }}
                     </td>
@@ -137,7 +138,7 @@
             <li class="py-2 flex justify-between gap-3">
                 <span class="text-gray-600">{{ $run->date->format('d/m/Y') }}</span>
                 <a href="{{ route('admin.recurring-entries.show', $run->template) }}" class="flex-1 text-gray-800 hover:text-blue-600">{{ $run->template->title }}</a>
-                <span class="font-mono text-gray-600">{{ number_format($run->template->totalDebit(), 2) }}</span>
+                <span class="font-mono text-gray-600">{{ format_amount($run->template->totalDebit()) }}</span>
             </li>
             @endforeach
         </ul>

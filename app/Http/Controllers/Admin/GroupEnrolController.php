@@ -207,7 +207,7 @@ class GroupEnrolController extends Controller implements HasMiddleware
 
         $created = 0;
         $skipped = 0;
-        $errors = [];
+        $notMoved = [];   // "Name (why)": left exactly where they were
 
         DB::beginTransaction();
         try {
@@ -224,27 +224,38 @@ class GroupEnrolController extends Controller implements HasMiddleware
                     continue;
                 }
 
-                // Deactivate any previous active enrollment in the same session
-                // (keeps the old record for marks/reports history, just marks it as completed)
+                $name = \App\Models\Student::find($studentId)?->full_name ?? '#'.$studentId;
+
+                // Already enrolled for this very term in another class: one
+                // enrolment per pupil, year and term (the unique key). Said in
+                // words, never as a database error (paxhitestbed round 4, U5).
+                $sameTerm = StudentEnrollment::with('classSection')->where('student_id', $studentId)
+                    ->where('academic_session_id', $validated['target_session_id'])
+                    ->where('term_id', $validated['target_term_id'])
+                    ->first();
+                if ($sameTerm) {
+                    $notMoved[] = __(':name (already enrolled for this term in :class)', ['name' => $name, 'class' => $sameTerm->classSection?->name ?? '?']);
+                    continue;
+                }
+
+                // The enrolment they leave: completed only once the new one
+                // exists, so a pupil who cannot be moved keeps their class.
                 $previousEnrollment = StudentEnrollment::where('student_id', $studentId)
                     ->where('academic_session_id', $validated['target_session_id'])
                     ->where('status', 'active')
                     ->first();
 
-                if ($previousEnrollment) {
-                    $previousEnrollment->update(['status' => 'completed']);
-                }
-
-                // Check max capacity
+                // Room in the class, before anything changes.
                 if ($targetSection->max_students) {
                     $currentCount = StudentEnrollment::where('class_section_id', $validated['target_section_id'])
                         ->where('academic_session_id', $validated['target_session_id'])
                         ->where('status', 'active')
+                        ->when($previousEnrollment, fn ($q) => $q->where('id', '!=', $previousEnrollment->id))
                         ->count();
 
                     if ($currentCount >= $targetSection->max_students) {
-                        $errors[] = "Section {$targetSection->name} is at maximum capacity ({$targetSection->max_students}).";
-                        break;
+                        $notMoved[] = __(':name (:class is full: :max places)', ['name' => $name, 'class' => $targetSection->name, 'max' => $targetSection->max_students]);
+                        continue;
                     }
                 }
 
@@ -259,6 +270,9 @@ class GroupEnrolController extends Controller implements HasMiddleware
                     'enrollment_date'     => now()->toDateString(),
                     'status'              => 'active',
                 ]);
+
+                // Kept for the marks and report history of the term it covers.
+                $previousEnrollment?->update(['status' => 'completed']);
 
                 // Auto-sync subjects: if same class (only term changed), carry over all subjects from previous enrollment
                 if ($previousEnrollment && (int) $previousEnrollment->class_section_id === (int) $validated['target_section_id']) {
@@ -297,17 +311,27 @@ class GroupEnrolController extends Controller implements HasMiddleware
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', __('Enrolment failed: ') . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('Group enrolment failed', ['error' => $e->getMessage()]);
+
+            return back()->with('error', __('Enrolment failed, and nothing was changed. The details are in the log.'));
         }
 
         $message = __(':count student(s) enrolled successfully.', ['count' => $created]);
         if ($skipped > 0) {
             $message .= ' ' . __(':count skipped (already enrolled).', ['count' => $skipped]);
         }
-        if (!empty($errors)) {
-            $message .= ' ' . implode(' ', $errors);
+
+        // Nobody moved is not a success (paxhitestbed round 4, R9).
+        $response = $created > 0 ? back()->with('success', $message) : back();
+        if ($created === 0 && $notMoved === [] && $skipped > 0) {
+            $response->with('warning', __(':count skipped (already enrolled).', ['count' => $skipped]));
+        }
+        if ($notMoved !== []) {
+            $response->with('warning', trans_choice(':count pupil was not moved and keeps their class: :names.|:count pupils were not moved and keep their class: :names.', count($notMoved), [
+                'count' => count($notMoved), 'names' => implode('; ', $notMoved),
+            ]));
         }
 
-        return back()->with('success', $message);
+        return $response;
     }
 }

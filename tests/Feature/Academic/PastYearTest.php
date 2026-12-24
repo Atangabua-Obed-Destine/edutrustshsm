@@ -291,7 +291,7 @@ class PastYearTest extends TestCase
         AccountingPeriod::create(['branch_id' => $this->branch->id, 'fiscal_year_id' => $fy->id, 'name' => 'October 2026', 'period_number' => 10, 'start_date' => '2026-10-01', 'end_date' => '2026-10-31', 'is_closed' => false]);
         $acc = fn ($code, $class, $normal) => ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => $code, 'account_name' => $code, 'class_number' => $class, 'account_type' => 'detail', 'normal_balance' => $normal, 'is_active' => true]);
         [$cash, $revenue, $receivable] = [$acc('571', 5, 'debit'), $acc('7061', 7, 'credit'), $acc('4111', 4, 'debit')];
-        DefaultAccountMapping::create(['branch_id' => $this->branch->id, 'mapping_type' => 'fee_payment', 'category_id' => null, 'debit_account_id' => $cash->id, 'credit_account_id' => $revenue->id, 'status' => 'active']);
+        DefaultAccountMapping::create(['branch_id' => $this->branch->id, 'mapping_type' => 'fee_payment', 'category_id' => $tuition->id, 'debit_account_id' => $cash->id, 'credit_account_id' => $revenue->id, 'status' => 'active']);
         DefaultAccountMapping::create(['branch_id' => $this->branch->id, 'mapping_type' => 'arrears_collected', 'category_id' => null, 'debit_account_id' => $cash->id, 'credit_account_id' => $receivable->id, 'status' => 'active']);
 
         app(PaymentRecorder::class)->record(['student_enrollment_id' => $this->bih->currentEnrollment->id, 'amount' => 20000, 'payment_method' => 'cash', 'payment_date' => '2026-10-05']);

@@ -5,7 +5,7 @@
 @section('content')
 @php
     $sectionLabels = \App\Models\BudgetLine::sectionLabels();
-    $fmt = fn ($v) => $v == 0 ? '—' : number_format((float) $v);
+    $fmt = fn ($v) => $v == 0 ? '—' : format_amount((float) $v);
 @endphp
 <div class="space-y-5">
     <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
@@ -77,7 +77,7 @@
                                     <td class="py-1.5 px-3 text-right tabular-nums">{{ $fmt($row['monthly']) }}</td>
                                     <td class="py-1.5 px-3 text-right tabular-nums text-gray-500">{{ $fmt($row['brought']) }}</td>
                                     <td class="py-1.5 px-3 text-right tabular-nums font-medium">{{ $fmt($row['cumulative']) }}</td>
-                                    <td class="py-1.5 px-3 text-right tabular-nums {{ $balanceBad ? 'text-red-600 font-semibold' : ($hasBudget ? ($section === 'income' && $row['balance'] <= 0 ? 'text-emerald-700' : 'text-gray-700') : 'text-gray-300') }}">{{ $hasBudget ? number_format($row['balance']) : '—' }}</td>
+                                    <td class="py-1.5 px-3 text-right tabular-nums {{ $balanceBad ? 'text-red-600 font-semibold' : ($hasBudget ? ($section === 'income' && $row['balance'] <= 0 ? 'text-emerald-700' : 'text-gray-700') : 'text-gray-300') }}">{{ $hasBudget ? format_amount($row['balance']) : '—' }}</td>
                                 </tr>
                                 @if(isset($summary['group_ends'][$line->id]))
                                     @php $h = $summary['lines'][$summary['group_ends'][$line->id]->id]; @endphp
@@ -87,27 +87,27 @@
                                         <td class="py-1 px-3 text-right tabular-nums">{{ $fmt($h['monthly']) }}</td>
                                         <td class="py-1 px-3 text-right tabular-nums">{{ $fmt($h['brought']) }}</td>
                                         <td class="py-1 px-3 text-right tabular-nums">{{ $fmt($h['cumulative']) }}</td>
-                                        <td class="py-1 px-3 text-right tabular-nums">{{ $h['budget'] != 0 ? number_format($h['balance']) : '—' }}</td>
+                                        <td class="py-1 px-3 text-right tabular-nums">{{ $h['budget'] != 0 ? format_amount($h['balance']) : '—' }}</td>
                                     </tr>
                                 @endif
                             @endforeach
                             @php $t = $summary['totals'][$section]; @endphp
                             <tr class="bg-slate-100 font-semibold border-y-2 border-slate-300">
                                 <td></td><td class="py-2 px-3">{{ __('Total :section', ['section' => $sectionLabels[$section]]) }}</td>
-                                <td class="py-2 px-3 text-right tabular-nums">{{ number_format($t['budget']) }}</td>
-                                <td class="py-2 px-3 text-right tabular-nums">{{ number_format($t['monthly']) }}</td>
-                                <td class="py-2 px-3 text-right tabular-nums">{{ number_format($t['brought']) }}</td>
-                                <td class="py-2 px-3 text-right tabular-nums">{{ number_format($t['cumulative']) }}</td>
-                                <td class="py-2 px-3 text-right tabular-nums">{{ number_format($t['budget'] - $t['cumulative']) }}</td>
+                                <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($t['budget']) }}</td>
+                                <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($t['monthly']) }}</td>
+                                <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($t['brought']) }}</td>
+                                <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($t['cumulative']) }}</td>
+                                <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($t['budget'] - $t['cumulative']) }}</td>
                             </tr>
                         @endforeach
                         @php $net = $summary['totals']['income']['cumulative'] - $summary['totals']['expenditure']['cumulative']; $netM = $summary['totals']['income']['monthly'] - $summary['totals']['expenditure']['monthly']; @endphp
                         <tr class="bg-slate-800 text-white font-semibold">
                             <td></td><td class="py-2 px-3">{{ __('NET BALANCE') }} <span class="text-xs font-normal opacity-70">({{ __('income − expenditure') }})</span></td>
-                            <td class="py-2 px-3 text-right tabular-nums">{{ number_format($summary['totals']['income']['budget'] - $summary['totals']['expenditure']['budget']) }}</td>
-                            <td class="py-2 px-3 text-right tabular-nums">{{ number_format($netM) }}</td>
-                            <td class="py-2 px-3 text-right tabular-nums">{{ number_format($summary['totals']['income']['brought'] - $summary['totals']['expenditure']['brought']) }}</td>
-                            <td class="py-2 px-3 text-right tabular-nums">{{ number_format($net) }}</td>
+                            <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($summary['totals']['income']['budget'] - $summary['totals']['expenditure']['budget']) }}</td>
+                            <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($netM) }}</td>
+                            <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($summary['totals']['income']['brought'] - $summary['totals']['expenditure']['brought']) }}</td>
+                            <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($net) }}</td>
                             <td></td>
                         </tr>
                     </tbody>
@@ -118,7 +118,7 @@
 
         @if($summary['unallocated'] > 0)
             <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900">
-                {{ __(':amount moved this month but sits on no line, so it appears in none of the rows above.', ['amount' => number_format($summary['unallocated'])]) }}
+                {{ __(':amount moved this month but sits on no line, so it appears in none of the rows above.', ['amount' => format_amount($summary['unallocated'])]) }}
                 @can('budget-line.edit') <a href="{{ route('admin.budget-line.index') }}" class="font-medium underline underline-offset-2 ml-1">{{ __('Fix on Budget Lines') }}</a> @endcan
             </div>
         @endif
@@ -136,9 +136,9 @@
                         @foreach($summary['profit_centres'] as $name => $c)
                             <tr>
                                 <td class="py-1.5 font-medium text-gray-800">{{ $name }}</td>
-                                <td class="py-1.5 text-right tabular-nums text-emerald-700">{{ number_format($c['income']) }}</td>
-                                <td class="py-1.5 text-right tabular-nums text-red-600">{{ number_format($c['expenditure']) }}</td>
-                                <td class="py-1.5 text-right tabular-nums font-semibold {{ $c['margin'] < 0 ? 'text-red-600' : 'text-gray-800' }}">{{ number_format($c['margin']) }}</td>
+                                <td class="py-1.5 text-right tabular-nums text-emerald-700">{{ format_amount($c['income']) }}</td>
+                                <td class="py-1.5 text-right tabular-nums text-red-600">{{ format_amount($c['expenditure']) }}</td>
+                                <td class="py-1.5 text-right tabular-nums font-semibold {{ $c['margin'] < 0 ? 'text-red-600' : 'text-gray-800' }}">{{ format_amount($c['margin']) }}</td>
                             </tr>
                         @endforeach
                     </tbody>

@@ -50,7 +50,7 @@
     @if($cards->isNotEmpty())
     @php $finished = $cards->where('done', true)->count(); @endphp
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden" x-data="{ open: {{ $filtered ? 'false' : 'true' }}, showDone: {{ $showDone ? 'true' : 'false' }} }">
-        <div class="bg-gradient-to-r from-indigo-600 to-indigo-800 text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="bg-slate-800 text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <h2 class="font-semibold">{{ __('My assigned subjects') }}</h2>
                 <p class="text-xs text-indigo-100">{{ $current?->name ?? '' }} · {{ trans_choice('{1} :count subject|[2,*] :count subjects', $cards->count(), ['count' => $cards->count()]) }}@if($finished) · {{ trans_choice('{1} :count finished|[2,*] :count finished', $finished, ['count' => $finished]) }}@endif</p>
@@ -304,6 +304,10 @@
             <input type="hidden" name="class_section_id" value="{{ $classSection->id }}">
             <input type="hidden" name="subject_id" value="{{ $subject->id }}">
             <input type="hidden" name="sequence_id" value="{{ $sequence->id }}">
+            {{-- When this sheet was opened: a mark a colleague saves after it is not overwritten. --}}
+            {{-- After a conflict, the time the sheet was first opened: a second Save
+                 still asks about the marks a colleague changed. --}}
+            <input type="hidden" name="opened_at" value="{{ session('mark_conflicts') ? old('opened_at', now()->timestamp) : now()->timestamp }}">
 
             <div class="overflow-x-auto">
                 {{-- data-grid: Up and Down move between pupils (shell.js). --}}
@@ -327,7 +331,14 @@
                         @php
                             $mark = $existingMarks[$enrollment->id] ?? null;
                             $isLocked = $submission && ! in_array($submission->status, ['draft', 'returned'], true);
-                            $score = $mark && !$mark->is_absent ? $mark->score : '';
+                            // Shown as typed: 12, 9.5, 9.75 (stored with two decimals).
+                            $score = $mark && !$mark->is_absent && $mark->score !== null ? rtrim(rtrim((string) $mark->score, '0'), '.') : '';
+                            // A colleague changed this one after the sheet was opened: keep
+                            // what this teacher typed on screen and ask which to keep (R4).
+                            $conflict = session('mark_conflicts')[$enrollment->id] ?? null;
+                            if ($conflict) {
+                                $score = old('marks.'.$i.'.score', $score);
+                            }
                             $rowBg = $i % 2 === 0 ? '' : 'background-color: #f9fafb;';
                         @endphp
                         <tr style="{{ $rowBg }}" id="row-{{ $enrollment->id }}">
@@ -342,13 +353,20 @@
                                        name="marks[{{ $i }}][score]"
                                        id="score-{{ $enrollment->id }}"
                                        value="{{ $score }}"
-                                       min="0" max="{{ $maxMark }}" step="0.25" inputmode="decimal"
+                                       min="0" max="{{ $maxMark }}" step="any" inputmode="decimal"
                                        class="w-24 px-2 py-1.5 border border-gray-300 rounded text-center text-sm focus:ring-2 focus:ring-blue-500 outline-none score-input"
                                        data-row="{{ $enrollment->id }}"
                                        placeholder="0 - {{ number_format($maxMark, 0) }}"
                                        aria-label="{{ __('Mark for :name', ['name' => $enrollment->student->last_name.' '.$enrollment->student->first_name]) }}"
                                        {{ $isLocked ? 'disabled' : '' }}
-                                       {{ $mark && $mark->is_absent ? 'disabled' : '' }}>
+                                       {{ $mark && $mark->is_absent && ! $conflict ? 'disabled' : '' }}>
+                                @if($conflict)
+                                    <div class="mt-1 text-left text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded px-2 py-1" data-conflict="{{ $enrollment->id }}">
+                                        {{ __('Yours :yours; saved :saved by :who at :time.', $conflict) }}
+                                        <label class="block"><input type="radio" name="resolve[{{ $enrollment->id }}]" value="mine" required> {{ __('Keep mine') }}</label>
+                                        <label class="block"><input type="radio" name="resolve[{{ $enrollment->id }}]" value="saved" required> {{ __('Keep the saved mark') }}</label>
+                                    </div>
+                                @endif
                             </td>
                             <td class="px-4 py-2.5 text-center">
                                 <input type="checkbox"
@@ -420,6 +438,7 @@
                     <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                     {{ __('Save Marks') }}
                 </button>
+                <label class="inline-flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" name="clear_blanks" value="1" class="rounded"> {{ __('Erase saved marks left blank') }}</label>
             </div>
             @endif
         </form>
@@ -435,7 +454,7 @@
                 <p class="text-sm text-gray-700 mt-3">{{ __('On the sheet now') }}: <strong id="correctNow"></strong></p>
                 <div class="mt-3 flex items-center gap-4">
                     <label class="text-sm font-medium text-gray-700">{{ __('New mark') }}
-                        <input type="number" name="score" id="correctScore" min="0" max="{{ $maxMark }}" step="0.25" class="ml-2 w-24 px-2 py-1 border border-gray-300 rounded text-center">
+                        <input type="number" name="score" id="correctScore" min="0" max="{{ $maxMark }}" step="any" class="ml-2 w-24 px-2 py-1 border border-gray-300 rounded text-center">
                     </label>
                     <label class="text-sm text-gray-700 flex items-center gap-1.5">
                         <input type="checkbox" name="is_absent" value="1" id="correctAbsent"> {{ __('Absent') }}

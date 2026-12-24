@@ -19,7 +19,8 @@
         <div class="flex flex-wrap gap-2">
             @can('recurring-entry.process')
             @if($template->is_active)
-            <form method="POST" action="{{ route('admin.recurring-entries.process', $template) }}">@csrf
+            <form method="POST" action="{{ route('admin.recurring-entries.process', $template) }}"
+                  data-review="{{ __('I have checked the entry to be written.') }}">@csrf
                 <button type="submit" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg text-sm">{{ __('Run now') }}</button>
             </form>
             @endif
@@ -87,16 +88,16 @@
                     <tr>
                         <td class="px-4 py-3 text-sm text-gray-700">{{ $line->account?->account_code }} — {{ $line->account?->account_name }}</td>
                         <td class="px-4 py-3 text-sm text-gray-600">{{ $line->description }}</td>
-                        <td class="px-4 py-3 text-sm text-right font-mono">{{ (float) $line->debit ? number_format($line->debit, 2) : '' }}</td>
-                        <td class="px-4 py-3 text-sm text-right font-mono">{{ (float) $line->credit ? number_format($line->credit, 2) : '' }}</td>
+                        <td class="px-4 py-3 text-sm text-right font-mono">{{ (float) $line->debit ? format_amount($line->debit) : '' }}</td>
+                        <td class="px-4 py-3 text-sm text-right font-mono">{{ (float) $line->credit ? format_amount($line->credit) : '' }}</td>
                     </tr>
                     @endforeach
                 </tbody>
                 <tfoot class="border-t border-gray-200 bg-gray-50">
                     <tr>
                         <td colspan="2" class="px-4 py-2 text-right text-sm font-semibold">{{ __('Totals') }}</td>
-                        <td class="px-4 py-2 text-right text-sm font-bold font-mono">{{ number_format($template->totalDebit(), 2) }}</td>
-                        <td class="px-4 py-2 text-right text-sm font-bold font-mono">{{ number_format($template->totalCredit(), 2) }}</td>
+                        <td class="px-4 py-2 text-right text-sm font-bold font-mono">{{ format_amount($template->totalDebit()) }}</td>
+                        <td class="px-4 py-2 text-right text-sm font-bold font-mono">{{ format_amount($template->totalCredit()) }}</td>
                     </tr>
                 </tfoot>
             </table>
@@ -129,7 +130,8 @@
                     <td class="px-4 py-2 text-sm font-mono text-gray-700">{{ $entry->entry_number }}</td>
                     <td class="px-4 py-2 text-sm text-gray-600">{{ $entry->entry_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-2">
-                        @if($entry->is_posted)<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-green-100 text-green-800">{{ __('Posted') }}</span>
+                        @if($entry->is_reversed)<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800">{{ __('Reversed') }}</span>
+                        @elseif($entry->is_posted)<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-green-100 text-green-800">{{ __('Posted') }}</span>
                         @else<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-600">{{ __('Draft') }}</span>@endif
                     </td>
                     <td class="px-4 py-2 text-right"><a href="{{ route('admin.journal-entries.show', $entry) }}" class="text-blue-600 hover:text-blue-800 text-sm">{{ __('View') }}</a></td>

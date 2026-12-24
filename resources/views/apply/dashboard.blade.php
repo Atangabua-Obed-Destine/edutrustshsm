@@ -53,7 +53,7 @@
                     <span>{{ __('Stream:') }} {{ $app->stream->name }}</span>
                     @endif
                     <span>{{ __('Session:') }} {{ $app->academicSession->name ?? '—' }}</span>
-                    <span>{{ __('Applied:') }} {{ $app->created_at->format('M d, Y') }}</span>
+                    <span>{{ __('Applied:') }} {{ $app->created_at->format('d/m/Y') }}</span>
                 </div>
             </div>
             <a href="{{ route('apply.show', $app) }}"
@@ -79,7 +79,7 @@
 
         @if($app->status === 'enrolled')
         <div style="margin-top: 12px; background: #eff6ff; border-radius: 6px; padding: 10px 12px;">
-            <span style="font-size: 0.78rem; color: #1e40af;">🎓 {{ __('Enrolled successfully! Student ID:') }} <strong>{{ $app->student->student_id ?? '' }}</strong></span>
+            <span style="font-size: 0.78rem; color: #1e40af;">{{ __('Enrolled successfully! Student ID:') }} <strong>{{ $app->student->student_id ?? '' }}</strong></span>
         </div>
         @endif
     </div>

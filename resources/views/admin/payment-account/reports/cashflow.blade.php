@@ -50,22 +50,22 @@
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div class="bg-green-600 text-white rounded-xl p-5">
             <p class="text-sm opacity-90">{{ __('Total Credit') }}</p>
-            <p class="text-2xl font-bold">{{ number_format($summary['total_credit'], 2) }}</p>
+            <p class="text-2xl font-bold">{{ format_amount($summary['total_credit']) }}</p>
             <p class="text-xs opacity-75">{{ __('Money In') }}</p>
         </div>
         <div class="bg-red-500 text-white rounded-xl p-5">
             <p class="text-sm opacity-90">{{ __('Total Debit') }}</p>
-            <p class="text-2xl font-bold">{{ number_format($summary['total_debit'], 2) }}</p>
+            <p class="text-2xl font-bold">{{ format_amount($summary['total_debit']) }}</p>
             <p class="text-xs opacity-75">{{ __('Money Out') }}</p>
         </div>
         <div class="bg-cyan-500 text-white rounded-xl p-5">
             <p class="text-sm opacity-90">{{ __('Net Flow') }}</p>
-            <p class="text-2xl font-bold">{{ number_format($summary['net_flow'], 2) }}</p>
+            <p class="text-2xl font-bold">{{ format_amount($summary['net_flow']) }}</p>
             <p class="text-xs opacity-75">{{ __('Credit - Debit') }}</p>
         </div>
         <div class="bg-blue-600 text-white rounded-xl p-5">
             <p class="text-sm opacity-90">{{ __('Total Balance') }}</p>
-            <p class="text-2xl font-bold">{{ number_format($summary['total_balance'], 2) }}</p>
+            <p class="text-2xl font-bold">{{ format_amount($summary['total_balance']) }}</p>
             <p class="text-xs opacity-75">{{ __('All Accounts') }}</p>
         </div>
     </div>
@@ -92,9 +92,9 @@
                     <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->paymentAccount?->title }}</td>
                     <td class="px-4 py-3 text-sm text-gray-700">{{ $txn->title ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->payment_method ?? '—' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? number_format($txn->amount, 2) : '' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? number_format($txn->amount, 2) : '' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-gray-900">{{ number_format($txn->balance_after, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? format_amount($txn->amount) : '' }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? format_amount($txn->amount) : '' }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-gray-900">{{ format_amount($txn->balance_after) }}</td>
                 </tr>
                 @empty
                 <tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">{{ __('No data available') }}</td></tr>

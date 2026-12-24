@@ -62,11 +62,7 @@ class AdmissionController extends Controller implements HasMiddleware
 
         // Search by application number or name
         if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('application_number', 'like', "%{$search}%")
-                  ->orWhere('first_name', 'like', "%{$search}%")
-                  ->orWhere('last_name', 'like', "%{$search}%");
-            });
+            \App\Support\Search::apply($query, $search, ['application_number', 'first_name', 'last_name', 'phone', 'email', 'guardian_phone', 'father_phone', 'mother_phone', 'guardian_email']);
         }
 
         // Filter by academic session

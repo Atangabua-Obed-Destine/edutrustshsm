@@ -4,7 +4,7 @@
 @section('content')
 @php
     $currency = \App\Models\SchoolSetting::current()?->currency ?? 'XAF';
-    $money = fn ($v) => number_format((float) $v, 0, '.', ' ');
+    $money = fn ($v) => format_amount((float) $v);
 @endphp
 
 {{-- Filters, sorting and paging redraw this whole screen, totals included (data-list-region). --}}
@@ -19,7 +19,7 @@
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         @foreach([
-            [__('Fees'), number_format((int) $stats->fees), 'text-gray-800'],
+            [__('Fees'), format_amount((int) $stats->fees), 'text-gray-800'],
             [__('Total due'), $money($stats->due), 'text-gray-800'],
             [__('Paid so far'), $money($stats->paid), 'text-emerald-700'],
             [__('Still owed'), $money($stats->remaining), 'text-red-700'],

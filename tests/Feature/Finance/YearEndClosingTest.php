@@ -26,8 +26,8 @@ class YearEndClosingTest extends TestCase
     private ChartOfAccount $cash;
     private ChartOfAccount $tuition;
     private ChartOfAccount $salaries;
-    private ChartOfAccount $summary;
-    private ChartOfAccount $retained;
+    private ChartOfAccount $loss;
+    private ChartOfAccount $profit;
 
     protected function setUp(): void
     {
@@ -58,8 +58,8 @@ class YearEndClosingTest extends TestCase
         $this->cash = $this->account('521', 5, 'debit', 'Bank');
         $this->tuition = $this->account('706', 7, 'credit', 'Tuition Revenue');
         $this->salaries = $this->account('661', 6, 'debit', 'Salaries');
-        $this->summary = $this->account('120', 1, 'credit', 'Income Summary');
-        $this->retained = $this->account('110', 1, 'credit', 'Retained Earnings');
+        $this->profit = $this->account('131', 1, 'credit', 'Net Result: Profit');
+        $this->loss = $this->account('139', 1, 'debit', 'Net Result: Loss');
     }
 
     private function account(string $code, int $class, string $normal, string $name): ChartOfAccount
@@ -67,7 +67,7 @@ class YearEndClosingTest extends TestCase
         return ChartOfAccount::create([
             'branch_id' => $this->branch->id, 'account_code' => $code,
             'account_name' => $name, 'class_number' => $class,
-            'account_type' => 'detail', 'normal_balance' => $normal, 'is_active' => true,
+            'account_type' => match ((int) $class) { 1 => 'equity', 4 => 'liability', 6 => 'expense', 7 => 'revenue', 8 => 'other', default => 'asset' }, 'normal_balance' => $normal, 'is_active' => true,
         ]);
     }
 
@@ -125,7 +125,7 @@ class YearEndClosingTest extends TestCase
         $this->assertEqualsWithDelta(0, (float) $this->salaries->postedBalance(), 0.01);
     }
 
-    public function test_the_net_result_lands_in_retained_earnings(): void
+    public function test_a_profit_lands_in_131(): void
     {
         $this->postEntry($this->cash, $this->tuition, 100000);
         $this->postEntry($this->salaries, $this->cash, 60000);
@@ -133,12 +133,12 @@ class YearEndClosingTest extends TestCase
 
         $this->service()->close($this->year);
 
-        $this->assertEqualsWithDelta(40000, (float) $this->retained->postedBalance(), 0.01);
-        // Income summary is a conduit; it must end empty.
-        $this->assertEqualsWithDelta(0, (float) $this->summary->postedBalance(), 0.01);
+        // SYSCOHADA: the year's result sits in 13 until it is allocated.
+        $this->assertEqualsWithDelta(40000, (float) $this->profit->postedBalance(), 0.01);
+        $this->assertEqualsWithDelta(0, (float) $this->loss->postedBalance(), 0.01);
     }
 
-    public function test_a_loss_debits_retained_earnings(): void
+    public function test_a_loss_lands_in_139(): void
     {
         $this->postEntry($this->cash, $this->tuition, 40000);
         $this->postEntry($this->salaries, $this->cash, 100000);
@@ -147,7 +147,7 @@ class YearEndClosingTest extends TestCase
         $this->service()->close($this->year);
 
         // A 60,000 loss reduces equity.
-        $this->assertEqualsWithDelta(-60000, (float) $this->retained->postedBalance(), 0.01);
+        $this->assertEqualsWithDelta(60000, (float) $this->loss->postedBalance(), 0.01);
     }
 
     public function test_the_closing_entry_balances(): void
@@ -228,12 +228,12 @@ class YearEndClosingTest extends TestCase
         $this->closeEverything();
 
         $this->service()->close($this->year);
-        $this->assertEqualsWithDelta(40000, (float) $this->retained->postedBalance(), 0.01);
+        $this->assertEqualsWithDelta(40000, (float) $this->profit->postedBalance(), 0.01);
 
         $this->service()->reopen($this->year->fresh());
 
         // Equity is restored and the P&L balances come back.
-        $this->assertEqualsWithDelta(0, (float) $this->retained->postedBalance(), 0.01);
+        $this->assertEqualsWithDelta(0, (float) $this->profit->postedBalance(), 0.01);
         $this->assertEqualsWithDelta(100000, (float) $this->tuition->postedBalance(), 0.01);
         $this->assertFalse($this->year->fresh()->is_closed);
     }
@@ -256,7 +256,7 @@ class YearEndClosingTest extends TestCase
             $this->post(route('admin.fiscal-years.closing.confirm', $this->year), ['item' => $item, 'confirmed' => 1]);
         }
 
-        $this->post(route('admin.fiscal-years.close', $this->year))
+        $this->post(route('admin.fiscal-years.close', $this->year), ['reviewed' => 1])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -268,7 +268,7 @@ class YearEndClosingTest extends TestCase
         $this->postEntry($this->cash, $this->tuition, 100000);
         // Periods left open on purpose.
 
-        $this->post(route('admin.fiscal-years.close', $this->year))
+        $this->post(route('admin.fiscal-years.close', $this->year), ['reviewed' => 1])
             ->assertRedirect()
             ->assertSessionHas('error');
 

@@ -12,6 +12,7 @@ class AccountingPeriod extends Model
     protected $fillable = [
         'branch_id',
         'fiscal_year_id', 'period_number', 'name', 'start_date', 'end_date', 'is_closed',
+        'closed_by', 'closed_at', 'closing_note',
     ];
 
     protected function casts(): array
@@ -20,12 +21,18 @@ class AccountingPeriod extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'is_closed' => 'boolean',
+            'closed_at' => 'datetime',
         ];
     }
 
     public function fiscalYear()
     {
         return $this->belongsTo(FiscalYear::class);
+    }
+
+    public function closedBy()
+    {
+        return $this->belongsTo(User::class, 'closed_by');
     }
 
     public function journalEntries()

@@ -5,7 +5,7 @@
 
 @php
     $student = $fee->enrollment?->student;
-    $money = fn ($v) => number_format((float) $v, 0, '.', ' ');
+    $money = fn ($v) => format_amount((float) $v);
     $input = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none';
     $button = 'px-4 py-2 rounded-lg text-sm font-medium text-white';
     $blocked = fn (array $reasons) => implode(' ', $reasons);

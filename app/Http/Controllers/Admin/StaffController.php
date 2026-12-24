@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
+use App\Http\Controllers\Concerns\GuardsPrivilege;
 use App\Models\Department;
 use App\Models\Designation;
 use App\Models\SchoolSetting;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Hash;
 class StaffController extends Controller implements HasMiddleware
 {
     use AuthorizesModule;
+    use GuardsPrivilege;
 
     protected static string $access = 'staff';
 
@@ -86,6 +88,9 @@ class StaffController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $data = $this->validateStaff($request);
+        if ($why = $this->rolesRefusal(\App\Models\Role::whereIn('name', $data['roles'])->get())) {
+            return back()->withInput()->with('error', $why);
+        }
 
         // Every account left without a password used to open with the word
         // "password". Generate a temporary one instead and show it once.
@@ -131,6 +136,32 @@ class StaffController extends Controller implements HasMiddleware
         $data = $this->validateStaff($request, $staff->id);
         $old = $staff->toArray();
 
+        // Only a super admin touches a super admin (their password is on this
+        // form), and nobody gives roles carrying rights they lack (U2).
+        if ($why = $this->accountRefusal($staff)) {
+            return back()->withInput()->with('error', $why);
+        }
+        $held = $staff->roles()->pluck('name')->all();
+        if ($why = $this->rolesRefusal(\App\Models\Role::whereIn('name', array_diff($data['roles'], $held))->get())) {
+            return back()->withInput()->with('error', $why);
+        }
+
+        // Nobody changes their own roles or pay, except a super admin
+        // (paxhitestbed 09ee472): HR changing their own salary is the case.
+        if ($staff->id === auth()->id() && ! auth()->user()->isSuperAdmin()) {
+            $ownRoles = $staff->roles()->whereIn('name', self::ROLES)->pluck('name')->sort()->values()->all();
+            $wantedRoles = collect($data['roles'])->unique()->sort()->values()->all();
+            $payChanged = abs((float) $data['basic_salary'] - (float) $staff->basic_salary) > 0.004
+                || (int) $data['salary_type'] !== (int) ($staff->salary_type ?? 1);
+            if ($ownRoles !== $wantedRoles || $payChanged) {
+                return back()->withInput()->with('error', __('You cannot change your own roles or salary. Another administrator must do it.'));
+            }
+            // Nor where one's own pay is sent.
+            if ($this->bankAccountsChange($staff, $request)) {
+                return back()->withInput()->with('error', __('You cannot change your own bank account. Another administrator must do it.'));
+            }
+        }
+
         DB::transaction(function () use ($staff, $data, $request) {
             if ($request->hasFile('profile_photo')) {
                 $data['profile_photo'] = $request->file('profile_photo')->store('staff/photos', 'public');
@@ -152,18 +183,49 @@ class StaffController extends Controller implements HasMiddleware
 
     public function destroy(User $staff)
     {
-        // A teacher's marks submissions cascade off their user row, and the
-        // receipts and marks they signed would lose their author.
-        $signed = \Illuminate\Support\Facades\DB::table('marks_submissions')->where('teacher_id', $staff->id)->exists()
-            || \Illuminate\Support\Facades\DB::table('payments')->where('received_by', $staff->id)->exists()
-            || \Illuminate\Support\Facades\DB::table('marks')->where('entered_by', $staff->id)->exists();
+        // Deleting a person deletes everything cascading off their row:
+        // payslips, leave, attendance, documents, notes. A record with any
+        // history is deactivated instead (paxhitestbed round 4, U3).
+        if ($staff->id === auth()->id()) {
+            return back()->with('error', __('You cannot delete your own account.'));
+        }
+        if ($why = $this->accountRefusal($staff)) {
+            return back()->with('error', $why);
+        }
+        if ($staff->isSuperAdmin() && User::where('role', 'super_admin')->where('id', '!=', $staff->id)->doesntExist()) {
+            return back()->with('error', __('This is the only super admin. Make someone else super admin first.'));
+        }
 
-        if ($signed) {
-            return back()->with('error', __('This staff member has entered marks or received payments, so their record cannot be deleted. Deactivate the account instead.'));
+        $db = \Illuminate\Support\Facades\DB::class;
+        $history = collect([
+            'payslips' => ['payrolls', 'user_id'],
+            'staff loans or advances' => ['staff_loans', 'user_id'],
+            'leave' => ['leaves', 'user_id'],
+            'attendance' => ['staff_attendances', 'user_id'],
+            'documents' => ['staff_documents', 'user_id'],
+            'notes' => ['staff_notes', 'user_id'],
+            // These cascade too: a teacher deleted in September, before any
+            // mark, took their timetable with them (paxhitestbed round 4, R5).
+            'timetable periods' => ['timetable_entries', 'teacher_id'],
+            'subjects to teach' => ['teacher_subject_assignments', 'user_id'],
+            'invigilation duties' => ['exam_schedule_invigilator', 'user_id'],
+            'marks entered' => ['marks', 'entered_by'],
+            'marks submissions' => ['marks_submissions', 'teacher_id'],
+            'fee receipts taken' => ['payments', 'received_by'],
+            'ledger entries' => ['journal_entries', 'created_by'],
+        ])->filter(fn ($t) => \Illuminate\Support\Facades\Schema::hasTable($t[0])
+            && $db::table($t[0])->where($t[1], $staff->id)->exists())->keys();
+
+        if ($history->isNotEmpty()) {
+            return back()->with('error', __(':name has :what on record, which deleting would destroy. Deactivate the account instead (untick Active on their staff record): they can no longer sign in, and their history stays.', [
+                'name' => $staff->full_name, 'what' => $history->implode(', '),
+            ]));
         }
 
         $old = $staff->toArray();
         $staff->delete();
+        \App\Models\AuditLog::log('deleted', User::class, $staff->id, $old, null);
+
         return back()->with('success', __('Staff member deleted.'));
     }
 
@@ -204,8 +266,40 @@ class StaffController extends Controller implements HasMiddleware
         return $prefix . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
+    /** The bank accounts the form asks for, in a comparable form. */
+    private function wantedBankAccounts(Request $request): array
+    {
+        $wanted = [];
+        foreach ($request->input('bank_accounts', []) as $i => $acc) {
+            if (empty($acc['bank_name'])) {
+                continue;
+            }
+            $wanted[] = [trim((string) $acc['bank_name']), trim((string) ($acc['account_name'] ?? '')), trim((string) ($acc['account_number'] ?? '')),
+                trim((string) ($acc['bank_branch'] ?? '')), (string) $request->input('default_bank') === (string) $i];
+        }
+
+        return $wanted;
+    }
+
+    private function bankAccountsChange(User $user, Request $request): bool
+    {
+        $current = $user->bankAccounts()->orderBy('id')->get()
+            ->map(fn ($b) => [trim((string) $b->bank_name), trim((string) $b->account_name), trim((string) $b->account_number), trim((string) $b->bank_branch), (bool) $b->is_default])
+            ->all();
+
+        return $current !== $this->wantedBankAccounts($request);
+    }
+
+    /**
+     * Rewritten only when they change, so the accounts payslips point at
+     * stay; every change of anyone's bank account is in the audit log.
+     */
     private function syncBankAccounts(User $user, Request $request): void
     {
+        if (! $this->bankAccountsChange($user, $request)) {
+            return;
+        }
+        $before = $user->bankAccounts()->orderBy('id')->get(['bank_name', 'account_name', 'account_number', 'bank_branch', 'is_default'])->toArray();
         $accounts = $request->input('bank_accounts', []);
         $user->bankAccounts()->delete();
         foreach ($accounts as $i => $acc) {
@@ -221,6 +315,8 @@ class StaffController extends Controller implements HasMiddleware
                 'is_default' => (string) ($request->input('default_bank')) === (string) $i,
             ]);
         }
+        \App\Models\AuditLog::log('bank_accounts_changed', User::class, $user->id, ['bank_accounts' => $before],
+            ['bank_accounts' => $user->bankAccounts()->orderBy('id')->get(['bank_name', 'account_name', 'account_number', 'bank_branch', 'is_default'])->toArray()]);
     }
 
     private function validateStaff(Request $request, ?int $id = null): array

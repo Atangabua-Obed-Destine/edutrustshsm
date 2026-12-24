@@ -14,10 +14,10 @@
 
     {{-- KPIs --}}
     <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total Budget') }}</p><p class="text-lg font-bold text-gray-800">{{ number_format($kpis['total'], 0) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Allocated') }}</p><p class="text-lg font-bold text-blue-700">{{ number_format($kpis['allocated'], 0) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Spent') }}</p><p class="text-lg font-bold text-red-700">{{ number_format($kpis['spent'], 0) }}</p></div>
-        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Remaining') }}</p><p class="text-lg font-bold text-green-700">{{ number_format($kpis['remaining'], 0) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total Budget') }}</p><p class="text-lg font-bold text-gray-800">{{ format_amount($kpis['total']) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Allocated') }}</p><p class="text-lg font-bold text-blue-700">{{ format_amount($kpis['allocated']) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Spent') }}</p><p class="text-lg font-bold text-red-700">{{ format_amount($kpis['spent']) }}</p></div>
+        <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Remaining') }}</p><p class="text-lg font-bold text-green-700">{{ format_amount($kpis['remaining']) }}</p></div>
         <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Utilization') }}</p><p class="text-lg font-bold text-amber-600">{{ $kpis['utilization'] }}%</p></div>
         <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Active Budgets') }}</p><p class="text-lg font-bold text-gray-800">{{ $kpis['active_count'] }}</p></div>
     </div>

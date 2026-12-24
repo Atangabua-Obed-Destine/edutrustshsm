@@ -59,7 +59,10 @@ class TaxRemittanceService
             ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
             ->where('e.reference_type', 'payroll')
             ->where('e.is_posted', true)
-            ->where('a.account_code', 'like', '4%')
+            // Tax and social security only (43x, 44x). A payroll entry also
+            // credits staff advances (425) and deductions owed to others
+            // (428), which are not remitted to an authority.
+            ->where(fn ($q) => $q->where('a.account_code', 'like', '43%')->orWhere('a.account_code', 'like', '44%'))
             ->groupBy('l.account_id', 'p.salary_month')
             ->selectRaw('l.account_id as account_id, p.salary_month as month,
                          COALESCE(SUM(l.credit), 0) - COALESCE(SUM(l.debit), 0) as due')
@@ -380,15 +383,14 @@ class TaxRemittanceService
         int $referenceId,
         ?int $reversedEntryId = null,
     ): JournalEntry {
-        $fiscalYear = FiscalYear::whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date)->first()
-            ?? FiscalYear::active();
+        $fiscalYear = FiscalYear::forDate($date) ?? FiscalYear::active();
 
         if (! $fiscalYear) {
             throw new RuntimeException(__('There is no fiscal year to post this into.'));
         }
 
         $entry = JournalEntry::create([
-            'entry_number' => JournalEntry::generateEntryNumber(),
+            'entry_number' => JournalEntry::generateEntryNumber($date),
             'entry_date' => $date,
             'fiscal_year_id' => $fiscalYear->id,
             'accounting_period_id' => AccountingPeriod::forDate($date)?->id,

@@ -40,16 +40,16 @@
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Total Revenue') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($preview['revenue'], 2) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($preview['revenue']) }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Total Expenses') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($preview['expenses'], 2) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($preview['expenses']) }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Net Result') }}</p>
             <p class="text-2xl font-bold mt-1 {{ $net < 0 ? 'text-red-600' : 'text-emerald-600' }}">
-                {{ number_format($net, 2) }}
+                {{ format_amount($net) }}
             </p>
             <p class="text-xs text-gray-400 mt-1">
                 {{ $net < 0 ? __('Loss — debited to retained earnings') : __('Profit — credited to retained earnings') }}
@@ -124,7 +124,7 @@
                     <td class="px-6 py-3 text-gray-500">{{ $row->account->account_code }}</td>
                     <td class="px-6 py-3 text-gray-900">{{ $row->account->account_name }}</td>
                     <td class="px-6 py-3 text-center text-gray-600">{{ $row->account->class_number }}</td>
-                    <td class="px-6 py-3 text-right font-medium text-gray-900">{{ number_format($row->balance, 2) }}</td>
+                    <td class="px-6 py-3 text-right font-medium text-gray-900">{{ format_amount($row->balance) }}</td>
                 </tr>
                 @empty
                 <tr>
@@ -142,9 +142,9 @@
     <div class="{{ $ready ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-200' }} border rounded-xl p-6">
         @if($ready)
         <p class="text-sm text-amber-900">{{ __('Every check has passed. The closing entry can be reversed afterwards if you need to reopen the year.') }}</p>
-        @php $__confirm1 = ['title' => __('Close this fiscal year?'), 'warning' => __('The closing entry is posted and no further entry can be made in this year. Reopening it later reverses the closing entry.'), 'rows' => [[__('Fiscal year'), $fiscalYear->name]], 'tick' => __('Every item on the checklist is done, and the year\'s books are final.'), 'confirm' => __('Yes, close the year')]; @endphp
         <form method="POST" action="{{ route('admin.fiscal-years.close', $fiscalYear) }}" class="mt-4"
-              data-confirm='@json($__confirm1)'>
+              data-review="{{ __('Every item on the checklist is done, and the year\'s books are final.') }}"
+              data-review-label="{{ __('Yes, close the year') }}">
             @csrf
             <button type="submit" class="px-5 py-2.5 bg-slate-800 text-white rounded-lg text-sm font-medium hover:bg-slate-700">
                 {{ __('Close Fiscal Year') }}
@@ -158,11 +158,45 @@
 
     @if($fiscalYear->is_closed)
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+        <h3 class="text-sm font-semibold text-gray-700">{{ __('Allocate the result') }}</h3>
+        <p class="text-sm text-gray-500 mt-1">{{ __('The closing put the year\'s result in account 13. Once the accounts are approved, decide where it goes: a profit to reserves (11) and the rest carried forward (12); a loss is carried forward (129).') }}</p>
+        @if($allocation)
+            <p class="text-sm text-gray-700 mt-3">{{ __('Allocated in :entry on :date.', ['entry' => $allocation->entry_number, 'date' => $allocation->entry_date->format('d/m/Y')]) }}</p>
+            <form method="POST" action="{{ route('admin.fiscal-years.allocate-result.undo', $fiscalYear) }}" class="mt-3"
+                  data-review="{{ __('I want the allocation reversed and the result put back in account 13.') }}"
+                  data-review-label="{{ __('Yes, undo it') }}" data-review-tone="danger">
+                @csrf
+                <button type="submit" class="px-4 py-2 border border-red-200 text-red-700 hover:bg-red-50 rounded-lg text-sm font-medium">{{ __('Undo allocation') }}</button>
+            </form>
+        @elseif(abs($unallocated) >= 0.01)
+            <p class="text-sm mt-3">{{ $unallocated > 0 ? __('Profit to allocate') : __('Loss to carry forward') }}: <span class="font-mono font-semibold">{{ format_amount(abs($unallocated)) }} {{ $currency }}</span></p>
+            <form method="POST" action="{{ route('admin.fiscal-years.allocate-result', $fiscalYear) }}" class="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+                  data-review="{{ __('I have checked the allocation against the decision approving the accounts.') }}"
+                  data-review-label="{{ __('Yes, allocate it') }}">
+                @csrf
+                <div><label class="block text-xs text-gray-500 mb-1">{{ __('Date of the decision') }}</label><input type="date" name="date" required value="{{ old('date') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                @if($unallocated > 0)
+                <div><label class="block text-xs text-gray-500 mb-1">{{ __('To reserves') }}</label><input type="number" step="0.01" min="0" max="{{ $unallocated }}" name="to_reserves" value="{{ old('to_reserves', 0) }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                <div><label class="block text-xs text-gray-500 mb-1">{{ __('Reserve account') }}</label>
+                    <select name="reserve_account_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" style="appearance:auto;-webkit-appearance:menulist;">
+                        @foreach($reserveAccounts as $acc)<option value="{{ $acc->id }}">{{ $acc->account_code }} — {{ $acc->account_name }}</option>@endforeach
+                    </select>
+                </div>
+                @endif
+                <div><button type="submit" class="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-medium hover:bg-slate-700">{{ __('Allocate') }}</button></div>
+            </form>
+            @if($unallocated > 0)<p class="text-xs text-gray-400 mt-2">{{ __('Whatever is not put to reserves is carried forward (121).') }}</p>@endif
+        @else
+            <p class="text-sm text-gray-500 mt-3">{{ __('There is no result to allocate.') }}</p>
+        @endif
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <h3 class="text-sm font-semibold text-gray-700">{{ __('Reopen this year') }}</h3>
         <p class="text-sm text-gray-500 mt-1">{{ __('The closing entry is reversed and the year opens for posting again. Say why, so the next person to close it knows.') }}</p>
-        @php $__confirm2 = ['title' => __('Reopen this fiscal year?'), 'warning' => __('The closing entry is reversed, and entries can be made in this year again.'), 'rows' => [[__('Fiscal year'), $fiscalYear->name]], 'tick' => __('The year needs a correction and must be reopened.'), 'confirm' => __('Yes, reopen it')]; @endphp
         <form method="POST" action="{{ route('admin.fiscal-years.reopen', $fiscalYear) }}" class="mt-3 flex flex-wrap gap-2"
-              data-confirm='@json($__confirm2)'>
+              data-review="{{ __('The year needs a correction and must be reopened.') }}"
+              data-review-label="{{ __('Yes, reopen it') }}" data-review-tone="danger">
             @csrf
             <input type="text" name="reason" required minlength="5" maxlength="500" placeholder="{{ __('Why is the year being reopened?') }}"
                    class="flex-1 min-w-[16rem] px-3 py-2 border border-gray-300 rounded-lg text-sm">
@@ -191,7 +225,7 @@
                     <td class="px-6 py-3 text-gray-600">
                         @if($closing->closed_at){{ $closing->closed_at->format('d/m/Y') }} · {{ $closing->closedBy?->full_name }} @if($closing->closingEntry)<span class="text-gray-400">{{ $closing->closingEntry->entry_number }}</span>@endif @else — @endif
                     </td>
-                    <td class="px-6 py-3 text-right font-mono">{{ $closing->net_result !== null ? number_format((float) $closing->net_result, 2) : '—' }}</td>
+                    <td class="px-6 py-3 text-right font-mono">{{ $closing->net_result !== null ? format_amount((float) $closing->net_result) : '—' }}</td>
                     <td class="px-6 py-3 text-gray-600">
                         @if($closing->reversed_at){{ $closing->reversed_at->format('d/m/Y') }} · {{ $closing->reversedBy?->full_name }}<span class="block text-xs">{{ $closing->reversal_reason }}</span>@else — @endif
                     </td>

@@ -10,8 +10,12 @@
     <link rel="manifest" href="{{ route('app.manifest') }}">
     <meta name="theme-color" content="#1e293b">
     <link rel="apple-touch-icon" href="{{ route('app.icon', 180) }}">
-    {{-- Row density is set before the page draws, so it does not jump. --}}
-    <script>document.documentElement.dataset.density = (function () { try { return localStorage.getItem('edutrust.density'); } catch (e) { return null; } })() || 'compact';</script>
+    {{-- The screen's own name, for its tab in the workspace. --}}
+    <meta name="edutrust-page" content="@yield('title', 'Dashboard')">
+    {{-- Row density is set before the page draws, so it does not jump; and a
+         screen shown inside a tab of the desktop workspace (shell.js) is
+         marked, so it draws without the window's title bar, sidebar and bars. --}}
+    <script>(function () { var d = document.documentElement, get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }; d.dataset.density = get('edutrust.density') || 'compact'; try { if (window.parent !== window && window.parent.EDUTRUST_DESK) d.classList.add('framed'); } catch (e) {} })();</script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         .sidebar-link.active, .sidebar-link:hover { background-color: rgba(255,255,255,0.1); }
@@ -27,8 +31,21 @@
 </head>
 <body class="bg-gray-100 min-h-screen">
     {{-- The sidebar stays as it was left, without sliding on every page. --}}
-    <script>try { if (window.innerWidth >= 1024 && localStorage.getItem('edutrust.sidebarClosed') === '1') document.body.classList.add('sidebar-closed'); } catch (e) {}</script>
-    <div class="flex min-h-screen">
+    <script>try { if (window.innerWidth >= 1024 && localStorage.getItem('edutrust.sidebarClosed') === '1') document.body.classList.add('sidebar-closed'); if (localStorage.getItem('edutrust.sidebarFull') === '1') document.body.classList.add('sidebar-full'); } catch (e) {}</script>
+
+    {{-- Desktop workspace (wide screens): a title bar with the menus, built
+         by shell.js from the sidebar below, so a menu shows exactly what the
+         person may open. Phones keep the sidebar alone. --}}
+    <div id="app-titlebar" class="desk-only">
+        <a href="{{ route('admin.dashboard') }}" class="tb-brand" title="{{ __('Dashboard') }}">
+            <img src="{{ route('app.icon', 192) }}" alt="" width="18" height="18">
+            <span>{{ $__school->school_short_name ?? $__school->school_name ?? 'EduTrust' }}</span>
+        </a>
+        <nav id="app-menubar" role="menubar" aria-label="{{ __('Menu') }}"></nav>
+        <span class="tb-title">@yield('title', 'Dashboard')</span>
+    </div>
+
+    <div id="app-frame" class="flex min-h-screen">
         <!-- Sidebar -->
         <aside id="sidebar" class="w-64 bg-[#1e293b] text-white flex flex-col fixed inset-y-0 left-0 z-30 transition-transform duration-300 -translate-x-full lg:translate-x-0">
             <!-- Logo / School Name -->
@@ -408,10 +425,16 @@
                         </span>
                         <svg id="accounting-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="accounting-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.chart-of-accounts.*', 'admin.fiscal-years.*', 'admin.journal-entries.*', 'admin.recurring-entries.*', 'admin.account-mappings.*', 'admin.accounting-reports.*') ? 'open' : '' }}">
+                    <div id="accounting-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.chart-of-accounts.*', 'admin.fiscal-years.*', 'admin.accounting-periods.*', 'admin.journal-entries.*', 'admin.recurring-entries.*', 'admin.account-mappings.*', 'admin.accounting-reports.*', 'admin.supplier-bills.*', 'admin.supplier-payments.*', 'admin.suppliers.*', 'admin.bank-reconciliations.*', 'admin.financial-health.*') ? 'open' : '' }}">
                         <a href="{{ route('admin.chart-of-accounts.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.chart-of-accounts.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Chart of Accounts') }}</a>
-                        <a href="{{ route('admin.fiscal-years.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.fiscal-years.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Fiscal Years') }}</a>
+                        <a href="{{ route('admin.fiscal-years.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.fiscal-years.*', 'admin.accounting-periods.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Fiscal Years') }}</a>
                         <a href="{{ route('admin.journal-entries.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.journal-entries.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Journal Entries') }}</a>
+                        @can('supplier-bill.view')
+                        <a href="{{ route('admin.supplier-bills.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.supplier-bills.*', 'admin.supplier-payments.*', 'admin.suppliers.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Supplier Bills') }}</a>
+                        @endcan
+                        @can('bank-reconciliation.view')
+                        <a href="{{ route('admin.bank-reconciliations.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.bank-reconciliations.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Bank Reconciliation') }}</a>
+                        @endcan
                         @can('recurring-entry.view')
                         <a href="{{ route('admin.recurring-entries.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.recurring-entries.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Recurring Entries') }}</a>
                         @endcan
@@ -419,6 +442,7 @@
                         <a href="{{ route('admin.account-mappings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.account-mappings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Transaction Mappings') }}</a>
                         @can('accounting-report.view')
                         <a href="{{ route('admin.accounting-reports.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.index') || request()->routeIs('admin.accounting-reports.*-aging') || request()->routeIs('admin.accounting-reports.budget-vs-actual') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Accounting Reports') }}</a>
+                        <a href="{{ route('admin.financial-health.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.financial-health.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Financial Health') }}</a>
                         @endcan
                         @can('fixed-asset.view')
                         <a href="{{ route('admin.fixed-assets.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.fixed-assets.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Fixed Assets') }}</a>
@@ -435,7 +459,7 @@
                         </span>
                         <svg id="hr-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="hr-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.staff.*', 'admin.payroll.*', 'admin.designations.*', 'admin.work-shifts.*', 'admin.allowance-types.*', 'admin.deduction-types.*', 'admin.tax-groups.*', 'admin.tax-settings.*', 'admin.tax-report.*', 'admin.tax-remittances.*') ? 'open' : '' }}">
+                    <div id="hr-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.staff.*', 'admin.payroll.*', 'admin.payroll-settings.*', 'admin.staff-loans.*', 'admin.designations.*', 'admin.work-shifts.*', 'admin.allowance-types.*', 'admin.deduction-types.*', 'admin.tax-groups.*', 'admin.tax-settings.*', 'admin.tax-report.*', 'admin.tax-remittances.*') ? 'open' : '' }}">
                         @can('staff.view')
                         <a href="{{ route('admin.staff.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff List') }}</a>
                         @endcan
@@ -447,6 +471,12 @@
                         <a href="{{ route('admin.staff-attendance.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff-attendance.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff Attendance') }}</a>
                         @endcan
                         <a href="{{ route('admin.payroll.report') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.payroll.report') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Payroll Reports') }}</a>
+                        @can('staff-loan.view')
+                        <a href="{{ route('admin.staff-loans.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff-loans.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff loans') }}</a>
+                        @endcan
+                        @can('payroll.settings')
+                        <a href="{{ route('admin.payroll-settings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.payroll-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Payroll settings') }}</a>
+                        @endcan
                         @can('work-shift-type.view')
                         <a href="{{ route('admin.work-shifts.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.work-shifts.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Work Shift Types') }}</a>
                         @endcan
@@ -462,6 +492,14 @@
                         @endcan
                     </div>
                 </div>
+                @endif
+
+                {{-- Every member of staff: their own paid payslips, when the school allows it. --}}
+                @if(setting('payroll.staff_payslips_enabled', false))
+                <a href="{{ route('admin.my-payslips.index') }}" class="sidebar-link flex items-center px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-white/5 {{ request()->routeIs('admin.my-payslips.*') ? 'bg-white/10 text-white' : '' }}">
+                    <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    {{ __('My payslips') }}
+                </a>
                 @endif
             </nav>
 
@@ -519,14 +557,23 @@
         <!-- Main Content -->
         <div id="main-content" class="flex-1 flex flex-col min-h-screen lg:ml-64 transition-all duration-300" style="min-width: 0;">
             <!-- Top Bar -->
-            <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
+            <header id="app-toolbar" class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
                 <div class="flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 py-3">
                     <div class="flex items-center min-w-0">
                         <!-- Sidebar toggle -->
                         <button id="sidebar-toggle" class="mr-3 p-2 rounded-lg hover:bg-gray-100">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                         </button>
-                        <div class="min-w-0">
+                        {{-- Toolbar buttons of the desktop workspace. --}}
+                        <div class="tb-nav desk-only" role="toolbar" aria-label="{{ __('Toolbar') }}">
+                            <button type="button" data-tb="back" title="{{ __('Back') }} (Alt+←)" aria-label="{{ __('Back') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>
+                            <button type="button" data-tb="forward" title="{{ __('Forward') }} (Alt+→)" aria-label="{{ __('Forward') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>
+                            <button type="button" data-tb="reload" title="{{ __('Refresh') }} (F5)" aria-label="{{ __('Refresh') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.6m14.8 2A8 8 0 004.6 9M4.6 9H9m11 11v-5h-.6m0 0a8 8 0 01-15.4-2m15.4 2H15"/></svg></button>
+                            <span class="tb-sep"></span>
+                            <button type="button" data-tb="print" title="{{ __('Print') }} (Ctrl+P)" aria-label="{{ __('Print') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg></button>
+                            <button type="button" data-tb="palette" class="tb-wide" title="{{ __('Go to any screen, or find a pupil') }} (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg><span>{{ __('Go to…') }}</span></button>
+                        </div>
+                        <div class="min-w-0 desk-hide">
                             <h2 class="text-base sm:text-lg font-semibold text-gray-800 truncate">@yield('title', 'Dashboard')</h2>
                             @hasSection('breadcrumb')
                                 <div class="hidden sm:block text-sm text-gray-500 truncate">@yield('breadcrumb')</div>
@@ -556,7 +603,7 @@
                                 @foreach(\App\Support\BranchContext::availableBranches() as $branch)
                                     <option value="{{ $branch->id }}" {{ (int) \App\Support\BranchContext::current() === $branch->id && !\App\Support\BranchContext::isAllBranches() ? 'selected' : '' }}>{{ $branch->name }}</option>
                                 @endforeach
-                                <option value="all" {{ \App\Support\BranchContext::isAllBranches() ? 'selected' : '' }}>★ {{ __('All Branches') }}</option>
+                                <option value="all" {{ \App\Support\BranchContext::isAllBranches() ? 'selected' : '' }}>{{ __('All Branches') }}</option>
                             </select>
                         </form>
                         @endif
@@ -604,6 +651,9 @@
                     </div>
                 </div>
             </header>
+
+            {{-- The screens open in this window, as tabs (shell.js). --}}
+            <nav id="app-tabs" class="desk-only" aria-label="{{ __('Open screens') }}"></nav>
 
             <!-- Page Content -->
             {{-- Wide tables scroll inside the page instead of being cut off on a phone. --}}
@@ -695,6 +745,21 @@
                 'palette_empty' => __('Nothing matches.'),
                 'palette_hint' => __('↑ ↓ to choose · Enter to open · Esc to close'),
                 'bulk_none' => __('Tick at least one row first.'),
+                'tab_close' => __('Close this tab'),
+                'loading' => __('Opening…'),
+                'tabs_full' => __('Two screens are already open. Besides the Dashboard, two stay open at a time: opening “:new” will close “:old”, the one you used longest ago. Anything not saved on “:old” will be lost.'),
+                'tabs_full_ok' => __('Close “:old” and open'),
+                'tab_dropped' => __('“:old” was closed: besides the Dashboard, two screens stay open at a time.'),
+                'menu_home' => __('Dashboard'),
+                'menu_go' => __('My work'),
+                'menu_school' => __('School'),
+                'menu_pupils' => __('Pupils'),
+                'menu_exams' => __('Exams'),
+                'menu_money' => __('Money'),
+                'menu_people' => __('People'),
+                'menu_reports' => __('Reports'),
+                'menu_settings' => __('Settings'),
+                'menu_more' => __('More'),
             ],
         ];
     ?>
@@ -741,6 +806,7 @@
         }
     </script>
     @include('partials.confirm-action')
+    @include('admin.accounting.partials.review-dialog')
     @stack('scripts')
 </body>
 </html>

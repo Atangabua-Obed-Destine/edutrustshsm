@@ -129,7 +129,7 @@
                 </div>
                 <div>
                     <span class="block text-xs text-gray-400 uppercase">{{ __('Created') }}</span>
-                    <span class="font-medium text-gray-700">{{ $user->created_at->format('M d, Y') }}</span>
+                    <span class="font-medium text-gray-700">{{ $user->created_at->format('d/m/Y') }}</span>
                 </div>
                 <div>
                     <span class="block text-xs text-gray-400 uppercase">{{ __('Last Login') }}</span>

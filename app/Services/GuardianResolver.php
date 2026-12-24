@@ -16,9 +16,14 @@ use App\Models\Guardian;
  * one child each, which is exactly what this class exists to prevent.
  *
  * Phones are compared on their last nine digits so that 677 123 456,
- * +237677123456 and 00237-677-123-456 are recognised as one number. Every
- * phone column is considered, including the emergency contact, which is the
- * only one intake insists on.
+ * +237677123456 and 00237-677-123-456 are recognised as one number. Only the
+ * parents' own numbers are compared, never the emergency contact: two
+ * families giving the same neighbour or pastor were made one family, and the
+ * first father then saw the other child and its fees in the portal
+ * (paxhitestbed round 4, U6). And a phone match is a question, not a
+ * decision: two families can share a number, so where someone can be asked
+ * (registration) they are; elsewhere (a CSV import, an admission) the
+ * families stay apart and the Duplicate Parents screen offers the merge.
  *
  * When a match is found the existing row is reused and back-filled with any
  * contact details it was missing. Otherwise a new guardian is created.
@@ -32,10 +37,19 @@ class GuardianResolver
      * @param  array  $data  Guardian attributes (same keys used by the create() calls
      *                        in StudentController / AdmissionController / BulkUpload).
      */
-    public function resolve(array $data): Guardian
+    public function resolve(array $data, ?string $sameFamily = null, bool $canAsk = false): Guardian
     {
-        $existing = $this->findByEmails($this->emailsFrom($data))
-            ?? $this->findByPhones($this->phonesFrom($data));
+        // An e-mail address is one person's: the same family.
+        $existing = $this->findByEmails($this->emailsFrom($data));
+
+        if (! $existing && ($byPhone = $this->findByPhones($this->phonesFrom($data)))) {
+            if ($sameFamily === (string) $byPhone->id) {
+                $existing = $byPhone;
+            } elseif ($sameFamily !== 'no' && $canAsk) {
+                throw new \App\Exceptions\GuardianMatchNeedsAnswer($byPhone);
+            }
+            // Otherwise a separate family.
+        }
 
         if ($existing) {
             $this->backfill($existing, $data);
@@ -57,7 +71,6 @@ class GuardianResolver
             $data['guardian_phone'] ?? null,
             $data['father_phone'] ?? null,
             $data['mother_phone'] ?? null,
-            $data['emergency_contact_phone'] ?? null,
         ])
             ->map(fn ($p) => static::normalisePhone($p))
             ->filter()
@@ -99,7 +112,8 @@ class GuardianResolver
             return null;
         }
 
-        $columns = ['guardian_phone', 'father_phone', 'mother_phone', 'emergency_contact_phone'];
+        // The parents' own numbers only, never an emergency contact.
+        $columns = ['guardian_phone', 'father_phone', 'mother_phone'];
 
         return Guardian::query()
             ->where(function ($q) use ($columns) {

@@ -52,7 +52,7 @@
             <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
                 <option value="">{{ __('Select Payment Account (Optional)') }}</option>
                 @foreach($accounts as $a)
-                    <option value="{{ $a->id }}" {{ (string) old('payment_account_id', $income?->payment_account_id) === (string) $a->id ? 'selected' : '' }}>{{ $a->title }} ({{ number_format($a->current_balance) }})</option>
+                    <option value="{{ $a->id }}" {{ (string) old('payment_account_id', $income?->payment_account_id) === (string) $a->id ? 'selected' : '' }}>{{ $a->title }} ({{ format_amount($a->current_balance) }})</option>
                 @endforeach
             </select>
             <p class="text-xs text-gray-400 mt-1">{{ __('If selected, this income is credited to the account.') }}</p>

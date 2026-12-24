@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
+use App\Http\Controllers\Concerns\GuardsPrivilege;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ use Illuminate\Validation\Rule;
 class UserController extends Controller implements HasMiddleware
 {
     use AuthorizesModule;
+    use GuardsPrivilege;
 
     protected static string $access = 'staff';
 
@@ -31,11 +33,7 @@ class UserController extends Controller implements HasMiddleware
         $query = User::query();
 
         if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('first_name', 'like', "%{$search}%")
-                  ->orWhere('last_name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
-            });
+            \App\Support\Search::apply($query, $search, ['first_name', 'last_name', 'email', 'staff_id', 'phone']);
         }
 
         if ($role = $request->input('role')) {
@@ -113,6 +111,9 @@ class UserController extends Controller implements HasMiddleware
         ]);
 
         $selectedRoles = Role::whereIn('id', $validated['roles'])->get();
+        if ($why = $this->rolesRefusal($selectedRoles)) {
+            return back()->withInput()->with('error', $why);
+        }
 
         // Derive the primary role enum from the selected roles (used by CheckRole middleware).
         $primaryRole = $this->derivePrimaryRole($selectedRoles);
@@ -158,6 +159,27 @@ class UserController extends Controller implements HasMiddleware
 
         $selectedRoles = Role::whereIn('id', $validated['roles'])->get();
 
+        // Only a super admin touches a super admin, and nobody gives roles
+        // carrying rights they do not hold (paxhitestbed round 4, U2).
+        if ($why = $this->accountRefusal($user)) {
+            return back()->withInput()->with('error', $why);
+        }
+        $held = $user->roles()->pluck('roles.id')->all();
+        if ($why = $this->rolesRefusal($selectedRoles->reject(fn ($r) => in_array($r->id, $held)))) {
+            return back()->withInput()->with('error', $why);
+        }
+
+        // Nobody changes their own roles; another administrator must, except
+        // a super admin, or a school with one administrator locks itself out
+        // (paxhitestbed 09ee472).
+        if ($user->id === auth()->id() && ! auth()->user()->isSuperAdmin()) {
+            $current = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $wanted = collect($validated['roles'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+            if ($current !== $wanted) {
+                return back()->withInput()->with('error', __('You cannot change your own roles. Another administrator must do it.'));
+            }
+        }
+
         // Protect super_admin: cannot strip the super_admin role from a super_admin user.
         if ($user->role === 'super_admin' && !$selectedRoles->contains('name', 'super_admin')) {
             return back()->withInput()->with('error', 'You cannot remove the Super Admin role from a Super Admin user.');
@@ -201,6 +223,9 @@ class UserController extends Controller implements HasMiddleware
         // Prevent deactivating self
         if ($user->id === auth()->id()) {
             return back()->with('error', 'You cannot deactivate your own account.');
+        }
+        if ($why = $this->accountRefusal($user)) {
+            return back()->with('error', $why);
         }
 
         $user->update(['is_active' => !$user->is_active]);

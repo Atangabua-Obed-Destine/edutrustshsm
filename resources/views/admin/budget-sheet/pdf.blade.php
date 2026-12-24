@@ -31,8 +31,8 @@
     </style>
 </head>
 <body>
+    @include('admin.documents._letterhead')
     <div class="header">
-        <div class="school">{{ $school->school_name ?? '' }}</div>
         <div class="title">{{ __('Income & Expenditure') }} — {{ $budget->fiscal_year }}</div>
         <div class="period">{{ $budget->start_date->format('d M Y') }} — {{ $budget->end_date->format('d M Y') }} · {{ str_replace('_', ' ', $budget->status) }} · {{ __('Printed :date', ['date' => now()->format('d M Y')]) }}</div>
     </div>
@@ -40,7 +40,7 @@
     @include('admin.budget-sheet._table', ['print' => true, 'editable' => false])
 
     @if(array_sum($unallocated) > 0)
-        <p class="note">{{ __(':amount moved in this period but sits on no line.', ['amount' => number_format(array_sum($unallocated))]) }} {{ collect($unallocated)->map(fn ($v, $k) => __($k).': '.number_format($v))->join(' · ') }}</p>
+        <p class="note">{{ __(':amount moved in this period but sits on no line.', ['amount' => format_amount(array_sum($unallocated))]) }} {{ collect($unallocated)->map(fn ($v, $k) => __($k).': '.format_amount($v))->join(' · ') }}</p>
     @endif
 
     <table class="signatures">

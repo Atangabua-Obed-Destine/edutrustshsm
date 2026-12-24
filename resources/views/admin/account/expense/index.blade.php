@@ -66,7 +66,7 @@
                     <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $expense->title }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $expense->category?->title }}</td>
                     <td class="px-4 py-3 text-sm text-gray-500">{{ $expense->invoice_id ?? '—' }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-medium text-red-700">{{ number_format($expense->amount, 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-medium text-red-700">{{ format_amount($expense->amount) }} {{ $currency }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $expense->date->format('d/m/Y') }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $expense->payment_method ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm">
@@ -92,7 +92,7 @@
             <tfoot class="bg-gray-50 border-t border-gray-200">
                 <tr>
                     <td colspan="4" class="px-4 py-3 text-sm font-semibold text-gray-700 text-right">{{ __('Total (filtered)') }}</td>
-                    <td class="px-4 py-3 text-sm font-bold text-red-700 text-right">{{ number_format($total, 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm font-bold text-red-700 text-right">{{ format_amount($total) }} {{ $currency }}</td>
                     <td colspan="4"></td>
                 </tr>
             </tfoot>

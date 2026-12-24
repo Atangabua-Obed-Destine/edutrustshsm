@@ -253,6 +253,20 @@ class ConfigurationHealthService
             $this->ok('Fees', __('Fee structure configured'), __('Fee categories are priced for the current academic year.'));
         }
 
+        // Pupils of this year enrolled and never billed: a failed billing or
+        // a class priced after they joined (paxhitestbed round 4, point 3).
+        if ($session) {
+            $unbilled = StudentEnrollment::with('student')->where('status', 'active')->where('academic_session_id', $session->id)
+                ->whereHas('classSection.form', fn ($q) => $q->whereIn('school_level', LevelContext::options()))
+                ->whereDoesntHave('fees')->get();
+            if ($unbilled->isNotEmpty()) {
+                $names = $unbilled->take(10)->map(fn ($e) => $e->student?->full_name)->filter()->implode(', ').($unbilled->count() > 10 ? ', …' : '');
+                $this->warn('Fees', __(':count pupil(s) this year have no fee at all', ['count' => $unbilled->count()]),
+                    __('Enrolled for :year but never billed: :names. Price their class in Fee Structures; saving the structure bills the pupils already in it.', ['year' => $session->name, 'names' => $names]),
+                    'admin.fee-structures.index', __('Set Fee Amounts'));
+            }
+        }
+
         if (PaymentAccount::active()->count() === 0) {
             $this->warn('Fees', __('No payment accounts'), __('Payments cannot be tied to a cash or bank account, so treasury balances will not move when money is received.'), 'admin.payment-account.index', __('Add Payment Accounts'));
         }
@@ -283,12 +297,35 @@ class ConfigurationHealthService
 
     private function checkInfrastructure(): void
     {
+        $this->checkSecretsNotServed();
+
         if (Room::where('is_active', true)->count() === 0) {
             $this->warn('Infrastructure', __('No rooms'), __('Timetables and exam schedules can still be built, but nothing can be assigned a room.'), 'admin.rooms.index', __('Add Rooms'));
         }
     }
 
     // ----------------------------------------------------------- collectors
+
+    /**
+     * The project's own files (.env, .git, the logs) must not answer over the
+     * network. Asked the way anyone on the network could ask. Not under the
+     * PHP built-in server, which serves public/ only and handles one request
+     * at a time.
+     */
+    private function checkSecretsNotServed(): void
+    {
+        // Tests switch it on themselves, with the network faked.
+        if (PHP_SAPI === 'cli-server' || ! config('edutrust.check_secret_exposure', ! app()->runningUnitTests())) {
+            return;
+        }
+        $result = \App\Support\SecretExposure::check(request()->getSchemeAndHttpHost().request()->getBaseUrl());
+        if ($result['exposed'] !== []) {
+            $this->error('Security', __('Private files can be downloaded over the network'),
+                __('Anyone on the network can download :files, which hold the database password and the application key. Put the .htaccess file that comes with EduTrust in the project folder, or point the web server at the public folder only (README, step 5), then change the database password.', ['files' => implode(', ', $result['exposed'])]));
+        } elseif ($result['checked']) {
+            $this->ok('Security', __('Private files are not served'), __('.env, .git and the logs do not answer over the network.'));
+        }
+    }
 
     private function error(string $category, string $title, string $message, ?string $route = null, ?string $action = null): void
     {

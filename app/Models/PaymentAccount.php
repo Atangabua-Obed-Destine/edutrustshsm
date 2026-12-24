@@ -12,7 +12,7 @@ class PaymentAccount extends Model
 
     protected $fillable = [
         'branch_id',
-        'title', 'account_number', 'account_type_id', 'opening_balance',
+        'title', 'account_number', 'account_type_id', 'chart_of_account_id', 'ledger_linked_at', 'opening_balance',
         'current_balance', 'description', 'status', 'created_by', 'updated_by',
     ];
 
@@ -22,12 +22,40 @@ class PaymentAccount extends Model
             'opening_balance' => 'decimal:2',
             'current_balance' => 'decimal:2',
             'status' => 'boolean',
+            'ledger_linked_at' => 'datetime',
         ];
     }
 
     public function accountType()
     {
         return $this->belongsTo(PaymentAccountType::class, 'account_type_id');
+    }
+
+    protected static function booted(): void
+    {
+        // The day the link starts (or moves to another ledger account).
+        static::saving(function (PaymentAccount $account) {
+            if ($account->isDirty('chart_of_account_id')) {
+                $account->ledger_linked_at = $account->chart_of_account_id ? now() : null;
+            }
+        });
+    }
+
+    /** Its account in the books (class 5), when the school has linked it. */
+    public function ledgerAccount()
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_id');
+    }
+
+    /** The ledger account money in this payment account posts to, or null if unlinked. */
+    public static function ledgerAccountIdFor(?int $paymentAccountId): ?int
+    {
+        if (! $paymentAccountId) {
+            return null;
+        }
+        $id = static::withoutGlobalScopes()->whereKey($paymentAccountId)->value('chart_of_account_id');
+
+        return $id ? (int) $id : null;
     }
 
     public function transactions()

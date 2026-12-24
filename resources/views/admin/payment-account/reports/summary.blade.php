@@ -43,11 +43,11 @@
                         <a href="{{ route('admin.payment-account-report.statement', $r->account) }}" class="text-blue-600 hover:underline">{{ $r->account->title }}</a>
                     </td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $r->account->accountType?->title }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ number_format($r->credit, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ number_format($r->debit, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right {{ $r->net < 0 ? 'text-red-700' : 'text-gray-900' }}">{{ number_format($r->net, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ format_amount($r->credit) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ format_amount($r->debit) }}</td>
+                    <td class="px-4 py-3 text-sm text-right {{ $r->net < 0 ? 'text-red-700' : 'text-gray-900' }}">{{ format_amount($r->net) }}</td>
                     <td class="px-4 py-3 text-sm text-right text-gray-600">{{ $r->count }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-blue-700">{{ number_format($r->balance, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-blue-700">{{ format_amount($r->balance) }}</td>
                 </tr>
                 @empty
                 <tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">{{ __('No accounts.') }}</td></tr>
@@ -56,11 +56,11 @@
             <tfoot class="bg-gray-50 border-t border-gray-200">
                 <tr>
                     <td colspan="2" class="px-4 py-3 text-sm font-semibold text-gray-700 text-right">{{ __('Grand Total') }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-green-700">{{ number_format($rows->sum('credit'), 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ number_format($rows->sum('debit'), 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold">{{ number_format($rows->sum('net'), 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-green-700">{{ format_amount($rows->sum('credit')) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ format_amount($rows->sum('debit')) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold">{{ format_amount($rows->sum('net')) }}</td>
                     <td class="px-4 py-3 text-sm text-right font-bold">{{ $rows->sum('count') }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-blue-700">{{ number_format($rows->sum('balance'), 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-blue-700">{{ format_amount($rows->sum('balance')) }} {{ $currency }}</td>
                 </tr>
             </tfoot>
         </table>

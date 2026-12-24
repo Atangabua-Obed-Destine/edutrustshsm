@@ -8,14 +8,14 @@
 @section('content')
 <div class="space-y-4">
     {{-- Header --}}
-    <div class="text-white rounded-xl p-5" style="background:linear-gradient(to right,#3b82f6,#4f46e5);">
+    <div class="bg-white rounded-lg border border-gray-200 border-l-4 border-l-slate-700 px-5 py-4">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
-                <h3 class="text-lg font-bold">{{ $staff->full_name }}</h3>
-                <p class="text-sm opacity-90">{{ $staff->staff_id }} · {{ $staff->designation?->title }} · {{ $staff->department?->name }}</p>
+                <h3 class="text-lg font-semibold text-gray-900">{{ $staff->full_name }}</h3>
+                <p class="text-sm text-gray-500">{{ collect([$staff->staff_id, $staff->designation?->title, $staff->department?->name])->filter()->join(' · ') }}</p>
             </div>
-            <div class="text-right"><p class="text-xs opacity-75">{{ __('Pay Period') }}</p><p class="font-bold">{{ \Illuminate\Support\Carbon::parse($salaryMonth.'-01')->format('M Y') }}</p></div>
-            <div class="text-right"><p class="text-xs opacity-75">{{ __('Basic Salary') }}</p><p class="text-xl font-bold">{{ number_format($staff->basic_salary, 2) }} {{ $currency }}</p></div>
+            <div class="text-right"><p class="text-xs uppercase tracking-wide text-gray-500">{{ __('Pay Period') }}</p><p class="font-semibold text-gray-900">{{ \Illuminate\Support\Carbon::parse($salaryMonth.'-01')->translatedFormat('F Y') }}</p></div>
+            <div class="text-right"><p class="text-xs uppercase tracking-wide text-gray-500">{{ __('Basic Salary') }}</p><p class="text-xl font-semibold text-gray-900 tabular-nums">{{ format_amount($staff->basic_salary) }} {{ $currency }}</p></div>
         </div>
     </div>
 
@@ -27,7 +27,7 @@
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
                 <div class="flex items-center justify-between mb-3"><h4 class="font-semibold text-emerald-600">{{ __('Allowance') }}</h4><button type="button" onclick="addRow('allow')" class="bg-emerald-500 text-white px-3 py-1 rounded text-sm">+ {{ __('Add') }}</button></div>
                 <div id="allow-rows" class="space-y-2"></div>
-                <div class="mt-3"><label class="block text-xs text-gray-500 mb-1">{{ __('Bonus') }}</label><input type="number" step="0.01" name="bonus" id="bonus" value="{{ old('bonus', $existing->bonus ?? 0) }}" oninput="recalc()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                <div class="mt-3"><label class="block text-xs text-gray-500 mb-1">{{ __('Bonus') }}</label><input type="number" step="0.01" name="bonus" id="bonus" value="{{ old('bonus', $starting['bonus'] ?? 0) }}" oninput="recalc()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
             </div>
             {{-- Deductions --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
@@ -38,22 +38,24 @@
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
                 <h4 class="font-semibold text-gray-700 mb-3">{{ __('Calculate') }}</h4>
                 <dl class="space-y-1.5 text-sm">
-                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Earning') }}</dt><dd id="c-earning">{{ number_format($staff->basic_salary, 0) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Earning') }}</dt><dd id="c-earning">{{ format_amount($preview['total_earning']) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-gray-500">{{ __('Allowance') }}</dt><dd id="c-allow" class="text-emerald-600">0</dd></div>
                     <div class="flex justify-between"><dt class="text-gray-500">{{ __('Deduction') }}</dt><dd id="c-deduct" class="text-red-600">0</dd></div>
-                    <div class="flex justify-between font-semibold border-t pt-1.5"><dt>{{ __('Gross Salary') }}</dt><dd id="c-gross">{{ number_format($staff->basic_salary, 0) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Employee Tax') }}</dt><dd id="c-emptax" class="text-red-600">{{ number_format($taxBreakdown['employee_tax'], 0) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Employer Tax') }}</dt><dd id="c-emprtax" class="text-amber-600">{{ number_format($taxBreakdown['employer_tax'], 0) }}</dd></div>
-                    <div class="flex justify-between font-bold text-green-700 border-t pt-1.5"><dt>{{ __('Net Salary') }}</dt><dd id="c-net">{{ number_format($staff->basic_salary - $taxBreakdown['employee_tax'], 0) }}</dd></div>
-                    <div class="flex justify-between text-gray-500"><dt>{{ __('Total Labour Cost') }}</dt><dd id="c-cost">{{ number_format($staff->basic_salary - $taxBreakdown['employee_tax'] + $taxBreakdown['employee_tax'] + $taxBreakdown['employer_tax'], 0) }}</dd></div>
+                    <div class="flex justify-between font-semibold border-t pt-1.5"><dt>{{ __('Gross Salary') }}</dt><dd id="c-gross">{{ format_amount($preview['gross_salary']) }}</dd></div>
+                    <div class="flex justify-between text-gray-500"><dt>{{ __('Taxable salary') }}</dt><dd>{{ format_amount($preview['taxable_salary']) }}</dd></div>
+                    @if($preview['period_days'])<div class="flex justify-between text-gray-500"><dt>{{ __('Days paid') }}</dt><dd>{{ (float) $preview['paid_days'] }} / {{ (float) $preview['period_days'] }}</dd></div>@endif
+                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Employee Tax') }}</dt><dd id="c-emptax" class="text-red-600">{{ format_amount($taxBreakdown['employee_tax']) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Employer Tax') }}</dt><dd id="c-emprtax" class="text-amber-600">{{ format_amount($taxBreakdown['employer_tax']) }}</dd></div>
+                    <div class="flex justify-between font-bold text-green-700 border-t pt-1.5"><dt>{{ __('Net Salary') }}</dt><dd id="c-net">{{ format_amount($preview['net_salary']) }}</dd></div>
+                    <div class="flex justify-between text-gray-500"><dt>{{ __('Total Labour Cost') }}</dt><dd id="c-cost">{{ format_amount($preview['total_cost']) }}</dd></div>
                 </dl>
 
                 <div class="mt-4 border-t pt-3">
                     <p class="text-xs font-semibold text-gray-500 mb-2">{{ __('Tax breakdown (current config)') }}</p>
                     @foreach($taxBreakdown['lines'] as $l)
-                    <div class="flex justify-between text-xs py-0.5"><span class="text-gray-600">{{ $l['title'] }}</span><span>{{ number_format($l['employee'], 0) }} / {{ number_format($l['employer'], 0) }}</span></div>
+                    <div class="flex justify-between text-xs py-0.5"><span class="text-gray-600">{{ $l['title'] }}</span><span>{{ format_amount($l['employee']) }} / {{ format_amount($l['employer']) }}</span></div>
                     @endforeach
-                    <p class="text-[11px] text-gray-400 mt-1">{{ __('Tax is re-computed exactly on Save for the final gross.') }}</p>
+                    <p class="text-[11px] text-gray-400 mt-1">{{ __('Tax is on earnings plus taxable allowances, before deductions. It is re-computed exactly on Save.') }}</p>
                 </div>
 
                 <button type="submit" class="mt-4 w-full bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Save Payroll') }}</button>
@@ -69,29 +71,44 @@
             <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs {{ $existing->status ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">{{ $existing->status ? __('Paid') : __('Unpaid') }}</span>
             <a href="{{ route('admin.payroll.payslip', $existing) }}" target="_blank" class="text-sm text-blue-600 hover:underline ml-2">{{ __('Print payslip') }}</a>
         </div>
+        @if(! $existing->status && $requireApproval)
+            <div class="mb-3 text-sm {{ $existing->isApproved() ? 'text-indigo-700' : 'text-amber-700' }}">
+                @if($existing->isApproved())
+                    {{ __('Approved by :name on :date.', ['name' => $existing->approvedBy?->full_name, 'date' => $existing->approved_at->format('d/m/Y')]) }}
+                @else
+                    {{ __('This payslip must be approved before it can be paid.') }}
+                    @can('payroll.approve')
+                        <form method="POST" action="{{ route('admin.payroll.approve', $existing) }}" class="inline">@csrf<button class="ml-2 bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded text-sm">{{ __('Approve') }}</button></form>
+                    @endcan
+                @endif
+            </div>
+        @endif
         @if($existing->status)
-            <p class="text-sm text-gray-600">{{ __('Paid on') }} {{ optional($existing->pay_date)->format('d/m/Y') }} · {{ $existing->payment_method }} · {{ __('Net') }} {{ number_format($existing->net_salary, 2) }}</p>
-            @php $__confirm1 = ['title' => __('Mark this payslip unpaid?'), 'warning' => __('The salary\'s ledger entry is reversed and the payslip goes back to unpaid.'), 'amount' => (float) $existing->net_salary, 'rows' => [[__('Staff'), $staff->full_name], [__('Month'), $salaryMonth]], 'tick' => __('This salary was not in fact paid.'), 'confirm' => __('Yes, mark it unpaid')]; @endphp
-            <form method="POST" action="{{ route('admin.payroll.unpay', $existing) }}" class="mt-3" data-confirm='@json($__confirm1)'>@csrf<button class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-sm">{{ __('Un-pay') }}</button></form>
+            <p class="text-sm text-gray-600">{{ __('Paid on') }} {{ optional($existing->pay_date)->format('d/m/Y') }} · {{ $existing->payment_method }} · {{ __('Net') }} {{ format_amount($existing->net_salary) }}
+                @if($existing->payslip_emailed_at) · {{ __('Emailed :date', ['date' => $existing->payslip_emailed_at->format('d/m/Y')]) }} @endif</p>
+            @can('payroll.pay')
+                <form method="POST" action="{{ route('admin.payroll.email', $existing) }}" class="mt-2 inline-block">@csrf<button class="border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-lg text-sm">{{ __('Email payslip') }}</button></form>
+            @endcan
+            <form method="POST" action="{{ route('admin.payroll.unpay', $existing) }}" class="mt-3"
+                  data-review="{{ __('This salary was not in fact paid, and I want the payment and its ledger entry reversed.') }}"
+                  data-review-label="{{ __('Yes, mark it unpaid') }}" data-review-tone="danger">@csrf<button class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-sm">{{ __('Un-pay') }}</button></form>
         @else
-            @php $__confirm2 = [
-                      'title' => __('Pay this salary?'),
-                      'warning' => __('The payslip is marked paid and the salary is posted to the ledger: the expense, the taxes owed and the money leaving.'),
-                      'amountLabel' => __('Net salary to pay'), 'amount' => (float) $existing->net_salary,
-                      'rows' => [[__('Staff'), $staff->full_name], [__('Month'), $salaryMonth], [__('Method'), 'field:payment_method'], [__('Bank Account'), 'field:bank_account_id'], [__('Pay Date'), 'field:pay_date']],
-                      'rules' => [['rule' => 'future', 'field' => 'pay_date', 'level' => 'stop', 'text' => __('The date is in the future.')]],
-                      'tick' => __('I have paid, or am paying, exactly this amount.'),
-                      'confirm' => __('Yes, pay and post'),
-                  ]; @endphp
-            <form method="POST" action="{{ route('admin.payroll.pay', $existing) }}" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
-                  data-confirm='@json($__confirm2)'>
+            <form method="POST" action="{{ route('admin.payroll.pay', $existing) }}" class="grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
+                  data-review="{{ __('I have checked the salary, the account it is paid from and the ledger entry above.') }}"
+                  data-review-label="{{ __('Yes, pay and post') }}">
                 @csrf
                 <div><label class="block text-xs text-gray-500 mb-1">{{ __('Method') }}</label>
                     <select name="payment_method" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
                         @foreach(['Cash','Bank','MTN Mobile Money','Orange Money'] as $m)<option value="{{ $m }}">{{ $m }}</option>@endforeach
                     </select>
                 </div>
-                <div><label class="block text-xs text-gray-500 mb-1">{{ __('Bank Account') }}</label>
+                <div><label class="block text-xs text-gray-500 mb-1">{{ __('Paid from') }}</label>
+                    <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="">—</option>
+                        @foreach($paymentAccounts as $a)<option value="{{ $a->id }}">{{ $a->title }}</option>@endforeach
+                    </select>
+                </div>
+                <div><label class="block text-xs text-gray-500 mb-1">{{ __('Staff bank account') }}</label>
                     <select name="bank_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                         <option value="">—</option>
                         @foreach($staff->bankAccounts as $b)<option value="{{ $b->id }}">{{ $b->bank_name }} · {{ $b->account_number }}</option>@endforeach
@@ -99,6 +116,13 @@
                 </div>
                 <div><label class="block text-xs text-gray-500 mb-1">{{ __('Pay Date') }}</label><input type="date" name="pay_date" value="{{ $payDate }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required></div>
                 <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Pay & Post to Ledger') }}</button>
+                @if($salaryExpenses->isNotEmpty())
+                    <div class="md:col-span-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        <p class="mb-1">{{ __('Salaries are already recorded as an expense in this month or the next. Paying this payslip too would count them twice:') }}</p>
+                        <ul class="list-disc pl-5 mb-2">@foreach($salaryExpenses as $e)<li>{{ $e->title }} · {{ format_date($e->date) }} · {{ format_amount($e->amount) }}</li>@endforeach</ul>
+                        <label class="flex items-start gap-2"><input type="checkbox" name="salary_expense_ok" value="1" class="mt-0.5 rounded"> <span>{{ __('I checked: these are not the salaries on this payslip.') }}</span></label>
+                    </div>
+                @endif
             </form>
         @endif
     </div>
@@ -114,7 +138,7 @@
     const deductTypes = @json($deductionTypes->pluck('title'));
     let ai = 0, di = 0;
 
-    function addRow(kind) {
+    function addRow(kind, loanId = null) {
         const isAllow = kind === 'allow';
         const i = isAllow ? ai++ : di++;
         const types = isAllow ? allowTypes : deductTypes;
@@ -125,7 +149,8 @@
         row.innerHTML = `
             <input list="${kind}-types" name="${name}[${i}][title]" placeholder="{{ __('Title') }}" class="col-span-6 px-2 py-1.5 border border-gray-300 rounded text-sm" required>
             <input type="number" step="0.01" name="${name}[${i}][amount]" placeholder="0" oninput="recalc()" class="amt col-span-5 px-2 py-1.5 border border-gray-300 rounded text-sm text-right" required>
-            <button type="button" class="col-span-1 text-red-500" onclick="this.parentElement.remove(); recalc();">&times;</button>`;
+            <button type="button" class="col-span-1 text-red-500" onclick="this.parentElement.remove(); recalc();">&times;</button>
+            ${loanId ? `<input type="hidden" name="${name}[${i}][staff_loan_id]" value="${loanId}">` : ''}`;
         wrap.appendChild(row);
         if (!document.getElementById(`${kind}-types`)) {
             const dl = document.createElement('datalist'); dl.id = `${kind}-types`;
@@ -146,24 +171,20 @@
         document.getElementById('c-cost').textContent = Math.round(gross + emprTax).toLocaleString();
     }
 
-    // Re-hydrate existing details
-    @if($existing)
-        @foreach($existing->details as $d)
-            addRow('{{ $d->status ? 'allow' : 'deduct' }}');
-        @endforeach
-        (function(){
-            const rows = [...document.querySelectorAll('#allow-rows .grid'), ...document.querySelectorAll('#deduct-rows .grid')];
-            const data = @json($existing->details->map(fn($d)=>['title'=>$d->title,'amount'=>(float)$d->amount,'allow'=>$d->status==1]));
-            let ag=0, dg=0;
-            data.forEach(d => {
-                const wrap = d.allow ? document.getElementById('allow-rows') : document.getElementById('deduct-rows');
-                const idx = d.allow ? ag++ : dg++;
-                const r = wrap.children[idx];
-                if (r) { r.children[0].value = d.title; r.children[1].value = d.amount; }
-            });
-            recalc();
-        })();
-    @endif
+    // Start from the lines worked out on the server: this payslip's own,
+    // or last month's carried over, plus the loan instalments due.
+    (function(){
+        const lines = {{ \Illuminate\Support\Js::from($startingRows) }};
+        lines.forEach(d => {
+            addRow(d.allow ? 'allow' : 'deduct', d.loan);
+            const wrap = document.getElementById(d.allow ? 'allow-rows' : 'deduct-rows');
+            const r = wrap.lastElementChild;
+            r.children[0].value = d.title;
+            r.children[1].value = d.amount;
+            if (d.loan) { r.children[0].readOnly = true; r.children[0].classList.add('bg-gray-50'); }
+        });
+        recalc();
+    })();
 </script>
 @endpush
 @endsection

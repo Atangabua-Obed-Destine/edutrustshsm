@@ -86,7 +86,7 @@
                     <td class="px-4 py-3 text-sm text-gray-600 capitalize">{{ $budget->type }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $budget->fiscal_year }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $budget->department?->name ?? '—' }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-gray-900">{{ number_format($budget->total_amount, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-gray-900">{{ format_amount($budget->total_amount) }}</td>
                     <td class="px-4 py-3 text-sm w-40">
                         <div class="flex items-center gap-2">
                             <div class="flex-1 bg-gray-200 rounded-full h-2 overflow-hidden">

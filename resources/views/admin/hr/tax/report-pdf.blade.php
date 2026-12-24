@@ -38,10 +38,10 @@
         @forelse($rows as $r)
         <tr>
             <td>{{ $r->staff->full_name }} <span style="color:#9ca3af;">{{ $r->staff->staff_id }}</span></td>
-            <td class="num">{{ number_format($r->gross, 0, '.', ' ') }}</td>
-            <td class="num">{{ number_format($r->employee_tax, 0, '.', ' ') }}</td>
-            <td class="num">{{ number_format($r->employer_tax, 0, '.', ' ') }}</td>
-            <td class="num">{{ number_format($r->net, 0, '.', ' ') }}</td>
+            <td class="num">{{ format_amount($r->gross) }}</td>
+            <td class="num">{{ format_amount($r->employee_tax) }}</td>
+            <td class="num">{{ format_amount($r->employer_tax) }}</td>
+            <td class="num">{{ format_amount($r->net) }}</td>
             <td class="num">{{ $r->effective }}%</td>
         </tr>
         @empty
@@ -51,10 +51,10 @@
     <tfoot>
         <tr>
             <td>{{ __('Total') }}</td>
-            <td class="num">{{ number_format($totals['gross'], 0, '.', ' ') }}</td>
-            <td class="num">{{ number_format($totals['employee_tax'], 0, '.', ' ') }}</td>
-            <td class="num">{{ number_format($totals['employer_tax'], 0, '.', ' ') }}</td>
-            <td class="num">{{ number_format($totals['net'], 0, '.', ' ') }} {{ $currency }}</td>
+            <td class="num">{{ format_amount($totals['gross']) }}</td>
+            <td class="num">{{ format_amount($totals['employee_tax']) }}</td>
+            <td class="num">{{ format_amount($totals['employer_tax']) }}</td>
+            <td class="num">{{ format_amount($totals['net']) }} {{ $currency }}</td>
             <td></td>
         </tr>
     </tfoot>
@@ -65,7 +65,7 @@
     @foreach($distribution as $b)
     <tr>
         <td>{{ $b->label }} <span style="color:#9ca3af;">({{ $b->count }})</span></td>
-        <td class="num">{{ number_format($b->employee_tax, 0, '.', ' ') }}</td>
+        <td class="num">{{ format_amount($b->employee_tax) }}</td>
     </tr>
     @endforeach
 </table>

@@ -104,6 +104,7 @@ class PaymentAllocationObserver
         return [
             'amount' => $allocation->amount,
             'date' => optional($payment?->payment_date)->toDateString() ?? now()->toDateString(),
+            'payment_account_id' => $payment?->payment_account_id,
             'description' => trim(sprintf(
                 '%s - %s',
                 $category ? __('Fee payment').' ('.$category.')' : __('Fee payment'),

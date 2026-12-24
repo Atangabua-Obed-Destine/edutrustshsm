@@ -172,7 +172,7 @@ class FeeRevenuePostingTest extends TestCase
     {
         // The cash was received and booked in the old system; the opening
         // entry carries it. Posting it here would count it twice.
-        $this->map(null, $this->tuitionRevenue);
+        $this->map($this->tuition->id, $this->tuitionRevenue);
         $fee = $this->fee($this->tuition, 10000);
 
         app(PaymentRecorder::class)->record([
@@ -196,9 +196,11 @@ class FeeRevenuePostingTest extends TestCase
         $this->assertEquals(4000, $this->creditedTo($this->tuitionRevenue), 'only the cash taken here reaches the ledger');
     }
 
-    public function test_a_category_without_its_own_rule_falls_back_to_the_catch_all(): void
+    public function test_a_category_without_its_own_rule_does_not_post(): void
     {
-        $this->map(null, $this->tuitionRevenue);          // catch-all
+        // No catch-all since 2026-11-23: a rule with no category is ignored,
+        // and the unmapped category waits on the Unmapped screen.
+        $this->map(null, $this->tuitionRevenue);
         $this->map($this->boarding->id, $this->boardingRevenue);
 
         $this->fee($this->tuition, 10000);
@@ -210,13 +212,15 @@ class FeeRevenuePostingTest extends TestCase
             'payment_date' => '2026-01-15',
         ]);
 
-        $this->assertEquals(10000, $this->creditedTo($this->tuitionRevenue));
+        $this->assertEquals(0, $this->creditedTo($this->tuitionRevenue));
         $this->assertEquals(0, $this->creditedTo($this->boardingRevenue));
+        $health = collect(app(\App\Services\Accounting\LedgerHealth::class)->checks())->keyBy('key');
+        $this->assertSame(1, $health['unposted_sources']['count']);
     }
 
     public function test_every_posted_entry_balances(): void
     {
-        $this->map(null, $this->tuitionRevenue);
+        $this->map($this->tuition->id, $this->tuitionRevenue);
         $this->fee($this->tuition, 10000);
         $this->fee($this->boarding, 8000);
 
@@ -240,7 +244,7 @@ class FeeRevenuePostingTest extends TestCase
 
     public function test_posted_revenue_equals_what_was_allocated(): void
     {
-        $this->map(null, $this->tuitionRevenue);
+        $this->map($this->tuition->id, $this->tuitionRevenue);
         $this->fee($this->tuition, 10000);
 
         // More than the student owes: only the allocated 10,000 is revenue.

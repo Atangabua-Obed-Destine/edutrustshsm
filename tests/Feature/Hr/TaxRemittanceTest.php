@@ -331,7 +331,7 @@ class TaxRemittanceTest extends TestCase
 
         $this->get(route('admin.tax-remittances.index'))->assertSuccessful()->assertSee('441');
 
-        $this->post(route('admin.tax-remittances.store'), [
+        $this->post(route('admin.tax-remittances.store'), ['reviewed' => 1,
             'liability_account_id' => $this->accounts['441']->id,
             'salary_month' => $this->month(1),
             'amount' => 30000,
@@ -343,7 +343,7 @@ class TaxRemittanceTest extends TestCase
         $remittance = TaxRemittance::firstOrFail();
         $this->get(route('admin.tax-remittances.index'))->assertSee('DGI-4471');
 
-        $this->post(route('admin.tax-remittances.void', $remittance), ['void_reason' => 'Wrong office'])
+        $this->post(route('admin.tax-remittances.void', $remittance), ['reviewed' => 1, 'void_reason' => 'Wrong office'])
             ->assertSessionHas('success');
 
         $this->assertTrue($remittance->fresh()->isVoided());
@@ -353,7 +353,7 @@ class TaxRemittanceTest extends TestCase
     {
         $this->paidPayroll($this->month(1));
 
-        $this->post(route('admin.tax-remittances.store'), [
+        $this->post(route('admin.tax-remittances.store'), ['reviewed' => 1,
             'liability_account_id' => $this->accounts['441']->id,
             'salary_month' => $this->month(1),
             'amount' => 99999,

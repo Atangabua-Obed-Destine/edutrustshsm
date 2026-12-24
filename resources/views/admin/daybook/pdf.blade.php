@@ -31,12 +31,7 @@
 </head>
 <body>
 
-<div class="school">
-    <div class="name">{{ $school?->school_name ?? __('School') }}</div>
-    @if($school?->address || $school?->city)
-        <div class="meta">{{ collect([$school?->address, $school?->city, $school?->region])->filter()->join(' · ') }}</div>
-    @endif
-</div>
+@include('admin.documents._letterhead')
 
 <h1>{{ __('Cash Book') }} — {{ $month->translatedFormat('F Y') }}</h1>
 <div class="muted">{{ __('Year :label, from :start', ['label' => $year['label'], 'start' => $year['start']->format('d M Y')]) }} · {{ $currency }}</div>
@@ -58,7 +53,7 @@
             <td>{{ $month->copy()->startOfMonth()->format('d/m/Y') }}</td>
             <td></td>
             <td colspan="4">{{ __('Balance brought forward') }}</td>
-            <td class="right {{ $book['brought_forward'] < 0 ? 'neg' : '' }}">{{ number_format($book['brought_forward'], 0) }}</td>
+            <td class="right {{ $book['brought_forward'] < 0 ? 'neg' : '' }}">{{ format_amount($book['brought_forward']) }}</td>
         </tr>
         @forelse($book['rows'] as $row)
         <tr>
@@ -66,9 +61,9 @@
             <td>{{ $row['ref'] }}</td>
             <td>{{ $row['description'] }}@if($row['party']) · {{ $row['party'] }}@endif</td>
             <td>{{ $row['heading'] }}</td>
-            <td class="right in">{{ $row['direction'] === 'in' ? number_format($row['amount'], 0) : '' }}</td>
-            <td class="right out">{{ $row['direction'] === 'out' ? number_format($row['amount'], 0) : '' }}</td>
-            <td class="right {{ $row['balance'] < 0 ? 'neg' : '' }}">{{ number_format($row['balance'], 0) }}</td>
+            <td class="right in">{{ $row['direction'] === 'in' ? format_amount($row['amount']) : '' }}</td>
+            <td class="right out">{{ $row['direction'] === 'out' ? format_amount($row['amount']) : '' }}</td>
+            <td class="right {{ $row['balance'] < 0 ? 'neg' : '' }}">{{ format_amount($row['balance']) }}</td>
         </tr>
         @empty
         <tr><td colspan="7" class="muted" style="text-align:center;padding:12px;">{{ __('No money moved this month.') }}</td></tr>
@@ -77,9 +72,9 @@
     <tfoot>
         <tr>
             <td colspan="4">{{ __('Totals for :month', ['month' => $month->translatedFormat('F Y')]) }}</td>
-            <td class="right in">{{ number_format($book['total_in'], 0) }}</td>
-            <td class="right out">{{ number_format($book['total_out'], 0) }}</td>
-            <td class="right {{ $book['closing'] < 0 ? 'neg' : '' }}">{{ number_format($book['closing'], 0) }}</td>
+            <td class="right in">{{ format_amount($book['total_in']) }}</td>
+            <td class="right out">{{ format_amount($book['total_out']) }}</td>
+            <td class="right {{ $book['closing'] < 0 ? 'neg' : '' }}">{{ format_amount($book['closing']) }}</td>
         </tr>
     </tfoot>
 </table>
@@ -92,7 +87,7 @@
                 <thead><tr><th>{{ $title }}</th><th class="right">{{ $currency }}</th></tr></thead>
                 <tbody>
                     @forelse($book['headings'][$side] as $heading => $amount)
-                        <tr><td>{{ $heading }}</td><td class="right">{{ number_format($amount, 0) }}</td></tr>
+                        <tr><td>{{ $heading }}</td><td class="right">{{ format_amount($amount) }}</td></tr>
                     @empty
                         <tr><td colspan="2" class="muted">{{ __('Nothing this month.') }}</td></tr>
                     @endforelse

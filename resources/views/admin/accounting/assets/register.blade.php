@@ -4,7 +4,7 @@
 @section('breadcrumb', __('Accounting > Fixed Assets > Register'))
 
 @section('content')
-@php $money = fn ($v) => number_format((float) $v, 0, '.', ' '); @endphp
+@php $money = fn ($v) => format_amount((float) $v); @endphp
 
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">

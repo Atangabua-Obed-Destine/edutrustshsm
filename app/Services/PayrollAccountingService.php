@@ -12,17 +12,20 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * The single HR→GL bridge. Paying a payslip posts a balanced multi-line OHADA
- * journal entry; un-paying reverses it.
+ * The single HR→GL bridge. Paying a payslip posts one balanced OHADA entry;
+ * un-paying reverses it. Follows paxhitestbed (the school's choice,
+ * 2026-11-23):
  *
- *   DR Salary expense (661)            gross_salary
- *   DR Employer charges (641)          employer_tax        (if > 0)
- *      CR Taxes payable (441)          employee_tax        (if > 0)
- *      CR Social charges payable (441) employer_tax        (if > 0)
- *      CR Cash/Bank (521 / 571)        net_salary
+ *   DR 661 Salaries             gross + deductions owed to others + loan repayments
+ *   DR 664 Employer charges     employer tax
+ *      CR each authority        its taxes, from the payslip's tax lines
+ *                               (State 447, CNPS 431...; per tax setting)
+ *      CR deduction accounts    union dues, cooperative... (per deduction type)
+ *      CR 425 Staff advances    loan / advance instalments repaid
+ *      CR cash or bank          net pay
  *
- * Balanced because debits (gross + employer_tax) == credits
- * (employee_tax + employer_tax + net), and net = gross − employee_tax.
+ * A deduction with no account of its own simply lowers the salary cost (the
+ * staff member earned less), so it is in neither column.
  */
 class PayrollAccountingService
 {
@@ -35,32 +38,57 @@ class PayrollAccountingService
             return $existing->journalEntry;
         }
 
+        $payroll->loadMissing(['details', 'taxLines']);
+
         $salaryExpense = $this->account(['661', '66', '6']);
-        $employerCharges = $this->account(['641', '64', '661']);
-        $taxPayable = $this->account(['441', '44', '47']);
+        $employerCharges = $this->account(['664', '641', '661']);
+        // Never a bare "44", nor 443: in SYSCOHADA those are VAT (paxhitestbed gotcha).
+        $statePayable = $this->account(['447', \App\Console\Commands\ChartSyscohada::current('441')]);
+        $socialPayable = $this->account(['431']) ?? $statePayable;
+        $advances = $this->account([\App\Console\Commands\ChartSyscohada::current('425')]);
         $cash = $this->cashAccount($payroll);
 
-        if (! $salaryExpense || ! $taxPayable || ! $cash) {
-            throw new RuntimeException('Payroll accounts are not configured in the Chart of Accounts (need salary expense, tax payable, cash/bank).');
+        if (! $salaryExpense || ! $cash || ((float) $payroll->tax + (float) $payroll->employer_tax > 0 && ! $statePayable)) {
+            throw new RuntimeException(__('Payroll accounts are not configured in the Chart of Accounts (need salary expense, tax payable, cash/bank).'));
         }
 
-        $date = ($payroll->pay_date ?? now())->toDateString();
+        // Deductions that are owed to someone: credited to them.
+        $owed = [];
+        foreach ($payroll->details->where('status', 0) as $d) {
+            $accountId = $d->staff_loan_id ? $advances?->id : $d->liability_account_id;
+            if ($accountId) {
+                $owed[$accountId] = round(($owed[$accountId] ?? 0) + (float) $d->amount, 2);
+            }
+        }
+        $postedDeductions = round(array_sum($owed), 2);
 
-        return DB::transaction(function () use ($payroll, $salaryExpense, $employerCharges, $taxPayable, $cash, $date, $existing) {
-            $entry = $this->buildEntry($payroll, $date, [
-                ['account' => $salaryExpense, 'debit' => $payroll->gross_salary, 'credit' => 0, 'desc' => 'Gross salary'],
-                ['account' => $employerCharges, 'debit' => $payroll->employer_tax, 'credit' => 0, 'desc' => 'Employer charges'],
-                ['account' => $taxPayable, 'debit' => 0, 'credit' => $payroll->tax, 'desc' => 'Employee tax payable'],
-                ['account' => $taxPayable, 'debit' => 0, 'credit' => $payroll->employer_tax, 'desc' => 'Employer tax payable'],
-                ['account' => $cash, 'debit' => 0, 'credit' => $payroll->net_salary, 'desc' => 'Net salary paid'],
-            ]);
+        $date = ($payroll->pay_date ?? now())->toDateString();
+        $name = $payroll->user?->full_name ?? '';
+
+        $lines = [
+            ['account' => $salaryExpense, 'debit' => round((float) $payroll->gross_salary + $postedDeductions, 2), 'credit' => 0, 'desc' => 'Gross salary'],
+            ['account' => $employerCharges ?? $salaryExpense, 'debit' => $payroll->employer_tax, 'credit' => 0, 'desc' => 'Employer charges'],
+        ];
+        foreach ($this->withholdings($payroll, $statePayable, $socialPayable) as $w) {
+            $lines[] = ['account' => $w['account'], 'debit' => 0, 'credit' => $w['amount'], 'desc' => 'Withheld: '.$w['account']->account_name.' - '.$name];
+        }
+        foreach ($owed as $accountId => $amount) {
+            $account = ChartOfAccount::find($accountId);
+            $lines[] = ['account' => $account, 'debit' => 0, 'credit' => $amount, 'desc' => ($account?->id === $advances?->id ? 'Loan repayment' : 'Deduction owed').' - '.$name];
+        }
+        $lines[] = ['account' => $cash, 'debit' => 0, 'credit' => $payroll->net_salary, 'desc' => 'Net salary paid'];
+
+        return DB::transaction(function () use ($payroll, $salaryExpense, $cash, $date, $lines) {
+            // post() refuses an unbalanced entry: no balancing plug that
+            // would hide a wrong figure (paxhitestbed gotcha).
+            $entry = $this->buildEntry($payroll, $date, $lines);
 
             TransactionMapping::updateOrCreate(
                 ['transaction_type' => 'payroll', 'transaction_id' => $payroll->id],
                 [
                     'debit_account_id' => $salaryExpense->id,
                     'credit_account_id' => $cash->id,
-                    'amount' => $payroll->total_cost,
+                    'amount' => $entry->fresh()->total_debit,
                     'journal_entry_id' => $entry->id,
                     'status' => 'active',
                 ]
@@ -68,6 +96,59 @@ class PayrollAccountingService
 
             return $entry;
         });
+    }
+
+    /**
+     * Taxes withheld, one credit per authority, from the payslip's tax lines.
+     * Payslips saved before tax lines existed (or whose lines no longer add
+     * up) fall back to one State line for the employee's tax and one CNPS
+     * line for the employer's.
+     *
+     * @return array<int, array{account: ChartOfAccount, amount: float}>
+     */
+    private function withholdings(Payroll $payroll, ?ChartOfAccount $state, ?ChartOfAccount $social): array
+    {
+        $tax = round((float) $payroll->tax, 2);
+        $employer = round((float) $payroll->employer_tax, 2);
+        $lines = $payroll->taxLines;
+
+        $fromLines = $lines->isNotEmpty()
+            && abs(($tax + $employer) - (float) $lines->sum(fn ($l) => (float) $l->employee_amount + (float) $l->employer_amount)) <= 0.51;
+
+        if (! $fromLines) {
+            return array_values(array_filter([
+                ['account' => $state, 'amount' => $tax],
+                ['account' => $social, 'amount' => $employer],
+            ], fn ($w) => $w['account'] && $w['amount'] > 0.004));
+        }
+
+        // Each side summed per account, then rounded back to the payslip's
+        // own figures on the largest line of that side.
+        $sides = ['employee' => [], 'employer' => []];
+        foreach ($lines as $l) {
+            $sides['employee'][$l->liability_account_id ?: $state?->id] = ($sides['employee'][$l->liability_account_id ?: $state?->id] ?? 0) + (float) $l->employee_amount;
+            $sides['employer'][$l->liability_account_id ?: $social?->id] = ($sides['employer'][$l->liability_account_id ?: $social?->id] ?? 0) + (float) $l->employer_amount;
+        }
+        foreach (['employee' => $tax, 'employer' => $employer] as $side => $target) {
+            $sides[$side] = array_filter(array_map(fn ($v) => round($v, 2), $sides[$side]), fn ($v) => $v > 0.004);
+            $diff = round($target - array_sum($sides[$side]), 2);
+            if ($sides[$side] && abs($diff) >= 0.01) {
+                $largest = array_search(max($sides[$side]), $sides[$side]);
+                $sides[$side][$largest] = round($sides[$side][$largest] + $diff, 2);
+            }
+        }
+
+        $total = [];
+        foreach ($sides as $amounts) {
+            foreach ($amounts as $accountId => $amount) {
+                $total[$accountId] = round(($total[$accountId] ?? 0) + $amount, 2);
+            }
+        }
+
+        return collect($total)
+            ->map(fn ($amount, $accountId) => ['account' => ChartOfAccount::find($accountId), 'amount' => $amount])
+            ->filter(fn ($w) => $w['account'] && $w['amount'] > 0.004)
+            ->values()->all();
     }
 
     public function reversePayrollJournalEntry(Payroll $payroll): void
@@ -97,11 +178,11 @@ class PayrollAccountingService
 
     private function buildEntry(Payroll $payroll, string $date, array $lines, ?int $reversedEntryId = null, string $prefix = ''): JournalEntry
     {
-        $fy = FiscalYear::active();
+        $fy = FiscalYear::forDate($date);
         $period = AccountingPeriod::forDate($date);
 
         $entry = JournalEntry::create([
-            'entry_number' => JournalEntry::generateEntryNumber(),
+            'entry_number' => JournalEntry::generateEntryNumber($date),
             'entry_date' => $date,
             'fiscal_year_id' => $fy?->id,
             'accounting_period_id' => $period?->id,
@@ -147,6 +228,13 @@ class PayrollAccountingService
 
     private function cashAccount(Payroll $payroll): ?ChartOfAccount
     {
+        // The payment account the salary was paid from, when it is linked
+        // to its account in the books.
+        $linked = \App\Models\PaymentAccount::ledgerAccountIdFor($payroll->payment_account_id);
+        if ($linked && ($a = ChartOfAccount::find($linked))) {
+            return $a;
+        }
+
         // Prefer bank (521) for bank transfers, cash box (571) otherwise.
         $method = strtolower((string) $payroll->payment_method);
         if (str_contains($method, 'cash')) {

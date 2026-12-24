@@ -38,11 +38,11 @@
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Fees Charged') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($feesCharged) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($feesCharged) }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Total Accrued') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($accrued, 0) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($accrued) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ $currency }}</p>
         </div>
     </div>
@@ -73,9 +73,9 @@
                     </td>
                     <td class="px-6 py-3 text-gray-900">
                         @if($fine->type === 'percentage')
-                            {{ rtrim(rtrim(number_format((float) $fine->amount, 2), '0'), '.') }}%
+                            {{ rtrim(rtrim(format_amount((float) $fine->amount), '0'), '.') }}%
                         @else
-                            {{ number_format((float) $fine->amount, 0) }} {{ $currency }}
+                            {{ format_amount((float) $fine->amount) }} {{ $currency }}
                         @endif
                     </td>
                     <td class="px-6 py-3 text-gray-600">

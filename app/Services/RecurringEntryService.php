@@ -47,66 +47,103 @@ class RecurringEntryService
     /**
      * Generate one entry from a template and advance its schedule.
      *
-     * Returns null when an entry for this run already exists.
+     * The entry is the person's own entry on a schedule they set, not one the
+     * system writes for a receipt or a payslip (paxhitestbed parity,
+     * 2026-11-25). So, like a journal entry typed by hand:
+     *
+     *  - it is dated on its run day, numbered, in the fiscal year and month
+     *    of that day, with its totals;
+     *  - a run whose month or year is closed is refused rather than moved to
+     *    another month: the template stays on that run until it is skipped or
+     *    the month reopened, so nothing lands in a month nobody chose;
+     *  - once posted it is corrected by reversing it from Journal Entries,
+     *    which is reviewed and audited.
+     *
+     * Posted when the template says so, otherwise left as a draft to check.
+     * Returns null when the run is not due, or its entry already exists.
      */
     public function generate(RecurringJournalEntry $template, ?string $asOf = null): ?JournalEntry
     {
-        $runDate = $template->next_run_date->copy();
         $asOf = $asOf ? Carbon::parse($asOf) : now();
 
-        if ($runDate->gt($asOf)) {
-            return null;
-        }
+        return DB::transaction(function () use ($template, $asOf) {
+            // Locked and read again, so two runs at once (the button and the
+            // nightly job) cannot both generate the same run.
+            $template = RecurringJournalEntry::with('lines')->whereKey($template->id)->lockForUpdate()->firstOrFail();
+            $runDate = $template->next_run_date->copy();
 
-        if ($template->lines->isEmpty()) {
-            throw new RuntimeException(__('This template has no lines.'));
-        }
+            if ($runDate->gt($asOf)) {
+                return null;
+            }
 
-        if (! $template->isBalanced()) {
-            throw new RuntimeException(__('This template does not balance: debits must equal credits.'));
-        }
+            if (! $template->is_active) {
+                throw new RuntimeException(__('This template is paused. Resume it to run it.'));
+            }
 
-        // Idempotence: one entry per template per run date.
-        $already = JournalEntry::where('reference_type', 'recurring_entry')
-            ->where('reference_id', $template->id)
-            ->whereDate('entry_date', $runDate)
-            ->exists();
+            if ($template->lines->isEmpty()) {
+                throw new RuntimeException(__('This template has no lines.'));
+            }
 
-        if ($already) {
-            $this->advance($template, $runDate);
+            if (! $template->isBalanced()) {
+                throw new RuntimeException(__('This template does not balance: debits must equal credits.'));
+            }
 
-            return null;
-        }
+            // Idempotence: one entry per template per run date.
+            $already = JournalEntry::where('reference_type', 'recurring_entry')
+                ->where('reference_id', $template->id)
+                ->whereDate('entry_date', $runDate)
+                ->exists();
 
-        return DB::transaction(function () use ($template, $runDate) {
+            if ($already) {
+                $this->advance($template, $runDate);
+
+                return null;
+            }
+
+            $date = $runDate->toDateString();
+            $year = FiscalYear::forDate($date);
+            $period = AccountingPeriod::forDate($date);
+
+            if (! $year) {
+                throw new RuntimeException(__('No fiscal year covers :date. Create it, then run this entry.', ['date' => format_date($date)]));
+            }
+            if ($year->is_closed) {
+                throw new RuntimeException(__('The fiscal year that contains :date is closed. Skip this run or reopen the year.', ['date' => format_date($date)]));
+            }
+            if ($period && $period->is_closed) {
+                throw new RuntimeException(__('The month that contains :date is closed. Skip this run or reopen the month.', ['date' => format_date($date)]));
+            }
+
             $entry = JournalEntry::create([
                 'branch_id' => $template->branch_id,
-                'entry_number' => JournalEntry::generateEntryNumber(),
-                'entry_date' => $runDate->toDateString(),
-                'fiscal_year_id' => FiscalYear::active()?->id,
-                'accounting_period_id' => AccountingPeriod::forDate($runDate->toDateString())?->id,
+                'entry_number' => JournalEntry::generateEntryNumber($date),
+                'entry_date' => $date,
+                'fiscal_year_id' => $year->id,
+                'accounting_period_id' => $period?->id,
                 'journal_type' => 'general',
                 'reference_type' => 'recurring_entry',
                 'reference_id' => $template->id,
                 'description' => $template->description ?: $template->title,
-                'is_system_generated' => true,
+                'is_system_generated' => false,
+                'created_by' => auth()->id() ?? $template->created_by,
             ]);
 
+            $n = 1;
             foreach ($template->lines as $line) {
                 $entry->lines()->create([
                     'account_id' => $line->account_id,
-                    'line_number' => $line->line_number,
+                    'line_number' => $n++,
                     'debit' => $line->debit,
                     'credit' => $line->credit,
                     'description' => $line->description ?: $template->title,
                 ]);
             }
 
-            // Left as a draft unless the template says otherwise: a standing
-            // charge that posts itself into a closed period would fail loudly
-            // every month, and some schools want to review before posting.
+            // Totals for a draft too: the journal list shows them.
+            $entry->recalcTotals();
+
             if ($template->auto_post) {
-                $entry->post();
+                $entry->post(auth()->id() ?? $template->created_by);
             }
 
             $this->advance($template, $runDate);

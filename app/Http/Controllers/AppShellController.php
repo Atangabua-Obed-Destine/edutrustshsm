@@ -43,12 +43,7 @@ class AppShellController extends Controller
         $query = \App\Models\Student::with('currentEnrollment.classSection')
             ->whereHas('currentEnrollment.classSection.form', fn ($q) => $q->where('school_level', \App\Support\LevelContext::current()));
 
-        foreach (preg_split('/\s+/', $search) as $word) {
-            $query->where(fn ($q) => $q->where('student_id', 'like', "%{$word}%")
-                ->orWhere('first_name', 'like', "%{$word}%")
-                ->orWhere('last_name', 'like', "%{$word}%")
-                ->orWhere('other_names', 'like', "%{$word}%"));
-        }
+        \App\Support\Search::apply($query, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']);
 
         return response()->json($query->orderBy('last_name')->orderBy('first_name')->limit(8)->get()
             ->map(fn ($s) => [

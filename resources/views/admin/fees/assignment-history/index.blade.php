@@ -153,31 +153,31 @@
                     <svg width="16" height="16" style="color: #2563eb;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 8px;">{{ number_format($totalAssigned) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #1e293b; font-family: monospace; margin-top: 8px;">{{ format_amount($totalAssigned) }}</p>
             <p style="font-size: 0.7rem; color: #94a3b8;">XAF</p>
         </div>
 
         {{-- Net Amount --}}
-        <div style="background: linear-gradient(135deg, #f0fdf4, #ffffff); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #bbf7d0; padding: 18px;">
+        <div style="background: #ffffff; border-radius: 8px; border: 1px solid #e5e7eb; border-left: 4px solid #10b981; padding: 18px;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
                 <p style="font-size: 0.7rem; color: #15803d; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px;">{{ __('Net Amount') }}</p>
                 <span style="width: 32px; height: 32px; background: #dcfce7; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
                     <svg width="16" height="16" style="color: #16a34a;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;">{{ number_format($totalNet) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #15803d; font-family: monospace; margin-top: 8px;">{{ format_amount($totalNet) }}</p>
             <p style="font-size: 0.7rem; color: #86efac;">XAF</p>
         </div>
 
         {{-- Outstanding Balance --}}
-        <div style="background: linear-gradient(135deg, #fef2f2, #ffffff); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #fecaca; padding: 18px;">
+        <div style="background: #ffffff; border-radius: 8px; border: 1px solid #e5e7eb; border-left: 4px solid #ef4444; padding: 18px;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
                 <p style="font-size: 0.7rem; color: #dc2626; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px;">{{ __('Outstanding Balance') }}</p>
                 <span style="width: 32px; height: 32px; background: #fee2e2; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
                     <svg width="16" height="16" style="color: #dc2626;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </span>
             </div>
-            <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;">{{ number_format($totalBalance) }}</p>
+            <p style="font-size: 1.2rem; font-weight: 700; color: #dc2626; font-family: monospace; margin-top: 8px;">{{ format_amount($totalBalance) }}</p>
             <p style="font-size: 0.7rem; color: #fca5a5;">XAF</p>
         </div>
     </div>
@@ -266,12 +266,12 @@
                             @endif
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 500; color: #1e293b;">
-                            {{ number_format($fee->original_amount) }}
+                            {{ format_amount($fee->original_amount) }}
                         </td>
                         <td style="padding: 12px 14px; text-align: right; font-family: monospace; font-weight: 600; color: #1e293b;">
-                            {{ number_format($fee->net_amount) }}
+                            {{ format_amount($fee->net_amount) }}
                             @if((float)$fee->discount_amount > 0 || (float)$fee->waiver_amount > 0)
-                            <span style="font-size: 0.68rem; color: #f59e0b; display: block;">-{{ number_format($fee->discount_amount + $fee->waiver_amount) }}</span>
+                            <span style="font-size: 0.68rem; color: #f59e0b; display: block;">-{{ format_amount($fee->discount_amount + $fee->waiver_amount) }}</span>
                             @endif
                         </td>
                         <td style="padding: 12px 14px; text-align: center;">
@@ -319,10 +319,10 @@
                             {{ __('Total') }} ({{ $assignments->count() }} {{ __('records') }})
                         </td>
                         <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #1e293b; font-size: 0.9rem;">
-                            {{ number_format($totalAssigned) }}
+                            {{ format_amount($totalAssigned) }}
                         </td>
                         <td style="padding: 14px; text-align: right; font-family: monospace; font-weight: 700; color: #15803d; font-size: 0.9rem;">
-                            {{ number_format($totalNet) }}
+                            {{ format_amount($totalNet) }}
                         </td>
                         <td colspan="4"></td>
                     </tr>

@@ -21,7 +21,7 @@ class TaxCalculationService
      */
     public function calculate(float $grossSalary, string $payDate, ?User $staff = null): array
     {
-        $exemptions = $this->exemptionMap($staff);
+        $exemptions = $this->exemptionMap($staff, $payDate);
         $lines = [];
         $results = []; // keyed source results for dependents: "tax_group:ID" / "tax_setting:ID" => emp+employer
 
@@ -38,7 +38,10 @@ class TaxCalculationService
             $emp = $bracket->employeeContribution($grossSalary, $ex);
             $empr = $bracket->employerContribution($grossSalary, $ex);
 
-            $lines[] = ['title' => $group->title, 'employee' => $emp, 'employer' => $empr, 'kind' => 'group'];
+            $lines[] = ['title' => $group->title, 'employee' => $emp, 'employer' => $empr, 'kind' => 'group',
+                'tax_group_id' => $group->id, 'tax_setting_id' => $bracket->id,
+                // Owed to: the bracket's own authority, else its group's.
+                'liability_account_id' => $bracket->liability_account_id ?? $group->liability_account_id];
             $results['tax_group:' . $group->id] = $emp + $empr;
             $employeeTax += $emp;
             $employerTax += $empr;
@@ -54,7 +57,8 @@ class TaxCalculationService
             $emp = $setting->employeeContribution($grossSalary, $ex);
             $empr = $setting->employerContribution($grossSalary, $ex);
 
-            $lines[] = ['title' => $setting->tax_title, 'employee' => $emp, 'employer' => $empr, 'kind' => 'standalone'];
+            $lines[] = ['title' => $setting->tax_title, 'employee' => $emp, 'employer' => $empr, 'kind' => 'standalone',
+                'tax_group_id' => null, 'tax_setting_id' => $setting->id, 'liability_account_id' => $setting->liability_account_id];
             $results['tax_setting:' . $setting->id] = $emp + $empr;
             $employeeTax += $emp;
             $employerTax += $empr;
@@ -71,7 +75,8 @@ class TaxCalculationService
             $emp = $setting->employeeContribution((float) $base, $ex);
             $empr = $setting->employerContribution((float) $base, $ex);
 
-            $lines[] = ['title' => $setting->tax_title, 'employee' => $emp, 'employer' => $empr, 'kind' => 'dependent'];
+            $lines[] = ['title' => $setting->tax_title, 'employee' => $emp, 'employer' => $empr, 'kind' => 'dependent',
+                'tax_group_id' => null, 'tax_setting_id' => $setting->id, 'liability_account_id' => $setting->liability_account_id];
             $employeeTax += $emp;
             $employerTax += $empr;
         }
@@ -83,12 +88,21 @@ class TaxCalculationService
         ];
     }
 
-    /** @return array<int, \App\Models\StaffTaxExemption> keyed by tax_setting_id */
-    private function exemptionMap(?User $staff): array
+    /**
+     * The staff member's exemptions in force for the payroll month of
+     * $payDate, keyed by tax_setting_id. The payslip, the tax report and the
+     * payslip re-print all come through here, so they apply the same rule.
+     *
+     * @return array<int, \App\Models\StaffTaxExemption>
+     */
+    private function exemptionMap(?User $staff, string $payDate): array
     {
         if (! $staff) {
             return [];
         }
-        return $staff->taxExemptions()->get()->keyBy('tax_setting_id')->all();
+
+        return $staff->taxExemptions()->get()
+            ->filter(fn ($e) => $e->inForceFor($payDate))
+            ->keyBy('tax_setting_id')->all();
     }
 }

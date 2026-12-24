@@ -27,6 +27,18 @@
             </div>
         </div>
 
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Account in the books') }}</label>
+            <select name="chart_of_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                <option value="">{{ __('Not linked: postings use the account mapping\'s cash account') }}</option>
+                @foreach($ledgerAccounts ?? [] as $l)
+                    <option value="{{ $l->id }}" {{ (string) old('chart_of_account_id', $account?->chart_of_account_id) === (string) $l->id ? 'selected' : '' }}>{{ $l->account_code }} — {{ $l->account_name }}</option>
+                @endforeach
+            </select>
+            <p class="text-xs text-gray-500 mt-1">{{ __('Money received into or paid out of this account is posted to this ledger account (571 cash, 521 bank, 55x mobile money). Transfers between linked accounts are posted too.') }}</p>
+            @error('chart_of_account_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             @if(!$account)
             <div>

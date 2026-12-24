@@ -60,11 +60,11 @@ class TaxRemittanceController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'liability_account_id' => ['required', 'exists:chart_of_accounts,id'],
+            'liability_account_id' => ['required', \App\Models\ChartOfAccount::postableRule()],
             'salary_month' => ['required', 'date_format:Y-m'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'payment_date' => ['required', 'date', 'before_or_equal:today'],
-            'source_account_id' => ['required', 'exists:chart_of_accounts,id'],
+            'source_account_id' => ['required', \App\Models\ChartOfAccount::postableRule()],
             'payment_account_id' => ['nullable', 'exists:payment_accounts,id'],
             'reference' => ['nullable', 'string', 'max:191'],
             'note' => ['nullable', 'string', 'max:2000'],

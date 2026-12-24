@@ -82,7 +82,7 @@
         <span>{{ __('Nursery Progress Report') }} — {{ $student->last_name }} {{ $student->first_name }}</span>
         <div style="display:flex; gap:10px; align-items:center;">
             <a href="{{ $backUrl }}" style="color:#94a3b8; text-decoration:none; font-size:12px;">&larr; {{ __('Back to List') }}</a>
-            <button onclick="window.print()">🖨️ {{ __('Print') }}</button>
+            <button onclick="window.print()">{{ __('Print') }}</button>
         </div>
     </div>
     <div style="height:56px;" class="no-print"></div>
@@ -90,16 +90,7 @@
 
     <div class="page">
         <div class="header">
-            <div class="republic">{{ __('Republic of Cameroon — Peace, Work, Fatherland') }}</div>
-            <div class="school-name">{{ $school->school_name ?? 'School Name' }}</div>
-            <div class="school-info">
-                {{ $school->address ?? '' }}{{ $school->city ? ', '.$school->city : '' }}{{ $school->region ? ' — '.$school->region : '' }}
-                @if($school->phone) &middot; {{ __('Tel:') }} {{ $school->phone }} @endif
-                @if($school->po_box) &middot; {{ __('P.O. Box:') }} {{ $school->po_box }} @endif
-            </div>
-            @if($school->motto)
-            <div class="motto">"{{ $school->motto }}"</div>
-            @endif
+            @include('admin.documents._letterhead', ['forPdf' => (bool) ($pdfMode ?? false)])
             <div class="report-title">{{ __('Nursery Progress Report') }}</div>
         </div>
 

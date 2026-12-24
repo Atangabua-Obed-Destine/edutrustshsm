@@ -37,12 +37,7 @@ class IssuedDocumentController extends Controller implements HasMiddleware
             ->select('issued_documents.*')
             ->with(['student', 'issuedBy'])
             ->when($knownType, fn ($q) => $q->where('issued_documents.type', $type))
-            ->when($search !== '', fn ($q) => $q->where(function ($q) use ($search) {
-                $q->where('issued_documents.serial', 'like', "%{$search}%")
-                    ->orWhereHas('student', fn ($s) => $s->where('student_id', 'like', "%{$search}%")
-                        ->orWhere('first_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%"));
-            }));
+            ->when($search !== '', fn ($q) => \App\Support\Search::apply($q, $search, ['issued_documents.serial', 'student.student_id', 'student.first_name', 'student.last_name']));
 
         $list = (new Listing($request, 'issued-documents', __('Certificates issued'), [
             'serial' => ['label' => __('Serial No.'), 'sort' => 'issued_documents.id', 'value' => fn ($d) => $d->serial],

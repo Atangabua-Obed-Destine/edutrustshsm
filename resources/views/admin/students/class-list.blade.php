@@ -53,8 +53,7 @@
     @else
         <div class="sheet bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="print-only text-center mb-3">
-                <div class="text-base font-bold uppercase">{{ $school?->school_name }}</div>
-                <div class="text-xs">{{ $school?->city }}{{ $school?->phone ? ' — '.__('Tel').': '.$school->phone : '' }}</div>
+                @include('admin.documents._letterhead', ['forPdf' => false, 'compact' => true])
                 <div class="text-sm font-semibold mt-2 uppercase">{{ __('Class List') }} — {{ $section->name }} — {{ $session?->name }}</div>
             </div>
 

@@ -41,7 +41,7 @@
 
     {{-- Step 1: Download Template --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-slate-700 to-slate-800 px-6 py-4">
+        <div class="bg-slate-800 px-6 py-4">
             <div class="flex items-center gap-3">
                 <span class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white font-bold text-sm">1</span>
                 <h2 class="text-white font-semibold">{{ __('Download Template') }}</h2>
@@ -69,7 +69,7 @@
 
     {{-- Step 2: Upload --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-slate-700 to-slate-800 px-6 py-4">
+        <div class="bg-slate-800 px-6 py-4">
             <div class="flex items-center gap-3">
                 <span class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white font-bold text-sm">2</span>
                 <h2 class="text-white font-semibold">{{ __('Upload Filled CSV') }}</h2>

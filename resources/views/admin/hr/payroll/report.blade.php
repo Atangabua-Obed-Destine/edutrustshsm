@@ -45,12 +45,12 @@
                 @forelse($payrolls as $p)
                 <tr class="hover:bg-gray-50">
                     <td class="px-3 py-2 text-sm font-medium text-gray-900">{{ $p->user?->full_name }} <a href="{{ route('admin.payroll.payslip', $p) }}" target="_blank" class="text-xs text-blue-600 hover:underline ml-1">{{ __('Payslip') }}</a></td>
-                    <td class="px-3 py-2 text-sm text-right">{{ number_format($p->basic_salary, 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right text-emerald-700">{{ number_format($p->total_allowance + $p->bonus, 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ number_format($p->total_deduction, 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right">{{ number_format($p->gross_salary, 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ number_format($p->tax, 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right font-medium text-green-700">{{ number_format($p->net_salary, 0) }}</td>
+                    <td class="px-3 py-2 text-sm text-right">{{ format_amount($p->basic_salary) }}</td>
+                    <td class="px-3 py-2 text-sm text-right text-emerald-700">{{ format_amount($p->total_allowance + $p->bonus) }}</td>
+                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ format_amount($p->total_deduction) }}</td>
+                    <td class="px-3 py-2 text-sm text-right">{{ format_amount($p->gross_salary) }}</td>
+                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ format_amount($p->tax) }}</td>
+                    <td class="px-3 py-2 text-sm text-right font-medium text-green-700">{{ format_amount($p->net_salary) }}</td>
                     <td class="px-3 py-2"><span class="inline-flex px-2 py-0.5 rounded-full text-xs {{ $p->status ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">{{ $p->status ? __('Paid') : __('Unpaid') }}</span></td>
                 </tr>
                 @empty
@@ -60,12 +60,12 @@
             <tfoot class="bg-gray-50 border-t border-gray-200 font-bold">
                 <tr>
                     <td class="px-3 py-2 text-sm text-right">{{ __('Grand Total') }}</td>
-                    <td class="px-3 py-2 text-sm text-right">{{ number_format($payrolls->sum('basic_salary'), 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right text-emerald-700">{{ number_format($payrolls->sum(fn($p)=>$p->total_allowance+$p->bonus), 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ number_format($payrolls->sum('total_deduction'), 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right">{{ number_format($payrolls->sum('gross_salary'), 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ number_format($payrolls->sum('tax'), 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right text-green-700">{{ number_format($payrolls->sum('net_salary'), 0) }} {{ $currency }}</td>
+                    <td class="px-3 py-2 text-sm text-right">{{ format_amount($payrolls->sum('basic_salary')) }}</td>
+                    <td class="px-3 py-2 text-sm text-right text-emerald-700">{{ format_amount($payrolls->sum(fn($p)=>$p->total_allowance+$p->bonus)) }}</td>
+                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ format_amount($payrolls->sum('total_deduction')) }}</td>
+                    <td class="px-3 py-2 text-sm text-right">{{ format_amount($payrolls->sum('gross_salary')) }}</td>
+                    <td class="px-3 py-2 text-sm text-right text-red-700">{{ format_amount($payrolls->sum('tax')) }}</td>
+                    <td class="px-3 py-2 text-sm text-right text-green-700">{{ format_amount($payrolls->sum('net_salary')) }} {{ $currency }}</td>
                     <td></td>
                 </tr>
             </tfoot>

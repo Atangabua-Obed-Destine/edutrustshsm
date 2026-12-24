@@ -19,8 +19,17 @@ class OhadaChartOfAccountsSeeder extends Seeder
             // ── Class 1 — Capital & Equity ──
             ['10', 'Capital & Reserves', 'Capital et Réserves', 1, 'equity', 'heading', 'credit'],
             ['101', 'Share Capital', 'Capital social', 1, 'equity', 'detail', 'credit'],
-            ['110', 'Retained Earnings', 'Report à nouveau', 1, 'equity', 'detail', 'credit'],
-            ['120', 'Income Summary / Result', 'Résultat de l\'exercice', 1, 'equity', 'detail', 'credit'],
+            // SYSCOHADA: the closing books the result to 13; allocating it the
+            // next year moves it to reserves (11) and carried forward (12).
+            ['11', 'Reserves', 'Réserves', 1, 'equity', 'heading', 'credit'],
+            ['111', 'Legal Reserve', 'Réserve légale', 1, 'equity', 'detail', 'credit'],
+            ['118', 'Other Reserves', 'Autres réserves', 1, 'equity', 'detail', 'credit'],
+            ['12', 'Retained Earnings Carried Forward', 'Report à nouveau', 1, 'equity', 'heading', 'credit'],
+            ['121', 'Retained Earnings (credit)', 'Report à nouveau créditeur', 1, 'equity', 'detail', 'credit'],
+            ['129', 'Accumulated Losses (debit)', 'Report à nouveau débiteur', 1, 'equity', 'detail', 'debit'],
+            ['13', 'Net Result for the Year', 'Résultat net de l\'exercice', 1, 'equity', 'heading', 'credit'],
+            ['131', 'Net Result: Profit', 'Résultat net : bénéfice', 1, 'equity', 'detail', 'credit'],
+            ['139', 'Net Result: Loss', 'Résultat net : perte', 1, 'equity', 'detail', 'debit'],
 
             // ── Class 2 — Fixed Assets ──
             ['21', 'Tangible Fixed Assets', 'Immobilisations corporelles', 2, 'asset', 'heading', 'debit'],
@@ -37,16 +46,26 @@ class OhadaChartOfAccountsSeeder extends Seeder
             // ── Class 4 — Third Parties (AR/AP) ──
             ['40', 'Suppliers', 'Fournisseurs', 4, 'liability', 'heading', 'credit'],
             ['401', 'Accounts Payable', 'Fournisseurs', 4, 'liability', 'detail', 'credit'],
+            // A cost incurred whose invoice has not arrived (month-end accrual).
+            ['408', 'Suppliers, Invoices Not Yet Received', 'Fournisseurs, factures non parvenues', 4, 'liability', 'detail', 'credit'],
             ['41', 'Students / Customers', 'Clients', 4, 'asset', 'heading', 'debit'],
             ['411', 'Student Fees Receivable', 'Clients - frais scolaires', 4, 'asset', 'detail', 'debit'],
             // Over-payments held on a student's behalf: a liability, not revenue.
             ['419', 'Student Advances / Credits', 'Clients crediteurs - avances recues', 4, 'liability', 'detail', 'credit'],
             ['42', 'Personnel', 'Personnel', 4, 'liability', 'heading', 'credit'],
             ['421', 'Staff Salaries Payable', 'Personnel - salaires dus', 4, 'liability', 'detail', 'credit'],
+            ['425', 'Staff Advances and Loans', 'Personnel, avances et acomptes', 4, 'asset', 'detail', 'debit'],
+            ['428', 'Staff Deductions Owed to Others', 'Personnel, retenues à reverser', 4, 'liability', 'detail', 'credit'],
+            ['43', 'Social Security', 'Organismes sociaux', 4, 'liability', 'heading', 'credit'],
+            ['431', 'Social Security (CNPS)', 'Sécurité sociale (CNPS)', 4, 'liability', 'detail', 'credit'],
             ['44', 'State & Taxes', 'État et collectivités', 4, 'liability', 'heading', 'credit'],
             ['441', 'Taxes Payable', 'État - impôts et taxes', 4, 'liability', 'detail', 'credit'],
+            ['447', 'State, Taxes Withheld at Source', 'État, impôts retenus à la source', 4, 'liability', 'detail', 'credit'],
             ['47', 'Other Third Parties', 'Débiteurs et créditeurs divers', 4, 'liability', 'heading', 'credit'],
             ['470', 'Other Payables / Receivables', 'Autres tiers', 4, 'liability', 'detail', 'credit'],
+            ['476', 'Prepaid Expenses', "Charges constatées d'avance", 4, 'asset', 'detail', 'debit'],
+            // Fees paid now for next year: earned when that year starts.
+            ['477', 'Income Received in Advance', "Produits constatés d'avance", 4, 'liability', 'detail', 'credit'],
 
             // ── Class 5 — Treasury (cash/bank) ──
             ['52', 'Banks', 'Banques', 5, 'asset', 'heading', 'debit'],
@@ -65,11 +84,14 @@ class OhadaChartOfAccountsSeeder extends Seeder
             ['621', 'Communication', 'Communication', 6, 'expense', 'detail', 'debit'],
             ['622', 'Utilities (Water/Electricity)', 'Eau et électricité', 6, 'expense', 'detail', 'debit'],
             ['627', 'Other External Services', 'Autres services extérieurs', 6, 'expense', 'detail', 'debit'],
+            ['63', 'Other External Services', 'Autres services extérieurs', 6, 'expense', 'heading', 'debit'],
+            ['631', 'Bank Charges', 'Frais bancaires', 6, 'expense', 'detail', 'debit'],
             ['64', 'Taxes & Duties', 'Impôts et taxes', 6, 'expense', 'heading', 'debit'],
             ['641', 'Taxes & Social Insurance', 'Impôts et charges sociales', 6, 'expense', 'detail', 'debit'],
             ['66', 'Personnel Costs', 'Charges de personnel', 6, 'expense', 'heading', 'debit'],
             ['661', 'Salaries Expense', 'Salaires', 6, 'expense', 'detail', 'debit'],
             ['663', 'Allowances', 'Indemnités', 6, 'expense', 'detail', 'debit'],
+            ['664', 'Employer Social Charges', 'Charges sociales', 6, 'expense', 'detail', 'debit'],
             ['68', 'Depreciation Expense', 'Dotations aux amortissements', 6, 'expense', 'heading', 'debit'],
             ['681', 'Depreciation Expense', 'Dotations aux amortissements', 6, 'expense', 'detail', 'debit'],
             ['65', 'Other Expenses', 'Autres charges', 6, 'expense', 'heading', 'debit'],
@@ -83,6 +105,15 @@ class OhadaChartOfAccountsSeeder extends Seeder
             ['75', 'Other Income', 'Autres produits', 7, 'revenue', 'heading', 'credit'],
             ['758', 'Miscellaneous Income', 'Produits divers', 7, 'revenue', 'detail', 'credit'],
         ];
+
+        // Standard SYSCOHADA numbering (App\Console\Commands\ChartSyscohada):
+        // a fresh install, or one already renumbered, gets the standard codes.
+        // An install still on the old numbering keeps it, so seeding again
+        // never puts a standard account beside its old twin; accounts:syscohada
+        // moves it over.
+        if (! ChartOfAccount::exists() || \App\Console\Commands\ChartSyscohada::current('701') !== '701') {
+            $accounts = \App\Console\Commands\ChartSyscohada::standardiseTuples($accounts);
+        }
 
         // Pass 1 — create
         foreach ($accounts as $i => [$code, $en, $fr, $class, $type, $cat, $normal]) {

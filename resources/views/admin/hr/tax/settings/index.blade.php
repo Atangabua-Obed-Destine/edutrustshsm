@@ -46,6 +46,15 @@
                     <option value="both">{{ __('Shared (Both)') }}</option>
                 </select>
             </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Owed to') }}</label>
+                <select name="liability_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    <option value="">{{ __('Default (State taxes payable)') }}</option>
+                    @foreach(\App\Models\ChartOfAccount::postable()->where('class_number', 4)->orderBy('account_code')->get() as $acc)
+                        <option value="{{ $acc->id }}" @selected((string) old('liability_account_id', '') === (string) $acc->id)>{{ $acc->account_code }} — {{ $acc->account_name }}</option>
+                    @endforeach
+                </select>
+            </div>
             <div class="grid grid-cols-2 gap-2">
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Min Amount') }} *</label><input type="number" step="0.01" name="min_amount" value="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required></div>
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Max Amount') }} *</label><input type="number" step="0.01" name="max_amount" value="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required></div>
@@ -82,10 +91,10 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-3 py-2 text-sm font-medium text-gray-900">{{ $s->tax_title }} @if($s->is_dependent)<span class="text-xs text-purple-500">[dep]</span>@endif</td>
                     <td class="px-3 py-2 text-sm text-gray-600">{{ $s->taxGroup?->title ?? __('Standalone') }}</td>
-                    <td class="px-3 py-2 text-sm text-right">{{ number_format($s->min_amount, 0) }}</td>
-                    <td class="px-3 py-2 text-sm text-right">{{ number_format($s->max_amount, 0) }}</td>
+                    <td class="px-3 py-2 text-sm text-right">{{ format_amount($s->min_amount) }}</td>
+                    <td class="px-3 py-2 text-sm text-right">{{ format_amount($s->max_amount) }}</td>
                     <td class="px-3 py-2 text-sm text-gray-700">
-                        @if($s->tax_type == 1){{ rtrim(rtrim(number_format($s->percentage,4),'0'),'.') }}%@else{{ number_format($s->fixed_amount, 0) }}@endif
+                        @if($s->tax_type == 1){{ rtrim(rtrim(number_format($s->percentage,4),'0'),'.') }}%@else{{ format_amount($s->fixed_amount) }}@endif
                     </td>
                     <td class="px-3 py-2 text-sm text-gray-600 capitalize">{{ $s->paid_by }}</td>
                     <td class="px-3 py-2 text-right space-x-1 whitespace-nowrap">

@@ -1,0 +1,44 @@
+# EduTrust's own files must never be served: .env (database password and app
+# key), .git, storage (logs, pupils' private documents), vendor, the code.
+# Only public/ is a web folder. Best is a virtual host whose DocumentRoot is
+# public/ (see README); this file protects an install that is reached through
+# the project folder instead, such as http://server/edutrustshsm/.
+
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Already in the web folder: public/.htaccess takes it from here.
+    RewriteRule ^public/ - [L]
+
+    # The folder itself: open the application.
+    RewriteCond %{REQUEST_URI} ^(.*/)$
+    RewriteRule ^$ %1public/ [R=302,L]
+
+    # Anything else is answered by the application, never read from disk:
+    # /edutrustshsm/.env becomes public/.env, which does not exist (404).
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Without mod_rewrite, refuse everything rather than serve the project.
+<IfModule !mod_rewrite.c>
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</IfModule>
+
+# Belt and braces: hidden files and the project's own files, wherever they sit.
+<FilesMatch "^\.(?!well-known)|\.(env|log|sql|sqlite|bak|lock)$|^(artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.js)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

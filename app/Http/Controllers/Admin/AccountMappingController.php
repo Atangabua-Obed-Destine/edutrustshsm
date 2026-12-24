@@ -12,6 +12,8 @@ use App\Models\FeeCategory;
 use App\Models\Income;
 use App\Models\IncomeCategory;
 use App\Models\PaymentAllocation;
+use App\Models\StudentCredit;
+use App\Models\StudentCreditRefund;
 use App\Models\TransactionMapping;
 use App\Services\TransactionAutoMapService;
 use Illuminate\Http\Request;
@@ -71,9 +73,12 @@ class AccountMappingController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'mapping_type' => ['required', 'in:income,expense,fee_payment,student_credit,credit_applied,credit_refund,arrears_collected'],
-            'category_id' => ['nullable', 'integer'],
-            'debit_account_id' => ['required', 'exists:chart_of_accounts,id'],
-            'credit_account_id' => ['required', 'exists:chart_of_accounts,id', 'different:debit_account_id'],
+            // Income, expense and fee rules are per category: no catch-all.
+            'category_id' => ['nullable', 'integer', 'required_if:mapping_type,income,expense,fee_payment'],
+            // Detail accounts only: every posting this rule writes would
+            // otherwise land on a heading that the reports never read.
+            'debit_account_id' => ['required', ChartOfAccount::postableRule()],
+            'credit_account_id' => ['required', ChartOfAccount::postableRule(), 'different:debit_account_id'],
         ]);
 
         DefaultAccountMapping::updateOrCreate(
@@ -116,6 +121,7 @@ class AccountMappingController extends Controller implements HasMiddleware
                 'amount' => $fact->amount,
                 'date' => $fact->date ? Carbon::parse($fact->date)->toDateString() : now()->toDateString(),
                 'description' => $fact->label,
+                'payment_account_id' => $fact->payment_account_id ?? null,
             ]);
 
             $ok ? $posted++ : $skipped++;
@@ -162,6 +168,7 @@ class AccountMappingController extends Controller implements HasMiddleware
                         'amount' => $r->amount,
                         'date' => $r->date,
                         'category_id' => $r->category_id,
+                        'payment_account_id' => $r->payment_account_id,
                     ]);
                 });
         }
@@ -191,6 +198,43 @@ class AccountMappingController extends Controller implements HasMiddleware
                     'amount' => $a->amount,
                     'date' => $a->payment?->payment_date,
                     'category_id' => $a->studentFee?->fee_category_id,
+                    'payment_account_id' => $a->payment?->payment_account_id,
+                ]);
+            });
+
+        // An over-payment held for the pupil (Dr cash / Cr 419) and a credit
+        // paid back (Dr 419 / Cr cash), on the rules their observers post by.
+        // Ledger Health lists these as not posted, so they are posted here too.
+        StudentCredit::with('payment')
+            ->whereNotIn('id', $mappedIds('student_credit'))
+            ->whereHas('payment', fn ($q) => $q->whereNotIn('payment_method', \App\Models\Payment::NON_CASH_METHODS))
+            ->orderBy('id')
+            ->get()
+            ->each(function (StudentCredit $c) use (&$rows) {
+                $rows->push((object) [
+                    'type' => 'student_credit',
+                    'id' => $c->id,
+                    'label' => __('Student credit').' - '.($c->payment?->receipt_number ?? $c->id),
+                    'amount' => $c->amount,
+                    'date' => $c->payment?->payment_date,
+                    'category_id' => null,
+                    'payment_account_id' => $c->payment?->payment_account_id,
+                ]);
+            });
+
+        StudentCreditRefund::where('status', StudentCreditRefund::STATUS_PROCESSED)
+            ->whereNotIn('id', $mappedIds('credit_refund'))
+            ->orderBy('id')
+            ->get()
+            ->each(function (StudentCreditRefund $r) use (&$rows) {
+                $rows->push((object) [
+                    'type' => 'credit_refund',
+                    'id' => $r->id,
+                    'label' => __('Student credit refund').' #'.$r->id,
+                    'amount' => $r->amount,
+                    'date' => $r->processed_at,
+                    'category_id' => null,
+                    'payment_account_id' => $r->payment_account_id,
                 ]);
             });
 

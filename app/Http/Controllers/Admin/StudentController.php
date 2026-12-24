@@ -43,14 +43,9 @@ class StudentController extends Controller implements HasMiddleware
         if ($search = trim((string) $request->input('search'))) {
             // Every word must match somewhere, so "Marie Ngono" and
             // "Ngono Marie" both find her, as does part of a matricule.
-            foreach (preg_split('/\s+/', $search) as $word) {
-                $query->where(function ($q) use ($word) {
-                    $q->where('student_id', 'like', "%{$word}%")
-                      ->orWhere('first_name', 'like', "%{$word}%")
-                      ->orWhere('last_name', 'like', "%{$word}%")
-                      ->orWhere('other_names', 'like', "%{$word}%");
-                });
-            }
+            // And by a parent's phone number, which is often what the
+            // person at the desk has.
+            \App\Support\Search::apply($query, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']);
         }
 
         // Filter by status
@@ -218,9 +213,11 @@ class StudentController extends Controller implements HasMiddleware
             'class_section_id.exists' => __('That section does not belong to the selected form.'),
         ]);
 
+        try {
         $student = DB::transaction(function () use ($validated, $request) {
             // 1. Resolve guardian record — reuse an existing parent (matched by
-            //    email in this branch) so siblings share ONE guardian account.
+            //    email; on a shared phone, only once the clerk says it is the
+            //    same family) so siblings share ONE guardian account.
             $guardian = app(\App\Services\GuardianResolver::class)->resolve([
                 'father_name'       => $validated['father_name'] ?? null,
                 'father_phone'      => $validated['father_phone'] ?? null,
@@ -239,7 +236,7 @@ class StudentController extends Controller implements HasMiddleware
                 'emergency_contact_name'         => $validated['emergency_contact_name'],
                 'emergency_contact_phone'        => $validated['emergency_contact_phone'],
                 'emergency_contact_relationship' => $validated['emergency_contact_relationship'] ?? null,
-            ]);
+            ], $request->input('same_family'), canAsk: true);
 
             // 2. Generate student ID: SchoolCode + BatchShortcode + Sequential(0001)
             $studentId = Student::nextMatricule(Batch::findOrFail($validated['batch_id']));
@@ -310,6 +307,11 @@ class StudentController extends Controller implements HasMiddleware
 
             return $student;
         });
+        } catch (\App\Exceptions\GuardianMatchNeedsAnswer $question) {
+            // Nothing was saved: ask, and keep what was typed.
+            return back()->withInput($request->except(['photo_file', 'birth_certificate_file', 'primary_certificate_file', 'gce_ol_certificate_file', 'transfer_certificate_file', 'medical_certificate_file']))
+                ->with('guardian_question', $question->question());
+        }
 
         return redirect()->route('admin.students.show', $student)
             ->with('success', "Student registered successfully. Student ID: {$student->student_id}");

@@ -24,9 +24,9 @@ class SubjectTermResult extends Model
             'sequence_scores' => 'array',
             'resolved_weights' => 'array',
             'coefficient' => 'decimal:1',
-            'sequence_1_score' => 'decimal:1',
-            'sequence_2_score' => 'decimal:1',
-            'sequence_3_score' => 'decimal:1',
+            'sequence_1_score' => 'decimal:2',
+            'sequence_2_score' => 'decimal:2',
+            'sequence_3_score' => 'decimal:2',
             'term_average' => 'decimal:2',
             'weighted_score' => 'decimal:2',
         ];

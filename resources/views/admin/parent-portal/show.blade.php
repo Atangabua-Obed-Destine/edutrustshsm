@@ -20,7 +20,7 @@
                 @php $link = 'http' . \Illuminate\Support\Str::after($msg, 'http'); @endphp
                 <div class="flex items-center gap-2 mt-2">
                     <input type="text" readonly value="{{ $link }}" id="invite-link" class="flex-1 text-xs bg-white border border-green-300 rounded px-3 py-2 font-mono text-green-900">
-                    <button onclick="navigator.clipboard.writeText(document.getElementById('invite-link').value); this.textContent='{{ __('Copied!') }}'" class="text-xs bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700">{{ __('Copy') }}</button>
+                    <button onclick="navigator.clipboard.writeText(document.getElementById('invite-link').value); this.textContent='{{ __('Copied') }}'" class="text-xs bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700">{{ __('Copy') }}</button>
                 </div>
             @endif
         </div>
@@ -260,15 +260,15 @@
                         <div class="pb-3 border-b border-gray-50 last:border-0">
                             <div class="text-xs text-gray-400 uppercase tracking-wide mb-1">{{ $label }}@if($b[1]) ({{ $b[1] }})@endif</div>
                             <div class="text-gray-800 font-medium">{{ $b[0] ?: '—' }}</div>
-                            @if($b[2])<div class="text-gray-500 text-xs mt-0.5">📞 {{ $b[2] }}</div>@endif
-                            @if($b[3])<div class="text-gray-500 text-xs">✉️ {{ $b[3] }}</div>@endif
+                            @if($b[2])<div class="text-gray-500 text-xs mt-0.5">{{ __('Tel') }}: {{ $b[2] }}</div>@endif
+                            @if($b[3])<div class="text-gray-500 text-xs">{{ $b[3] }}</div>@endif
                         </div>
                         @endif
                     @endforeach
                     <div class="pt-1">
                         <div class="text-xs text-gray-400 uppercase tracking-wide mb-1">{{ __('Emergency Contact') }}</div>
                         <div class="text-gray-800 font-medium">{{ $guardian->emergency_contact_name ?: '—' }}</div>
-                        @if($guardian->emergency_contact_phone)<div class="text-gray-500 text-xs">📞 {{ $guardian->emergency_contact_phone }}</div>@endif
+                        @if($guardian->emergency_contact_phone)<div class="text-gray-500 text-xs">{{ __('Tel') }}: {{ $guardian->emergency_contact_phone }}</div>@endif
                     </div>
                 </div>
 

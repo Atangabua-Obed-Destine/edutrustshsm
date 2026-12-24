@@ -38,7 +38,7 @@
 
     @if($book['unanalysed']['count'] > 0)
         <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900 flex flex-col sm:flex-row sm:items-center gap-3">
-            <p class="flex-1">{{ trans_choice('{1} :count entry worth :amount has no budget line. It happened and the book has it, but the Income & Expenditure sheet cannot report it.|[2,*] :count entries worth :amount have no budget line. They happened and the book has them, but the Income & Expenditure sheet cannot report them.', $book['unanalysed']['count'], ['count' => $book['unanalysed']['count'], 'amount' => number_format($book['unanalysed']['amount'])]) }}</p>
+            <p class="flex-1">{{ trans_choice('{1} :count entry worth :amount has no budget line. It happened and the book has it, but the Income & Expenditure sheet cannot report it.|[2,*] :count entries worth :amount have no budget line. They happened and the book has them, but the Income & Expenditure sheet cannot report them.', $book['unanalysed']['count'], ['count' => $book['unanalysed']['count'], 'amount' => format_amount($book['unanalysed']['amount'])]) }}</p>
             @can('budget-line.edit')
                 <a href="{{ route('admin.budget-line.index') }}" class="font-medium underline underline-offset-2 whitespace-nowrap">{{ __('Point the categories at lines') }}</a>
             @endcan
@@ -49,19 +49,19 @@
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div class="bg-white rounded-xl border border-gray-200 p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wide">{{ __('Brought forward') }}</p>
-            <p class="text-xl font-bold {{ $book['brought_forward'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ number_format($book['brought_forward'], 0) }}</p>
+            <p class="text-xl font-bold {{ $book['brought_forward'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ format_amount($book['brought_forward']) }}</p>
         </div>
         <div class="bg-white rounded-xl border border-gray-200 p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wide">{{ __('Money in') }}</p>
-            <p class="text-xl font-bold text-emerald-700">{{ number_format($book['total_in'], 0) }}</p>
+            <p class="text-xl font-bold text-emerald-700">{{ format_amount($book['total_in']) }}</p>
         </div>
         <div class="bg-white rounded-xl border border-gray-200 p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wide">{{ __('Money out') }}</p>
-            <p class="text-xl font-bold text-red-700">{{ number_format($book['total_out'], 0) }}</p>
+            <p class="text-xl font-bold text-red-700">{{ format_amount($book['total_out']) }}</p>
         </div>
         <div class="bg-white rounded-xl border border-gray-200 p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wide">{{ __('Closing balance') }}</p>
-            <p class="text-xl font-bold {{ $book['closing'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ number_format($book['closing'], 0) }} <span class="text-xs font-normal text-gray-400">{{ $currency }}</span></p>
+            <p class="text-xl font-bold {{ $book['closing'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ format_amount($book['closing']) }} <span class="text-xs font-normal text-gray-400">{{ $currency }}</span></p>
         </div>
     </div>
 
@@ -86,7 +86,7 @@
                         <td class="px-4 py-2">{{ $month->copy()->startOfMonth()->format('d/m/Y') }}</td>
                         <td class="px-4 py-2"></td>
                         <td class="px-4 py-2" colspan="4">{{ __('Balance brought forward') }}</td>
-                        <td class="px-4 py-2 text-right font-medium {{ $book['brought_forward'] < 0 ? 'text-red-700' : '' }}">{{ number_format($book['brought_forward'], 0) }}</td>
+                        <td class="px-4 py-2 text-right font-medium {{ $book['brought_forward'] < 0 ? 'text-red-700' : '' }}">{{ format_amount($book['brought_forward']) }}</td>
                     </tr>
                     @forelse($book['rows'] as $row)
                     <tr class="hover:bg-gray-50">
@@ -100,13 +100,13 @@
                         <td class="px-4 py-2 text-gray-600">
                             {{ $row['heading'] }}
                             @if(count($row['split']) > 1)
-                                <span class="text-xs text-gray-400" title="{{ collect($row['split'])->map(fn ($v, $k) => $k.': '.number_format($v, 0))->join(' · ') }}">({{ count($row['split']) }})</span>
+                                <span class="text-xs text-gray-400" title="{{ collect($row['split'])->map(fn ($v, $k) => $k.': '.format_amount($v))->join(' · ') }}">({{ count($row['split']) }})</span>
                             @endif
                         </td>
                         <td class="px-4 py-2 text-xs {{ $row['unanalysed'] > 0 ? 'text-amber-700 font-medium' : 'text-gray-500' }}" title="{{ $row['line']?->displayName() }}">{{ $row['analysis'] }}</td>
-                        <td class="px-4 py-2 text-right text-emerald-700">{{ $row['direction'] === 'in' ? number_format($row['amount'], 0) : '' }}</td>
-                        <td class="px-4 py-2 text-right text-red-700">{{ $row['direction'] === 'out' ? number_format($row['amount'], 0) : '' }}</td>
-                        <td class="px-4 py-2 text-right font-medium {{ $row['balance'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ number_format($row['balance'], 0) }}</td>
+                        <td class="px-4 py-2 text-right text-emerald-700">{{ $row['direction'] === 'in' ? format_amount($row['amount']) : '' }}</td>
+                        <td class="px-4 py-2 text-right text-red-700">{{ $row['direction'] === 'out' ? format_amount($row['amount']) : '' }}</td>
+                        <td class="px-4 py-2 text-right font-medium {{ $row['balance'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ format_amount($row['balance']) }}</td>
                     </tr>
                     @empty
                     <tr>
@@ -117,9 +117,9 @@
                 <tfoot class="bg-gray-50 border-t border-gray-200 font-semibold">
                     <tr>
                         <td colspan="4" class="px-4 py-3 text-gray-700">{{ __('Totals for :month', ['month' => $month->translatedFormat('F Y')]) }}</td>
-                        <td class="px-4 py-3 text-right text-emerald-700">{{ number_format($book['total_in'], 0) }}</td>
-                        <td class="px-4 py-3 text-right text-red-700">{{ number_format($book['total_out'], 0) }}</td>
-                        <td class="px-4 py-3 text-right {{ $book['closing'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ number_format($book['closing'], 0) }}</td>
+                        <td class="px-4 py-3 text-right text-emerald-700">{{ format_amount($book['total_in']) }}</td>
+                        <td class="px-4 py-3 text-right text-red-700">{{ format_amount($book['total_out']) }}</td>
+                        <td class="px-4 py-3 text-right {{ $book['closing'] < 0 ? 'text-red-700' : 'text-gray-800' }}">{{ format_amount($book['closing']) }}</td>
                     </tr>
                 </tfoot>
             </table>
@@ -137,7 +137,7 @@
                     <span class="text-gray-700">{{ $heading }}</span>
                     <span class="flex items-center gap-3">
                         <span class="w-24 h-1.5 bg-gray-100 rounded-full overflow-hidden"><span class="block h-1.5 {{ $tone }}" style="width: {{ $sideTotal > 0 ? round($amount / $sideTotal * 100) : 0 }}%"></span></span>
-                        <span class="font-medium text-gray-800 w-28 text-right">{{ number_format($amount, 0) }}</span>
+                        <span class="font-medium text-gray-800 w-28 text-right">{{ format_amount($amount) }}</span>
                     </span>
                 </div>
             @empty

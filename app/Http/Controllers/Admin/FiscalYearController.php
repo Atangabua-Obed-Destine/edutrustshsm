@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\FiscalYear;
 use App\Models\User;
 use App\Models\YearEndClosing;
+use App\Services\ResultAllocationService;
 use App\Services\YearEndChecklistService;
 use App\Services\YearEndClosingService;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ class FiscalYearController extends Controller implements HasMiddleware
     {
         return [
             static::can('fiscal-year.create', ['setActive']),
-            static::can('fiscal-year.close', ['close', 'reopen', 'togglePeriod', 'confirmChecklist']),
+            static::can('fiscal-year.close', ['close', 'reopen', 'confirmChecklist', 'allocateResult', 'undoAllocation']),
             static::can('fiscal-year.view', ['previewClosing']),
         ];
     }
@@ -45,6 +46,15 @@ class FiscalYearController extends Controller implements HasMiddleware
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after:start_date'],
         ]);
+
+        // Years must not overlap: every date belongs to exactly one exercice,
+        // or postings and the health checks cannot tell which year it is.
+        $clash = FiscalYear::overlapping($validated['start_date'], $validated['end_date'])->first();
+        if ($clash) {
+            return back()->withInput()->with('error', __('These dates overlap the fiscal year :year (:from to :to).', [
+                'year' => $clash->name, 'from' => $clash->start_date->format('d/m/Y'), 'to' => $clash->end_date->format('d/m/Y'),
+            ]));
+        }
 
         $fy = FiscalYear::create($validated + ['created_by' => auth()->id()]);
         $fy->generatePeriods();
@@ -78,7 +88,43 @@ class FiscalYearController extends Controller implements HasMiddleware
                 ->where('fiscal_year_id', $fiscalYear->id)->latest('id')->get(),
             'users' => User::whereIn('id', collect($manual)->pluck('by')->filter())->get()
                 ->mapWithKeys(fn ($u) => [$u->id => $u->full_name])->all(),
+            'unallocated' => $fiscalYear->is_closed ? app(ResultAllocationService::class)->unallocated($fiscalYear) : 0.0,
+            'allocation' => app(ResultAllocationService::class)->liveAllocation($fiscalYear),
+            'reserveAccounts' => \App\Models\ChartOfAccount::postable()->where('account_code', 'like', '11%')->orderBy('account_code')->get(),
         ]);
+    }
+
+    /** "Affectation du résultat": move a closed year's result from 13 to reserves and carried forward. */
+    public function allocateResult(Request $request, FiscalYear $fiscalYear, ResultAllocationService $allocation)
+    {
+        $validated = $request->validate([
+            'date' => ['required', 'date'],
+            'to_reserves' => ['nullable', 'numeric', 'min:0'],
+            'reserve_account_id' => ['nullable', \App\Models\ChartOfAccount::postableRule()],
+        ]);
+
+        try {
+            $entry = $allocation->allocate($fiscalYear, $validated['date'], (float) ($validated['to_reserves'] ?? 0), $validated['reserve_account_id'] ?? null);
+        } catch (RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        AuditLog::log('result_allocated', FiscalYear::class, $fiscalYear->id, null, ['entry' => $entry->entry_number]);
+
+        return back()->with('success', __('The result of :year was allocated in :entry.', ['year' => $fiscalYear->name, 'entry' => $entry->entry_number]));
+    }
+
+    public function undoAllocation(FiscalYear $fiscalYear, ResultAllocationService $allocation)
+    {
+        try {
+            $mirror = $allocation->undo($fiscalYear);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        AuditLog::log('result_allocation_undone', FiscalYear::class, $fiscalYear->id, null, ['entry' => $mirror->entry_number]);
+
+        return back()->with('success', __('The allocation was reversed in :entry.', ['entry' => $mirror->entry_number]));
     }
 
     /** Tick or untick one of the confirmations a person has to make. */
@@ -198,19 +244,5 @@ class FiscalYearController extends Controller implements HasMiddleware
         $fiscalYear->delete();
 
         return back()->with('success', __('Fiscal year deleted.'));
-    }
-
-    /** Toggle a single accounting period open/closed. */
-    public function togglePeriod(\App\Models\AccountingPeriod $period)
-    {
-        if ($period->fiscalYear->is_closed) {
-            return back()->with('error', __('Fiscal year is closed.'));
-        }
-        if (! $period->is_closed && $period->journalEntries()->where('is_posted', false)->exists()) {
-            return back()->with('error', __('All entries in the period must be posted before closing it.'));
-        }
-        $period->update(['is_closed' => ! $period->is_closed]);
-
-        return back()->with('success', __('Period status updated.'));
     }
 }

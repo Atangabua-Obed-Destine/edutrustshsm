@@ -393,11 +393,7 @@ class FeeReportController extends Controller implements HasMiddleware
             })
             ->when($request->input('fee_category_id'), fn ($q, $id) => $q->where('fee_category_id', $id))
             ->when($request->input('search'), function ($q, $search) {
-                $q->whereHas('enrollment.student', fn ($s) => $s->where(function ($w) use ($search) {
-                    $w->where('first_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%")
-                        ->orWhere('student_id', 'like', "%{$search}%");
-                }));
+                $q->whereHas('enrollment.student', fn ($s) => \App\Support\Search::apply($s, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']));
             });
     }
 

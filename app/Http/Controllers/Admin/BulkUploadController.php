@@ -162,6 +162,13 @@ class BulkUploadController extends Controller implements HasMiddleware
                 if (! $contactPhone) {
                     $problems[] = __('no phone number for a parent or guardian');
                 }
+                // Excel shows a long number as 2.37677E+11 and saves it that
+                // way: the digits are lost (paxhitestbed round 4, U6).
+                foreach (['emergency_contact_phone', 'guardian_phone', 'father_phone', 'mother_phone'] as $phoneColumn) {
+                    if (preg_match('/^\s*[\d.,]+\s*e\s*[+-]?\s*\d+\s*$/i', $get($phoneColumn))) {
+                        $problems[] = __(':column ":value" lost its digits in Excel: format the phone columns as Text and type the numbers again', ['column' => str_replace('_', ' ', $phoneColumn), 'value' => $get($phoneColumn)]);
+                    }
+                }
 
                 $matricule = $get('matricule');
                 if (mb_strlen($matricule) > 20) {

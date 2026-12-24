@@ -131,7 +131,7 @@ class SixthFormStreamTest extends TestCase
         foreach (Subject::whereIn('code', ['MAT', 'PHY'])->pluck('id') as $subjectId) {
             MarksSubmission::create(['branch_id' => $this->branch->id, 'class_section_id' => $this->lss->id, 'academic_session_id' => $this->year->id, 'subject_id' => $subjectId, 'sequence_id' => $sequence->id, 'teacher_id' => $this->admin->id, 'status' => 'approved']);
         }
-        $result = TermResult::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'term_id' => $this->term->id, 'term_average' => 12.5]);
+        $result = TermResult::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'term_id' => $this->term->id, 'term_average' => 12.5, 'calculated_at' => now()]);
 
         $this->post(route('admin.report-cards.publish'), ['class_section_id' => $this->lss->id, 'term_id' => $this->term->id])
             ->assertSessionHas('success')->assertSessionMissing('error');

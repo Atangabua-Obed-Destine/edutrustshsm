@@ -105,5 +105,27 @@
             </form>
         @endforeach
     @endif
+
+    @if(($emergencyOnly ?? collect())->isNotEmpty())
+        <div class="bg-white rounded-xl border border-amber-200 mt-6" data-emergency-only>
+            <div class="px-5 py-3 border-b border-amber-100 bg-amber-50/60">
+                <h3 class="text-sm font-semibold text-amber-900">{{ __('Families joined only by an emergency contact') }}</h3>
+                <p class="text-xs text-amber-900 mt-1">{{ __('These records hold several children but no parent phone or e-mail, so only the emergency contact can have joined them. Until 23 December 2026 two families giving the same neighbour or pastor were made one. Check each with the school\'s files; this list changes nothing.') }}</p>
+            </div>
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                    <tr><th class="px-4 py-2 text-left">{{ __('Emergency contact') }}</th><th class="px-4 py-2 text-left">{{ __('Children on this record') }}</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach($emergencyOnly as $family)
+                        <tr>
+                            <td class="px-4 py-2">{{ $family->emergency_contact_name }} · {{ $family->emergency_contact_phone }}</td>
+                            <td class="px-4 py-2">{{ $family->students->map(fn ($s) => $s->full_name.' ('.$s->student_id.')')->implode(', ') }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
 </div>
 @endsection

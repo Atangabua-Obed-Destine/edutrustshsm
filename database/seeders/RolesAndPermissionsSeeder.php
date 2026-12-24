@@ -8,6 +8,19 @@ use Illuminate\Database\Seeder;
 
 class RolesAndPermissionsSeeder extends Seeder
 {
+    /**
+     * What the accountant prepares but the admin authorises (paxhitestbed
+     * parity); kept in step with migration 2026_11_25_400000.
+     */
+    public const SECOND_PAIR_OF_EYES = [
+        'payroll.approve',
+        'journal-entry.post', 'journal-entry.unpost', 'journal-entry.reverse',
+        'supplier-bill.approve', 'supplier-bill.void',
+        'bank-reconciliation.complete',
+        'fiscal-year.close', 'fiscal-year.delete',
+        'tax-remittance.void',
+    ];
+
     public function run(): void
     {
         // ── Define all permissions grouped by module ──
@@ -80,12 +93,16 @@ class RolesAndPermissionsSeeder extends Seeder
             // ── OHADA Accounting ──
             'Chart of Accounts' => ['view', 'create', 'edit', 'delete'],
             'Fiscal Year' => ['view', 'create', 'close', 'delete'],
-            'Journal Entry' => ['view', 'create', 'post', 'unpost', 'delete'],
+            'Journal Entry' => ['view', 'create', 'post', 'unpost', 'reverse', 'delete'],
             'Recurring Entry' => ['view', 'create', 'edit', 'delete', 'process'],
             'General Ledger' => ['view', 'export'],
             'Account Mapping' => ['view', 'edit', 'post'],
             'Accounting Report' => ['view', 'export'],
             'Fixed Asset' => ['view', 'create', 'edit', 'delete', 'depreciate', 'dispose'],
+            // What the school owes its suppliers, and the bank statement checked line by line.
+            'Supplier' => ['view', 'create', 'edit'],
+            'Supplier Bill' => ['view', 'create', 'approve', 'pay', 'void'],
+            'Bank Reconciliation' => ['view', 'create', 'complete', 'delete'],
 
             // ── HR / Payroll ──
             'Department' => ['view', 'create', 'edit', 'delete'],
@@ -98,7 +115,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'Staff Leave' => ['view', 'create', 'approve', 'delete'],
             'Staff Attendance' => ['view', 'mark', 'report'],
             'Leave Type' => ['view', 'create', 'edit', 'delete'],
-            'Payroll' => ['view', 'generate', 'pay', 'unpay', 'report'],
+            'Payroll' => ['view', 'generate', 'approve', 'pay', 'unpay', 'report', 'settings'],
+            'Staff Loan' => ['view', 'create', 'cancel'],
             'Staff Tax Report' => ['view', 'export'],
             'Tax Remittance' => ['view', 'create', 'void'],
 
@@ -208,16 +226,19 @@ class RolesAndPermissionsSeeder extends Seeder
             'Budget', 'Budget Line', 'Budget Sheet', 'Budget Allocation', 'Budget Report',
             // OHADA
             'Chart of Accounts', 'Fiscal Year', 'Journal Entry', 'Recurring Entry', 'General Ledger', 'Account Mapping',
-            'Accounting Report', 'Fixed Asset',
+            'Accounting Report', 'Fixed Asset', 'Supplier', 'Supplier Bill', 'Bank Reconciliation',
             // Payroll
-            'Payroll', 'Staff Tax Report', 'Tax Remittance', 'Tax Group', 'Tax Setting',
+            'Payroll', 'Staff Loan', 'Staff Tax Report', 'Tax Remittance', 'Tax Group', 'Tax Setting',
             'Allowance Type', 'Deduction Type',
             // Parent-submitted payments land in the accountant's queue
             'Parent Payment',
         ];
         $accountant->permissions()->sync(
             collect($allPermissions)
-                ->filter(fn ($p) => in_array($p->group_name, $feeGroups) || $p->name === 'student.view')
+                // The accountant enters; the admin is the second pair of eyes:
+                // approving a payslip or a bill, posting or reversing an entry,
+                // completing a reconciliation, closing a month (paxhitestbed parity).
+                ->filter(fn ($p) => (in_array($p->group_name, $feeGroups) && ! in_array($p->name, self::SECOND_PAIR_OF_EYES, true)) || $p->name === 'student.view')
                 ->pluck('id')
         );
 

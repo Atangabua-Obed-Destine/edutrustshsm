@@ -47,12 +47,7 @@ class PaymentPlanController extends Controller implements HasMiddleware
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->whereHas('studentFee.enrollment.student', function ($q) use ($search) {
-                $q->where('student_id', 'like', "%{$search}%")
-                  ->orWhere('first_name', 'like', "%{$search}%")
-                  ->orWhere('last_name', 'like', "%{$search}%")
-                  ->orWhere('other_names', 'like', "%{$search}%");
-            });
+            $query->whereHas('studentFee.enrollment.student', fn ($q) => \App\Support\Search::apply($q, $search, ['student_id', 'first_name', 'last_name', 'other_names', 'guardian.guardian_phone']));
         }
 
         $list = $this->planList($request)->filters([

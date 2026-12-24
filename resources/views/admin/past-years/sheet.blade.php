@@ -122,7 +122,7 @@
                         <button class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">{{ __('Verify and lock') }}</button>
                     </form>
                 @else
-                    <form method="POST" action="{{ route('admin.past-years.reopen', [$year, $section, $term]) }}" class="bg-white rounded-xl border border-gray-200 p-5 space-y-2 flex-1 min-w-[260px]">
+                    <form method="POST" action="{{ route('admin.past-years.reopen', [$year, $section, $term]) }}" class="bg-white rounded-xl border border-gray-200 p-5 space-y-2 flex-1 min-w-[260px]" data-ask="{{ __('Reopen this recorded term? Its marks can be changed again.') }}">
                         @csrf
                         <h3 class="font-semibold text-gray-800">{{ __('Reopen for correction') }}</h3>
                         <p class="text-xs text-gray-600">{{ __('Parents stop seeing this sheet until it is verified again. The reason is kept in the audit trail.') }}</p>

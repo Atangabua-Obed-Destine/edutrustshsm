@@ -29,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
             \App\Http\Middleware\SecurityHeaders::class,
+            // Money moved in the books only after the review dialog (config/review.php).
+            \App\Http\Middleware\RequireReview::class,
         ]);
         $middleware->redirectGuestsTo(function ($request) {
             // If the request is for the applicant portal, redirect to applicant login
@@ -43,5 +45,14 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // A posting into a closed month or year is a refusal, said in words
+        // on the screen it came from (paxhitestbed round 4, U10).
+        $exceptions->render(function (\App\Exceptions\ClosedPeriodException $e, \Illuminate\Http\Request $request) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+
+            return back()->withInput()->with('error', $e->getMessage());
+        });
+        $exceptions->dontReport(\App\Exceptions\ClosedPeriodException::class);
     })->create();

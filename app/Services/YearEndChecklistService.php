@@ -49,7 +49,7 @@ class YearEndChecklistService
         $to = $year->end_date->toDateString();
 
         $openPeriods = AccountingPeriod::where('fiscal_year_id', $year->id)->where('is_closed', false)->count();
-        $unposted = JournalEntry::where('fiscal_year_id', $year->id)->where('is_posted', false)->count();
+        $unposted = JournalEntry::where('fiscal_year_id', $year->id)->draft()->count();
 
         $totals = DB::table('journal_entry_lines as l')
             ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')

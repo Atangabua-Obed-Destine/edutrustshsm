@@ -13,7 +13,7 @@ class TaxGroup extends Model
     protected $fillable = [
         'branch_id',
         'title', 'code', 'description', 'is_progressive',
-        'effective_from', 'effective_to', 'display_order', 'status',
+        'effective_from', 'effective_to', 'display_order', 'status', 'liability_account_id',
     ];
 
     protected function casts(): array

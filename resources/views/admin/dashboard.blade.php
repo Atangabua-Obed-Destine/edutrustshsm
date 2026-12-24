@@ -2,149 +2,254 @@
 
 @section('title', __('Dashboard'))
 
+{{--
+    The head teacher's and the office's first screen, laid out like a day book:
+    today's date in the margin, a greeting that says how the day stands, then
+    what is waiting for a decision (only what is actually waiting), the
+    questions asked first thing (registers, marks, money, pupils), what the
+    school has told its staff and what is coming up, and the day's work.
+
+    A teacher whose view is limited to their own classes gets
+    admin.dashboard-teacher instead (DashboardController::teacher()).
+--}}
+
 @section('content')
-<div class="space-y-6">
-    <!-- Welcome Card -->
-    <div class="bg-gradient-to-r from-[#1e293b] to-[#334155] rounded-xl p-6 text-white">
-        <h2 class="text-2xl font-bold">{{ __('Welcome,') }} {{ auth()->user()->first_name }}!</h2>
-        <p class="text-gray-300 mt-1">{{ $school?->school_name ?? 'EduTrustSchool Management System' }}</p>
-        @if($currentSession)
-            <p class="text-sm text-gray-400 mt-2">{{ __('Current Session:') }} <span class="text-white font-medium">{{ $currentSession->name }}</span></p>
-        @else
-            <p class="text-sm text-yellow-300 mt-2">{{ __('No active academic session.') }} <a href="{{ route('admin.sessions.create') }}" class="underline">{{ __('Create one') }}</a></p>
-        @endif
-    </div>
+@include('admin.partials.dashboard-style')
+@php
+    $me = auth()->user();
+    $now = now();
+    $part = $now->hour < 12 ? __('morning') : ($now->hour < 17 ? __('afternoon') : __('evening'));
+    $g = $glance;
+    $schoolDay = ! today()->isWeekend();
+
+    // What is waiting on this person: only what they may act on, only above zero.
+    $canWaiting = false;
+    $waiting = [];
+    if ($g) {
+        $missing = $g['registers']['missing'];
+        foreach ([
+            ['attendance.view', $schoolDay ? $missing->count() : 0, 'admin.attendance.index', __('Registers not taken today'),
+                $missing->take(4)->join(', ') . ($missing->count() > 4 ? '…' : ''), 'warn'],
+            ['marks-entry.edit', $g['waiting']['marks'], 'admin.exam-publishing.index', __('Marks to approve'), __('Mark sheets handed in by teachers'), ''],
+            ['parent-portal.view', $g['waiting']['parent_payments'], 'admin.parent-payments.index', __('Parent payments to check'), __('Sent by parents from their portal'), 'warn'],
+            ['admission.view', $g['waiting']['applications'], 'admin.admissions.applications.index', __('Applications to review'), __('Waiting for a decision'), ''],
+        ] as [$permission, $count, $route, $label, $note, $tone]) {
+            if (! $me->can($permission)) continue;
+            $canWaiting = true;
+            if ($count > 0) $waiting[] = compact('count', 'route', 'label', 'note', 'tone');
+        }
+    }
+    $waitingTotal = count($waiting);
+    $term = $g['marks']['term'] ?? null;
+@endphp
+
+<div class="et-dash">
+
+    {{-- ══ Masthead ══ --}}
+    <header id="welcome-card" class="et-mast">
+        <div class="et-date" aria-hidden="true">
+            <span class="et-date-day">{{ $now->format('j') }}</span>
+            <span class="et-date-week">{{ $now->translatedFormat('l') }}</span>
+            <span class="et-date-month">{{ $now->translatedFormat('M Y') }}</span>
+        </div>
+
+        <div class="et-mast-main">
+            <p class="et-eyebrow">{{ $school?->school_name ?? 'EduTrustSchool Management System' }}</p>
+            <h1 class="et-greet">{{ __('Good :part, :name', ['part' => $part, 'name' => $me->first_name]) }}</h1>
+            <p class="et-lede">
+                @if(! $currentSession)
+                    {{ __('No active academic session.') }} <a href="{{ route('admin.sessions.create') }}">{{ __('Create one') }}</a>
+                @else
+                    @if($canWaiting)
+                        @if($waitingTotal)
+                            {{ trans_choice('{1} One thing is waiting on you today.|[2,*] :count things are waiting on you today.', $waitingTotal, ['count' => $waitingTotal]) }}
+                        @else
+                            {{ __('Nothing is waiting on you today. Everything is up to date.') }}
+                        @endif
+                    @else
+                        {{ __('Here is the school today.') }}
+                    @endif
+                    @if($g && $schoolDay && $g['registers']['classes'] > 0 && $me->can('attendance.view'))
+                        {{ __(':taken of :classes registers have been taken so far.', ['taken' => $g['registers']['taken'], 'classes' => $g['registers']['classes']]) }}
+                    @endif
+                @endif
+            </p>
+        </div>
+
+        <div class="et-mast-side">
+            @if($currentSession)
+                <span class="et-chip">{{ $currentSession->name }}{{ $term ? ' · ' . $term->name : '' }}</span>
+            @endif
+            <span class="et-note">{{ $now->translatedFormat('l j F Y') }}</span>
+        </div>
+    </header>
 
     <x-setup-notice />
     <x-out-of-scope-notice />
 
-    @if($glance)
-        @include('admin.partials.head-glance')
-    @endif
+    {{-- ══ Today at a glance ══ --}}
+    <section aria-labelledby="et-glance-title">
+        <div class="et-section-head">
+            <h2 class="et-section-title" id="et-glance-title">{{ __('Today at a glance') }}</h2>
+        </div>
+        <div class="et-row">
+            @if($canWaiting)
+            <div class="et-panel">
+                <div class="et-panel-head">
+                    <h3 class="et-panel-title">{{ __('Waiting for you') }}</h3>
+                </div>
+                @if($waitingTotal)
+                    <ul class="et-todo">
+                        @foreach($waiting as $item)
+                        <li>
+                            <a href="{{ route($item['route']) }}">
+                                <span class="et-count {{ $item['tone'] }}">{{ number_format($item['count']) }}</span>
+                                <span>
+                                    <span class="et-todo-label">{{ $item['label'] }}</span>
+                                    @if($item['note'])<span class="et-todo-note">{{ $item['note'] }}</span>@endif
+                                </span>
+                                <svg class="et-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                            </a>
+                        </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <div class="et-empty">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        {{ __('Nothing is waiting on you today. Everything is up to date.') }}
+                    </div>
+                @endif
+            </div>
+            @endif
 
-    <!-- Stats Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <!-- Active Students -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm text-gray-500">{{ __('Active Students') }}</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1">{{ number_format($stats['active_students']) }}</p>
-                </div>
-                <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
-                    <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                </div>
+            <div class="et-figures et-wide">
+                @if($g)
+                    @can('attendance.view')
+                    @php
+                        $registerShare = $g['registers']['classes'] > 0 ? round($g['registers']['taken'] / $g['registers']['classes'] * 100) : 0;
+                    @endphp
+                    <a href="{{ route('admin.attendance.index') }}" class="et-figure">
+                        <p class="et-figure-label">{{ __("Today's registers") }}</p>
+                        <p class="et-figure-value">{{ $g['registers']['taken'] }} <small>/ {{ $g['registers']['classes'] }}</small></p>
+                        <div class="et-meter" aria-hidden="true"><span class="{{ $registerShare >= 100 ? 'good' : 'accent' }}" style="width: {{ $registerShare }}%"></span></div>
+                        <p class="et-figure-sub">
+                            @if($g['registers']['missing']->isNotEmpty())
+                                {{ __('Not taken: :list', ['list' => $g['registers']['missing']->take(4)->join(', ') . ($g['registers']['missing']->count() > 4 ? '…' : '')]) }}
+                            @elseif($g['registers']['classes'] > 0)
+                                {{ __('Every class has its register.') }}
+                            @else
+                                {{ __('No pupils are enrolled yet.') }}
+                            @endif
+                        </p>
+                        @if($stats['present_today'] + $stats['absent_today'] > 0)
+                            <div class="et-key"><span class="good">{{ __(':n present', ['n' => number_format($stats['present_today'])]) }}</span><span class="bad">{{ __(':n absent', ['n' => number_format($stats['absent_today'])]) }}</span></div>
+                        @endif
+                    </a>
+                    @endcan
+
+                    @can('marks-entry.view')
+                    <a href="{{ $g['marks']['term'] ? route('admin.analytics.readiness', ['term_id' => $g['marks']['term']->id]) : route('admin.marks.index') }}" class="et-figure">
+                        <p class="et-figure-label">{{ __('Marks this term') }}</p>
+                        @if($g['marks']['expected'] > 0)
+                            <p class="et-figure-value">{{ $g['marks']['percent'] }}%</p>
+                            <div class="et-meter" aria-hidden="true"><span class="{{ $g['marks']['percent'] >= 100 ? 'good' : 'accent' }}" style="width: {{ min(100, $g['marks']['percent']) }}%"></span></div>
+                            <p class="et-figure-sub">{{ __(':done of :total subject-sequences approved', ['done' => $g['marks']['done'], 'total' => $g['marks']['expected']]) }}{{ $g['marks']['term'] ? ' · ' . $g['marks']['term']->name : '' }}</p>
+                        @else
+                            <p class="et-figure-value is-blank">—</p>
+                            <p class="et-figure-sub">{{ __('Nothing to mark yet: no class has pupils, subjects and sequences for this term.') }}</p>
+                        @endif
+                    </a>
+                    @endcan
+
+                    @can('fee-report.view')
+                    <a href="{{ route('admin.fee-reports.index') }}" class="et-figure">
+                        <p class="et-figure-label">{{ __('Fees collected this year') }}</p>
+                        @if($g['fees']['billed'] > 0)
+                            <p class="et-figure-value">{{ $g['fees']['rate'] }}%</p>
+                            <div class="et-meter" aria-hidden="true"><span class="good" style="width: {{ min(100, $g['fees']['rate']) }}%"></span></div>
+                            <p class="et-figure-sub">{{ __(':paid of :billed · :today today', ['paid' => format_amount($g['fees']['paid']), 'billed' => format_amount($g['fees']['billed']), 'today' => format_amount($g['fees']['today'])]) }}</p>
+                        @else
+                            <p class="et-figure-value is-blank">—</p>
+                            <p class="et-figure-sub">{{ __('Nothing billed yet this year.') }}</p>
+                        @endif
+                    </a>
+                    @endcan
+                @endif
+
+                @php $pupilsTag = $me->can('student.view') ? 'a' : 'div'; @endphp
+                <{{ $pupilsTag }} @if($pupilsTag === 'a') href="{{ route('admin.students.index') }}" @endif class="et-figure">
+                    <p class="et-figure-label">{{ __('Active Students') }}</p>
+                    <p class="et-figure-value">{{ number_format($stats['active_students']) }}</p>
+                    <p class="et-figure-sub">
+                        <b>{{ number_format($stats['total_classes']) }}</b> {{ __('Active Classes') }}
+                        · <b>{{ number_format($stats['total_teachers']) }}</b> {{ __('Teachers') }}
+                        @if($stats['total_staff']) · <b>{{ number_format($stats['total_staff']) }}</b> {{ __('other staff') }}@endif
+                    </p>
+                </{{ $pupilsTag }}>
             </div>
         </div>
+    </section>
 
-        <!-- Teachers -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm text-gray-500">{{ __('Teachers') }}</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1">{{ number_format($stats['total_teachers']) }}</p>
-                </div>
-                <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-                    <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                </div>
-            </div>
-        </div>
-
-        <!-- Classes -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm text-gray-500">{{ __('Active Classes') }}</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1">{{ number_format($stats['total_classes']) }}</p>
-                </div>
-                <div class="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center">
-                    <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                </div>
-            </div>
-        </div>
-
-        <!-- Present Today -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm text-gray-500">{{ __('Present Today') }}</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1">{{ number_format($stats['present_today']) }}</p>
-                    @if($stats['absent_today'] > 0)
-                        <p class="text-xs text-red-500 mt-1">{{ $stats['absent_today'] }} {{ __('absent') }}</p>
-                    @endif
-                </div>
-                <div class="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center">
-                    <svg class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Staff notices and the calendar -->
+    {{-- ══ What the school has told its staff, and the calendar ══ --}}
     @if($notices->isNotEmpty() || $events->isNotEmpty())
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-semibold text-gray-800">{{ __('For staff') }}</h3>
+    <section class="et-row">
+        <div class="et-panel et-wide">
+            <div class="et-panel-head">
+                <h3 class="et-panel-title">{{ __('For staff') }}</h3>
                 @can('announcement.view')
-                    <a href="{{ route('admin.announcements.index') }}" class="text-xs font-medium text-teal-600 hover:text-teal-700">{{ __('Notice Board') }} →</a>
+                    <a href="{{ route('admin.announcements.index') }}" class="et-link">{{ __('Notice Board') }} →</a>
                 @endcan
             </div>
-
-            @forelse($notices as $notice)
-                <div class="py-3 {{ ! $loop->last ? 'border-b border-gray-100' : '' }}">
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
+            @if($notices->isNotEmpty())
+                <ul class="et-list">
+                    @foreach($notices as $notice)
+                    <li>
+                        <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+                            <div style="min-width:0">
                                 @if($notice->category)
                                     <span class="px-2 py-0.5 rounded-full text-xs font-medium {{ $notice->category->badgeClasses() }}">{{ $notice->category->name }}</span>
                                 @endif
-                                <span class="text-sm font-semibold text-gray-800">{{ $notice->title }}</span>
+                                <span class="et-item-title">{{ $notice->title }}</span>
+                                <p class="et-item-text">{{ \Illuminate\Support\Str::limit($notice->body, 140) }}</p>
                             </div>
-                            <p class="text-xs text-gray-500 mt-1">{{ \Illuminate\Support\Str::limit($notice->body, 120) }}</p>
+                            <span class="et-when">{{ $notice->published_at?->diffForHumans() }}</span>
                         </div>
-                        <span class="text-xs text-gray-400 whitespace-nowrap">{{ $notice->published_at?->diffForHumans() }}</span>
-                    </div>
-                </div>
-            @empty
-                <p class="text-sm text-gray-500 py-4">{{ __('Nothing has been posted for staff.') }}</p>
-            @endforelse
+                    </li>
+                    @endforeach
+                </ul>
+            @else
+                <div class="et-empty">{{ __('Nothing has been posted for staff.') }}</div>
+            @endif
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-semibold text-gray-800">{{ __('Coming up') }}</h3>
+        <div class="et-panel">
+            <div class="et-panel-head">
+                <h3 class="et-panel-title">{{ __('Coming up') }}</h3>
                 @can('event.view')
-                    <a href="{{ route('admin.events.index') }}" class="text-xs font-medium text-teal-600 hover:text-teal-700">{{ __('School Calendar') }} →</a>
+                    <a href="{{ route('admin.events.index') }}" class="et-link">{{ __('School Calendar') }} →</a>
                 @endcan
             </div>
-
-            @forelse($events as $event)
-                <div class="flex items-start gap-3 py-3 {{ ! $loop->last ? 'border-b border-gray-100' : '' }}">
-                    <div class="text-center bg-gray-50 rounded-lg px-2.5 py-1.5 shrink-0">
-                        <div class="text-base font-bold text-gray-700 leading-none">{{ $event->starts_on->format('j') }}</div>
-                        <div class="text-[0.55rem] uppercase text-gray-500">{{ $event->starts_on->format('M') }}</div>
-                    </div>
-                    <div class="min-w-0">
-                        <div class="text-sm font-semibold text-gray-800">{{ $event->title }}</div>
-                        <div class="text-xs text-gray-500">
-                            {{ $event->whenLabel() }}@if($event->venue) · {{ $event->venue }}@endif
-                        </div>
-                    </div>
-                    @if($event->isRunning())
-                        <span class="ml-auto px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs shrink-0">{{ __('On now') }}</span>
-                    @endif
-                </div>
-            @empty
-                <p class="text-sm text-gray-500 py-4">{{ __('Nothing is scheduled.') }}</p>
-            @endforelse
+            @if($events->isNotEmpty())
+                <ul class="et-list">
+                    @foreach($events as $event)
+                    <li class="et-cal">
+                        <span class="et-cal-date" aria-hidden="true"><b>{{ $event->starts_on->format('j') }}</b><span>{{ $event->starts_on->translatedFormat('M') }}</span></span>
+                        <span style="min-width:0">
+                            <span class="et-item-title">{{ $event->title }}</span>
+                            <p class="et-item-text">{{ $event->whenLabel() }}@if($event->venue) · {{ $event->venue }}@endif</p>
+                        </span>
+                        @if($event->isRunning())<span class="et-pill good">{{ __('On now') }}</span>@endif
+                    </li>
+                    @endforeach
+                </ul>
+            @else
+                <div class="et-empty">{{ __('Nothing is scheduled.') }}</div>
+            @endif
         </div>
-
-    </div>
+    </section>
     @endif
 
-    <!-- Quick Actions: the day's work, not setup -->
+    {{-- ══ The day's work, not setup ══ --}}
     @php
         $actions = collect([
             ['student.create', 'admin.students.create', __('Register a pupil'), 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z'],
@@ -155,20 +260,22 @@
             ['announcement.create', 'admin.announcements.create', __('Send a notice'), 'M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z'],
             ['daybook.view', 'admin.daybook.index', __('Cash book'), 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253'],
             ['student.view', 'admin.students.index', __('Find a pupil'), 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'],
-        ])->filter(fn ($a) => auth()->user()->can($a[0]) && \Illuminate\Support\Facades\Route::has($a[1]));
+        ])->filter(fn ($a) => $me->can($a[0]) && \Illuminate\Support\Facades\Route::has($a[1]));
     @endphp
     @if($actions->isNotEmpty())
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h3 class="text-lg font-semibold text-gray-800 mb-4">{{ __('Quick Actions') }}</h3>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <section aria-labelledby="et-actions-title">
+        <div class="et-section-head">
+            <h2 class="et-section-title" id="et-actions-title">{{ __('Quick Actions') }}</h2>
+        </div>
+        <div class="et-actions">
             @foreach($actions as [$perm, $route, $label, $icon])
-            <a href="{{ route($route) }}" class="flex flex-col items-center p-4 rounded-lg bg-gray-50 hover:bg-teal-50 transition">
-                <svg class="w-8 h-8 text-gray-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="{{ $icon }}"/></svg>
-                <span class="text-xs font-medium text-gray-700 text-center">{{ $label }}</span>
+            <a href="{{ route($route) }}" class="et-action">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="{{ $icon }}"/></svg>
+                <span>{{ $label }}</span>
             </a>
             @endforeach
         </div>
-    </div>
+    </section>
     @endif
 </div>
 @endsection

@@ -290,7 +290,7 @@ class BudgetSheetTest extends TestCase
         $this->assertEquals(250000, (float) $sheet->fresh()->opening_balance);
 
         $this->get(route('admin.budget-sheet.show', $sheet))->assertSuccessful()
-            ->assertSee(__('Save figures'))->assertSee('1,000,000')->assertSee(__('Closing balance'));
+            ->assertSee(__('Save figures'))->assertSee(format_amount(1000000))->assertSee(__('Closing balance'));
 
         $sheet->update(['status' => 'active']);
         $this->post(route('admin.budget-sheet.figures', $sheet), ['amounts' => [$this->line('461')->id => 1]])->assertSessionHas('error');
@@ -311,9 +311,9 @@ class BudgetSheetTest extends TestCase
         Expense::create(['branch_id' => $this->branch->id, 'category_id' => $stray->id, 'title' => 'Stray', 'amount' => 9000, 'date' => '2025-10-10', 'status' => true]);
 
         $this->get(route('admin.budget-sheet.show', $sheet))->assertSuccessful()
-            ->assertSee('120,000')
-            ->assertSee('-20,000')
-            ->assertSee(__(':amount moved in this period but sits on no line.', ['amount' => '9,000']));
+            ->assertSee(format_amount(120000))
+            ->assertSee(format_amount(-20000))
+            ->assertSee(__(':amount moved in this period but sits on no line.', ['amount' => format_amount(9000)]));
 
         $this->assertEquals(120000, (float) $sheet->fresh()->spent_amount, 'the budget record is kept in step with the sheet');
 
@@ -345,12 +345,12 @@ class BudgetSheetTest extends TestCase
         $pupil = $this->pupilIn('primary', 'Primary 3');
         \Illuminate\Support\Facades\DB::table('fee_structures')->insert(['branch_id' => $this->branch->id, 'academic_session_id' => $this->session->id, 'form_id' => $pupil->classSection->form_id, 'fee_category_id' => $this->tuition->id, 'amount' => 150000, 'created_at' => now(), 'updated_at' => now()]);
 
-        $this->get(route('admin.budget-sheet.show', $sheet))->assertSuccessful()->assertSee(__(':count pupils now, :rate per year', ['count' => 1, 'rate' => '150,000']));
+        $this->get(route('admin.budget-sheet.show', $sheet))->assertSuccessful()->assertSee(__(':count pupils now, :rate per year', ['count' => 1, 'rate' => format_amount(150000)]));
 
         $this->post(route('admin.budget-sheet.forecast', $sheet), ['budget_line_id' => $this->line('611')->id, 'student_count' => 120, 'rate' => 150000])->assertRedirect();
 
         $this->assertEquals(18000000, BudgetAllocation::where('budget_id', $sheet->id)->where('budget_line_id', $this->line('611')->id)->value('allocated_amount'));
-        $this->get(route('admin.budget-sheet.show', $sheet))->assertSee(__(':count pupils at :rate', ['count' => 120, 'rate' => '150,000']));
+        $this->get(route('admin.budget-sheet.show', $sheet))->assertSee(__(':count pupils at :rate', ['count' => 120, 'rate' => format_amount(150000)]));
     }
 
     // ------------------------------------------------------------ the month
@@ -380,7 +380,7 @@ class BudgetSheetTest extends TestCase
         $this->assertSame(0.0, $first['lines'][$this->line('461')->id]['brought'], 'the first month opens at zero');
 
         $this->get(route('admin.daybook.summary', ['budget' => $sheet->id, 'month' => '2025-10']))->assertSuccessful()
-            ->assertSee(__('B/F'))->assertSee('65,000')->assertSee('TRANSPORT');
+            ->assertSee(__('B/F'))->assertSee(format_amount(65000))->assertSee('TRANSPORT');
     }
 
     public function test_profit_centres_pair_an_income_and_an_expenditure_line(): void

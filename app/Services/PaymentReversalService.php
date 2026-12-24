@@ -116,10 +116,17 @@ class PaymentReversalService
 
             // 5 (per allocation). Each allocation was posted on its own, so each
             // gets its own opposing entry.
-            $type = $payment->payment_method === 'student_credit' ? 'credit_applied' : 'fee_payment';
+            // A receipt on a fee from a year recorded from paper posted as
+            // arrears_collected (Dr cash / Cr 411), so that posting is the
+            // one to reverse; reversing only 'fee_payment' left the bounced
+            // money in the books. reverse() does nothing where no live
+            // posting of that type exists.
+            $types = $payment->payment_method === 'student_credit' ? ['credit_applied'] : ['fee_payment', 'arrears_collected'];
 
             foreach ($payment->allocations as $allocation) {
-                $this->mapper->reverse($type, $allocation->id);
+                foreach ($types as $type) {
+                    $this->mapper->reverse($type, $allocation->id);
+                }
             }
 
             // 2 and 3. The fees and their plans.

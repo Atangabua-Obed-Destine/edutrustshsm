@@ -23,11 +23,11 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wide">{{ __('Recorded so far this year') }}</p>
-            <p class="text-2xl font-bold text-gray-800 mt-1">{{ number_format($count) }}</p>
+            <p class="text-2xl font-bold text-gray-800 mt-1">{{ format_amount($count) }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
             <p class="text-xs text-gray-500 uppercase tracking-wide">{{ __('Total') }}</p>
-            <p class="text-2xl font-bold text-gray-800 mt-1 tabular-nums">{{ number_format($total) }}</p>
+            <p class="text-2xl font-bold text-gray-800 mt-1 tabular-nums">{{ format_amount($total) }}</p>
         </div>
     </div>
 

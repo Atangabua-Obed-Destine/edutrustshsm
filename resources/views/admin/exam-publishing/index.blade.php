@@ -165,7 +165,7 @@
                 <button type="button" onclick="selectAllCheckboxes()"
                     style="background-color: white; border: 1px solid #d1d5db; color: #374151; padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer;"
                     onmouseover="this.style.backgroundColor='#f3f4f6'" onmouseout="this.style.backgroundColor='white'">
-                    ☑ {{ __('Select All') }}
+                    {{ __('Select All') }}
                 </button>
                 <button type="button" onclick="deselectAllCheckboxes()"
                     style="background-color: white; border: 1px solid #d1d5db; color: #374151; padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer;"

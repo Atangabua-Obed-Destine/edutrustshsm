@@ -93,7 +93,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="groupGrid">
                 @foreach($permissionGroups as $groupName => $permissions)
                 <div class="show-group rounded-xl border border-gray-200 overflow-hidden" data-group="{{ strtolower($groupName) }}">
-                    <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
+                    <div class="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-200">
                         <h3 class="text-sm font-semibold text-gray-800">{{ $groupName }}</h3>
                         <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#0ea5e9] text-white">{{ $permissions->count() }}</span>
                     </div>

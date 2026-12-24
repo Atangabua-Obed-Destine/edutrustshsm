@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\ChartOfAccount;
 use App\Models\JournalEntryLine;
+use App\Services\Accounting\FinancialStatements;
+use App\Services\Accounting\LedgerHealth;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -25,7 +27,8 @@ class GeneralLedgerController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('general-ledger.view', ['index', 'account', 'trialBalance', 'balanceSheet', 'incomeStatement']),
+            static::can('general-ledger.view', ['index', 'account', 'trialBalance', 'balanceSheet', 'incomeStatement', 'health']),
+            static::can('general-ledger.export', ['export']),
         ];
     }
 
@@ -86,119 +89,140 @@ class GeneralLedgerController extends Controller implements HasMiddleware
         return view('admin.accounting.reports.account-ledger', compact('account', 'rows', 'opening', 'from', 'to'));
     }
 
-    /** Trial balance: per account, opening + period debit/credit; always balances. */
-    public function trialBalance(Request $request)
+    /**
+     * Trial balance: per account, period debit/credit and the closing balance
+     * in the column of the side it is on. Always balances.
+     */
+    public function trialBalance(Request $request, FinancialStatements $statements)
     {
         $to = $request->end_date;
         $from = $request->start_date;
 
-        $accounts = ChartOfAccount::postable()->orderBy('account_code')->get();
-
-        $rows = $accounts->map(function ($a) use ($from, $to) {
-            $periodDebit = $this->rawSum($a->id, 'debit', $from, $to);
-            $periodCredit = $this->rawSum($a->id, 'credit', $from, $to);
-            $closing = $a->postedBalance(null, $to);
-            return (object) [
-                'account' => $a,
-                'period_debit' => $periodDebit,
-                'period_credit' => $periodCredit,
-                'closing_debit' => $a->normal_balance === 'debit' ? max((float) $closing, 0) : 0,
-                'closing_credit' => $a->normal_balance === 'credit' ? max((float) $closing, 0) : 0,
-            ];
-        })->filter(fn ($r) => $r->period_debit != 0 || $r->period_credit != 0 || $r->closing_debit != 0 || $r->closing_credit != 0)->values();
-
-        $totals = [
-            'debit' => $rows->sum('period_debit'),
-            'credit' => $rows->sum('period_credit'),
-            'closing_debit' => $rows->sum('closing_debit'),
-            'closing_credit' => $rows->sum('closing_credit'),
-        ];
-
-        return view('admin.accounting.reports.trial-balance', compact('rows', 'totals', 'from', 'to'));
+        return view('admin.accounting.reports.trial-balance', $statements->trialBalance($from, $to) + compact('from', 'to'));
     }
 
-    /** Balance sheet: Assets vs Liabilities + Equity, from posted lines. */
-    public function balanceSheet(Request $request)
+    /** Balance sheet: Assets vs Equity + Liabilities, from posted lines. */
+    public function balanceSheet(Request $request, FinancialStatements $statements)
     {
         $to = $request->end_date ?? now()->toDateString();
-        $accounts = ChartOfAccount::postable()->orderBy('account_code')->get();
 
-        $assets = collect();
-        $liabilities = collect();
-        $equity = collect();
-
-        foreach ($accounts as $a) {
-            $bal = (float) $a->postedBalance(null, $to);
-            if (abs($bal) < 0.01) continue;
-            $row = (object) ['account' => $a, 'balance' => abs($bal)];
-            if (in_array($a->class_number, [2, 3, 5]) || ($a->class_number == 4 && $a->normal_balance === 'debit')) {
-                $assets->push($row);
-            } elseif ($a->class_number == 1) {
-                $equity->push($row);
-            } elseif ($a->class_number == 4 && $a->normal_balance === 'credit') {
-                $liabilities->push($row);
-            }
-        }
-
-        // Net result (Class 7 - Class 6) folds into equity until year-end closing.
-        $netResult = (float) $this->classBalance(7, $to) - (float) $this->classBalance(6, $to);
-
-        $totalAssets = $assets->sum('balance');
-        $totalLiab = $liabilities->sum('balance');
-        $totalEquity = $equity->sum('balance') + $netResult;
-
-        return view('admin.accounting.reports.balance-sheet', compact('assets', 'liabilities', 'equity', 'netResult', 'totalAssets', 'totalLiab', 'totalEquity', 'to'));
+        return view('admin.accounting.reports.balance-sheet', $statements->balanceSheet($to) + compact('to'));
     }
 
-    /** Income statement (P&L) from posted journal lines (single source). */
-    public function incomeStatement(Request $request)
+    /** Income statement (P&L) from posted journal lines: classes 7, 6 and 8 (HAO). */
+    public function incomeStatement(Request $request, FinancialStatements $statements)
     {
         $from = $request->start_date;
         $to = $request->end_date ?? now()->toDateString();
-        $accounts = ChartOfAccount::postable()->orderBy('account_code')->get();
 
-        $revenue = collect();
-        $expense = collect();
-        foreach ($accounts as $a) {
-            if ($a->class_number == 7) {
-                $bal = (float) $a->postedBalance($from, $to);
-                if (abs($bal) >= 0.01) $revenue->push((object) ['account' => $a, 'balance' => $bal]);
-            } elseif ($a->class_number == 6) {
-                $bal = (float) $a->postedBalance($from, $to);
-                if (abs($bal) >= 0.01) $expense->push((object) ['account' => $a, 'balance' => $bal]);
-            }
+        return view('admin.accounting.reports.income-statement', $statements->incomeStatement($from, $to) + compact('from', 'to'));
+    }
+
+    /** Integrity checks on the ledger (paxhitestbed LedgerHealth parity). Reads only. */
+    public function health(LedgerHealth $health)
+    {
+        return view('admin.accounting.reports.ledger-health', ['checks' => $health->checks()]);
+    }
+
+    /**
+     * PDF or CSV of the trial balance, balance sheet or income statement.
+     * Same filters and the same FinancialStatements call as the screen, so a
+     * file can never show different figures from the page it was taken from.
+     */
+    public function export(Request $request, FinancialStatements $statements, string $report)
+    {
+        $validated = $request->validate([
+            'format' => ['required', 'in:pdf,csv'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date'],
+        ]);
+        $from = $validated['start_date'] ?? null;
+        $to = $validated['end_date'] ?? null;
+        $fmt = fn (?string $d) => \Illuminate\Support\Carbon::parse($d ?? now()->toDateString())->format('d/m/Y');
+
+        [$title, $data, $period] = match ($report) {
+            'trial-balance' => [__('Trial Balance'), $statements->trialBalance($from, $to),
+                $from ? __(':from to :to', ['from' => $fmt($from), 'to' => $fmt($to)]) : __('As of :date', ['date' => $fmt($to)])],
+            'balance-sheet' => [__('Balance Sheet'), $statements->balanceSheet($to ?? now()->toDateString()),
+                __('As of :date', ['date' => $fmt($to)])],
+            'income-statement' => [__('Income Statement'), $statements->incomeStatement($from, $to ?? now()->toDateString()),
+                $from ? __(':from to :to', ['from' => $fmt($from), 'to' => $fmt($to)]) : __('Up to :date', ['date' => $fmt($to)])],
+        };
+
+        $school = \App\Models\SchoolSetting::current();
+        $filename = $report.'-'.($to ?? now()->toDateString());
+
+        if ($validated['format'] === 'pdf') {
+            return \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.accounting.reports.pdf.statement', [
+                'report' => $report, 'title' => $title, 'period' => $period, 'data' => $data,
+                'school' => $school, 'currency' => $school?->currency ?? 'FCFA',
+            ])->setPaper('a4', 'portrait')->download($filename.'.pdf');
         }
 
-        $totalRevenue = $revenue->sum('balance');
-        $totalExpense = $expense->sum('balance');
-        $netResult = $totalRevenue - $totalExpense;
+        $rows = $this->csvRows($report, $data);
 
-        return view('admin.accounting.reports.income-statement', compact('revenue', 'expense', 'totalRevenue', 'totalExpense', 'netResult', 'from', 'to'));
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // byte-order mark, so Excel reads the accents
+            foreach ($rows as $row) {
+                fputcsv($out, $row);
+            }
+            fclose($out);
+        }, $filename.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** @return array<int, array<int, mixed>> */
+    private function csvRows(string $report, array $data): array
+    {
+        $n = fn ($v) => number_format((float) $v, 2, '.', '');
+
+        if ($report === 'trial-balance') {
+            $rows = [[__('Code'), __('Account Name'), __('Period Debit'), __('Period Credit'), __('Closing Debit'), __('Closing Credit')]];
+            foreach ($data['rows'] as $r) {
+                $rows[] = [$r->account->account_code, $r->account->account_name, $n($r->period_debit), $n($r->period_credit), $n($r->closing_debit), $n($r->closing_credit)];
+            }
+            $rows[] = ['', __('Total'), $n($data['totals']['debit']), $n($data['totals']['credit']), $n($data['totals']['closing_debit']), $n($data['totals']['closing_credit'])];
+
+            return $rows;
+        }
+
+        $rows = [[__('Section'), __('Code'), __('Account Name'), __('Amount')]];
+        $add = function (string $section, $list) use (&$rows, $n) {
+            foreach ($list as $r) {
+                $rows[] = [$section, $r->account->account_code, $r->account->account_name, $n($r->balance)];
+            }
+        };
+
+        if ($report === 'balance-sheet') {
+            foreach (['fixed_assets' => __('Fixed assets (class 2)'), 'stocks' => __('Stocks (class 3)'), 'receivables' => __('Receivables (class 4)'), 'cash' => __('Treasury - assets (class 5)')] as $k => $label) {
+                $add($label, $data['sections'][$k]);
+            }
+            $rows[] = [__('Total Assets'), '', '', $n($data['totalAssets'])];
+            $add(__('Equity (class 1)'), $data['sections']['equity']);
+            $rows[] = [__('Equity (class 1)'), '', __('Earlier results not yet closed'), $n($data['earlierResult'])];
+            $rows[] = [__('Equity (class 1)'), '', __('Result of this fiscal year'), $n($data['currentResult'])];
+            foreach (['financial_debts' => __('Financial debts (16-19)'), 'payables' => __('Payables (class 4)'), 'bank_overdrafts' => __('Treasury - liabilities (overdrafts)')] as $k => $label) {
+                $add($label, $data['sections'][$k]);
+            }
+            $rows[] = [__('Total Equity & Liabilities'), '', '', $n($data['totalEquity'] + $data['totalLiab'])];
+
+            return $rows;
+        }
+
+        $add(__('Revenue'), $data['revenue']);
+        $rows[] = [__('Total Revenue'), '', '', $n($data['totalRevenue'])];
+        $add(__('Expenses'), $data['expense']);
+        $rows[] = [__('Total Expenses'), '', '', $n($data['totalExpense'])];
+        $add(__('Out of ordinary activities (HAO)'), $data['hao']);
+        $rows[] = [__('HAO result'), '', '', $n($data['totalHao'])];
+        $rows[] = [__('Net Result'), '', '', $n($data['netResult'])];
+
+        return $rows;
     }
 
     // ── helpers ──
     private function signedSum(ChartOfAccount $a, ?string $from, ?string $to): string
     {
         return $a->postedBalance($from, $to);
-    }
-
-    private function rawSum(int $accountId, string $col, ?string $from, ?string $to): float
-    {
-        return (float) JournalEntryLine::where('account_id', $accountId)
-            ->whereHas('journalEntry', function ($q) use ($from, $to) {
-                $q->where('is_posted', true);
-                if ($from) $q->whereDate('entry_date', '>=', $from);
-                if ($to) $q->whereDate('entry_date', '<=', $to);
-            })->sum($col);
-    }
-
-    private function classBalance(int $class, ?string $to): string
-    {
-        $accounts = ChartOfAccount::postable()->where('class_number', $class)->get();
-        $sum = '0';
-        foreach ($accounts as $a) {
-            $sum = bcadd($sum, (string) $a->postedBalance(null, $to), 2);
-        }
-        return $sum;
     }
 }

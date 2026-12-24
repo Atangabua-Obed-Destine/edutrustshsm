@@ -11,6 +11,7 @@ use App\Models\ExpenseCategory;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
 use App\Services\BudgetMatcher;
+use App\Services\IncomeExpenseRecorder;
 use App\Services\PaymentAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -25,7 +26,8 @@ class ExpenseController extends Controller implements HasMiddleware
 
     protected static string $access = 'expense';
 
-    public function __construct(private PaymentAccountService $accounts, private BudgetMatcher $budgets)
+    public function __construct(private PaymentAccountService $accounts, private BudgetMatcher $budgets,
+        private IncomeExpenseRecorder $recorder)
     {
     }
 
@@ -40,7 +42,7 @@ class ExpenseController extends Controller implements HasMiddleware
             ->whereBetween('date', [$from, $to]);
 
         if ($title = $request->input('title')) {
-            $query->where('title', 'like', "%{$title}%");
+            \App\Support\Search::apply($query, $title, ['title', 'reference', 'note']);
         }
         if ($categoryId = $request->input('category_id')) {
             $query->where('category_id', $categoryId);
@@ -99,27 +101,13 @@ class ExpenseController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $data = $this->validateExpense($request);
-
-        $derived = $this->normalizeBudget($data);
+        $this->checkSalaryOverlap($request, $data);
+        unset($data['attach']);
 
         try {
-            DB::transaction(function () use ($request, $data, $derived) {
-                if (! $derived) {
-                    $this->assertAllocationFunds($data['budget_allocation_id'] ?? null, $data['amount']);
-                }
-
-                $expense = new Expense($data);
-                $expense->status = true;
-                $expense->created_by = auth()->id();
-                if ($request->hasFile('attach')) {
-                    $expense->attach = $request->file('attach')->store('accounts/expense', 'local');
-                }
-                $expense->save();
-
-                $this->linkToAccount($expense);
-                $this->recompute($expense->budget_id, $expense->budget_allocation_id);
-
-            });
+            // One way to record an expense: the bank reconciliation records
+            // its bank charges through the same recorder.
+            $this->recorder->recordExpense($data, auth()->id(), $request->file('attach'));
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
@@ -146,6 +134,16 @@ class ExpenseController extends Controller implements HasMiddleware
     public function update(Request $request, Expense $expense)
     {
         $data = $this->validateExpense($request);
+        // Only a change that could make it a double count is questioned: a
+        // note or a receipt added to an old salary expense is not.
+        $moved = (int) $data['category_id'] !== (int) $expense->category_id
+            || \Illuminate\Support\Carbon::parse($data['date'])->toDateString() !== \Illuminate\Support\Carbon::parse($expense->date)->toDateString()
+            || abs((float) $data['amount'] - (float) $expense->amount) > 0.004;
+        if ($moved) {
+            $this->checkSalaryOverlap($request, $data, $expense);
+        } else {
+            unset($data['salary_expense_checked']);
+        }
         // Re-derived on every edit: a changed date or category may move the
         // expense to another line, or off the budget altogether.
         $data['budget_id'] = null;
@@ -225,83 +223,73 @@ class ExpenseController extends Controller implements HasMiddleware
             'budget_allocation_id' => ['nullable', 'exists:budget_allocations,id'],
             'note'               => ['nullable', 'string'],
             'attach'             => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,csv,zip', 'max:20480'],
+            'salary_expense_checked' => ['nullable', 'boolean'],
         ]);
     }
 
     /**
-     * Put the expense on its budget line.
-     *
-     * An allocation chosen by hand wins and is held to its remaining funds.
-     * Otherwise the line is derived from the category and the date — the
-     * form never offered the tag, so without this every budget read zero —
-     * and a derived line is never a reason to refuse recording money that
-     * has already been spent: it shows as over-used instead.
-     *
-     * @return bool whether the line was derived rather than chosen
+     * A salary recorded as an expense when payroll pays it too is counted
+     * twice (paxhitestbed round 4, point 10). Refused once that month's
+     * payroll is paid; otherwise it must be ticked as not paid through
+     * payroll. Other staff costs are not questioned (SalaryOverlap).
      */
+    private function checkSalaryOverlap(Request $request, array &$data, ?Expense $expense = null): void
+    {
+        $checked = (bool) ($data['salary_expense_checked'] ?? false);
+        unset($data['salary_expense_checked']);
+
+        $overlap = app(\App\Services\SalaryOverlap::class);
+        if (! $overlap->isSalaryCategory((int) $data['category_id'])) {
+            return;
+        }
+        $month = \Illuminate\Support\Carbon::parse($data['date'])->format('Y-m');
+        $paid = $overlap->paidPayrolls($month);
+        if ($paid->isNotEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['category_id' => __(
+                'The payroll of :month is already paid (:count payslips), so this salary would be counted twice. Pay any balance through Payroll, or record this under a category that is not salaries.',
+                ['month' => \Illuminate\Support\Carbon::parse($month.'-01')->translatedFormat('F Y'), 'count' => $paid->count()]
+            )]);
+        }
+        if (! $checked) {
+            // Salaries are often typed early the next month: name last month's
+            // paid payroll too, which may be the same money.
+            $previous = \Illuminate\Support\Carbon::parse($month.'-01')->subMonthNoOverflow()->format('Y-m');
+            $paidBefore = $overlap->paidPayrolls($previous);
+            $message = __('This category is for salaries. If staff are paid through Payroll, this salary will be counted twice. Tick the box to confirm it is not paid through Payroll.');
+            if ($paidBefore->isNotEmpty()) {
+                $message = __(':month\'s payroll was paid on :date (:count payslips): is this the same money?', [
+                    'month' => \Illuminate\Support\Carbon::parse($previous.'-01')->translatedFormat('F Y'),
+                    'date' => format_date($paidBefore->max('pay_date')),
+                    'count' => $paidBefore->count(),
+                ]).' '.$message;
+            }
+            throw \Illuminate\Validation\ValidationException::withMessages(['salary_expense_checked' => $message]);
+        }
+    }
+
+    /*
+     * The rules below live in IncomeExpenseRecorder, shared with every other
+     * place an expense is recorded (bank charges from a bank reconciliation).
+     */
+
+    /** @return bool whether the budget line was derived rather than chosen */
     private function normalizeBudget(array &$data): bool
     {
-        if (! empty($data['budget_allocation_id'])) {
-            $alloc = BudgetAllocation::find($data['budget_allocation_id']);
-            if ($alloc) {
-                $data['budget_id'] = $alloc->budget_id;
-            }
-
-            return false;
-        }
-
-        return $this->budgets->fill($data);
+        return $this->recorder->placeOnBudget($data);
     }
 
-    /** Guard: an expense cannot exceed its allocation's remaining funds. */
     private function assertAllocationFunds(?int $allocationId, $amount, ?int $excludeExpenseId = null): void
     {
-        if (! $allocationId) {
-            return;
-        }
-
-        $alloc = BudgetAllocation::findOrFail($allocationId);
-        $spentExcluding = $alloc->expenses()
-            ->where('approval_status', '!=', 'rejected')
-            ->when($excludeExpenseId, fn ($q) => $q->where('id', '!=', $excludeExpenseId))
-            ->sum('amount');
-        $available = bcsub((string) $alloc->allocated_amount, (string) $spentExcluding, 2);
-
-        if (bccomp((string) $amount, $available, 2) > 0) {
-            throw new RuntimeException(__('Expense exceeds the allocation\'s remaining funds (:amt).', ['amt' => number_format((float) $available, 2)]));
-        }
+        $this->recorder->assertAllocationFunds($allocationId, $amount, $excludeExpenseId);
     }
 
-    /** Recompute spend on the affected allocation (cascades to its budget) and/or budget. */
     private function recompute(?int $budgetId, ?int $allocationId): void
     {
-        if ($allocationId && $alloc = BudgetAllocation::find($allocationId)) {
-            $alloc->updateSpentAmount();
-        }
-        if ($budgetId && $budget = Budget::find($budgetId)) {
-            $budget->updateSpentAmount();
-        }
+        $this->recorder->recomputeBudget($budgetId, $allocationId);
     }
 
-    /**
-     * Debit the chosen payment account for this expense (if any). Throws when
-     * the account has insufficient funds, rolling back the caller's transaction.
-     */
     private function linkToAccount(Expense $expense): void
     {
-        if (! $expense->payment_account_id) {
-            return;
-        }
-
-        $account = PaymentAccount::findOrFail($expense->payment_account_id);
-
-        $this->accounts->debit($account, $expense->amount, [
-            'transaction_date'  => $expense->date,
-            'title'             => 'Expense - ' . $expense->title,
-            'reference_type'    => PaymentAccountTransaction::REF_EXPENSE,
-            'reference_id'      => $expense->id,
-            'payment_method'    => $expense->payment_method,
-            'payment_reference' => $expense->reference,
-        ]);
+        $this->recorder->debitAccount($expense);
     }
 }

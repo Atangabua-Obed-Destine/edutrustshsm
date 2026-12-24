@@ -26,11 +26,14 @@
 
     <div class="bg-blue-50 border border-blue-200 text-blue-800 text-sm rounded-lg px-4 py-3">
         {{ __('For each row pick a Debit and Credit account, then Save. New income/expense records and fee payments are posted to the ledger automatically using these rules.') }}
+        {{ __('A category without a rule is not posted: it waits on the Unmapped screen and on Ledger Health until you map it.') }}
     </div>
 
     @php
         $sections = [
-            ['fee_payment', __('Fee Payments'), collect([(object)['id' => null, 'title' => __('All Fee Payments (DR Cash → CR Fees/Revenue)')]]), 'bg-blue-600'],
+            // One rule per fee category (tuition, boarding, PTA levy...): a
+            // category without a rule does not post and shows as unmapped.
+            ['fee_payment', __('Fee Payments'), $groups['fee_payment'], 'bg-blue-600'],
             ['income', __('Income Categories'), $groups['income'], 'bg-green-600'],
             ['expense', __('Expense Categories'), $groups['expense'], 'bg-amber-500'],
             // Student credit rules were accepted by the controller but had no row

@@ -43,7 +43,7 @@
                             __('Child') => $submission->enrollment->student->full_name ?? '—',
                             __('Class') => $submission->enrollment->classSection->name ?? '—',
                             __('Paying For') => $submission->studentFee ? ($submission->studentFee->feeCategory->name ?? __('Specific fee')) : __('Any outstanding fee (FIFO)'),
-                            __('Amount') => number_format($submission->amount, 0) . ' ' . $currency,
+                            __('Amount') => format_amount($submission->amount) . ' ' . $currency,
                             __('Method') => \App\Models\Payment::methodLabel($submission->payment_method),
                             __('Payment Date') => $submission->payment_date?->format('d M Y'),
                             __('Reference') => $submission->transaction_ref ?: '—',
@@ -77,8 +77,8 @@
                             @foreach($fees as $fee)
                                 <tr>
                                     <td class="py-2 text-gray-700">{{ $fee->feeCategory->name ?? '—' }}@if($fee->student_enrollment_id !== $submission->student_enrollment_id)<span class="block text-xs text-red-600">{{ __('Arrears :year', ['year' => $fee->enrollment?->academicSession?->name]) }}</span>@endif</td>
-                                    <td class="py-2 text-right text-gray-500">{{ number_format($fee->paid_amount, 0) }} / {{ number_format($fee->net_amount, 0) }}</td>
-                                    <td class="py-2 text-right font-semibold {{ $fee->balance > 0 ? 'text-red-600' : 'text-green-600' }}">{{ number_format($fee->balance, 0) }}</td>
+                                    <td class="py-2 text-right text-gray-500">{{ format_amount($fee->paid_amount) }} / {{ format_amount($fee->net_amount) }}</td>
+                                    <td class="py-2 text-right font-semibold {{ $fee->balance > 0 ? 'text-red-600' : 'text-green-600' }}">{{ format_amount($fee->balance) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -109,7 +109,7 @@
                                 ],
                                 'issues' => array_values(array_filter([
                                     ! $submission->transaction_ref ? ['level' => 'warn', 'text' => __('There is no transaction reference to check against the statement.')] : null,
-                                    $owedOnFee !== null && (float) $submission->amount > $owedOnFee + 0.5 ? ['level' => 'warn', 'text' => __('This is more than the :owed still owed on that fee. The extra goes to the child\'s other fees, then to credit.', ['owed' => number_format($owedOnFee, 0)])] : null,
+                                    $owedOnFee !== null && (float) $submission->amount > $owedOnFee + 0.5 ? ['level' => 'warn', 'text' => __('This is more than the :owed still owed on that fee. The extra goes to the child\'s other fees, then to credit.', ['owed' => format_amount($owedOnFee)])] : null,
                                 ])),
                                 'tick' => __('I have seen this money arrive, and the amount matches.'),
                                 'confirm' => __('Yes, approve and issue the receipt'),
@@ -153,7 +153,7 @@
                     </div>
 
                     <div x-show="showReject" x-cloak class="mt-4 border-t border-gray-100 pt-4">
-                        @php $__confirm1 = ['title' => __('Reject this payment?'), 'warning' => __('The parent sees that it was rejected, with your reason. Nothing is recorded as paid.'), 'rows' => [[__('Amount'), number_format($submission->amount, 0).' '.$currency], [__('Reason'), 'field:reason']], 'tick' => __('I have checked, and this payment did not arrive or does not match.'), 'confirm' => __('Yes, reject it')]; @endphp
+                        @php $__confirm1 = ['title' => __('Reject this payment?'), 'warning' => __('The parent sees that it was rejected, with your reason. Nothing is recorded as paid.'), 'rows' => [[__('Amount'), format_amount($submission->amount).' '.$currency], [__('Reason'), 'field:reason']], 'tick' => __('I have checked, and this payment did not arrive or does not match.'), 'confirm' => __('Yes, reject it')]; @endphp
                         <form method="POST" action="{{ route('admin.parent-payments.reject', $submission) }}"
                               data-confirm='@json($__confirm1)'>
                             @csrf

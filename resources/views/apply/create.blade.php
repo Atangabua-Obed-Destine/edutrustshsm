@@ -422,6 +422,7 @@
 @endsection
 
 @push('scripts')
+@include('partials.starred-required', ['form' => 'applicationForm', 'star' => 'span.req', 'panel' => '.step-panel'])
 <script>
 let currentStep = 1;
 const totalSteps = 5;
@@ -446,9 +447,36 @@ function goToStep(step) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// A step's required boxes are checked before moving on, and on Submit a
+// missed box on a hidden step opens that step (paxhitestbed round 4, H1).
+function stepIsValid(step) {
+    window.syncStarredRequired && window.syncStarredRequired();
+    for (const field of document.querySelectorAll('#step-' + step + ' input, #step-' + step + ' select, #step-' + step + ' textarea')) {
+        if (!field.disabled && !field.checkValidity()) {
+            field.reportValidity();
+            return false;
+        }
+    }
+    return true;
+}
+
 function changeStep(dir) {
+    if (dir > 0 && !stepIsValid(currentStep)) return;
     goToStep(currentStep + dir);
 }
+
+(function () {
+    let shown = false;
+    document.getElementById('submitBtn').addEventListener('click', function () { window.syncStarredRequired && window.syncStarredRequired(); });
+    document.getElementById('applicationForm').addEventListener('invalid', function (e) {
+        if (shown) return;
+        const panel = e.target.closest('.step-panel');
+        if (!panel) return;
+        shown = true;
+        goToStep(parseInt(panel.id.replace('step-', ''), 10));
+        setTimeout(function () { e.target.reportValidity(); shown = false; }, 60);
+    }, true);
+})();
 
 function updateButtons() {
     document.getElementById('prevBtn').style.display = currentStep === 1 ? 'none' : 'block';

@@ -23,7 +23,7 @@
 @php
     $current = $comparative ? $report['current'] : $report;
     $previous = $comparative ? $report['previous'] : null;
-    $money = fn ($v) => number_format((float) $v, 2, '.', ' ');
+    $money = fn ($v) => format_amount((float) $v, true);
     $cols = $comparative ? 4 : 2;
 @endphp
 

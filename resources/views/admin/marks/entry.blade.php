@@ -43,6 +43,8 @@
             <input type="hidden" name="class_section_id" value="{{ $classSection->id }}">
             <input type="hidden" name="subject_id" value="{{ $subject->id }}">
             <input type="hidden" name="sequence_id" value="{{ $sequence->id }}">
+            {{-- When this sheet was opened: a mark a colleague saves after it is not overwritten. --}}
+            <input type="hidden" name="opened_at" value="{{ now()->timestamp }}">
 
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">

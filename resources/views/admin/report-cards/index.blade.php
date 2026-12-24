@@ -146,6 +146,8 @@
             @csrf
             <input type="hidden" name="class_section_id" value="{{ $classSectionId }}">
             <input type="hidden" name="term_id" value="{{ $termId }}">
+            {{-- The year on screen: without it, publishing on last year's screen published this year's cards. --}}
+            <input type="hidden" name="academic_session_id" value="{{ $sessionId }}">
             <button type="submit"
                 style="display: inline-flex; align-items: center; gap: 6px; padding: 9px 20px; background: #16a34a; color: #fff; border: none; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer;"
                 onmouseover="this.style.background='#15803d'" onmouseout="this.style.background='#16a34a'">

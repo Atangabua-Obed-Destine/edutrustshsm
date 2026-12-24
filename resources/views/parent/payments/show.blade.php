@@ -28,7 +28,7 @@
         </div>
         <div style="text-align:right;">
             <div style="font-size:0.72rem; color:#64748b; text-transform:uppercase;">{{ __('Amount') }}</div>
-            <div style="font-size:1.4rem; font-weight:800; color:#0f172a;">{{ number_format($submission->amount, 0) }} <span style="font-size:0.8rem; color:#94a3b8;">{{ $currency }}</span></div>
+            <div style="font-size:1.4rem; font-weight:800; color:#0f172a;">{{ format_amount($submission->amount) }} <span style="font-size:0.8rem; color:#94a3b8;">{{ $currency }}</span></div>
         </div>
     </div>
 

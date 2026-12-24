@@ -320,4 +320,85 @@ class ResultsControlTest extends TestCase
             $this->assertFalse($this->teacher->can($permission), $permission);
         }
     }
+
+    /** A mark changed after the results were calculated: publishing waits for a recalculation (paxhitestbed round 4, U8). */
+    public function test_results_older_than_the_marks_are_not_published(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+
+        $this->travel(2)->hours();
+        Mark::where('student_enrollment_id', $this->ann->id)->update(['score' => 16, 'updated_at' => now()]);
+
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'after these results were calculated'));
+        $this->assertSame(0, TermResult::where('is_published', true)->count());
+
+        $this->travel(1)->minutes();
+        $this->cards();   // Generate again
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('success');
+        $this->assertEquals(16, (float) $this->cardOf($this->ann)->term_average);
+        $this->assertTrue((bool) $this->cardOf($this->ann)->is_published);
+    }
+
+    /** "Publish All" says which year it publishes: on last year's screen it published this year's cards (U8). */
+    public function test_publish_all_carries_the_year_on_screen(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+
+        $html = $this->get(route('admin.report-cards.index', ['academic_session_id' => $this->year->id, 'form_id' => $this->section->form_id,
+            'class_section_id' => $this->section->id, 'term_id' => $this->term->id]))
+            ->assertOk()->assertSee('Publish All')->getContent();
+
+        // Every form that publishes names the year it publishes.
+        preg_match_all('#<form[^>]*action="'.preg_quote(route('admin.report-cards.publish'), '#').'"[^>]*>(.*?)</form>#s', $html, $forms);
+        $this->assertNotEmpty($forms[1], 'a publish form is on the page');
+        foreach ($forms[1] as $form) {
+            $this->assertStringContainsString('name="academic_session_id" value="'.$this->year->id.'"', $form);
+        }
+    }
+
+    /** Remarks saved after Generate move updated_at; they do not make old averages fresh (paxhitestbed round 4, R1). */
+    public function test_remarks_saved_after_a_mark_change_do_not_let_old_averages_out(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+        $this->travel(1)->hours();
+        Mark::where('student_enrollment_id', $this->ann->id)->update(['score' => 16, 'updated_at' => now()]);
+        $this->travel(1)->hours();
+        foreach (TermResult::all() as $card) {
+            $card->update(['class_teacher_remark' => 'Works hard.']);   // the class teacher's remarks, for everybody
+        }
+
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('error', fn ($m) => str_contains($m, 'after these results were calculated'));
+        $this->assertSame(0, TermResult::where('is_published', true)->count());
+    }
+
+    /** Published, a mark changed, cards taken back: republishing waits for Generate (R1). */
+    public function test_cards_taken_back_after_a_mark_change_are_not_republished_stale(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('success');
+        $this->travel(1)->hours();
+        Mark::where('student_enrollment_id', $this->ann->id)->update(['score' => 16, 'updated_at' => now()]);
+        $this->travel(1)->hours();
+        $this->post(route('admin.report-cards.unpublish'), $this->classFilter() + ['reason' => 'A mark was wrong'])->assertSessionHas('success');
+
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('error');
+        $this->assertSame(0, TermResult::where('is_published', true)->count());
+    }
+
+    /** Results from before calculated_at existed are "not known": generate again (R1). */
+    public function test_results_with_no_calculation_time_are_generated_again_first(): void
+    {
+        $this->approvedSheet();
+        $this->cards();
+        TermResult::query()->update(['calculated_at' => null]);
+
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('error', fn ($m) => str_contains($m, 'Generate again'));
+        $this->cards();
+        $this->post(route('admin.report-cards.publish'), $this->classFilter())->assertSessionHas('success');
+    }
 }

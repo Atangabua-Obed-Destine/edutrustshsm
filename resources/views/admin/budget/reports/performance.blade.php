@@ -41,10 +41,10 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm font-medium text-gray-900"><a href="{{ route('admin.budget.show', $b) }}" class="text-blue-600 hover:underline">{{ $b->title }}</a><div class="text-xs text-gray-400">{{ $b->budget_code }}</div></td>
                     <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs {{ $b->status_badge }}">{{ ucfirst(str_replace('_',' ',$b->status)) }}</span></td>
-                    <td class="px-4 py-3 text-sm text-right">{{ number_format($b->total_amount, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-blue-700">{{ number_format($b->allocated_amount, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ number_format($b->spent_amount, 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ number_format($b->remaining_amount, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right">{{ format_amount($b->total_amount) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-blue-700">{{ format_amount($b->allocated_amount) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ format_amount($b->spent_amount) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-green-700">{{ format_amount($b->remaining_amount) }}</td>
                     <td class="px-4 py-3 text-sm text-right font-medium">{{ $b->utilization_percentage }}%</td>
                 </tr>
                 @empty
@@ -54,10 +54,10 @@
             <tfoot class="bg-gray-50 border-t border-gray-200">
                 <tr>
                     <td colspan="2" class="px-4 py-3 text-sm font-semibold text-right">{{ __('Total') }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold">{{ number_format($budgets->sum('total_amount'), 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-blue-700">{{ number_format($budgets->sum('allocated_amount'), 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ number_format($budgets->sum('spent_amount'), 2) }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-green-700">{{ number_format($budgets->sum('remaining_amount'), 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold">{{ format_amount($budgets->sum('total_amount')) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-blue-700">{{ format_amount($budgets->sum('allocated_amount')) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ format_amount($budgets->sum('spent_amount')) }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-green-700">{{ format_amount($budgets->sum('remaining_amount')) }} {{ $currency }}</td>
                     <td></td>
                 </tr>
             </tfoot>

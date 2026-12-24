@@ -100,6 +100,19 @@ class PaymentAccountTransferController extends Controller implements HasMiddlewa
                     'title' => 'Transfer from ' . $from->title,
                 ]);
 
+                // In the books: DR the receiving account, CR the sending one.
+                // Two boxes on the same ledger account (two tills on 571) move
+                // nothing there; an unlinked account cannot be posted.
+                $debit = PaymentAccount::ledgerAccountIdFor($to->id);
+                $credit = PaymentAccount::ledgerAccountIdFor($from->id);
+                if ($debit && $credit && $debit !== $credit) {
+                    app(\App\Services\TransactionAutoMapService::class)->postBetween('transfer', $transfer->id, $debit, $credit, [
+                        'amount' => $validated['amount'],
+                        'date' => $validated['transfer_date'],
+                        'description' => __('Transfer from :from to :to', ['from' => $from->title, 'to' => $to->title]),
+                    ]);
+                }
+
             });
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -116,8 +129,10 @@ class PaymentAccountTransferController extends Controller implements HasMiddlewa
         DB::transaction(function () use ($payment_account_transfer) {
             // Reverse both ledger entries (restores both balances), then remove the transfer.
             $this->accounts->reverseFor(PaymentAccountTransaction::REF_TRANSFER, $payment_account_transfer->id);
+            app(\App\Services\TransactionAutoMapService::class)->reverse('transfer', $payment_account_transfer->id);
             if ($payment_account_transfer->attach) {
-                Storage::disk('public')->delete($payment_account_transfer->attach);
+                // Stored on the local (private) disk by store().
+                Storage::disk('local')->delete($payment_account_transfer->attach);
             }
             $payment_account_transfer->delete();
         });

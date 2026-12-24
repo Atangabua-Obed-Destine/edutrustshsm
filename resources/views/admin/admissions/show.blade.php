@@ -34,7 +34,7 @@
                 <div style="font-size: 0.85rem; color: #0f172a; font-weight: 500;">{{ $application->full_name }}</div>
                 <div style="font-size: 0.78rem; color: #64748b; margin-top: 3px;">
                     {{ __('Session:') }} <strong style="color: #0f172a;">{{ $application->academicSession->name ?? '—' }}</strong>
-                    · {{ __('Applied:') }} {{ $application->created_at->format('F d, Y \a\t g:i A') }}
+                    · {{ __('Applied:') }} {{ $application->created_at->format('d/m/Y H:i') }}
                     @if($application->reviewer)
                     · {{ __('Reviewed by:') }} {{ $application->reviewer->full_name }}
                     @endif
@@ -61,21 +61,21 @@
                 @endif
                 @if(in_array($application->status, ['pending', 'under_review']))
                 @if($application->stepsComplete())
-                <button type="button" onclick="document.getElementById('acceptModal').style.display='flex'" style="padding: 8px 16px; background: #22c55e; color: #fff; border: none; border-radius: 7px; font-size: 0.78rem; font-weight: 600; cursor: pointer;"
+                <button type="button" onclick="document.getElementById('acceptModal').style.display='flex'" class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700"
                         onmouseover="this.style.background='#16a34a'" onmouseout="this.style.background='#22c55e'">
-                    ✓ {{ __('Accept') }}
+                    {{ __('Accept') }}
                 </button>
                 @endif
-                <button type="button" onclick="document.getElementById('rejectModal').style.display='flex'" style="padding: 8px 16px; background: #ef4444; color: #fff; border: none; border-radius: 7px; font-size: 0.78rem; font-weight: 600; cursor: pointer;"
+                <button type="button" onclick="document.getElementById('rejectModal').style.display='flex'" class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-red-600 hover:bg-red-700"
                         onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'">
-                    ✕ {{ __('Reject') }}
+                    {{ __('Reject') }}
                 </button>
                 @endif
 
                 @if($application->status === 'accepted')
                 <button type="button" onclick="document.getElementById('enrolSection').scrollIntoView({behavior:'smooth'})" style="padding: 8px 16px; background: #8b5cf6; color: #fff; border: none; border-radius: 7px; font-size: 0.78rem; font-weight: 600; cursor: pointer;"
                         onmouseover="this.style.background='#7c3aed'" onmouseout="this.style.background='#8b5cf6'">
-                    🎓 {{ __('Enrol Student') }}
+                    {{ __('Enrol Student') }}
                 </button>
                 @endif
             </div>
@@ -115,7 +115,7 @@
             @endif
             <table style="width: 100%; font-size: 0.82rem;">
                 <tr><td style="padding: 5px 0; color: #64748b; width: 40%;">{{ __('Full Name') }}</td><td style="padding: 5px 0; color: #0f172a; font-weight: 500;">{{ $application->full_name }}</td></tr>
-                <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Date of Birth') }}</td><td style="padding: 5px 0; color: #0f172a;">{{ $application->date_of_birth?->format('M d, Y') ?? '—' }}</td></tr>
+                <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Date of Birth') }}</td><td style="padding: 5px 0; color: #0f172a;">{{ $application->date_of_birth?->format('d/m/Y') ?? '—' }}</td></tr>
                 <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Gender') }}</td><td style="padding: 5px 0; color: #0f172a; text-transform: capitalize;">{{ $application->gender ?? '—' }}</td></tr>
                 <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Blood Group') }}</td><td style="padding: 5px 0; color: #0f172a;">{{ $application->blood_group ?? '—' }}</td></tr>
                 <tr><td style="padding: 5px 0; color: #64748b;">{{ __('Nationality') }}</td><td style="padding: 5px 0; color: #0f172a;">{{ $application->nationality ?? '—' }}</td></tr>
@@ -305,7 +305,7 @@
                 <button type="submit" style="padding: 10px 24px; background: #8b5cf6; color: #fff; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: background 0.2s;"
                         onmouseover="this.style.background='#7c3aed'" onmouseout="this.style.background='#8b5cf6'"
                         data-ask="{{ __('Enrol this applicant as a student? This will create a student record and enrollment.') }}">
-                    🎓 {{ __('Confirm Enrollment') }}
+                    {{ __('Confirm Enrollment') }}
                 </button>
             </div>
         </form>
@@ -396,7 +396,7 @@
             </div>
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button type="button" onclick="document.getElementById('acceptModal').style.display='none'" style="padding: 8px 16px; background: #f1f5f9; color: #64748b; border: none; border-radius: 7px; font-size: 0.82rem; cursor: pointer;">{{ __('Cancel') }}</button>
-                <button type="submit" style="padding: 8px 20px; background: #22c55e; color: #fff; border: none; border-radius: 7px; font-size: 0.82rem; font-weight: 600; cursor: pointer;">✓ {{ __('Accept') }}</button>
+                <button type="submit" class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700">{{ __('Accept') }}</button>
             </div>
         </form>
     </div>
@@ -407,7 +407,7 @@
     <div style="background: #fff; border-radius: 14px; padding: 28px; max-width: 440px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.3);">
         <h3 style="font-size: 1.05rem; font-weight: 700; color: #dc2626; margin-bottom: 6px;">{{ __('Reject Application') }}</h3>
         <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 16px;">{{ __('Please provide a reason for rejection. This will be visible to the applicant.') }}</p>
-        <form method="POST" action="{{ route('admin.admissions.applications.reject', $application) }}">
+        <form method="POST" action="{{ route('admin.admissions.applications.reject', $application) }}" data-ask="{{ __('Reject this application? The applicant will see the reason.') }}">
             @csrf
             <div style="margin-bottom: 14px;">
                 <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #374151; margin-bottom: 5px;">{{ __('Rejection Reason') }} <span style="color: #ef4444;">*</span></label>
@@ -415,7 +415,7 @@
             </div>
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button type="button" onclick="document.getElementById('rejectModal').style.display='none'" style="padding: 8px 16px; background: #f1f5f9; color: #64748b; border: none; border-radius: 7px; font-size: 0.82rem; cursor: pointer;">{{ __('Cancel') }}</button>
-                <button type="submit" style="padding: 8px 20px; background: #ef4444; color: #fff; border: none; border-radius: 7px; font-size: 0.82rem; font-weight: 600; cursor: pointer;">✕ {{ __('Reject') }}</button>
+                <button type="submit" class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-red-600 hover:bg-red-700">{{ __('Reject') }}</button>
             </div>
         </form>
     </div>

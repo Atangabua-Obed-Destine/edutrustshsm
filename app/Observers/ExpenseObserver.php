@@ -18,7 +18,7 @@ class ExpenseObserver
 
     public function updated(Expense $expense): void
     {
-        if ($expense->wasChanged(['amount', 'category_id', 'date'])) {
+        if ($expense->wasChanged(['amount', 'category_id', 'date', 'payment_account_id'])) {
             $this->mapper->remap('expense', $expense->id, $expense->category_id, $this->data($expense));
         }
     }
@@ -34,6 +34,7 @@ class ExpenseObserver
             'amount' => $expense->amount,
             'date' => optional($expense->date)->toDateString() ?? now()->toDateString(),
             'description' => 'Expense - ' . $expense->title,
+            'payment_account_id' => $expense->payment_account_id,
         ];
     }
 }

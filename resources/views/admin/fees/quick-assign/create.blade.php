@@ -56,11 +56,11 @@
         <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #fef3c7; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
             <div>
                 <span style="font-size: 0.72rem; color: #92400e; text-transform: uppercase; font-weight: 600;">{{ __('Current Amount') }}</span>
-                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ number_format($existingFee->original_amount, 0, '.', ',') }} {{ __('CFA') }}</p>
+                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ format_amount($existingFee->original_amount) }} {{ __('CFA') }}</p>
             </div>
             <div>
                 <span style="font-size: 0.72rem; color: #92400e; text-transform: uppercase; font-weight: 600;">{{ __('Paid') }}</span>
-                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ number_format($existingFee->paid_amount, 0, '.', ',') }} {{ __('CFA') }}</p>
+                <p style="font-size: 0.9rem; font-weight: 700; color: #78350f; margin-top: 2px;">{{ format_amount($existingFee->paid_amount) }} {{ __('CFA') }}</p>
             </div>
             <div>
                 <span style="font-size: 0.72rem; color: #92400e; text-transform: uppercase; font-weight: 600;">{{ __('Status') }}</span>
@@ -171,7 +171,7 @@
                         <option value="">-- {{ __('Select Fee Category') }} --</option>
                         @foreach($categories as $cat)
                             <option value="{{ $cat->id }}" {{ old('fee_category_id') == $cat->id ? 'selected' : '' }}>
-                                {{ $cat->name }} {{ $cat->is_mandatory ? '★' : '' }}
+                                {{ $cat->name }} {{ $cat->is_mandatory ? '*' : '' }}
                             </option>
                         @endforeach
                     </select>
@@ -267,7 +267,7 @@
             <li>{{ __('Search for a student by their Student ID or name.') }}</li>
             <li>{{ __('The amount is auto-filled from the fee structure if one exists for the student\'s form/stream.') }}</li>
             <li>{{ __('If the fee is already assigned, you can choose to override it with a new amount.') }}</li>
-            <li>{{ __('Mandatory fee categories are marked with a ★ symbol.') }}</li>
+            <li>{{ __('Mandatory fee categories are marked with *.') }}</li>
         </ul>
     </div>
 </div>
@@ -411,7 +411,7 @@
                 const hint = document.getElementById('suggestedAmountHint');
                 if (data.suggested_amount) {
                     suggestedAmount = data.suggested_amount;
-                    hint.textContent = "💡 {{ __('Fee structure suggests') }}: " + Number(data.suggested_amount).toLocaleString() + " CFA — {{ __('click to use') }}";
+                    hint.textContent = "{{ __('Fee structure suggests') }}: " + Number(data.suggested_amount).toLocaleString() + " CFA — {{ __('click to use') }}";
                     hint.style.display = 'block';
 
                     // Auto-fill if amount is empty

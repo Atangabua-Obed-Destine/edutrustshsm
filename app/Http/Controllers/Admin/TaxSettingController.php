@@ -138,6 +138,8 @@ class TaxSettingController extends Controller implements HasMiddleware
             'depends_on_id' => ['nullable', 'integer'],
             'effective_from' => ['nullable', 'date'],
             'effective_to' => ['nullable', 'date'],
+            // Who this tax is owed to (State 447, CNPS 431...).
+            'liability_account_id' => ['sometimes', 'nullable', \App\Models\ChartOfAccount::postableRule()->where('class_number', 4)],
         ]);
 
         $validated['is_shared'] = $request->boolean('is_shared');

@@ -58,13 +58,13 @@
                 {{ $bucket }} {{ __('days') }}
             </p>
             <p class="text-lg font-bold mt-1 {{ str_ends_with($bucket, '+') && ($totals[$bucket] ?? 0) > 0 ? 'text-red-600' : 'text-gray-900' }}">
-                {{ number_format($totals[$bucket] ?? 0, 0) }}
+                {{ format_amount($totals[$bucket] ?? 0) }}
             </p>
         </div>
         @endforeach
         <div class="bg-slate-800 rounded-xl shadow-sm p-4 text-center">
             <p class="text-xs font-medium text-slate-300 uppercase tracking-wider">{{ __('Total') }}</p>
-            <p class="text-lg font-bold text-white mt-1">{{ number_format($totals['total'] ?? 0, 0) }}</p>
+            <p class="text-lg font-bold text-white mt-1">{{ format_amount($totals['total'] ?? 0) }}</p>
         </div>
     </div>
 
@@ -112,7 +112,7 @@
                             {{ $row->bucket }}
                         </span>
                     </td>
-                    <td class="px-6 py-3 text-right font-medium text-gray-900">{{ number_format($row->balance, 2) }}</td>
+                    <td class="px-6 py-3 text-right font-medium text-gray-900">{{ format_amount($row->balance) }}</td>
                 </tr>
                 @empty
                 <tr>

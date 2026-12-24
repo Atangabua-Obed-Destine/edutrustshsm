@@ -31,7 +31,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Total Available') }}</p>
-            <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($totalAvailable, 0) }}</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ format_amount($totalAvailable) }}</p>
             <p class="text-xs text-gray-400 mt-1">{{ $currency }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
@@ -71,10 +71,10 @@
                         <span class="text-gray-400 text-xs block">{{ $credit->payment->receipt_number }}</span>
                         @endif
                     </td>
-                    <td class="px-6 py-3 text-right text-gray-600">{{ number_format((float) $credit->amount, 2) }}</td>
-                    <td class="px-6 py-3 text-right text-gray-600">{{ number_format((float) $credit->used_amount, 2) }}</td>
+                    <td class="px-6 py-3 text-right text-gray-600">{{ format_amount((float) $credit->amount) }}</td>
+                    <td class="px-6 py-3 text-right text-gray-600">{{ format_amount((float) $credit->used_amount) }}</td>
                     <td class="px-6 py-3 text-right font-semibold {{ (float) $credit->balance > 0 ? 'text-emerald-700' : 'text-gray-400' }}">
-                        {{ number_format((float) $credit->balance, 2) }}
+                        {{ format_amount((float) $credit->balance) }}
                     </td>
                     <td class="px-6 py-3 text-right whitespace-nowrap">
                         <a href="{{ route('admin.student-credits.show', $credit) }}" class="text-gray-600 hover:underline mr-3">
@@ -86,7 +86,7 @@
                         @if((float) $credit->balance > 0)
                         @can('student-credit.apply')
                         <form method="POST" action="{{ route('admin.student-credits.apply') }}" class="inline"
-                              data-ask="{{ __('Apply this credit to the student\'s outstanding fees?') }}">
+                              data-review="{{ __('I have checked the fees this credit will settle.') }}">
                             @csrf
                             <input type="hidden" name="student_enrollment_id" value="{{ $credit->student_enrollment_id }}">
                             <button type="submit" class="text-blue-600 hover:underline">{{ __('Apply to fees') }}</button>

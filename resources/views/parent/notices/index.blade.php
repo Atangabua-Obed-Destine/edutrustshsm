@@ -51,7 +51,7 @@
                             <span style="font-size:0.68rem; font-weight:600; padding:3px 9px; border-radius:99px; background:#f0fdfa; color:#0d9488;">{{ $notice->reach() }}</span>
                         @endif
                         @if($notice->attachment)
-                            <span style="font-size:0.68rem; color:#64748b;">📎 {{ __('Attachment') }}</span>
+                            <span style="font-size:0.68rem; color:#64748b;">{{ __('Attachment') }}</span>
                         @endif
                     </div>
                 </a>

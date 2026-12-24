@@ -37,12 +37,7 @@ class PaymentController extends Controller implements HasMiddleware
         $query = Payment::with(['enrollment.student', 'enrollment.classSection.form', 'receivedBy']);
 
         if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('receipt_number', 'like', "%{$search}%")
-                  ->orWhereHas('enrollment.student', fn ($sq) => $sq->where('student_id', 'like', "%{$search}%")
-                      ->orWhere('first_name', 'like', "%{$search}%")
-                      ->orWhere('last_name', 'like', "%{$search}%"));
-            });
+            \App\Support\Search::apply($query, $search, ['receipt_number', 'transaction_ref', 'payer_name', 'enrollment.student.student_id', 'enrollment.student.first_name', 'enrollment.student.last_name']);
         }
 
         $list = $this->paymentList($request)->filters([
@@ -203,9 +198,11 @@ class PaymentController extends Controller implements HasMiddleware
             ? StudentFee::with('feeCategory')->where('student_enrollment_id', $enrollment->id)->get()
             : collect();
 
+        // Every receipt of the school year, whichever term it was taken in (U9).
         $payments = $enrollment
             ? Payment::with('allocations.studentFee.feeCategory')
-                ->where('student_enrollment_id', $enrollment->id)
+                ->whereIn('student_enrollment_id', \App\Models\StudentEnrollment::where('student_id', $student->id)
+                    ->where('academic_session_id', $enrollment->academic_session_id)->pluck('id'))
                 ->orderByDesc('payment_date')
                 ->get()
             : collect();

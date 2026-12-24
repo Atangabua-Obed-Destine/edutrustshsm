@@ -18,7 +18,7 @@ class IncomeObserver
 
     public function updated(Income $income): void
     {
-        if ($income->wasChanged(['amount', 'category_id', 'date'])) {
+        if ($income->wasChanged(['amount', 'category_id', 'date', 'payment_account_id'])) {
             $this->mapper->remap('income', $income->id, $income->category_id, $this->data($income));
         }
     }
@@ -34,6 +34,7 @@ class IncomeObserver
             'amount' => $income->amount,
             'date' => optional($income->date)->toDateString() ?? now()->toDateString(),
             'description' => 'Income - ' . $income->title,
+            'payment_account_id' => $income->payment_account_id,
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DefaultAccountMapping;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
 use App\Models\StudentCredit;
@@ -150,6 +151,15 @@ class StudentCreditRefundService
                 ]));
             }
 
+            // With no cash box named, the ledger pays it from the refund rule's
+            // own cash account. When that account is kept as a cash book, the
+            // book would not move and the two would disagree: name the book.
+            if (! $paymentAccountId && ($book = $this->bookForRefundRule())) {
+                throw new RuntimeException(__('Choose the cash box or bank the refund is paid from: :account is kept as a cash book, so the money has to leave it as well as the ledger.', [
+                    'account' => $book->title,
+                ]));
+            }
+
             // The money leaves the account first, so a shortfall stops the whole
             // refund rather than leaving the credit reduced with no cash out.
             if ($paymentAccountId) {
@@ -188,10 +198,20 @@ class StudentCreditRefundService
                 'amount' => $amount,
                 'date' => now()->toDateString(),
                 'description' => __('Student credit refund').' - '.($credit->enrollment?->student?->full_name ?? '#'.$credit->id),
+                'payment_account_id' => $refund->payment_account_id,
             ]);
 
             return ['refund' => $refund->fresh(), 'posted' => $posted];
         });
+    }
+
+    /** The cash book kept on the refund rule's cash account, if there is one. */
+    private function bookForRefundRule(): ?PaymentAccount
+    {
+        $cashAccountId = DefaultAccountMapping::where('mapping_type', 'credit_refund')
+            ->where('status', 'active')->whereNull('category_id')->value('credit_account_id');
+
+        return $cashAccountId ? PaymentAccount::where('chart_of_account_id', $cashAccountId)->orderBy('id')->first() : null;
     }
 
     private function lock(StudentCreditRefund $refund): StudentCreditRefund

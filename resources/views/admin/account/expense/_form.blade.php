@@ -52,7 +52,7 @@
             <select name="payment_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
                 <option value="">{{ __('Select Payment Account (Optional)') }}</option>
                 @foreach($accounts as $a)
-                    <option value="{{ $a->id }}" {{ (string) old('payment_account_id', $expense?->payment_account_id) === (string) $a->id ? 'selected' : '' }}>{{ $a->title }} ({{ number_format($a->current_balance) }})</option>
+                    <option value="{{ $a->id }}" {{ (string) old('payment_account_id', $expense?->payment_account_id) === (string) $a->id ? 'selected' : '' }}>{{ $a->title }} ({{ format_amount($a->current_balance) }})</option>
                 @endforeach
             </select>
             <p class="text-xs text-gray-400 mt-1">{{ __('If selected, this expense is debited from the account (needs sufficient funds).') }}</p>
@@ -65,6 +65,13 @@
             @endif
             @error('attach') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         </div>
+        @if($errors->has('salary_expense_checked') || old('salary_expense_checked'))
+            <div class="md:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                @error('salary_expense_checked') <p class="mb-2">{{ $message }}</p> @enderror
+                <label class="flex items-start gap-2"><input type="checkbox" name="salary_expense_checked" value="1" class="mt-0.5 rounded" {{ old('salary_expense_checked') ? 'checked' : '' }}>
+                    <span>{{ __('This salary is not paid through Payroll.') }}</span></label>
+            </div>
+        @endif
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Budget line') }}</label>
             <select name="budget_line_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
@@ -92,7 +99,7 @@
                 <option value="">{{ __('Select budget first') }}</option>
                 @isset($allocations)
                     @foreach($allocations as $a)
-                        <option value="{{ $a->id }}" {{ (string) old('budget_allocation_id', $expense?->budget_allocation_id) === (string) $a->id ? 'selected' : '' }}>{{ $a->title }} — {{ $a->expenseCategory?->title }} ({{ number_format($a->available_amount, 2) }} left)</option>
+                        <option value="{{ $a->id }}" {{ (string) old('budget_allocation_id', $expense?->budget_allocation_id) === (string) $a->id ? 'selected' : '' }}>{{ $a->title }} — {{ $a->expenseCategory?->title }} ({{ format_amount($a->available_amount) }} left)</option>
                     @endforeach
                 @endisset
             </select>

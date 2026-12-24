@@ -45,7 +45,7 @@
             <dl>
                 <div><dt>{{ __('Receipt No') }}</dt><dd>{{ $payment->receipt_number }}</dd></div>
                 <div><dt>{{ __('Date') }}</dt><dd>{{ $payment->payment_date?->format('d/m/Y') }}</dd></div>
-                <div><dt>{{ __('Amount') }}</dt><dd>{{ number_format((float) $payment->amount, 0, ',', ' ') }} {{ $settings->currency ?? 'FCFA' }}</dd></div>
+                <div><dt>{{ __('Amount') }}</dt><dd>{{ format_amount((float) $payment->amount) }} {{ $settings->currency ?? 'FCFA' }}</dd></div>
                 <div><dt>{{ __('Pupil') }}</dt><dd>{{ $payment->enrollment?->student?->full_name ?? '—' }}</dd></div>
                 <div><dt>{{ __('Class') }}</dt><dd>{{ $payment->enrollment?->classSection?->name ?? '—' }}</dd></div>
                 <div><dt>{{ __('Academic Year') }}</dt><dd>{{ $payment->enrollment?->academicSession?->name ?? '—' }}</dd></div>

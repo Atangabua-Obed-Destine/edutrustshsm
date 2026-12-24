@@ -106,6 +106,25 @@ class SettingsController extends Controller implements HasMiddleware
                     'report_card_show_rank' => ['nullable', 'boolean'],
                 ],
             ],
+            // The bilingual Cameroon state block printed above the letterhead
+            // on every document (agreed with paxhitestbed: settings, never
+            // markup typed into a view).
+            'letterhead' => [
+                'fields' => [
+                    'letterhead.state_block' => 'bool',
+                    'letterhead.ministry_en' => 'string',
+                    'letterhead.ministry_fr' => 'string',
+                    'letterhead.delegation_en' => 'string',
+                    'letterhead.delegation_fr' => 'string',
+                ],
+                'rules' => [
+                    'letterhead_state_block' => ['nullable', 'boolean'],
+                    'letterhead_ministry_en' => ['nullable', 'string', 'max:150'],
+                    'letterhead_ministry_fr' => ['nullable', 'string', 'max:150'],
+                    'letterhead_delegation_en' => ['nullable', 'string', 'max:150'],
+                    'letterhead_delegation_fr' => ['nullable', 'string', 'max:150'],
+                ],
+            ],
             'mail' => [
                 'fields' => [
                     'mail.host' => 'string',

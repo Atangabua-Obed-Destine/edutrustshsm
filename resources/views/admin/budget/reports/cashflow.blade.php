@@ -30,14 +30,14 @@
                 @foreach($months as $m)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm text-gray-700">{{ $m->label }}</td>
-                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ number_format($m->spent, 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-right text-red-700">{{ format_amount($m->spent) }}</td>
                 </tr>
                 @endforeach
             </tbody>
             <tfoot class="bg-gray-50 border-t border-gray-200">
                 <tr>
                     <td class="px-4 py-3 text-sm font-semibold text-right">{{ __('Total') }}</td>
-                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ number_format(collect($months)->sum('spent'), 2) }} {{ $currency }}</td>
+                    <td class="px-4 py-3 text-sm text-right font-bold text-red-700">{{ format_amount(collect($months)->sum('spent')) }} {{ $currency }}</td>
                 </tr>
             </tfoot>
         </table>

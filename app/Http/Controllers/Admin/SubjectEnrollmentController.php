@@ -103,7 +103,8 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
             'stream_id' => ['nullable', 'integer', 'exists:streams,id'],
             'subjects' => ['present', 'array'],
             'subjects.*.subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'subjects.*.coefficient' => ['required', 'numeric', 'min:0.5', 'max:9.9'],
+            // One decimal, as form_subject.coefficient keeps it (R7).
+            'subjects.*.coefficient' => ['required', 'numeric', 'decimal:0,1', 'min:0.5', 'max:9.9'],
             'subjects.*.type' => ['required', 'in:core,elective'],
             'subjects.*.subject_master_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);

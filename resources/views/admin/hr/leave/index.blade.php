@@ -151,7 +151,7 @@
                 @if($leave->isPending())
                 <tr id="reject-{{ $leave->id }}" class="hidden bg-red-50">
                     <td colspan="8" class="px-6 py-3">
-                        <form method="POST" action="{{ route('admin.leaves.reject', $leave) }}" class="flex items-center gap-3">
+                        <form method="POST" action="{{ route('admin.leaves.reject', $leave) }}" class="flex items-center gap-3" data-ask="{{ __('Reject this leave request?') }}">
                             @csrf
                             <input type="text" name="review_notes" required maxlength="500"
                                    placeholder="{{ __('Reason for rejection') }}"

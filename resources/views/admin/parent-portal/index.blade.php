@@ -18,7 +18,7 @@
                     <div class="flex items-center gap-2 mt-2">
                         <input type="text" readonly value="{{ $fullLink }}" id="invite-link-input"
                                class="flex-1 text-xs bg-white border border-teal-300 rounded px-3 py-2 text-teal-900 font-mono">
-                        <button onclick="navigator.clipboard.writeText(document.getElementById('invite-link-input').value); this.textContent='{{ __('Copied!') }}'"
+                        <button onclick="navigator.clipboard.writeText(document.getElementById('invite-link-input').value); this.textContent='{{ __('Copied') }}'"
                                 class="text-xs bg-teal-600 text-white px-3 py-2 rounded hover:bg-teal-700 whitespace-nowrap">{{ __('Copy') }}</button>
                     </div>
                 </div>
@@ -92,7 +92,7 @@
                                                class="text-xs text-gray-700 hover:text-teal-700">
                                                 {{ $child->full_name }}
                                                 @if($child->pivot->is_primary)
-                                                    <span class="text-[0.6rem] text-teal-600">★</span>
+                                                    <span class="text-[0.65rem] text-teal-700">({{ __('primary') }})</span>
                                                 @endif
                                             </a>
                                         @endforeach
