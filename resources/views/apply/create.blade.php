@@ -377,14 +377,14 @@
 
             <div class="form-row">
                 <div class="form-group" id="primaryCertGroup">
-                    <label class="form-label">{{ __('Primary School Certificate') }}</label>
+                    <label class="form-label">{{ \App\Models\Student::paperLabels()['primary_certificate'] }}</label>
                     <div class="file-input-wrap">
                         <input type="file" name="primary_certificate_file" accept=".pdf,.jpg,.jpeg,.png" class="form-input">
                     </div>
                     <div class="file-hint">{{ __('If it is not out yet, leave this empty and bring it to the school later. PDF, JPG, PNG. Max 5MB.') }}</div>
                 </div>
                 <div class="form-group" id="gceCertGroup" style="display: none;">
-                    <label class="form-label">{{ __('GCE O/L Certificate') }}</label>
+                    <label class="form-label">{{ \App\Models\Student::paperLabels()['gce_ol_certificate'] }}</label>
                     <div class="file-input-wrap">
                         <input type="file" name="gce_ol_certificate_file" accept=".pdf,.jpg,.jpeg,.png" class="form-input">
                     </div>
@@ -520,7 +520,8 @@ document.getElementById('form_id').addEventListener('change', async function() {
         primaryCertGrp.style.display = 'none';
     } else {
         gceCertGrp.style.display = 'none';
-        primaryCertGrp.style.display = 'block';
+        // A nursery or primary pupil has no certificate to bring.
+        primaryCertGrp.style.display = level === 'first_cycle' ? 'block' : 'none';
     }
 
     if (hasStreams) {

@@ -32,7 +32,7 @@ class AccountMappingController extends Controller implements HasMiddleware
     {
         return [
             static::can('account-mapping.view', ['index', 'unmapped']),
-            static::can('account-mapping.edit', ['save']),
+            static::can('account-mapping.edit', ['save', 'fillUsual']),
             static::can('account-mapping.post', ['postUnmapped']),
         ];
     }
@@ -65,7 +65,10 @@ class AccountMappingController extends Controller implements HasMiddleware
             'credit_refund' => collect(),
         ];
 
-        return view('admin.accounting.mappings.index', compact('accounts', 'mappings', 'groups'));
+        $blank = collect($groups)->flatMap(fn ($rows, $type) => $rows->isEmpty() && ! in_array($type, TransactionAutoMapService::PER_CATEGORY, true)
+            ? [$type.':all'] : $rows->map(fn ($row) => $type.':'.$row->id))->filter(fn ($key) => ! $mappings->get($key)?->debit_account_id)->count();
+
+        return view('admin.accounting.mappings.index', compact('accounts', 'mappings', 'groups', 'blank'));
     }
 
     /** Save one mapping rule (type + optional category → debit/credit accounts). */
@@ -91,6 +94,17 @@ class AccountMappingController extends Controller implements HasMiddleware
         );
 
         return back()->with('success', __('Mapping saved.'));
+    }
+
+    /** The usual accounts for every blank the standard knows. What is set stays. */
+    public function fillUsual(\App\Services\SchoolStandard $standard)
+    {
+        $filled = $standard->addMappings();
+
+        return back()->with($filled > 0 ? 'success' : 'error', $filled > 0
+            ? trans_choice('{1} :count blank filled with the usual accounts. Look it over: you can change it.|[2,*] :count blanks filled with the usual accounts. Look them over: you can change any of them.', $filled, ['count' => $filled])
+                .' '.__('Money recorded before that is posted from the Unmapped screen.')
+            : __('Nothing to fill: what is still blank is a kind of income or expense this school named itself. Choose its accounts below.'));
     }
 
     /** Operational facts that have no posted journal entry yet (no/inactive mapping). */

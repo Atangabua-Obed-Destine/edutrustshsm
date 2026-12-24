@@ -3,11 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToBranch;
+use App\Models\Concerns\HasStockName;
 use Illuminate\Database\Eloquent\Model;
 
 class Batch extends Model
 {
-    use BelongsToBranch;
+    use BelongsToBranch, HasStockName;
 
     protected $fillable = [
         'branch_id',

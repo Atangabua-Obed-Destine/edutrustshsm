@@ -176,9 +176,7 @@
     @php
     $docs = [
         'photo' => __('Passport Photo'),
-        'birth_certificate' => __('Birth Certificate'),
-        'primary_certificate' => __('Primary Certificate'),
-        'gce_ol_certificate' => __('GCE O/L Certificate'),
+    ] + \App\Models\Student::paperLabels($application->form?->education_system) + [
         'transfer_certificate' => __('Transfer Certificate'),
         'medical_certificate' => __('Medical Certificate'),
     ];

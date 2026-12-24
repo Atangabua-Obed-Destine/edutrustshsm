@@ -246,7 +246,7 @@
                             <input type="number" step="0.1" name="grades[{{ $i }}][max_mark]" value="{{ $grade->max_mark }}" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm">
                         </td>
                         <td class="py-2 pr-2">
-                            <input type="text" name="grades[{{ $i }}][description]" value="{{ $grade->description }}" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm">
+                            <input type="text" name="grades[{{ $i }}][description]" value="{{ \App\Support\StockName::show($grade->description) }}" required class="w-full px-2 py-1 border rounded border-gray-300 text-sm">
                         </td>
                         <td class="py-2 text-center">
                             <button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600">

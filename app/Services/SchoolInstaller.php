@@ -58,7 +58,7 @@ class SchoolInstaller
     }
 
     /**
-     * @param  array{school_name: string, school_short_name: ?string, school_code: string, school_level_mode: string}  $school
+     * @param  array{school_name: string, school_short_name: ?string, school_code: string, school_level_mode: string, sections?: ?string, start_with_standard?: bool, accounting_year?: ?string}  $school
      * @param  array{first_name: string, last_name: string, email: string, password: string}  $admin
      */
     public function finish(array $school, array $admin): User
@@ -100,6 +100,17 @@ class SchoolInstaller
             // exactly as for anyone created on the user screens.
             $user->roles()->sync(Role::where('name', 'super_admin')->pluck('id'));
             $user->branches()->syncWithoutDetaching([$branch->id => ['is_default' => true]]);
+
+            // The classes are there already; the French section and what the
+            // school year and the accounts need come from its answers.
+            $standard = app(SchoolStandard::class);
+            if (in_array($school['sections'] ?? null, ['french', 'both'], true)) {
+                $standard->addFrenchSection();
+                $school['sections'] === 'french' && $standard->dropEnglishSection();
+            }
+            if ($school['start_with_standard'] ?? true) {
+                $standard->add(accountingYear: $school['accounting_year'] ?? 'calendar');
+            }
 
             return $user;
         });

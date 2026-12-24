@@ -14,6 +14,8 @@
         </div>
     </div>
 
+    @include('partials.books-not-ready')
+
     {{-- Filters Card --}}
     <div style="background: #ffffff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; padding: 24px; margin-bottom: 24px;">
         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 20px;">

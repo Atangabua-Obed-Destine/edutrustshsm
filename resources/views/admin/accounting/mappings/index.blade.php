@@ -21,7 +21,15 @@
             <h3 class="text-lg font-semibold text-gray-700">{{ __('Account Mapping Settings') }}</h3>
             <p class="text-sm text-gray-500">{{ __('Configure the debit/credit accounts used to auto-post each category.') }}</p>
         </div>
-        <a href="{{ route('admin.account-mappings.unmapped') }}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View Unmapped') }}</a>
+        <div class="flex flex-wrap items-center gap-2">
+            @if($blank > 0 && auth()->user()->can('account-mapping.edit'))
+            <form method="POST" action="{{ route('admin.account-mappings.fill-usual') }}">
+                @csrf
+                <button type="submit" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Fill the blanks with the usual accounts') }}</button>
+            </form>
+            @endif
+            <a href="{{ route('admin.account-mappings.unmapped') }}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View Unmapped') }}</a>
+        </div>
     </div>
 
     <div class="bg-blue-50 border border-blue-200 text-blue-800 text-sm rounded-lg px-4 py-3">

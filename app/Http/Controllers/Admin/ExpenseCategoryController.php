@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\ExpenseCategory;
+use App\Support\StockName;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -24,6 +25,7 @@ class ExpenseCategoryController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
+        $request->merge(['title' => StockName::keep($request->input('title'))]);
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191', 'unique:expense_categories,title'],
         ]);
@@ -41,6 +43,7 @@ class ExpenseCategoryController extends Controller implements HasMiddleware
 
     public function update(Request $request, ExpenseCategory $expense_category)
     {
+        $request->merge(['title' => StockName::keep($request->input('title'))]);
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191', 'unique:expense_categories,title,' . $expense_category->id],
             'status' => ['required', 'boolean'],

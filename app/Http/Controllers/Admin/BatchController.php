@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\Batch;
+use App\Support\StockName;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -28,6 +29,7 @@ class BatchController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
+        $request->merge(['name' => StockName::keep($request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:batches,name'],
             'shortcode' => ['required', 'string', 'max:20', 'unique:batches,shortcode'],
@@ -47,6 +49,7 @@ class BatchController extends Controller implements HasMiddleware
 
     public function update(Request $request, Batch $batch)
     {
+        $request->merge(['name' => StockName::keep($request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:batches,name,' . $batch->id],
             'shortcode' => ['required', 'string', 'max:20', 'unique:batches,shortcode,' . $batch->id],

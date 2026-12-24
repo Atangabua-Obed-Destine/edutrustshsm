@@ -84,7 +84,7 @@ class ConfigurationHealthTest extends TestCase
         $this->assertStringContainsString('No terms configured', $titles);
         $this->assertStringContainsString('No active classes', $titles);
         // The mail server of the tests is all there is.
-        $this->assertSame('E-mail is set up', $this->titles($report['healthy']));
+        $this->assertStringContainsString('E-mail is set up', $this->titles($report['healthy']));
     }
 
     public function test_two_current_academic_years_is_an_error(): void
@@ -121,7 +121,7 @@ class ConfigurationHealthTest extends TestCase
         );
     }
 
-    public function test_identical_sequence_weights_are_flagged(): void
+    public function test_identical_sequence_weights_are_the_usual_way_and_no_warning(): void
     {
         $this->currentYear();
         $term = Term::create([
@@ -144,12 +144,8 @@ class ConfigurationHealthTest extends TestCase
             ]);
         }
 
-        // Every live sequence sits at the same weight because no UI field writes
-        // it, which makes the "weighted" term average an unweighted mean.
-        $this->assertStringContainsString(
-            'All sequences carry the same weight',
-            $this->titles($this->report()['warnings'])
-        );
+        $this->assertStringNotContainsString('weight', $this->titles($this->report()['warnings']));
+        $this->assertStringContainsString('Every sequence counts the same', $this->titles($this->report()['healthy']));
     }
 
     public function test_a_class_with_no_subjects_is_an_error(): void
@@ -320,5 +316,46 @@ class ConfigurationHealthTest extends TestCase
         $this->get(route('admin.configuration-health.index'))
             ->assertSuccessful()
             ->assertSee(__('Configuration Health'), false);
+    }
+
+    /** Round 4 review, section 5 (9 and 10): no false comfort, and what was not looked at. */
+    public function test_nothing_is_called_priced_when_there_is_no_year_and_the_nursery_lacks_no_subjects(): void
+    {
+        \App\Models\FeeCategory::create(['branch_id' => $this->branch->id, 'name' => 'Tuition', 'code' => 'TUI', 'is_active' => true]);
+        $this->assertStringNotContainsString('Fee structure configured', $this->titles($this->report()['healthy']));
+
+        $this->currentYear();
+        $this->settings();
+        SchoolSetting::current()->update(['school_level_mode' => 'nursery_primary']);
+        Form::create(['branch_id' => $this->branch->id, 'name' => 'Nursery 1', 'short_name' => 'N1', 'level' => 'nursery', 'school_level' => 'nursery_primary', 'has_streams' => false, 'display_order' => 1, 'is_active' => true]);
+        $report = $this->report();
+        $this->assertStringNotContainsString('no subjects', $this->titles($report['errors']));
+        $this->assertStringContainsString('The nursery has no competences to rate', $this->titles($report['warnings']));
+    }
+
+    public function test_the_books_the_taxes_and_the_jobs_of_the_day_are_looked_at(): void
+    {
+        $this->configure();
+        \App\Models\ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '571', 'account_name' => 'Cash', 'class_number' => 5, 'account_type' => 'asset', 'normal_balance' => 'debit', 'account_category' => 'detail', 'is_active' => true]);
+        $last = now()->subYear();
+        \App\Models\FiscalYear::create(['branch_id' => $this->branch->id, 'name' => (string) $last->year, 'start_date' => $last->copy()->startOfYear(), 'end_date' => $last->copy()->endOfYear()->toDateString(), 'is_active' => true]);
+        User::where('role', 'super_admin')->update(['basic_salary' => 200000]);
+        $pulse = \App\Services\EdutrustPay\SchedulerPulse::path();
+        $before = is_file($pulse) ? file_get_contents($pulse) : null;
+        file_put_contents($pulse, (string) now()->subHour()->timestamp);
+
+        $warnings = $this->titles($this->report()['warnings']);
+        foreach (['No fiscal year for today', 'No kinds of income', 'No kinds of expense', 'No taxes on salaries', 'The jobs of the day are not running'] as $title) {
+            $this->assertStringContainsString($title, $warnings);
+        }
+
+        \App\Services\EdutrustPay\SchedulerPulse::beat();
+        \App\Models\FiscalYear::create(['branch_id' => $this->branch->id, 'name' => (string) now()->year, 'start_date' => now()->startOfYear()->toDateString(), 'end_date' => now()->endOfYear()->toDateString(), 'is_active' => true]);
+        $warnings = $this->titles($this->report()['warnings']);
+        $this->assertStringNotContainsString('No fiscal year', $warnings);
+        $this->assertStringNotContainsString('The jobs of the day are not running', $warnings);
+
+        $before === null ? unlink($pulse) : file_put_contents($pulse, $before);
+        $this->get(route('admin.configuration-health.index'))->assertOk()->assertSee(route('admin.school-standard.index'), false);
     }
 }

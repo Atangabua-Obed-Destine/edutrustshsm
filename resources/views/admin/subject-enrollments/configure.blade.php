@@ -230,6 +230,10 @@
         </button>
     </div>
     @endif
+
+    @can('subject-enrollment.enroll')
+        @include('partials.copy-to-classes', ['action' => route('admin.subject-enrollments.copy', $form), 'what' => 'subjects'])
+    @endcan
 </div>
 
 <!-- Toast Notification -->

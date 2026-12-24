@@ -9,6 +9,7 @@ use App\Models\Form;
 use App\Models\Mark;
 use App\Models\Sequence;
 use App\Models\Term;
+use App\Services\CopyClassSetup;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -25,7 +26,7 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
     {
         return [
             static::can('sequence-enrollment.view', ['index', 'configure']),
-            static::can('sequence-enrollment.enroll', ['save']),
+            static::can('sequence-enrollment.enroll', ['save', 'copy']),
         ];
     }
 
@@ -84,7 +85,15 @@ class SequenceEnrollmentController extends Controller implements HasMiddleware
 
         return view('admin.sequence-enrollments.configure', compact(
             'form', 'terms', 'sequences', 'enrollments', 'termsJson', 'sequencesJson'
-        ));
+        ) + ['targets' => $enrollments->isEmpty() ? collect() : CopyClassSetup::targets($form, 'sequences')]);
+    }
+
+    /** The same sequences for other classes, instead of one screen each. */
+    public function copy(Request $request, Form $form)
+    {
+        $data = $request->validate(['to' => ['required', 'array'], 'to.*' => ['integer'], 'replace' => ['nullable', 'boolean']], ['to.required' => __('Tick at least one class.')]);
+
+        return back()->with(CopyClassSetup::flash(CopyClassSetup::sequences($form, $data['to'], $request->boolean('replace'))));
     }
 
     public function save(Request $request, Form $form)

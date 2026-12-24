@@ -648,7 +648,7 @@
                                 </svg>
                             </div>
                             <div class="flex-1">
-                                <label class="block text-sm font-medium text-gray-700">{{ __('Primary School Leaving Certificate / Report Card') }}</label>
+                                <label class="block text-sm font-medium text-gray-700">{{ \App\Models\Student::paperLabels()['primary_certificate'] }}</label>
                                 <input type="file" name="primary_certificate_file" accept=".pdf,.jpg,.jpeg,.png"
                                        class="mt-1 block w-full text-sm text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-white file:text-gray-700 hover:file:bg-gray-100">
                                 @error('primary_certificate_file') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
@@ -664,7 +664,7 @@
                             </div>
                             <div class="flex-1">
                                 <label class="block text-sm font-medium text-orange-800">
-                                    {{ __('GCE Ordinary Level Certificate') }}
+                                    {{ \App\Models\Student::paperLabels()['gce_ol_certificate'] }}
                                 </label>
                                 <input type="file" name="gce_ol_certificate_file" accept=".pdf,.jpg,.jpeg,.png"
                                        class="mt-1 block w-full text-sm text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-white file:text-gray-700 hover:file:bg-gray-100">
@@ -937,7 +937,7 @@ function updateDocumentSections(cycle) {
     if (cycle !== 'first_cycle' && cycle !== 'second_cycle') {
         primarySection.classList.add('hidden');
         gceSection.classList.add('hidden');
-        infoDiv.innerHTML = @json(__('No entry certificate is required at this level.'));
+        infoDiv.innerHTML = @json(__('No certificate is asked for at this level.'));
         infoDiv.className = 'bg-blue-50 border border-blue-100 rounded-lg px-4 py-2 text-xs text-blue-700';
         return;
     }
@@ -945,12 +945,12 @@ function updateDocumentSections(cycle) {
     if (cycle === 'second_cycle') {
         primarySection.classList.add('hidden');
         gceSection.classList.remove('hidden');
-        infoDiv.innerHTML = '<strong>' + @json(__('Second Cycle')) + ':</strong> ' + @json(__('GCE Ordinary Level certificate is <strong>required</strong> for admission.'));
+        infoDiv.innerHTML = '<strong>' + @json(__('Second Cycle')) + ':</strong> ' + @json(__('the certificate of the last examination. If it is not out yet, leave it empty.'));
         infoDiv.className = 'bg-orange-50 border border-orange-200 rounded-lg px-4 py-2 text-xs text-orange-700';
     } else {
         primarySection.classList.remove('hidden');
         gceSection.classList.add('hidden');
-        infoDiv.innerHTML = '<strong>' + @json(__('First Cycle')) + ':</strong> ' + @json(__('Primary school leaving certificate or report card is recommended.'));
+        infoDiv.innerHTML = '<strong>' + @json(__('First Cycle')) + ':</strong> ' + @json(__('the primary certificate, or a report card. If it is not out yet, leave it empty.'));
         infoDiv.className = 'bg-blue-50 border border-blue-100 rounded-lg px-4 py-2 text-xs text-blue-700';
     }
 }

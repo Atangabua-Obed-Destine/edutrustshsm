@@ -54,6 +54,44 @@
                     @endforeach
                 </div>
             </fieldset>
+
+            <fieldset class="mt-5">
+                <legend class="block text-sm font-medium text-gray-700">{{ __('Which sections does it have?') }}</legend>
+                <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    @foreach([
+                        'english' => [__('English-speaking'), __('Nursery 1 to Upper Sixth, GCE')],
+                        'french' => [__('French-speaking'), __('Maternelle to Terminale, with the séries')],
+                        'both' => [__('Bilingual'), __('Both sections side by side')],
+                    ] as $value => [$title, $desc])
+                        <label class="flex items-start gap-2 border border-gray-200 rounded-xl p-3 cursor-pointer hover:border-blue-500">
+                            <input type="radio" name="sections" value="{{ $value }}" class="mt-1" @checked(old('sections', app()->getLocale() === 'fr' ? null : 'english') === $value) required>
+                            <span>
+                                <span class="block text-sm font-semibold text-gray-800">{{ $title }}</span>
+                                <span class="block text-xs text-gray-500">{{ $desc }}</span>
+                            </span>
+                        </label>
+                    @endforeach
+                </div>
+            </fieldset>
+        </section>
+
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+            <h2 class="text-base font-semibold text-gray-900">{{ __('What it starts with') }}</h2>
+            <label class="mt-3 flex items-start gap-2 text-sm text-gray-700">
+                <input type="hidden" name="start_with_standard" value="0">
+                <input type="checkbox" name="start_with_standard" value="1" class="mt-1" @checked(old('start_with_standard', '1') === '1')>
+                <span>
+                    <span class="block font-semibold text-gray-800">{{ __('The usual set-up of a school in Cameroon') }}</span>
+                    <span class="block text-xs text-gray-500">{{ __('This school year, three terms, six sequences, the usual kinds of income and expense, a cash box, and the accounts each payment goes to. You can change all of it later.') }}</span>
+                </span>
+            </label>
+            <div class="mt-4 max-w-xs">
+                <label for="accounting_year" class="block text-sm font-medium text-gray-700">{{ __('The accounting year runs from') }}</label>
+                <select id="accounting_year" name="accounting_year" class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2 text-sm">
+                    <option value="calendar" @selected(old('accounting_year', 'calendar') === 'calendar')>{{ __('1 January to 31 December (SYSCOHADA)') }}</option>
+                    <option value="school" @selected(old('accounting_year') === 'school')>{{ __('1 September to 31 August') }}</option>
+                </select>
+            </div>
         </section>
 
         <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">

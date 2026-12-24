@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\AcademicSession;
 use App\Models\MarksEntryDeadline;
 use App\Models\Sequence;
+use App\Support\StockName;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -73,6 +74,7 @@ class SequenceController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
+        $request->merge(['name' => StockName::keep($request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:sequences,name'],
             // The term average is weighted by this. No field wrote it before, so
@@ -96,6 +98,7 @@ class SequenceController extends Controller implements HasMiddleware
 
     public function update(Request $request, Sequence $sequence)
     {
+        $request->merge(['name' => StockName::keep($request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:sequences,name,' . $sequence->id],
             'weight' => ['required', 'numeric', 'min:0.01', 'max:100'],

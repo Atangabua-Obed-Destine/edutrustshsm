@@ -9,6 +9,13 @@
         <p class="text-sm text-gray-500 mt-1">{{ __('What is set up, what is missing, and where to fix it') }}</p>
     </div>
 
+    @if($unfinished !== [] && auth()->user()->can('school-settings.edit'))
+    <div class="bg-white border border-gray-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-gray-700"><strong>{{ __('Not set up yet:') }}</strong> {{ collect($unfinished)->pluck('label')->implode(', ') }}. {{ __('The usual ones for a school in Cameroon can be added in one go.') }}</p>
+        <a href="{{ route('admin.school-standard.index') }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Finish the set-up') }}</a>
+    </div>
+    @endif
+
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl border border-gray-100 p-5">
             <p class="text-xs font-medium text-gray-400 uppercase tracking-wide">{{ __('Needs Attention') }}</p>

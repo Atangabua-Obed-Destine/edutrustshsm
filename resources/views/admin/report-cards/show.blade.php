@@ -179,7 +179,7 @@
                     if ($absentThroughout) {
                         $remark = __('Absent');
                     } elseif ($avg !== null) {
-                        $remark = $sr->remark ?? \App\Models\GradeScale::getGrade((float) $avg)?->description ?? '-';
+                        $remark = \App\Support\StockName::show($sr->remark ?? \App\Models\GradeScale::getGrade((float) $avg)?->description) ?? '-';
                     }
                 @endphp
                 <tr>

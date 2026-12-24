@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\AcademicSessionController;
 use App\Http\Controllers\Admin\TermController;
+use App\Http\Controllers\Admin\SchoolStandardController;
 use App\Http\Controllers\Admin\SequenceController;
 use App\Http\Controllers\Admin\FormController;
 use App\Http\Controllers\Admin\StreamController;
@@ -388,11 +389,13 @@ Route::middleware('auth')->group(function () {
         Route::get('subject-enrollments', [SubjectEnrollmentController::class, 'index'])->name('subject-enrollments.index');
         Route::get('subject-enrollments/{form}', [SubjectEnrollmentController::class, 'configure'])->name('subject-enrollments.configure');
         Route::post('subject-enrollments/{form}', [SubjectEnrollmentController::class, 'save'])->name('subject-enrollments.save');
+        Route::post('subject-enrollments/{form}/copy', [SubjectEnrollmentController::class, 'copy'])->name('subject-enrollments.copy');
         Route::post('subject-enrollments/{form}/apply', [SubjectEnrollmentController::class, 'apply'])->name('subject-enrollments.apply');
 
         // Sequence Enrollment (assign sequences to forms/streams/terms)
         Route::get('sequence-enrollments', [SequenceEnrollmentController::class, 'index'])->name('sequence-enrollments.index');
         Route::get('sequence-enrollments/{form}', [SequenceEnrollmentController::class, 'configure'])->name('sequence-enrollments.configure');
+        Route::post('sequence-enrollments/{form}/copy', [SequenceEnrollmentController::class, 'copy'])->name('sequence-enrollments.copy');
         Route::post('sequence-enrollments/{form}', [SequenceEnrollmentController::class, 'save'])->name('sequence-enrollments.save');
 
         // Class Sections
@@ -614,6 +617,8 @@ Route::middleware('auth')->group(function () {
         Route::get('documents/marksheet/pdf', [StudentDocumentController::class, 'marksheetPdf'])->name('documents.marksheet.pdf');
         Route::get('documents/marksheet/csv', [StudentDocumentController::class, 'marksheetCsv'])->name('documents.marksheet.csv');
         Route::get('configuration-health', [ConfigurationHealthController::class, 'index'])->name('configuration-health.index');
+        Route::get('school-standard', [SchoolStandardController::class, 'index'])->name('school-standard.index');
+        Route::post('school-standard', [SchoolStandardController::class, 'store'])->name('school-standard.store');
         Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('settings/grade-scale', [SettingsController::class, 'updateGradeScale'])->name('settings.grade-scale');
@@ -978,6 +983,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
 
     Route::get('account-mappings', [AccountMappingController::class, 'index'])->name('account-mappings.index');
     Route::post('account-mappings/save', [AccountMappingController::class, 'save'])->name('account-mappings.save');
+    Route::post('account-mappings/fill-usual', [AccountMappingController::class, 'fillUsual'])->name('account-mappings.fill-usual');
     Route::get('account-mappings/unmapped', [AccountMappingController::class, 'unmapped'])->name('account-mappings.unmapped');
     Route::post('account-mappings/unmapped/post', [AccountMappingController::class, 'postUnmapped'])->name('account-mappings.post-unmapped');
 

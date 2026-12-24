@@ -9,6 +9,7 @@ use App\Models\Subject;
 use App\Models\Term;
 use App\Models\User;
 use App\Support\ChangedCoefficients;
+use App\Services\CopyClassSetup;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -25,7 +26,7 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
     {
         return [
             static::can('subject-enrollment.view', ['index', 'configure']),
-            static::can('subject-enrollment.enroll', ['save', 'apply']),
+            static::can('subject-enrollment.enroll', ['save', 'apply', 'copy']),
         ];
     }
 
@@ -98,7 +99,7 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
 
         $behind = ChangedCoefficients::of($form);
 
-        return view('admin.subject-enrollments.configure', compact('form', 'streams', 'subjects', 'enrollments', 'subjectTeachers', 'streamsJson', 'subjectsJson', 'behind'));
+        return view('admin.subject-enrollments.configure', compact('form', 'streams', 'subjects', 'enrollments', 'subjectTeachers', 'streamsJson', 'subjectsJson', 'behind') + ['targets' => $enrollments->isEmpty() ? collect() : CopyClassSetup::targets($form, 'subjects')]);
     }
 
     /**
@@ -117,6 +118,14 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
         }
 
         return back()->with('success', trans_choice(':count pupil now has the coefficients of the class, from :term on. Generate the report cards again.|:count pupils now have the coefficients of the class, from :term on. Generate the report cards again.', $pupils, ['count' => $pupils, 'term' => $term->name]));
+    }
+
+    /** The same subjects for other classes, instead of one screen each. */
+    public function copy(Request $request, Form $form)
+    {
+        $data = $request->validate(['to' => ['required', 'array'], 'to.*' => ['integer'], 'replace' => ['nullable', 'boolean']], ['to.required' => __('Tick at least one class.')]);
+
+        return back()->with(CopyClassSetup::flash(CopyClassSetup::subjects($form, $data['to'], $request->boolean('replace'))));
     }
 
     public function save(Request $request, Form $form)

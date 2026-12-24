@@ -122,6 +122,9 @@
         </button>
     </div>
 
+    @can('sequence-enrollment.enroll')
+        @include('partials.copy-to-classes', ['action' => route('admin.sequence-enrollments.copy', $form), 'what' => 'sequences'])
+    @endcan
     @endif
 </div>
 

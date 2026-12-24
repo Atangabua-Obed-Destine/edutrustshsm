@@ -18,11 +18,13 @@ class DefaultDataSeeder extends Seeder
 {
     public function run(): void
     {
-        // Secondary forms (Form 1-5 = First Cycle, Lower/Upper Sixth = Second Cycle)
+        // Secondary forms (Form 1-5 = First Cycle, Lower/Upper Sixth = Second Cycle).
+        // Forms 1 to 3 take the same subjects: the streams begin in Form 4. A
+        // school that does it otherwise ticks "Has streams" on the class.
         $forms = [
-            ['name' => 'Form 1', 'short_name' => 'F1', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 1, 'has_streams' => true],
-            ['name' => 'Form 2', 'short_name' => 'F2', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 2, 'has_streams' => true],
-            ['name' => 'Form 3', 'short_name' => 'F3', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 3, 'has_streams' => true],
+            ['name' => 'Form 1', 'short_name' => 'F1', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 1, 'has_streams' => false],
+            ['name' => 'Form 2', 'short_name' => 'F2', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 2, 'has_streams' => false],
+            ['name' => 'Form 3', 'short_name' => 'F3', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 3, 'has_streams' => false],
             ['name' => 'Form 4', 'short_name' => 'F4', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 4, 'has_streams' => true],
             ['name' => 'Form 5', 'short_name' => 'F5', 'school_level' => 'secondary', 'level' => 'first_cycle', 'education_system' => 'english', 'display_order' => 5, 'has_streams' => true],
             ['name' => 'Lower Sixth', 'short_name' => 'LS', 'school_level' => 'secondary', 'level' => 'second_cycle', 'education_system' => 'english', 'display_order' => 6, 'has_streams' => true],
@@ -141,13 +143,13 @@ class DefaultDataSeeder extends Seeder
 
         // Fee Categories
         $feeCategories = [
-            ['name' => 'Tuition Fee', 'code' => 'TUI', 'is_mandatory' => true, 'is_refundable' => false],
+            ['name' => 'Tuition Fee', 'code' => 'TUI', 'is_mandatory' => true, 'is_refundable' => false, 'is_tuition' => true],
             ['name' => 'Registration Fee', 'code' => 'REG', 'is_mandatory' => true, 'is_refundable' => false],
             ['name' => 'PTA Levy', 'code' => 'PTA', 'is_mandatory' => true, 'is_refundable' => false],
             ['name' => 'Sports Fee', 'code' => 'SPT', 'is_mandatory' => true, 'is_refundable' => false],
             ['name' => 'Library Fee', 'code' => 'LIB', 'is_mandatory' => true, 'is_refundable' => false],
             ['name' => 'Lab Fee', 'code' => 'LAB', 'is_mandatory' => false, 'is_refundable' => false],
-            ['name' => 'Boarding Fee', 'code' => 'BRD', 'is_mandatory' => false, 'is_refundable' => true],
+            ['name' => 'Boarding Fee', 'code' => 'BRD', 'is_mandatory' => false, 'is_refundable' => true, 'is_boarding' => true],
             ['name' => 'Exam Fee', 'code' => 'EXM', 'is_mandatory' => true, 'is_refundable' => false],
         ];
 

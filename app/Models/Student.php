@@ -58,13 +58,31 @@ class Student extends Model
      */
     public const PAPERS = ['birth_certificate' => null, 'primary_certificate' => 'first_cycle', 'gce_ol_certificate' => 'second_cycle'];
 
-    /** @return array<string, string> field => label */
-    public static function paperLabels(): array
+    /**
+     * The papers by the name the pupil's section gives them: a pupil entering
+     * Seconde brings a BEPC, not a GCE. Without a section, by the sections the
+     * school has.
+     *
+     * @return array<string, string> field => label
+     */
+    public static function paperLabels(?string $system = null): array
     {
+        $systems = $system ? [$system] : once(fn () => Form::distinct()->pluck('education_system')->all());
+        $french = in_array('french', $systems, true);
+        $english = ! $french || in_array('english', $systems, true);
+
         return [
             'birth_certificate' => __('Birth Certificate'),
-            'primary_certificate' => __('Primary School Certificate'),
-            'gce_ol_certificate' => __('GCE O Level Certificate'),
+            'primary_certificate' => match (true) {
+                $english && $french => __('Primary School Certificate or CEP'),
+                $french => __('CEP (primary certificate)'),
+                default => __('Primary School Certificate'),
+            },
+            'gce_ol_certificate' => match (true) {
+                $english && $french => __('GCE O Level, BEPC or Probatoire'),
+                $french => __('BEPC or Probatoire'),
+                default => __('GCE O Level Certificate'),
+            },
         ];
     }
 
@@ -74,9 +92,10 @@ class Student extends Model
         if ($this->hasLeft()) {
             return [];
         }
-        $level = ($this->openEnrollment ?? $this->nextEnrollment)?->classSection?->form?->level;
+        $form = ($this->openEnrollment ?? $this->nextEnrollment)?->classSection?->form;
+        $level = $form?->level;
 
-        return array_filter(self::paperLabels(), fn ($field) => blank($this->$field) && in_array(self::PAPERS[$field], [null, $level], true), ARRAY_FILTER_USE_KEY);
+        return array_filter(self::paperLabels($form?->education_system), fn ($field) => blank($this->$field) && in_array(self::PAPERS[$field], [null, $level], true), ARRAY_FILTER_USE_KEY);
     }
 
     /** Pupils of the school who still have to bring that paper, or any of them. */

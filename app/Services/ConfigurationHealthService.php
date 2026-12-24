@@ -6,11 +6,13 @@ use App\Models\AcademicSession;
 use App\Models\ChartOfAccount;
 use App\Models\ClassSection;
 use App\Models\DefaultAccountMapping;
+use App\Models\ExpenseCategory;
 use App\Models\FeeCategory;
 use App\Models\FeeStructure;
 use App\Models\FiscalYear;
 use App\Models\Form;
 use App\Models\GradeScale;
+use App\Models\IncomeCategory;
 use App\Models\Payment;
 use App\Models\PaymentAccount;
 use App\Models\Room;
@@ -61,6 +63,7 @@ class ConfigurationHealthService
         $this->checkFees();
         $this->checkLedger();
         $this->checkInfrastructure();
+        $this->checkComputer();
 
         return [
             'errors' => $this->errors,
@@ -149,12 +152,10 @@ class ConfigurationHealthService
             $this->ok('Sequences', __('Sequences assigned'), __(':count sequence assignment(s) across forms and terms.', ['count' => $mapped]));
         }
 
-        // Every sequence sharing one weight makes the "weighted" term average an
-        // unweighted mean — usually a sign the weight field was never filled in.
-        $weights = Sequence::distinct()->pluck('weight');
-
-        if ($sequences > 1 && $weights->count() === 1) {
-            $this->warn('Sequences', __('All sequences carry the same weight'), __('Every sequence is weighted :weight, so the term average is an unweighted mean. Set the weights if some sequences should count for more.', ['weight' => $weights->first()]), 'admin.sequences.index', __('Set Weights'));
+        // The usual way in Cameroon, said so that a school that meant
+        // otherwise sees it. It was a warning no school could be rid of.
+        if ($sequences > 1 && Sequence::distinct()->pluck('weight')->count() === 1) {
+            $this->ok('Sequences', __('Every sequence counts the same'), __('The term average is the plain average of its sequences. To make one count for more, change its weight under Exam Sequences.'));
         }
     }
 
@@ -172,7 +173,13 @@ class ConfigurationHealthService
         }
 
         $withSubjects = DB::table('form_subject')->distinct()->pluck('form_id')->all();
-        $missing = $forms->whereNotIn('id', $withSubjects);
+        // The nursery is rated by competence and has no subjects to lack.
+        $nursery = $forms->filter(fn (Form $form) => NurseryAssessmentService::isNursery($form));
+        $missing = $forms->whereNotIn('id', $withSubjects)->whereNotIn('id', $nursery->pluck('id'));
+
+        if ($nursery->isNotEmpty() && ! \App\Models\NurseryCompetence::exists()) {
+            $this->warn('Curriculum', __('The nursery has no competences to rate'), __(':names are rated by competence. Load the standard list, then change it to match what the school teaches.', ['names' => $nursery->pluck('name')->join(', ')]), 'admin.nursery.competences.index', __('Open Nursery Competences'));
+        }
 
         if ($missing->isNotEmpty()) {
             // The subject list drives registration, marks entry and the report
@@ -276,8 +283,8 @@ class ConfigurationHealthService
 
         if ($session && FeeStructure::where('academic_session_id', $session->id)->count() === 0) {
             $this->warn('Fees', __('No fee structure for the current year'), __('Fee categories exist but none is priced for :name, so no student can be billed.', ['name' => $session->name]), 'admin.fee-structures.index', __('Set Fee Amounts'));
-        } else {
-            $this->ok('Fees', __('Fee structure configured'), __('Fee categories are priced for the current academic year.'));
+        } elseif ($session) {
+            $this->ok('Fees', __('Fee structure configured'), __('Fee categories are priced for :name.', ['name' => $session->name]));
         }
 
         // Pupils of this year enrolled and never billed: a failed billing or
@@ -318,8 +325,19 @@ class ConfigurationHealthService
             return;
         }
 
-        if (FiscalYear::where('is_closed', false)->count() === 0) {
-            $this->warn('Accounting', __('No open fiscal year'), __('Every posting needs an open fiscal year to land in.'), 'admin.fiscal-years.index', __('Manage Fiscal Years'));
+        // By its dates, not "one is open": on 2 January last year is still
+        // open and nothing recorded today is in any year's accounts.
+        $today = FiscalYear::forDate(today()->toDateString());
+        if (! $today) {
+            $this->warn('Accounting', __('No fiscal year for today'), __('What is recorded today is in no year\'s accounts, statements or closing until its fiscal year exists.'), 'admin.fiscal-years.index', __('Manage Fiscal Years'));
+        } elseif ($today->is_closed) {
+            $this->warn('Accounting', __('The fiscal year of today is closed'), __(':year is closed, so nothing recorded today can be posted.', ['year' => $today->name]), 'admin.fiscal-years.index', __('Manage Fiscal Years'));
+        }
+
+        foreach ([[IncomeCategory::class, __('No kinds of income')], [ExpenseCategory::class, __('No kinds of expense')]] as [$model, $title]) {
+            if (! $model::where('status', true)->exists()) {
+                $this->warn('Accounting', $title, __('None can be recorded until there is at least one.'), 'admin.school-standard.index', __('Add the usual ones'));
+            }
         }
 
         // Mappings are what turn a payment into a journal entry. Without them the
@@ -329,7 +347,35 @@ class ConfigurationHealthService
             $verdict = Payment::count() > 0 ? 'error' : 'warn';
             $this->{$verdict}('Accounting', __('No account mappings'), __('Payments and expenses cannot be posted to the ledger without a mapping, so they are recorded but never reach the accounts.'), 'admin.account-mappings.index', __('Configure Mappings'));
         } else {
-            $this->ok('Accounting', __('Account mappings configured'), __(':count mapping(s) defined.', ['count' => DefaultAccountMapping::count()]));
+            $mapped = DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('status', 'active')->whereNotNull('debit_account_id')->whereNotNull('credit_account_id')->pluck('category_id');
+            $blank = FeeCategory::where('is_active', true)->whereNotIn('id', $mapped)->orderBy('name')->pluck('name');
+            $blank->isEmpty()
+                ? $this->ok('Accounting', __('Account mappings configured'), __(':count mapping(s) defined.', ['count' => DefaultAccountMapping::count()]))
+                : $this->warn('Accounting', __('Some fees do not reach the accounts'), __('Money received for :names is recorded and waits on the Unmapped screen, because these fees have no ledger account.', ['names' => $blank->join(', ')]), 'admin.account-mappings.index', __('Configure Mappings'));
+        }
+
+        // Salaries with no tax at all are nearly always a set-up not finished.
+        if (\App\Models\User::where('is_active', true)->where('basic_salary', '>', 0)->exists()
+            && ! \App\Models\TaxSetting::where('status', true)->exists()) {
+            $this->warn('Accounting', __('No taxes on salaries'), __('Staff have a salary and no tax or CNPS contribution is set, so payslips hold nothing back. Enter the rates of this year\'s finance law.'), 'admin.tax-settings.index', __('Set the Taxes'));
+        }
+    }
+
+    /** The computer the school runs on: the jobs of the day, and room on its disk. */
+    private function checkComputer(): void
+    {
+        if (EdutrustPay\SchedulerPulse::state() === 'running') {
+            $this->ok('Infrastructure', __('The jobs of the day run by themselves'), __('Backups, late fines, recurring entries and reminders are made on time.'));
+        } else {
+            $this->warn('Infrastructure', __('The jobs of the day are not running'), __('The daily backup, late fines, recurring entries and fee reminders wait for the task scheduler of the computer the school runs on. Ask the technician to set it up (README, Scheduler).'));
+        }
+
+        $free = @disk_free_space(storage_path());
+        if ($free !== false && $free < 5 * 1024 ** 3) {
+            $left = number_format($free / 1024 ** 3, 1, ',', ' ');
+            $free < 1024 ** 3
+                ? $this->error('Infrastructure', __('The disk is almost full'), __('Only :size GB is left where EduTrust runs. When it is full nothing can be saved and no backup made. Free some space today.', ['size' => $left]))
+                : $this->warn('Infrastructure', __('The disk is filling up'), __(':size GB is left where EduTrust runs. Free some space before it is full: then nothing can be saved and no backup made.', ['size' => $left]));
         }
     }
 

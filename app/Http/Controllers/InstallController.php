@@ -32,13 +32,16 @@ class InstallController extends Controller
             'school_short_name' => ['nullable', 'string', 'max:255'],
             'school_code' => ['required', 'alpha_num:ascii', 'max:10'],
             'school_level_mode' => ['required', 'in:nursery_primary,secondary,both'],
+            'sections' => ['nullable', 'in:english,french,both'],
+            'start_with_standard' => ['nullable', 'boolean'],
+            'accounting_year' => ['nullable', 'in:calendar,school'],
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $user = $installer->finish($validated, $validated);
+        $user = $installer->finish(['start_with_standard' => $request->boolean('start_with_standard')] + $validated, $validated);
 
         Auth::login($user);
         $user->update(['last_login_at' => now()]);

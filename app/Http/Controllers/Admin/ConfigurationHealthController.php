@@ -21,6 +21,6 @@ class ConfigurationHealthController extends Controller implements HasMiddleware
 
     public function index()
     {
-        return view('admin.configuration-health.index', $this->health->report());
+        return view('admin.configuration-health.index', $this->health->report() + ['unfinished' => app(\App\Services\SchoolStandard::class)->missing()]);
     }
 }

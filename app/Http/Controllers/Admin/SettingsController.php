@@ -264,7 +264,7 @@ class SettingsController extends Controller implements HasMiddleware
                     'grade' => $grade['grade'],
                     'min_mark' => $grade['min_mark'],
                     'max_mark' => $grade['max_mark'],
-                    'description' => $grade['description'],
+                    'description' => \App\Support\StockName::keep($grade['description']),
                     'display_order' => $i + 1,
                 ]);
             }

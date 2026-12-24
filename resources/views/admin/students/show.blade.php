@@ -325,16 +325,17 @@
                 @foreach($owed as $paper => $label)<span data-owes="{{ $paper }}">{{ $label }}{{ $loop->last ? '.' : ',' }}</span> @endforeach</p>
         @endif
         @php
+            $papers = \App\Models\Student::paperLabels(($student->openEnrollment ?? $student->nextEnrollment ?? $student->lastEnrollment)?->classSection?->form?->education_system);
             $documents = [
                 // Certificates go through the authorised file route; only the
                 // passport photo is still served off the public disk.
                 ['label' => __('Passport Photo'), 'field' => $student->photo, 'isImage' => true,
                  'url' => $student->photo ? asset('storage/'.$student->photo) : null],
-                ['label' => __('Birth Certificate'), 'field' => $student->birth_certificate, 'isImage' => false,
+                ['label' => $papers['birth_certificate'], 'field' => $student->birth_certificate, 'isImage' => false,
                  'url' => private_file_url('student', $student, 'birth_certificate')],
-                ['label' => __('Primary School Certificate'), 'field' => $student->primary_certificate, 'isImage' => false,
+                ['label' => $papers['primary_certificate'], 'field' => $student->primary_certificate, 'isImage' => false,
                  'url' => private_file_url('student', $student, 'primary_certificate')],
-                ['label' => __('GCE O Level Certificate'), 'field' => $student->gce_ol_certificate, 'isImage' => false,
+                ['label' => $papers['gce_ol_certificate'], 'field' => $student->gce_ol_certificate, 'isImage' => false,
                  'url' => private_file_url('student', $student, 'gce_ol_certificate')],
                 ['label' => __('Transfer Certificate'), 'field' => $student->transfer_certificate, 'isImage' => false,
                  'url' => private_file_url('student', $student, 'transfer_certificate')],
