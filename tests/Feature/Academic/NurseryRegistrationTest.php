@@ -33,6 +33,9 @@ class NurseryRegistrationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The papers uploaded here never land among the school's own.
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::fake('public');
 
         $this->branch = Branch::firstOrCreate(['code' => 'MAIN'], ['name' => 'Main', 'is_active' => true]);
 
