@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Services\EdutrustPay;
+
+use App\Models\Payment;
+use App\Services\DaybookService;
+use App\Support\FeeReceipts;
+use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Fee receipts as FeeReceipts has them, with one payment never counted twice.
+ *
+ * A receipt taken back after its month was closed counts until the day it was
+ * taken back. When it was wrong in its amount, its pupil or the way it was
+ * paid, the cashier types the payment again with its real date, and until that
+ * day both would count: 15,000 corrected to 12,000 was 27,000 at each month end
+ * in between. It happens when a month is opened again for the correction, when
+ * the next month was still open, and with a new file of what was paid before
+ * this system.
+ *
+ *   - The new receipt counts from the day the books have it: its own, or the day
+ *     it was typed where its month was closed. Without books, from its own.
+ *   - The old one counts until the new one does, and no longer than until it
+ *     was taken back. When both fall in one month, it is gone.
+ *
+ * The daybook is a book: where the accounts have a receipt, its lines stay on
+ * the days of its entries, or the money that moved would no longer be the change
+ * in cash of the report beside it.
+ *
+ * Only for what is sent to the console: the pages of the school go on with
+ * FeeReceipts.
+ */
+final class ReceiptsTypedAgain
+{
+    /**
+     * One row per movement, as FeeReceipts::moved() gives them: id (the
+     * payment), moved_on, sign (1 in, -1 back).
+     */
+    public static function moved(?string $to, bool $cashOnly = true): Builder
+    {
+        $rows = FeeReceipts::moved(null, $to, $cashOnly);
+        $changed = self::changed();
+
+        if ($changed->isEmpty()) {
+            return $rows;
+        }
+
+        $all = DB::query()->fromSub($rows, 'r')->select('r.id', 'r.moved_on', 'r.sign')->whereNotIn('r.id', $changed->keys());
+
+        foreach ($changed as $id => $receipt) {
+            foreach ([[$receipt->from, 1], [$receipt->until, -1]] as [$day, $sign]) {
+                if ($day !== null && ($to === null || $day <= $to)) {
+                    $all->unionAll(DB::table('payments')->where('id', $id)
+                        ->when($cashOnly, fn ($q) => $q->whereNotIn('payment_method', Payment::NON_CASH_METHODS))
+                        ->selectRaw('id, ? as moved_on, '.$sign.' as sign', [$day]));
+                }
+            }
+        }
+
+        return $all;
+    }
+
+    /**
+     * The rows of the daybook here between two days, with these receipts on the
+     * days they are sent for.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public static function daybook(DaybookService $book, string $from, string $to): Collection
+    {
+        $rows = $book->rows($from, $to);
+        $changed = self::changed();
+
+        if ($changed->isEmpty()) {
+            return $rows;
+        }
+
+        $rows = $rows->reject(fn (array $row) => $row['source'] === 'payment' && $changed->has($row['source_id']));
+
+        foreach ($changed as $id => $receipt) {
+            $days = $receipt->booked_on !== null ? [$receipt->booked_on, $receipt->back_on] : [$receipt->from, $receipt->until];
+
+            // The row is read on the day the book here has it.
+            foreach ([[$days[0], $receipt->paid_on, 1], [$days[1], $receipt->back_on, -1]] as [$day, $has, $sign]) {
+                if ($day !== null && $day >= $from && $day <= $to) {
+                    $rows = $rows->concat($book->rows($has, $has)
+                        ->filter(fn (array $row) => $row['source'] === 'payment' && $row['source_id'] === $id && $row['amount'] * $sign > 0)
+                        ->map(fn (array $row) => ['date' => $day] + $row));
+                }
+            }
+        }
+
+        return $rows->values();
+    }
+
+    /**
+     * The receipts typed again, and the ones they were typed for. Few, or none.
+     *
+     * @return Collection<int, object{paid_on: string, back_on: ?string, booked_on: ?string, from: ?string, until: ?string}> by payment
+     */
+    private static function changed(): Collection
+    {
+        $changed = collect();
+        $day = fn ($date) => $date === null ? null : substr((string) $date, 0, 10);
+        $keep = function (object $p) use ($changed, $day) {
+            if (! $changed->has($p->id)) {
+                $booked = $day(self::bookedOn((int) $p->id));
+                $changed[(int) $p->id] = (object) ['paid_on' => $day($p->payment_date), 'back_on' => $day($p->taken_back_on), 'booked_on' => $booked,
+                    'from' => $booked ?? $day($p->payment_date), 'until' => $day($p->taken_back_on)];
+            }
+
+            return $changed[$p->id];
+        };
+
+        foreach (self::receipts()->whereNotNull('p.taken_back_on')->orderBy('p.id')->get() as $old) {
+            foreach (self::typedAgain($old, $day($old->taken_back_on)) as $new) {
+                $of = $keep($old);
+                $of->until = min($of->until, $keep($new)->from);
+            }
+        }
+
+        // Counted and taken off within one month: a mistake put right, as in
+        // a month that is open.
+        return $changed->each(function (object $r) {
+            if ($r->until !== null && substr($r->until, 0, 7) <= substr($r->from, 0, 7)) {
+                $r->from = $r->until = null;
+            }
+        });
+    }
+
+    /**
+     * What was typed in place of a receipt taken back, and dated in a month
+     * before that day:
+     *
+     *   - from that day on, for the same pupil; money paid before this system
+     *     only in place of such money, or a file of it would replace a receipt;
+     *   - from that day on, for another pupil: the same amount, paid the same day;
+     *   - or sooner, once the month of the old one was over: the same again.
+     */
+    private static function typedAgain(object $old, string $backOn): Collection
+    {
+        $paidOn = substr((string) $old->payment_date, 0, 10);
+        $before = $old->payment_method === 'prior_system' ? '=' : '!=';
+        $same = fn ($q) => $q->where('p.amount', $old->amount)->whereDate('p.payment_date', $paidOn);
+
+        return self::receipts()
+            ->where('p.id', '!=', $old->id)
+            ->where(fn ($q) => $q->where('p.verification_status', 'verified')->orWhereNotNull('p.taken_back_on'))
+            ->whereDate('p.payment_date', '<', substr($backOn, 0, 7).'-01')
+            ->whereRaw('COALESCE(p.branch_id, e.branch_id) = ?', [$old->branch])
+            ->where(fn ($q) => $q
+                ->where(fn ($then) => $then->where('p.created_at', '>=', $backOn.' 00:00:00')
+                    ->where(fn ($is) => $is->where(fn ($his) => $his->where('e.student_id', $old->student_id)->where('p.payment_method', $before, 'prior_system'))
+                        ->orWhere($same)))
+                ->orWhere(fn ($sooner) => $sooner->where('e.student_id', $old->student_id)->where($same)
+                    ->where('p.created_at', '>=', Carbon::parse($paidOn)->startOfMonth()->addMonth()->toDateString().' 00:00:00')))
+            ->get();
+    }
+
+    private static function receipts(): Builder
+    {
+        return DB::table('payments as p')->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
+            ->select('p.id', 'p.payment_date', 'p.taken_back_on', 'p.amount', 'p.payment_method', 'e.student_id')
+            ->selectRaw('COALESCE(p.branch_id, e.branch_id) as branch');
+    }
+
+    /** The day a receipt has in the books, null where they do not have it. */
+    private static function bookedOn(int $paymentId): ?string
+    {
+        return DB::table('journal_entries')
+            ->where('is_posted', true)->whereNull('reversed_entry_id')->whereNull('deleted_at')
+            ->where(fn ($q) => $q
+                ->where(fn ($fee) => $fee->whereIn('reference_type', ['fee_payment', 'arrears_collected', 'credit_applied'])
+                    ->whereIn('reference_id', DB::table('payment_allocations')->where('payment_id', $paymentId)->select('id')))
+                ->orWhere(fn ($credit) => $credit->where('reference_type', 'student_credit')
+                    ->whereIn('reference_id', DB::table('student_credits')->where('payment_id', $paymentId)->select('id'))))
+            ->min('entry_date');
+    }
+}

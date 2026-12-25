@@ -93,7 +93,7 @@ class DaybookExporter
     /** @return array{Collection<int, array<string, mixed>>, array<int, array{kind: string, heading: string}>} the branch's rows, and what was put in or taken out by hand */
     private function rows(int $branchId, string $from, string $to): array
     {
-        $rows = $this->forBranch($this->daybook->rows($from, $to)->concat($this->voidedLater($from, $to)), $branchId);
+        $rows = $this->forBranch(ReceiptsTypedAgain::daybook($this->daybook, $from, $to)->concat($this->voidedLater($from, $to)), $branchId);
 
         return [$rows, AccountMoney::read($rows->where('source', 'account')->pluck('source_id'))];
     }

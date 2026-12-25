@@ -2,7 +2,6 @@
 
 namespace App\Services\EdutrustPay;
 
-use App\Support\FeeReceipts;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Money;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +106,7 @@ class FeeSummaryService
     {
         $received = DB::table('payments as p')
             ->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
-            ->joinSub(FeeReceipts::moved(null, $this->end), 'm', 'm.id', '=', 'p.id')
+            ->joinSub(ReceiptsTypedAgain::moved($this->end), 'm', 'm.id', '=', 'p.id')
             ->whereRaw('COALESCE(p.branch_id, e.branch_id) = ?', [$this->branchId])
             ->selectRaw("COALESCE(SUM(p.amount * m.sign), 0) as total, COALESCE(SUM(CASE WHEN p.payment_method = 'cash' THEN p.amount * m.sign ELSE 0 END), 0) as cash")
             ->first();

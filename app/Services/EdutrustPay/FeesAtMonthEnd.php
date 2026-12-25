@@ -3,7 +3,6 @@
 namespace App\Services\EdutrustPay;
 
 use App\Support\FeeCalendar;
-use App\Support\FeeReceipts;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Money;
 use Illuminate\Database\Query\Builder;
@@ -27,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  *
  * PAID BY THEN: what verified receipts dated by month end were set against the
  * fee. A receipt taken back after its month was closed counts until the day it
- * was taken back, as the ledger and the cash book have it (FeeReceipts). Money
+ * was taken back, as the ledger and the cash book have it (FeeReceipts), or
+ * until the same payment typed again takes its place (ReceiptsTypedAgain). Money
  * held as a pupil's credit is not set against a fee until it is used, so no
  * franc is ever counted twice.
  *
@@ -50,7 +50,7 @@ class FeesAtMonthEnd
     public function paid(): Builder
     {
         return DB::table('payment_allocations as pa')
-            ->joinSub(FeeReceipts::moved(null, $this->end, cashOnly: false), 'm', 'm.id', '=', 'pa.payment_id')
+            ->joinSub(ReceiptsTypedAgain::moved($this->end, cashOnly: false), 'm', 'm.id', '=', 'pa.payment_id')
             ->groupBy('pa.student_fee_id')
             ->selectRaw('pa.student_fee_id, SUM(pa.amount * m.sign) as paid, MIN(m.moved_on) as first_on');
     }
@@ -98,7 +98,7 @@ class FeesAtMonthEnd
     {
         $receipts = DB::table('payments as p')
             ->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
-            ->joinSub(FeeReceipts::moved(null, $this->end, cashOnly: false), 'm', 'm.id', '=', 'p.id')
+            ->joinSub(ReceiptsTypedAgain::moved($this->end, cashOnly: false), 'm', 'm.id', '=', 'p.id')
             ->where('p.payment_method', '!=', 'student_credit')
             ->whereRaw('COALESCE(p.branch_id, e.branch_id) = ?', [$this->branchId])
             ->selectRaw('COALESCE(SUM(p.amount * m.sign), 0) as total')
