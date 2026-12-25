@@ -27,6 +27,10 @@ use Illuminate\Support\Facades\Log;
  * so rebuilding on retry would produce a different document; worse, if the
  * ledger moved in between, it would be a silent restatement of a month nobody
  * meant to restate.
+ *
+ * And a month may be prepared again while it is on its way. The answer is then
+ * about figures this outbox no longer holds, so it is not written on them: see
+ * answered().
  */
 class OutboxService
 {
@@ -262,12 +266,12 @@ class OutboxService
          * Only in the console's own words: see ConsoleAnswer.
          */
         if ($answer->received($item->kind)) {
-            $item->forceFill([
+            $this->answered($item, [
                 'status' => EdutrustPayOutbox::DELIVERED,
                 'delivered_at' => now(),
                 'last_status_code' => $status,
                 'last_response' => mb_substr($body, 0, 2000),
-            ])->save();
+            ]);
 
             return 'delivered';
         }
@@ -278,12 +282,12 @@ class OutboxService
          * delivery asks again.
          */
         if ($answer->switchedOff()) {
-            $item->forceFill([
+            $this->answered($item, [
                 'attempts' => $item->attempts - 1,
                 'next_attempt_at' => null,
                 'last_status_code' => $status,
                 'last_response' => mb_substr($body, 0, 2000),
-            ])->save();
+            ]);
 
             return 'deferred';
         }
@@ -300,11 +304,13 @@ class OutboxService
          * is wrong with the payload, so it waits for the next delivery.
          */
         if ($answer->refused()) {
-            $item->forceFill([
+            if (! $this->answered($item, [
                 'status' => EdutrustPayOutbox::FAILED,
                 'last_status_code' => $status,
                 'last_response' => mb_substr($body, 0, 2000),
-            ])->save();
+            ])) {
+                return 'deferred';
+            }
 
             Log::warning('EdutrustPay rejected a push and it will not be retried.', [
                 'outbox_id' => $item->id,
@@ -325,6 +331,28 @@ class OutboxService
     }
 
     /**
+     * Write down what came of a delivery, if the row still holds what was sent.
+     *
+     * When the month was prepared again meanwhile, the row holds figures that
+     * no console has seen: it stays waiting, as it was queued. The next delivery
+     * sends it, and what the console had just accepted makes it the next version.
+     *
+     * @param  array<string, mixed>  $outcome
+     * @return bool whether the row still holds what was sent
+     */
+    private function answered(EdutrustPayOutbox $item, array $outcome): bool
+    {
+        // flush() reads the answer from the item, whatever became of its row.
+        $item->forceFill($outcome);
+
+        $asSent = fn () => EdutrustPayOutbox::whereKey($item->id)->where('payload_hash', $item->payload_hash);
+        $asSent()->update($outcome);
+
+        // Asked again: MySQL counts a row that already said the same as not updated.
+        return $asSent()->exists();
+    }
+
+    /**
      * Schedule another attempt, or give up once the backoff is exhausted.
      *
      * @return 'deferred'|'failed'
@@ -334,11 +362,13 @@ class OutboxService
         $max = (int) config('edutrustpay.max_attempts', 12);
 
         if ($item->attempts >= $max) {
-            $item->forceFill([
+            if (! $this->answered($item, [
                 'status' => EdutrustPayOutbox::FAILED,
                 'last_status_code' => $status,
                 'last_response' => mb_substr($message, 0, 2000),
-            ])->save();
+            ])) {
+                return 'deferred';
+            }
 
             Log::error('EdutrustPay push gave up after repeated failures.', [
                 'outbox_id' => $item->id,
@@ -352,11 +382,11 @@ class OutboxService
         $schedule = (array) config('edutrustpay.backoff_minutes', [1, 5, 15, 60, 240, 720]);
         $minutes = $schedule[min($item->attempts - 1, count($schedule) - 1)] ?? end($schedule);
 
-        $item->forceFill([
+        $this->answered($item, [
             'next_attempt_at' => now()->addMinutes($minutes),
             'last_status_code' => $status,
             'last_response' => mb_substr($message, 0, 2000),
-        ])->save();
+        ]);
 
         return 'deferred';
     }

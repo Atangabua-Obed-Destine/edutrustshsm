@@ -429,6 +429,94 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame(1, (int) EdutrustPayOutbox::max('sequence'));
     }
 
+    public function test_a_month_prepared_again_while_it_is_being_sent_is_not_taken_for_received(): void
+    {
+        $this->playSeptember();
+        $holds = [];
+        $during = null;
+
+        // A console that keeps what it is sent, and during one request the month is prepared again here.
+        $console = function ($request) use (&$holds, &$during) {
+            $sent = json_decode($request->body(), true);
+            $kind = basename($request->url());
+
+            if ($kind === 'heartbeat') {
+                return Http::response(['status' => 'ok'], 200);
+            }
+
+            if ($during && $kind === 'reports' && $sent['period'] === '2026-09') {
+                [$now, $during] = [$during, null];
+
+                if ($answer = $now()) {
+                    return $answer;
+                }
+            }
+
+            $held = &$holds[$kind.' '.$sent['period']];
+
+            if ($held !== null && $held['sequence'] >= $sent['sequence']) {
+                return $held['document'] == array_diff_key($sent, ['generated_at' => 1])
+                    ? Http::response(['status' => 'duplicate'], 200)
+                    : Http::response(['error' => 'sequence_conflict', 'current_sequence' => $held['sequence']], 409);
+            }
+
+            $held = ['sequence' => $sent['sequence'], 'document' => array_diff_key($sent, ['generated_at' => 1])];
+
+            return Http::response(['status' => 'accepted'], 202);
+        };
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake($console);
+
+        // The console's version of September, and the spending in it.
+        $held = function () use (&$holds) {
+            return [$holds['reports 2026-09']['sequence'], $holds['reports 2026-09']['document']['financial']['expenditure_by_group']['60']];
+        };
+        $rows = fn () => EdutrustPayOutbox::where('kind', 'report')->where('period', '2026-09')->orderBy('sequence')->get();
+        $again = function () {
+            $this->expense('Chalk', 1000, '2026-09-20');
+            $this->artisan('edutrustpay:report --months=3 --to-date');
+        };
+
+        $during = $again;
+        $this->night('2026-10-20');
+        $this->assertSame([1, '25000.00'], $held());
+        $this->assertSame([[1, 'pending', 0]], $rows()->map(fn ($r) => [$r->sequence, $r->status, $r->attempts])->all(), 'what it holds now has not been received');
+        $this->assertSame(['2026-07' => 1, '2026-08' => 1, '2026-10' => 1], $this->sent('report'), 'the rest is not held up');
+
+        $this->travel(1)->hours();
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame([2, '26000.00'], $held());
+        $this->assertSame([[1, 'failed'], [2, 'delivered']], $rows()->map(fn ($r) => [$r->sequence, $r->status])->all());
+        $this->assertCount(0, app(\App\Services\EdutrustPay\OutboxService::class)->problems(), 'nothing for anyone to do');
+
+        // The same with an answer that is a no, or none at all: it was about the old figures.
+        foreach ([fn () => Http::response(['error' => 'invalid_report', 'errors' => []], 422), fn () => Http::response('Bad gateway', 502)] as $i => $answer) {
+            $this->expense('Chalk', 1000, '2026-09-21');
+            $during = function () use ($again, $answer) {
+                $again();
+
+                return $answer();
+            };
+            $this->night('2026-10-2'.($i + 1));
+            $this->assertSame(['pending', 0, null], [$rows()->last()->status, $rows()->last()->attempts, $rows()->last()->next_attempt_at]);
+            $this->travel(1)->hours();
+            $this->artisan('edutrustpay:flush');
+            $this->assertSame([$i + 3, (28 + 2 * $i).'000.00'], $held());
+            $this->assertSame('delivered', $rows()->last()->status);
+        }
+
+        // Prepared again with the same figures: the console has them, and no new version is made of it.
+        $this->expense('Chalk', 1000, '2026-09-22');
+        $during = function () {
+            $this->travel(1)->minutes();
+            $this->artisan('edutrustpay:report --months=3 --to-date');
+        };
+        $this->night('2026-10-23');
+        $this->travel(1)->hours();
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame([5, 5, 'delivered'], [$held()[0], $rows()->last()->sequence, $rows()->last()->status]);
+    }
+
     public function test_a_check_in_counts_as_received_only_in_the_consoles_words(): void
     {
         $this->answer(['status' => 'accepted'], 202);
