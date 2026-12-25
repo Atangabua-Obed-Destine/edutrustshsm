@@ -248,6 +248,11 @@
         confirmBtn.disabled = true;
         confirmBtn.textContent = T.working;
         window.shellBusy?.start();
+        // On a page opened directly, the tabs send its forms into a frame and
+        // the page itself stays: close this once the answer is there, or it
+        // reads "Working…" over money that is already saved.
+        const frame = form.getAttribute('target') ? [...document.querySelectorAll('iframe')].find((f) => f.name === form.getAttribute('target')) : null;
+        frame?.addEventListener('load', close, { once: true });
         // Submitted as-is: the data-ask, data-confirm and busy guards are for
         // forms posted without a review, and this one has had its review.
         HTMLFormElement.prototype.submit.call(form);
