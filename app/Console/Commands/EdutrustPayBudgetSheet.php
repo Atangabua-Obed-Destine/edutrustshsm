@@ -2,108 +2,59 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Services\EdutrustPay\BudgetSheetExporter;
-use App\Services\EdutrustPay\OutboxService;
-use App\Services\EdutrustPay\SettingsResolver;
-use App\Services\EdutrustPay\ReportingMonths;
-use Carbon\Carbon;
 use EdutrustPay\Contract\BudgetSheet;
-use Illuminate\Console\Command;
 
 /**
  * Sends each branch's budget sheet as it stood at the end of each month. A month
  * no budget covers is skipped and said so, rather than sent as an empty sheet.
  */
-class EdutrustPayBudgetSheet extends Command
+class EdutrustPayBudgetSheet extends EdutrustPayMonths
 {
     protected $signature = 'edutrustpay:budget-sheet
         {period? : Calendar month YYYY-MM. Defaults to last month.}
-        {--months= : The last N complete months, oldest first}
+        {--months= : At least the last N complete months. Every month already sent, this school year and the last are looked at too}
         {--branch= : Only this branch id}
         {--to-date : Also the month in progress, up to today, refiled as it changes}
+        {--allow-empty : Send a month even when the records it was first made from are gone}
         {--dry-run : Build the sheets without queueing anything}
         {--send : Attempt delivery immediately rather than waiting for the flush}';
 
     protected $description = 'Queue each branch\'s budget sheet at the end of each month for the EdutrustPay console.';
 
-    public function handle(BudgetSheetExporter $exporter, OutboxService $outbox): int
+    protected function kind(): string
     {
-        $branches = Branch::query()
-            ->whereIn('id', app(SettingsResolver::class)->configuredBranchIds())
-            ->when($this->option('branch'), fn ($q) => $q->where('id', (int) $this->option('branch')))
-            ->get();
-
-        if ($branches->isEmpty()) {
-            $this->error('No branch has EdutrustPay credentials configured.');
-
-            return self::FAILURE;
-        }
-
-        $rows = [];
-        $failed = 0;
-
-        foreach ($branches as $branch) {
-            foreach ($this->periods() as $period) {
-                try {
-                    $latest = $outbox->latestBudgetSheetFor((int) $branch->id, $period);
-                    $document = $exporter->document((int) $branch->id, $period, $latest?->sequence ?? 1);
-
-                    if ($document === null) {
-                        $rows[] = [$branch->name, $period, '—', '—', 'no budget covers this month'];
-
-                        continue;
-                    }
-
-                    if ($latest?->status === EdutrustPayOutbox::DELIVERED) {
-                        if (! BudgetSheet::changed($latest->payload, $document)) {
-                            $rows[] = [$branch->name, $period, $document['budget']['title'], count($document['lines']), 'unchanged'];
-
-                            continue;
-                        }
-
-                        $document = $exporter->document((int) $branch->id, $period, $latest->sequence + 1);
-                    }
-
-                    if ($errors = BudgetSheet::errors($document)) {
-                        $this->error("  {$branch->name} $period is not valid: ".implode('; ', array_slice($errors, 0, 3)));
-                        $failed++;
-
-                        continue;
-                    }
-                } catch (\Throwable $e) {
-                    $this->error("  {$branch->name} $period could not be built: ".\App\Support\Refusal::says($e));
-                    $failed++;
-
-                    continue;
-                }
-
-                $queued = $this->option('dry-run') ? null : $outbox->enqueue((int) $branch->id, $document, 'budget_sheet');
-
-                if ($queued && $this->option('send')) {
-                    $outbox->deliver($queued);
-                    $queued = $outbox->latestBudgetSheetFor((int) $branch->id, $period);
-                }
-
-                $rows[] = [$branch->name, $period, $document['budget']['title'], count($document['lines']), $queued?->status ?? 'not queued'];
-            }
-        }
-
-        $this->table(['Branch', 'Period', 'Budget', 'Lines', 'Outbox'], $rows);
-
-        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+        return 'budget_sheet';
     }
 
-    /**
-     * @return array<int, string>
-     */
-    private function periods(): array
+    protected function document(int $branchId, string $period): ?array
     {
-        if ($period = $this->argument('period')) {
-            return [$period];
-        }
+        return app(BudgetSheetExporter::class)->document($branchId, $period);
+    }
 
-        return ReportingMonths::recent((int) ($this->option('months') ?: 1), (bool) $this->option('to-date'));
+    protected function changed(EdutrustPayOutbox $sent, array $document): bool
+    {
+        return BudgetSheet::changed($sent->payload, $document);
+    }
+
+    protected function errorsIn(array $document): array
+    {
+        return BudgetSheet::errors($document);
+    }
+
+    protected function headings(): array
+    {
+        return ['Budget', 'Lines'];
+    }
+
+    protected function figures(array $document): array
+    {
+        return [$document['budget']['title'], count($document['lines'])];
+    }
+
+    protected function sayNone(): string
+    {
+        return 'no budget covers';
     }
 }

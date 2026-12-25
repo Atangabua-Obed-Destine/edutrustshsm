@@ -61,7 +61,7 @@ class PeriodReportBuilder
             $this->leftOut = array_filter(array_map(fn (array $part) => $part['why'], $parts));
 
             $builder = PayloadBuilder::for($settings['institution_ref'], $period)
-                ->status($status ?? $this->statusFor($branchId, $period, $parts[Capability::LEDGER]['add'] !== null))
+                ->status($status ?? $this->statusFor($branchId, $period))
                 ->sequence($sequence)
                 ->generatedAt(gmdate('Y-m-d\TH:i:s\Z'))
                 ->currency('XAF');
@@ -327,14 +327,17 @@ class PeriodReportBuilder
      * Final once nothing more is expected to move.
      *
      * With books, that is for the school to say, by closing the month in its
-     * accounts: until then an entry can still be posted into it. Without books,
-     * or without months set up in them, a month is final ten days after it ends.
+     * accounts: until then an entry can still be posted into it, also when
+     * nothing is in it yet. Without books, or without months set up in them, a
+     * month is final ten days after it ends.
      */
-    private function statusFor(int $branchId, string $period, bool $books): string
+    private function statusFor(int $branchId, string $period): string
     {
         $month = Carbon::createFromFormat('!Y-m', $period);
+        $keepsBooks = in_array(Capability::LEDGER, ReportParts::allowed(), true)
+            && (new LedgerSummaryService($branchId, $period))->entriesSoFar() > 0;
 
-        if ($books) {
+        if ($keepsBooks) {
             $closed = DB::table('accounting_periods')
                 ->where(fn ($q) => $q->where('branch_id', $branchId)->orWhereNull('branch_id'))
                 ->whereDate('start_date', '<=', $month->toDateString())

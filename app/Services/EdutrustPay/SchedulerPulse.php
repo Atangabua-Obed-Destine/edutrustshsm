@@ -16,15 +16,48 @@ use Carbon\Carbon;
  * So every `schedule:run` leaves a timestamp in a small file, and the
  * EdutrustPay settings screen reads it back. A file rather than the cache, so
  * the answer does not depend on which cache driver this install uses.
+ *
+ * Some computers start the reporting commands themselves, each from a task of
+ * its own, and never `schedule:run`, which would send fee reminders and apply
+ * fines too. Those commands leave a mark of their own, for the reporting page
+ * only: backups and everything else still need the scheduler, so state() goes
+ * on answering for that alone.
  */
 class SchedulerPulse
 {
     /** Minutes without a run before the scheduler counts as stopped. */
     public const STALE_AFTER_MINUTES = 10;
 
+    /** The same for the reporting commands started from their own tasks: delivery is hourly. */
+    public const TASKS_STALE_AFTER_MINUTES = 130;
+
+    /** The commands a computer may start from a task each. */
+    private const TASKS = ['edutrustpay:flush', 'edutrustpay:heartbeat', 'edutrustpay:report', 'edutrustpay:daybook', 'edutrustpay:budget-sheet'];
+
     public static function path(): string
     {
         return storage_path('app/edutrustpay-scheduler-pulse');
+    }
+
+    public static function tasksPath(): string
+    {
+        return storage_path('app/edutrustpay-tasks-pulse');
+    }
+
+    /**
+     * Called for every command this system starts.
+     *
+     * A reporting command counts only when it was not started from a web page,
+     * or pressing "Send reports now" would look like a scheduler; and not when
+     * the scheduler has just run, since it is then the one that started it.
+     */
+    public static function commandStarting(?string $command, bool $fromAWebPage): void
+    {
+        if ($command === 'schedule:run') {
+            self::beat();
+        } elseif (! $fromAWebPage && in_array($command, self::TASKS, true) && self::state() !== 'running') {
+            @file_put_contents(self::tasksPath(), (string) time());
+        }
     }
 
     public static function beat(): void
@@ -34,8 +67,11 @@ class SchedulerPulse
 
     public static function lastSeen(): ?Carbon
     {
-        $path = self::path();
+        return self::markIn(self::path());
+    }
 
+    private static function markIn(string $path): ?Carbon
+    {
         if (! is_file($path)) {
             return null;
         }
@@ -57,6 +93,28 @@ class SchedulerPulse
         }
 
         return $seen->gt(now()->subMinutes(self::STALE_AFTER_MINUTES)) ? 'running' : 'stopped';
+    }
+
+    /**
+     * Whether reports go out on their own from this computer, and by what:
+     * the scheduler, or tasks that start the reporting commands themselves.
+     *
+     * @return array{state: 'running'|'stopped'|'never', by: 'scheduler'|'tasks', seen: ?Carbon}
+     */
+    public static function reporting(): array
+    {
+        $scheduler = ['state' => self::state(), 'by' => 'scheduler', 'seen' => self::lastSeen()];
+        $tasks = self::markIn(self::tasksPath());
+
+        if ($scheduler['state'] === 'running' || $tasks === null) {
+            return $scheduler;
+        }
+
+        if ($tasks->gt(now()->subMinutes(self::TASKS_STALE_AFTER_MINUTES))) {
+            return ['state' => 'running', 'by' => 'tasks', 'seen' => $tasks];
+        }
+
+        return $scheduler['seen']?->gt($tasks) ? $scheduler : ['state' => 'stopped', 'by' => 'tasks', 'seen' => $tasks];
     }
 
     /**

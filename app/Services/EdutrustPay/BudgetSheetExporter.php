@@ -38,7 +38,7 @@ class BudgetSheetExporter
         }
 
         if (Branch::query()->where('is_active', true)->count() > 1) {
-            throw new \RuntimeException(
+            throw new CannotSend('several_branches',
                 'This system has more than one branch, and its budget sheet adds up every branch\'s money. '
                 .'It is not sent, so that no campus\'s sheet carries another campus\'s spending.'
             );

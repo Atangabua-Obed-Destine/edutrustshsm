@@ -7,7 +7,9 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPaySetting;
+use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\ReportParts;
+use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
 use EdutrustPay\Contract\ContractVersion;
@@ -68,18 +70,11 @@ class EdutrustPayController extends Controller
 
             // Is it sending? The scheduler, the queue and what the console answered.
             'reporting' => $resolver->configured()->isNotEmpty(),
-            'scheduler' => SchedulerPulse::state(),
-            'schedulerSeen' => SchedulerPulse::lastSeen(),
+            'scheduler' => SchedulerPulse::reporting(),
             'schedulerSetup' => SchedulerPulse::setup(),
             'sending' => $branches->mapWithKeys(fn ($b) => [$b->id => $this->sendingFor((int) $b->id)]),
         ]);
     }
-
-    /** Everything but the payload, which can be large. */
-    private const LIST_COLUMNS = [
-        'id', 'branch_id', 'kind', 'period', 'sequence', 'status', 'attempts', 'next_attempt_at',
-        'delivered_at', 'last_status_code', 'last_response', 'created_at', 'updated_at',
-    ];
 
     /**
      * What one branch has sent, what is waiting and what the console refused.
@@ -89,8 +84,10 @@ class EdutrustPayController extends Controller
         return [
             'lastDelivered' => EdutrustPayOutbox::where('branch_id', $branchId)->where('status', EdutrustPayOutbox::DELIVERED)->max('delivered_at'),
             'waiting' => EdutrustPayOutbox::where('branch_id', $branchId)->where('status', EdutrustPayOutbox::PENDING)->count(),
-            'problems' => $this->problems($branchId),
-            'recent' => EdutrustPayOutbox::where('branch_id', $branchId)->orderByDesc('updated_at')->orderByDesc('id')->limit(6)->get(self::LIST_COLUMNS),
+            'problems' => app(OutboxService::class)->problems($branchId),
+            // How the three jobs that prepare the reports last went.
+            'runs' => RunLog::forPage($branchId),
+            'recent' => EdutrustPayOutbox::where('branch_id', $branchId)->orderByDesc('updated_at')->orderByDesc('id')->limit(6)->get(OutboxService::LIST_COLUMNS),
         ];
     }
 
@@ -103,7 +100,7 @@ class EdutrustPayController extends Controller
      * scheduler: nothing goes out again until someone presses this again, or
      * the scheduler is set up.
      */
-    public function sendNow(SettingsResolver $resolver)
+    public function sendNow(SettingsResolver $resolver, OutboxService $outbox)
     {
         abort_unless(auth()->user()->can('edutrustpay-reporting.test'), 403);
 
@@ -118,13 +115,14 @@ class EdutrustPayController extends Controller
         // back-off wait. Items the console refused are tried once more too,
         // unless a later version of the same month has already gone through.
         EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->update(['next_attempt_at' => null]);
-        EdutrustPayOutbox::whereIn('id', $this->problems()->pluck('id'))
-            ->update(['status' => EdutrustPayOutbox::PENDING, 'attempts' => 0, 'next_attempt_at' => null]);
+        $outbox->retryProblems();
 
+        // The same months as at night: this month, this school year, the last
+        // one, and every month already sent.
         $steps = [
-            [__('Monthly reports, last 3 months and this month so far'), 'edutrustpay:report', ['--months' => 3, '--to-date' => true]],
-            [__('Daybooks, last 3 months and this month so far'), 'edutrustpay:daybook', ['--months' => 3, '--to-date' => true]],
-            [__('Budget sheets, last 3 months and this month so far'), 'edutrustpay:budget-sheet', ['--months' => 3, '--to-date' => true]],
+            [__('Monthly reports'), 'edutrustpay:report', RunLog::NIGHTLY],
+            [__('Daybooks'), 'edutrustpay:daybook', RunLog::NIGHTLY],
+            [__('Budget sheets'), 'edutrustpay:budget-sheet', RunLog::NIGHTLY],
             [__('Check-in'), 'edutrustpay:heartbeat', []],
             [__('Delivery to the console'), 'edutrustpay:flush', []],
         ];
@@ -148,8 +146,8 @@ class EdutrustPayController extends Controller
         }
 
         $delivered = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)->where('delivered_at', '>=', $started)->count();
-        $waiting = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->orderBy('id')->get(self::LIST_COLUMNS);
-        $problems = $this->problems();
+        $waiting = EdutrustPayOutbox::where('status', EdutrustPayOutbox::PENDING)->orderBy('id')->get(OutboxService::LIST_COLUMNS);
+        $problems = $outbox->problems();
 
         // The delivery job itself succeeds when it merely defers; say plainly
         // that nothing got through.
@@ -164,7 +162,7 @@ class EdutrustPayController extends Controller
         } elseif ($problems->isNotEmpty()) {
             $message = __('The console refused :count item(s):', ['count' => $problems->count()]).' '.self::explain($problems->first());
         } elseif ($stepFailed) {
-            $message = __('Something went wrong while preparing the reports. See the steps below.');
+            $message = __('Something could not be prepared. The reason is below, in each branch’s part of this page. Everything else was sent.');
         } else {
             $message = __('Done. :count item(s) delivered to the console. Months that had not changed since they were last sent were not sent again; the console already has them.', ['count' => $delivered]);
         }
@@ -174,38 +172,6 @@ class EdutrustPayController extends Controller
         return redirect()->to(route('admin.edutrustpay.index').'#sending')
             ->with($ok ? 'success' : 'error', $message)
             ->with('etp_run', ['ok' => $ok, 'steps' => $results]);
-    }
-
-    /**
-     * Items the console refused that still matter: those not since replaced by
-     * a later version of the same month that did go through.
-     */
-    private function problems(?int $branchId = null)
-    {
-        $deliveredUpTo = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->selectRaw('branch_id, kind, period, MAX(sequence) as seq')
-            ->groupBy('branch_id', 'kind', 'period')
-            ->get()
-            ->mapWithKeys(fn ($row) => [$row->branch_id.'|'.$row->kind.'|'.$row->period => (int) $row->seq]);
-
-        // A check-in has no versions: a failed one is replaced only by a check-in
-        // delivered after it for the same branch, not by an older one.
-        $lastCheckIn = EdutrustPayOutbox::where('kind', 'heartbeat')
-            ->where('status', EdutrustPayOutbox::DELIVERED)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->groupBy('branch_id')
-            ->selectRaw('branch_id, MAX(delivered_at) as at')
-            ->pluck('at', 'branch_id');
-
-        return EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->orderBy('id')
-            ->get(self::LIST_COLUMNS)
-            ->filter(fn ($row) => $row->kind === 'heartbeat'
-                ? ! isset($lastCheckIn[$row->branch_id]) || \Illuminate\Support\Carbon::parse($lastCheckIn[$row->branch_id])->lt($row->updated_at)
-                : ($deliveredUpTo[$row->branch_id.'|'.$row->kind.'|'.$row->period] ?? 0) < $row->sequence)
-            ->values();
     }
 
     public static function kindLabel(?string $kind): string

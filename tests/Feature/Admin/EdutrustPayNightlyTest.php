@@ -1,0 +1,304 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Models\EdutrustPayOutbox;
+use App\Models\EdutrustPayRun;
+use App\Models\Expense;
+use App\Models\StudentFee;
+use App\Services\EdutrustPay\BudgetSheetExporter;
+use App\Services\EdutrustPay\DaybookExporter;
+use App\Services\EdutrustPay\PeriodReportBuilder;
+use App\Services\EdutrustPay\SchedulerPulse;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * What goes to the console from one night to the next: every month that
+ * changed, however old, and no other; never an empty month in place of a good
+ * one; and when something could not be prepared, somebody is told and it is
+ * tried again the same day.
+ */
+class EdutrustPayNightlyTest extends TestCase
+{
+    use RefreshDatabase, SchoolWithBooks;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->openSchool();
+        Http::fake(['*' => Http::response(['status' => 'accepted'], 202)]);
+    }
+
+    /** The three jobs of the night, then delivery. */
+    private function night(string $day): void
+    {
+        $this->on($day);
+
+        foreach (['report', 'daybook', 'budget-sheet'] as $job) {
+            $this->artisan("edutrustpay:$job --months=3 --to-date");
+        }
+
+        $this->artisan('edutrustpay:flush')->assertSuccessful();
+    }
+
+    /** @return array<string, int> month => version, of everything of a kind that has reached the console */
+    private function sent(string $kind): array
+    {
+        return EdutrustPayOutbox::where('kind', $kind)->where('status', 'delivered')->orderBy('period')
+            ->selectRaw('period, MAX(sequence) as seq')->groupBy('period')->pluck('seq', 'period')->map(fn ($s) => (int) $s)->all();
+    }
+
+    private function run_(string $job): EdutrustPayRun
+    {
+        return EdutrustPayRun::where('job', $job)->sole();
+    }
+
+    public function test_a_school_sends_its_year_from_the_beginning_then_only_what_changes_however_old(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+
+        $this->night('2027-02-20');
+        $year = ['2026-09' => 1, '2026-10' => 1, '2026-11' => 1, '2026-12' => 1, '2027-01' => 1, '2027-02' => 1];
+        $this->assertSame($year, $this->sent('report'));
+        $this->assertSame($year, $this->sent('daybook'));
+
+        $this->night('2027-02-21');
+        $this->assertSame($year, $this->sent('report'), 'nothing changed, nothing goes');
+        $this->assertSame($year, $this->sent('daybook'));
+
+        // Entered in February for November: three months were the limit before.
+        $this->expense('Chalk', 4000, '2026-11-20');
+        $this->night('2027-02-22');
+        $this->assertSame(['2026-09' => 1, '2026-10' => 1, '2026-11' => 2, '2026-12' => 1, '2027-01' => 1, '2027-02' => 1], $this->sent('daybook'));
+        $this->assertSame(['2026-09' => 1, '2026-10' => 1, '2026-11' => 2, '2026-12' => 1, '2027-01' => 1, '2027-02' => 1], $this->sent('report'));
+
+        // Money found missing in September lowers the cash each later month with books starts from.
+        $this->expense('Chalk', 1000, '2026-09-28');
+        $this->night('2027-02-23');
+        $this->assertSame(['2026-09' => 2, '2026-10' => 2, '2026-11' => 3, '2026-12' => 1, '2027-01' => 1, '2027-02' => 1], $this->sent('report'));
+        $this->assertSame(['2026-09' => 2, '2026-10' => 1, '2026-11' => 2, '2026-12' => 1, '2027-01' => 1, '2027-02' => 1], $this->sent('daybook'));
+    }
+
+    public function test_a_discount_or_a_new_colleague_does_not_send_old_months_again(): void
+    {
+        $this->playSeptember();
+        $this->night('2027-02-20');
+
+        $fee = StudentFee::firstOrFail();
+        $fee->update(['discount_amount' => 10000, 'net_amount' => $fee->net_amount - 10000, 'balance' => $fee->balance - 10000]);
+        $this->night('2027-02-21');
+
+        // It is written on a fee of September. Only the months not yet settled say so.
+        $this->assertSame(['2026-09' => 1, '2026-10' => 1, '2026-11' => 1, '2026-12' => 1, '2027-01' => 1, '2027-02' => 2], $this->sent('report'));
+    }
+
+    public function test_a_month_sent_before_the_figures_were_worked_out_this_way_is_compared_once_more(): void
+    {
+        $this->playSeptember();
+        $this->night('2027-02-20');
+
+        // As the old version sent it: today's debts, and nothing about how it was worked out.
+        $old = EdutrustPayOutbox::where('kind', 'report')->where('period', '2026-12')->sole();
+        $payload = json_decode($old->payload, true);
+        $payload['financial']['receivables'] = ['total' => '1.00', 'ageing' => ['0_30' => '1.00', '31_60' => '0.00', '61_90' => '0.00', '90_plus' => '0.00']];
+        $old->update(['payload' => json_encode($payload), 'built_with' => null]);
+        EdutrustPayOutbox::where('kind', 'report')->where('period', '2027-01')->update(['built_with' => null]);
+
+        $this->night('2027-02-21');
+        $this->assertSame(2, $this->sent('report')['2026-12'], 'what was owed is put right');
+        $this->assertSame(1, $this->sent('report')['2027-01'], 'the same figures are not sent twice');
+        $this->assertSame(PeriodReportBuilder::RULES, EdutrustPayOutbox::where('kind', 'report')->where('period', '2027-01')->sole()->built_with);
+
+        $this->night('2027-02-22');
+        $this->assertSame(2, $this->sent('report')['2026-12'], 'once');
+    }
+
+    public function test_a_month_whose_records_are_gone_is_not_replaced_by_an_empty_one(): void
+    {
+        $this->playSeptember();
+        $this->night('2027-02-20');
+        $before = EdutrustPayOutbox::where('kind', 'daybook')->where('period', '2026-09')->sole()->payload;
+
+        // The old year is cleared out of the system.
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+        foreach (['payment_allocations', 'payments', 'expenses', 'payment_account_transactions', 'journal_entry_lines', 'journal_entries', 'student_fees'] as $table) {
+            DB::table($table)->delete();
+        }
+
+        $this->night('2027-02-21');
+        $this->assertSame(1, $this->sent('daybook')['2026-09']);
+        $this->assertSame(1, $this->sent('report')['2026-09']);
+        $this->assertSame($before, EdutrustPayOutbox::where('kind', 'daybook')->where('period', '2026-09')->sole()->payload);
+
+        $this->assertSame(['data_gone', false], [$this->run_('daybook')->problem, $this->run_('daybook')->ok]);
+        $this->get(route('admin.edutrustpay.index'))->assertOk()
+            ->assertSee('The records behind September 2026 are no longer in this system.')
+            ->assertSee('What was sent before is left as it is on the console');
+
+        // Removed on purpose: somebody says so.
+        $this->artisan('edutrustpay:daybook 2026-09 --allow-empty --send')->assertSuccessful();
+        $this->assertSame(2, $this->sent('daybook')['2026-09']);
+    }
+
+    public function test_an_expense_taken_out_of_a_month_still_being_worked_on_is_a_correction(): void
+    {
+        $this->on('2026-10-05');
+        $this->deposit($this->till, 50000, 'owner');
+        $this->expense('Chalk', 7000, '2026-10-05');
+        $this->on('2026-11-02');
+        $this->expense('Chalk', 9000, '2026-11-02');
+        $this->night('2026-11-03');
+
+        Expense::where('amount', 9000)->sole()->delete();
+        $this->night('2026-11-04');
+
+        $this->assertSame(['2026-10' => 1, '2026-11' => 2], array_intersect_key($this->sent('daybook'), ['2026-10' => 1, '2026-11' => 1]));
+        $this->assertTrue($this->run_('daybook')->ok);
+    }
+
+    public function test_a_system_set_up_again_does_not_take_the_consoles_figures_away(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response(['error' => 'sequence_conflict', 'current_sequence' => 3], 409)]);
+
+        // Nothing is entered here yet, and the console holds a real September.
+        $this->on('2026-10-20');
+        $this->artisan('edutrustpay:daybook 2026-09 --send');
+
+        $row = EdutrustPayOutbox::where('kind', 'daybook')->sole();
+        $this->assertSame([1, 'failed'], [(int) $row->sequence, $row->status]);
+    }
+
+    public function test_a_job_that_failed_is_told_on_the_page_and_to_the_console_and_tried_again_the_same_day(): void
+    {
+        $this->playSeptember();
+        $broken = \Mockery::mock(BudgetSheetExporter::class);
+        $broken->shouldReceive('document')->andThrow(new QueryException('mysql', 'select secret from supplier_bill_lines', [], new \Exception('Table does not exist')));
+        $this->app->instance(BudgetSheetExporter::class, $broken);
+
+        $this->night('2026-11-05');
+        $run = $this->run_('budget_sheet');
+        $this->assertSame([false, 'database', 1], [$run->ok, $run->problem, $run->tries]);
+        $this->assertTrue($this->run_('report')->ok, 'the others are not held back');
+
+        $page = $this->get(route('admin.edutrustpay.index'))->assertOk();
+        $page->assertSee('Not prepared since 5 November 2026')->assertSee('The database did not answer, or refused.')->assertSee('It is tried again every hour');
+        $page->assertDontSee('select secret');
+
+        $this->artisan('edutrustpay:heartbeat')->assertSuccessful();
+        $note = json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->payload, true)['note'];
+        $this->assertSame('Alive. Budget sheet not prepared since 5 November: the database did not answer.', $note);
+
+        // Twenty minutes later is too soon; an hour later it is tried, and works.
+        $this->travel(20)->minutes();
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame(1, $this->run_('budget_sheet')->tries);
+
+        $this->app->forgetInstance(BudgetSheetExporter::class);
+        $this->app->bind(BudgetSheetExporter::class);
+        $this->travel(40)->minutes();
+        $this->artisan('edutrustpay:flush');
+        $run = $this->run_('budget_sheet');
+        $this->assertSame([true, null, null], [$run->ok, $run->problem, $run->failed_since]);
+
+        $this->artisan('edutrustpay:heartbeat');
+        $this->assertSame('Alive.', json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->payload, true)['note']);
+    }
+
+    public function test_a_job_that_keeps_failing_is_not_tried_all_day(): void
+    {
+        $this->playSeptember();
+        $broken = \Mockery::mock(DaybookExporter::class);
+        $broken->shouldReceive('document')->andThrow(new \RuntimeException('Something odd.'));
+        $this->app->instance(DaybookExporter::class, $broken);
+
+        $this->on('2026-11-05');
+        $this->artisan('edutrustpay:daybook --months=3 --to-date');
+        for ($hour = 0; $hour < 10; $hour++) {
+            $this->travel(60)->minutes();
+            $this->artisan('edutrustpay:flush');
+        }
+
+        $this->assertSame(4, $this->run_('daybook')->tries);
+        $this->get(route('admin.edutrustpay.index'))->assertSee('Something odd.')->assertSee('For the technician');
+    }
+
+    public function test_a_night_the_computer_was_off_is_made_up_for_in_the_morning(): void
+    {
+        $this->playSeptember();
+        $this->travelTo('2026-10-20 03:00:00');
+        $this->artisan('edutrustpay:report --months=3 --to-date');
+        $this->artisan('edutrustpay:daybook --months=3 --to-date');
+        $this->artisan('edutrustpay:budget-sheet --months=3 --to-date');
+        $this->artisan('edutrustpay:flush');
+
+        $this->travelTo('2026-10-20 15:00:00');
+        $this->expense('Chalk', 3000, '2026-10-20');
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame(1, $this->sent('daybook')['2026-10'], 'delivery does not prepare anything on an ordinary day');
+
+        // Off from the evening of the 20th; switched on at eight.
+        $this->travelTo('2026-10-21 08:00:00');
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame(2, $this->sent('daybook')['2026-10']);
+    }
+
+    public function test_a_month_refused_and_since_replaced_is_no_longer_counted_as_failing(): void
+    {
+        foreach ([[1, 'failed'], [2, 'delivered']] as [$sequence, $status]) {
+            EdutrustPayOutbox::create(['branch_id' => $this->branch->id, 'kind' => 'report', 'period' => '2026-08', 'sequence' => $sequence,
+                'payload' => '{}', 'payload_hash' => 'x', 'status' => $status, 'delivered_at' => $status === 'delivered' ? now() : null]);
+        }
+        $said = function () {
+            $this->artisan('edutrustpay:heartbeat')->assertSuccessful();
+
+            return json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->payload, true);
+        };
+
+        $this->assertSame(['Alive.', 0], [$said()['note'], $said()['failed_reports']]);
+
+        EdutrustPayOutbox::create(['branch_id' => $this->branch->id, 'kind' => 'report', 'period' => '2026-08', 'sequence' => 3, 'payload' => '{}', 'payload_hash' => 'x', 'status' => 'failed']);
+        $this->assertSame(['Alive, but reports are failing to deliver from this end.', 1], [$said()['note'], $said()['failed_reports']]);
+    }
+
+    public function test_reports_started_by_tasks_of_their_own_count_as_automatic_sending(): void
+    {
+        $files = [SchedulerPulse::path(), SchedulerPulse::tasksPath()];
+        $before = array_map(fn ($f) => is_file($f) ? file_get_contents($f) : null, $files);
+        array_map(fn ($f) => @unlink($f), $files);
+        $this->travelBack();
+
+        try {
+            $this->assertSame('never', SchedulerPulse::reporting()['state']);
+
+            // Pressing "Send reports now" is not automatic.
+            SchedulerPulse::commandStarting('edutrustpay:flush', fromAWebPage: true);
+            $this->assertSame('never', SchedulerPulse::reporting()['state']);
+
+            SchedulerPulse::commandStarting('edutrustpay:flush', fromAWebPage: false);
+            $this->assertSame(['running', 'tasks'], [SchedulerPulse::reporting()['state'], SchedulerPulse::reporting()['by']]);
+            $this->assertSame('never', SchedulerPulse::state(), 'backups still wait for the scheduler');
+            $this->actingAs($this->admin->fresh())->get(route('admin.edutrustpay.index'))->assertOk()
+                ->assertSee('each reporting job from its own task on this computer')->assertDontSee('Not set up on this computer');
+
+            file_put_contents(SchedulerPulse::tasksPath(), (string) (time() - 3 * 3600));
+            $this->assertSame('stopped', SchedulerPulse::reporting()['state']);
+
+            // The scheduler starts the same commands: they are its own, and stop with it.
+            SchedulerPulse::commandStarting('schedule:run', fromAWebPage: false);
+            SchedulerPulse::commandStarting('edutrustpay:flush', fromAWebPage: false);
+            $this->assertSame(['running', 'scheduler'], [SchedulerPulse::reporting()['state'], SchedulerPulse::reporting()['by']]);
+            file_put_contents(SchedulerPulse::path(), (string) (time() - 3600));
+            $this->assertSame('stopped', SchedulerPulse::reporting()['state']);
+        } finally {
+            foreach ($files as $i => $file) {
+                $before[$i] === null ? @unlink($file) : file_put_contents($file, $before[$i]);
+            }
+        }
+    }
+}

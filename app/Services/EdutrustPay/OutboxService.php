@@ -3,8 +3,10 @@
 namespace App\Services\EdutrustPay;
 
 use App\Models\EdutrustPayOutbox;
+use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Signer;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -54,47 +56,72 @@ class OutboxService
                 'next_attempt_at' => null,
                 'last_status_code' => null,
                 'last_response' => null,
+                'built_with' => $kind === 'report' ? PeriodReportBuilder::RULES : null,
             ]
         );
     }
 
     /**
-     * The newest report held for a month, in any state.
+     * The newest document of a kind held for a month, in any state.
      */
-    public function latestFor(int $branchId, string $period): ?EdutrustPayOutbox
+    public function latest(int $branchId, string $kind, string $period): ?EdutrustPayOutbox
     {
         return EdutrustPayOutbox::query()
             ->where('branch_id', $branchId)
-            ->where('kind', 'report')
+            ->where('kind', $kind)
             ->where('period', $period)
             ->orderByDesc('sequence')
             ->first();
     }
 
-    /**
-     * The newest daybook held for a month, in any state.
-     */
-    public function latestDaybookFor(int $branchId, string $period): ?EdutrustPayOutbox
-    {
-        return EdutrustPayOutbox::query()
-            ->where('branch_id', $branchId)
-            ->where('kind', 'daybook')
-            ->where('period', $period)
-            ->orderByDesc('sequence')
-            ->first();
-    }
+    /** Everything but the payload, which can be large. */
+    public const LIST_COLUMNS = [
+        'id', 'branch_id', 'kind', 'period', 'sequence', 'status', 'attempts', 'next_attempt_at',
+        'delivered_at', 'last_status_code', 'last_response', 'created_at', 'updated_at',
+    ];
 
     /**
-     * The newest budget sheet held for a month, in any state.
+     * Items the console refused that still matter: those not since replaced by
+     * a later version of the same month that did go through.
+     *
+     * The one rule for this, used by the delivery, the check-in, the settings
+     * page and the doctor, so that they never give different numbers.
+     *
+     * @return Collection<int, EdutrustPayOutbox>
      */
-    public function latestBudgetSheetFor(int $branchId, string $period): ?EdutrustPayOutbox
+    public function problems(?int $branchId = null): Collection
     {
-        return EdutrustPayOutbox::query()
-            ->where('branch_id', $branchId)
-            ->where('kind', 'budget_sheet')
-            ->where('period', $period)
-            ->orderByDesc('sequence')
-            ->first();
+        $deliveredUpTo = EdutrustPayOutbox::where('status', EdutrustPayOutbox::DELIVERED)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->selectRaw('branch_id, kind, period, MAX(sequence) as seq')
+            ->groupBy('branch_id', 'kind', 'period')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->branch_id.'|'.$row->kind.'|'.$row->period => (int) $row->seq]);
+
+        // A check-in has no versions: a failed one is replaced only by a check-in
+        // delivered after it for the same branch, not by an older one.
+        $lastCheckIn = EdutrustPayOutbox::where('kind', 'heartbeat')
+            ->where('status', EdutrustPayOutbox::DELIVERED)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->groupBy('branch_id')
+            ->selectRaw('branch_id, MAX(delivered_at) as at')
+            ->pluck('at', 'branch_id');
+
+        return EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->orderBy('id')
+            ->get(self::LIST_COLUMNS)
+            ->filter(fn ($row) => $row->kind === 'heartbeat'
+                ? ! isset($lastCheckIn[$row->branch_id]) || Carbon::parse($lastCheckIn[$row->branch_id])->lt($row->updated_at)
+                : ($deliveredUpTo[$row->branch_id.'|'.$row->kind.'|'.$row->period] ?? 0) < $row->sequence)
+            ->values();
+    }
+
+    /** Put what the console refused, and still matters, back in the queue. */
+    public function retryProblems(): int
+    {
+        return EdutrustPayOutbox::whereIn('id', $this->problems()->pluck('id'))
+            ->update(['status' => EdutrustPayOutbox::PENDING, 'attempts' => 0, 'next_attempt_at' => null]);
     }
 
     /**
@@ -114,24 +141,21 @@ class OutboxService
         }
 
         try {
-            if ($item->kind === 'budget_sheet') {
-                $sheet = app(BudgetSheetExporter::class)->document((int) $item->branch_id, $item->period, $current + 1);
+            $branchId = (int) $item->branch_id;
 
-                return $sheet ? $this->enqueue((int) $item->branch_id, $sheet, 'budget_sheet') : null;
+            $document = match ($item->kind) {
+                'budget_sheet' => app(BudgetSheetExporter::class)->document($branchId, $item->period, $current + 1),
+                'daybook' => app(DaybookExporter::class)->document($branchId, $item->period, $current + 1),
+                default => app(PeriodReportBuilder::class)->build($branchId, $item->period, $current + 1),
+            };
+
+            // A system set up again from nothing has an empty month where the
+            // console has the real one. What the console has stands.
+            if ($document === null || RecordsBehind::none($item->kind, $document)) {
+                return null;
             }
 
-            if ($item->kind === 'daybook') {
-                return $this->enqueue(
-                    (int) $item->branch_id,
-                    app(DaybookExporter::class)->document((int) $item->branch_id, $item->period, $current + 1),
-                    'daybook'
-                );
-            }
-
-            return $this->enqueue(
-                (int) $item->branch_id,
-                app(PeriodReportBuilder::class)->build((int) $item->branch_id, $item->period, $current + 1)
-            );
+            return $this->enqueue($branchId, $document, $item->kind);
         } catch (\Throwable $e) {
             Log::error('EdutrustPay could not refile a conflicting month.', [
                 'period' => $item->period,
@@ -145,15 +169,26 @@ class OutboxService
     /**
      * Attempt delivery of everything that is due.
      *
+     * @param  ?int  $seconds  stop taking new items after this long; the rest wait for the next delivery
      * @return array{attempted: int, delivered: int, deferred: int, failed: int}
      */
-    public function flush(?int $limit = null): array
+    public function flush(?int $limit = null, ?int $seconds = null): array
     {
+        $until = $seconds === null ? null : microtime(true) + $seconds;
         $result = ['attempted' => 0, 'delivered' => 0, 'deferred' => 0, 'failed' => 0];
 
-        $due = EdutrustPayOutbox::due()->when($limit, fn ($q) => $q->limit($limit))->get();
+        // One at a time: a year of daybooks is too much to hold at once.
+        $due = EdutrustPayOutbox::due()->when($limit, fn ($q) => $q->limit($limit))->pluck('id');
 
-        foreach ($due as $item) {
+        foreach ($due as $id) {
+            if ($until !== null && microtime(true) >= $until) {
+                break;
+            }
+
+            if (! $item = EdutrustPayOutbox::find($id)) {
+                continue;
+            }
+
             $result['attempted']++;
 
             $outcome = $this->deliver($item);

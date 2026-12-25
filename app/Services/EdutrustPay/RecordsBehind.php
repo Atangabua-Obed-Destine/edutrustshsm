@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Services\EdutrustPay;
+
+use Carbon\Carbon;
+use EdutrustPay\Contract\Capability;
+use EdutrustPay\Contract\Money;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Whether the records behind a month are still in this system.
+ *
+ * Old months are prepared again each night. If a year has been cleared out, or
+ * the system was set up again from nothing, they would come out empty, and an
+ * empty month would replace the good one on the console. A record cancelled or
+ * corrected is still a record, so a month emptied that way does go.
+ */
+final class RecordsBehind
+{
+    /** Where each source of a daybook line is kept. */
+    private const TABLES = [
+        'payment' => 'payments', 'income' => 'incomes', 'expense' => 'expenses', 'payroll' => 'payrolls',
+        'refund' => 'student_credit_refunds', 'remittance' => 'tax_remittances', 'supplier' => 'supplier_payments',
+        'loan' => 'staff_loans', 'asset' => 'fixed_assets', 'account' => 'payment_account_transactions',
+        'opening' => 'payment_account_transactions',
+    ];
+
+    /** Where money that moved is recorded => the day it moved. */
+    private const MONEY_DATES = [
+        'payments' => 'payment_date', 'incomes' => 'date', 'expenses' => 'date',
+        'payrolls' => 'pay_date', 'payment_account_transactions' => 'transaction_date',
+    ];
+
+    /** Parts that need money to have been recorded; the others describe the school. */
+    private const MONEY_PARTS = [
+        Capability::LEDGER, Capability::PAYROLL, Capability::PAYABLES, Capability::BANK_RECON,
+        Capability::ENROLMENT, Capability::RECEIVABLES,
+    ];
+
+    /**
+     * Whether a document says nothing about money at all.
+     *
+     * @param  array<string, mixed>  $document
+     */
+    public static function none(string $kind, array $document): bool
+    {
+        return match ($kind) {
+            'daybook' => ($document['lines'] ?? []) === [],
+            'budget_sheet' => collect($document['lines'] ?? [])->every(fn (array $l) => self::amount($l['month']) == 0.0 && self::amount($l['to_date']) == 0.0),
+            default => array_intersect(self::MONEY_PARTS, $document['capabilities'] ?? []) === [],
+        };
+    }
+
+    /**
+     * Whether what was sent for a month can no longer be worked out, because
+     * the records it came from are not here any more.
+     *
+     * An expense typed by mistake is deleted, not kept as cancelled. When it was
+     * the only line of a month still being worked on, that is a correction and
+     * goes. The same in a month long over is asked about first.
+     *
+     * @param  array<string, mixed>  $sent
+     * @param  array<string, mixed>  $now
+     */
+    public static function gone(int $branchId, string $kind, string $period, array $sent, array $now): bool
+    {
+        $end = Carbon::createFromFormat('!Y-m', $period)->endOfMonth();
+
+        return match ($kind) {
+            'daybook' => ! self::none($kind, $sent) && self::none($kind, $now) && ! self::anyLineLeft($sent['lines'])
+                && (PeriodReportBuilder::isLongOver($period) || ! self::anyMoneyBy($branchId, $end)),
+            'budget_sheet' => ! self::none($kind, $sent) && self::none($kind, $now) && ! self::anyMoneyBy($branchId, $end),
+            default => self::reportGone($branchId, $end, $sent, $now),
+        };
+    }
+
+    private static function reportGone(int $branchId, Carbon $end, array $sent, array $now): bool
+    {
+        $lost = fn (string ...$parts) => array_diff(array_intersect($parts, $sent['capabilities'] ?? []), $now['capabilities'] ?? []) !== [];
+        $day = $end->toDateString();
+
+        if ($lost(Capability::LEDGER) && ! self::ofBranch('journal_entries', $branchId)
+            ->whereDate('entry_date', '>=', $end->copy()->startOfMonth()->toDateString())->whereDate('entry_date', '<=', $day)->exists()) {
+            return true;
+        }
+
+        if ($lost(Capability::ENROLMENT, Capability::RECEIVABLES, Capability::FEES)
+            && ! self::ofBranch('student_fees', $branchId)->whereDate('created_at', '<=', $day)->exists()) {
+            return true;
+        }
+
+        return self::amount($sent['operational']['collected'] ?? 0) > 0
+            && self::amount($now['operational']['collected'] ?? 0) == 0.0
+            && ! self::ofBranch('payments', $branchId)->whereDate('payment_date', '<=', $day)->exists();
+    }
+
+    /** Money in a document just built, a decimal string in one that was sent. */
+    private static function amount(mixed $value): float
+    {
+        return (float) ($value instanceof Money ? $value->value() : $value);
+    }
+
+    /** @param  list<array<string, mixed>>  $lines */
+    private static function anyLineLeft(array $lines): bool
+    {
+        $ids = [];
+
+        foreach ($lines as $line) {
+            [$source, $id] = array_pad(explode(':', (string) ($line['source_id'] ?? ''), 2), 2, '');
+
+            if (isset(self::TABLES[$source])) {
+                $ids[self::TABLES[$source]][] = (int) $id;
+            }
+        }
+
+        foreach ($ids as $table => $list) {
+            foreach (array_chunk($list, 500) as $some) {
+                if (DB::table($table)->whereIn('id', $some)->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static function anyMoneyBy(int $branchId, Carbon $end): bool
+    {
+        foreach (self::MONEY_DATES as $table => $column) {
+            if (self::ofBranch($table, $branchId)->whereDate($column, '<=', $end->toDateString())->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The month of the first record a kind of document is made of, so that
+     * months before the school began here are not sent empty.
+     */
+    public static function firstMonth(int $branchId, string $kind): ?string
+    {
+        $dates = $kind === 'report'
+            ? [
+                self::ofBranch('student_fees', $branchId)->min('created_at'),
+                self::ofBranch('journal_entries', $branchId)->where('is_posted', true)->whereNull('deleted_at')->min('entry_date'),
+            ]
+            : collect(self::MONEY_DATES)->map(fn (string $column, string $table) => self::ofBranch($table, $branchId)->min($column))->all();
+
+        $dates = array_filter($dates);
+
+        return $dates === [] ? null : substr((string) min($dates), 0, 7);
+    }
+
+    /** An entry of the books may name no branch where there is only one. */
+    private static function ofBranch(string $table, int $branchId): Builder
+    {
+        return DB::table($table)->where(fn (Builder $q) => $q->where('branch_id', $branchId)
+            ->when($table === 'journal_entries', fn (Builder $books) => $books->orWhereNull('branch_id')));
+    }
+}

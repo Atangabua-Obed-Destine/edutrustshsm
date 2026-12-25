@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Services\EdutrustPay\OutboxService;
+use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SettingsResolver;
 use Illuminate\Console\Command;
 
@@ -35,16 +36,16 @@ class EdutrustPayHeartbeat extends Command
             $pending = EdutrustPayOutbox::where('branch_id', $branch->id)
                 ->where('status', EdutrustPayOutbox::PENDING)->count();
 
-            $failed = EdutrustPayOutbox::where('branch_id', $branch->id)
-                ->where('status', EdutrustPayOutbox::FAILED)->count();
+            // Refused, and not replaced since by a version that went through:
+            // the same count as on the settings page. The check-in itself is
+            // about to be written again, so an old one does not count.
+            $failed = $outbox->problems((int) $branch->id)->where('kind', '!=', 'heartbeat')->count();
 
             $item = $outbox->enqueue((int) $branch->id, [
-                // Reporting the outbox state lets the body tell the difference
-                // between a school that has stopped and one that is trying and
-                // failing to deliver.
-                'note' => $failed > 0
-                    ? 'Alive, but reports are failing to deliver from this end.'
-                    : 'Alive.',
+                // Reporting the outbox state, and what could not be prepared, lets
+                // the body tell the difference between a school that has stopped
+                // and one that is trying and failing.
+                'note' => RunLog::note((int) $branch->id, $failed),
                 'pending_reports' => $pending,
                 'failed_reports' => $failed,
                 'client_version' => \EdutrustPay\Contract\ContractVersion::CURRENT,

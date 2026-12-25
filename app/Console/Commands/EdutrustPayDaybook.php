@@ -2,15 +2,9 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Services\EdutrustPay\DaybookExporter;
-use App\Services\EdutrustPay\OutboxService;
-use App\Services\EdutrustPay\SettingsResolver;
-use App\Services\EdutrustPay\ReportingMonths;
-use Carbon\Carbon;
 use EdutrustPay\Contract\Daybook;
-use Illuminate\Console\Command;
 
 /**
  * Sends each branch's daybook to the console, separately from the monthly report
@@ -19,88 +13,46 @@ use Illuminate\Console\Command;
  * Unchanged months are skipped, and a month that has changed is filed again at the
  * next sequence, where the console keeps both versions.
  */
-class EdutrustPayDaybook extends Command
+class EdutrustPayDaybook extends EdutrustPayMonths
 {
     protected $signature = 'edutrustpay:daybook
         {period? : Calendar month YYYY-MM. Defaults to last month.}
-        {--months= : The last N complete months, oldest first}
+        {--months= : At least the last N complete months. Every month already sent, this school year and the last are looked at too}
         {--branch= : Only this branch id}
         {--to-date : Also the month in progress, up to today, filed provisional and refiled as it changes}
+        {--allow-empty : Send a month even when the records it was first made from are gone}
         {--dry-run : Build and count the lines without queueing anything}
         {--send : Attempt delivery immediately rather than waiting for the flush}';
 
     protected $description = 'Queue each branch\'s daybook for the EdutrustPay console. These lines name people.';
 
-    public function handle(DaybookExporter $exporter, OutboxService $outbox): int
+    protected function kind(): string
     {
-        $branches = Branch::query()
-            ->whereIn('id', app(SettingsResolver::class)->configuredBranchIds())
-            ->when($this->option('branch'), fn ($q) => $q->where('id', (int) $this->option('branch')))
-            ->get();
-
-        if ($branches->isEmpty()) {
-            $this->error('No branch has EdutrustPay credentials configured.');
-
-            return self::FAILURE;
-        }
-
-        $rows = [];
-        $failed = 0;
-
-        foreach ($branches as $branch) {
-            foreach ($this->periods() as $period) {
-                try {
-                    $latest = $outbox->latestDaybookFor((int) $branch->id, $period);
-                    $document = $exporter->document((int) $branch->id, $period, $latest?->sequence ?? 1);
-
-                    if ($latest?->status === EdutrustPayOutbox::DELIVERED) {
-                        if (! Daybook::changed($latest->payload, $document)) {
-                            $rows[] = [$branch->name, $period, count($document['lines']), $document['money_in'], $document['money_out'], 'unchanged'];
-
-                            continue;
-                        }
-
-                        $document = $exporter->document((int) $branch->id, $period, $latest->sequence + 1);
-                    }
-
-                    if ($errors = Daybook::errors($document)) {
-                        $this->error("  {$branch->name} $period is not valid: ".implode('; ', array_slice($errors, 0, 3)));
-                        $failed++;
-
-                        continue;
-                    }
-                } catch (\Throwable $e) {
-                    $this->error("  {$branch->name} $period could not be built: ".\App\Support\Refusal::says($e));
-                    $failed++;
-
-                    continue;
-                }
-
-                $queued = $this->option('dry-run') ? null : $outbox->enqueue((int) $branch->id, $document, 'daybook');
-
-                if ($queued && $this->option('send')) {
-                    $outbox->deliver($queued);
-                    $queued = $outbox->latestDaybookFor((int) $branch->id, $period);
-                }
-
-                $rows[] = [$branch->name, $period, count($document['lines']), $document['money_in'], $document['money_out'], $queued?->status ?? 'not queued'];
-            }
-        }
-
-        $this->table(['Branch', 'Period', 'Lines', 'Money in', 'Money out', 'Outbox'], $rows);
-
-        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+        return 'daybook';
     }
 
-    /**
-     * @return array<int, string>
-     */
-    private function periods(): array
+    protected function document(int $branchId, string $period): ?array
     {
-        if ($period = $this->argument('period')) {
-            return [$period];
-        }
+        return app(DaybookExporter::class)->document($branchId, $period);
+    }
 
-        return ReportingMonths::recent((int) ($this->option('months') ?: 1), (bool) $this->option('to-date'));
+    protected function changed(EdutrustPayOutbox $sent, array $document): bool
+    {
+        return Daybook::changed($sent->payload, $document);
+    }
+
+    protected function errorsIn(array $document): array
+    {
+        return Daybook::errors($document);
+    }
+
+    protected function headings(): array
+    {
+        return ['Lines', 'Money in', 'Money out'];
+    }
+
+    protected function figures(array $document): array
+    {
+        return [count($document['lines']), $document['money_in'], $document['money_out']];
     }
 }

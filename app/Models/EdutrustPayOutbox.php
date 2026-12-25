@@ -26,7 +26,7 @@ class EdutrustPayOutbox extends Model
     protected $fillable = [
         'branch_id', 'kind', 'period', 'sequence', 'payload', 'payload_hash',
         'status', 'attempts', 'next_attempt_at', 'delivered_at',
-        'last_status_code', 'last_response',
+        'last_status_code', 'last_response', 'built_with',
     ];
 
     protected function casts(): array
@@ -37,6 +37,7 @@ class EdutrustPayOutbox extends Model
             'attempts' => 'integer',
             'sequence' => 'integer',
             'branch_id' => 'integer',
+            'built_with' => 'integer',
         ];
     }
 

@@ -2,10 +2,12 @@
 
 namespace App\Console\Commands;
 
-use App\Models\EdutrustPayOutbox;
 use App\Services\EdutrustPay\OutboxService;
+use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SettingsResolver;
+use App\Support\Refusal;
 use Illuminate\Console\Command;
+use Throwable;
 
 /**
  * Delivers whatever is waiting in the outbox.
@@ -13,6 +15,8 @@ use Illuminate\Console\Command;
  * Runs often, does nothing when there is nothing to send, and is safe to run
  * while the network is down. This is the command that turns "a hotspot for
  * thirty seconds a day" into reliable monthly reporting.
+ *
+ * It also prepares again, later the same day, what the night could not.
  */
 class EdutrustPayFlush extends Command
 {
@@ -31,44 +35,29 @@ class EdutrustPayFlush extends Command
         }
 
         if ($this->option('retry-failed')) {
-            $count = EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
-                ->update(['status' => EdutrustPayOutbox::PENDING, 'attempts' => 0, 'next_attempt_at' => null]);
+            $count = $outbox->retryProblems();
 
             $this->info("Requeued $count failed item(s).");
         }
 
-        $result = $outbox->flush($this->option('limit') ? (int) $this->option('limit') : null);
+        // What is ready goes first: the internet may be there for a minute only.
+        $this->deliver($outbox);
 
-        if ($result['attempted'] === 0) {
-            $this->line('Nothing due.');
-
-            return self::SUCCESS;
+        if (! $this->option('limit') && $this->prepareWhatIsLate()) {
+            $this->deliver($outbox);
         }
-
-        $this->info(sprintf(
-            '%d attempted: %d delivered, %d deferred, %d failed.',
-            $result['attempted'], $result['delivered'], $result['deferred'], $result['failed']
-        ));
 
         // A failure that a later version of the same month has since replaced
         // needs nothing doing: the console already holds the newer one.
-        $stuckQuery = fn () => EdutrustPayOutbox::where('status', EdutrustPayOutbox::FAILED)
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('edutrustpay_outbox as later')
-                ->whereColumn('later.branch_id', 'edutrustpay_outbox.branch_id')
-                ->whereColumn('later.kind', 'edutrustpay_outbox.kind')
-                ->whereColumn('later.period', 'edutrustpay_outbox.period')
-                ->whereColumn('later.sequence', '>', 'edutrustpay_outbox.sequence')
-                ->where('later.status', EdutrustPayOutbox::DELIVERED));
+        $stuck = $outbox->problems();
 
-        $stuck = $stuckQuery()->count();
-
-        if ($stuck > 0) {
+        if ($stuck->isNotEmpty()) {
             // A permanently-failed report is a month the body will never see,
             // and it looks from their end exactly like this institution going
             // quiet. It must not sit here unnoticed.
-            $this->warn("$stuck item(s) have failed permanently and need attention:");
+            $this->warn($stuck->count()." item(s) have failed permanently and need attention:");
 
-            foreach ($stuckQuery()->limit(5)->get() as $item) {
+            foreach ($stuck->take(5) as $item) {
                 $this->line(sprintf(
                     '  branch %d · %s seq %d — HTTP %s — %s',
                     $item->branch_id,
@@ -81,5 +70,40 @@ class EdutrustPayFlush extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    private function deliver(OutboxService $outbox): void
+    {
+        $result = $outbox->flush($this->option('limit') ? (int) $this->option('limit') : null);
+
+        $this->info($result['attempted'] === 0 ? 'Nothing due.' : sprintf(
+            '%d attempted: %d delivered, %d deferred, %d failed.',
+            $result['attempted'], $result['delivered'], $result['deferred'], $result['failed']
+        ));
+    }
+
+    /**
+     * Prepare again what could not be prepared last night, or was not because
+     * the computer was off. This is the one job that runs all day, so it is the
+     * one that notices.
+     *
+     * @return bool whether anything was prepared
+     */
+    private function prepareWhatIsLate(): bool
+    {
+        $due = RunLog::due(app(SettingsResolver::class)->configuredBranchIds());
+
+        foreach ($due as [$branchId, $job]) {
+            $this->line("Preparing again: $job, branch $branchId.");
+
+            try {
+                $this->call(RunLog::JOBS[$job], RunLog::NIGHTLY + ['--branch' => $branchId]);
+            } catch (Throwable $e) {
+                // One that cannot start must not stop the others, nor the delivery.
+                $this->error(Refusal::says($e));
+            }
+        }
+
+        return $due !== [];
     }
 }

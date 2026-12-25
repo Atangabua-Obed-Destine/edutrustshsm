@@ -23,7 +23,7 @@
 @php $run = session('etp_run'); @endphp
 <div id="sending" class="mb-6 rounded-lg border border-gray-200 bg-white p-4">
     <h2 class="text-sm font-semibold text-gray-900">{{ __('Is it sending?') }}</h2>
-    <p class="mt-1 text-xs text-gray-500">{{ __('Reports go to the console on their own every night, if the scheduler is running on this computer. You can also send everything now.') }}</p>
+    <p class="mt-1 text-xs text-gray-500">{{ __('Reports go to the console on their own every night, if the scheduler is running on this computer. If the computer was off, or something went wrong, they are prepared again during the day. You can also send everything now.') }}</p>
 
     @if ($run)
         <div @class([
@@ -51,21 +51,21 @@
     @endif
 
     <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        <span class="font-medium text-gray-700">{{ __('Automatic sending (scheduler)') }}</span>
-        @if ($scheduler === 'running')
+        <span class="font-medium text-gray-700">{{ __('Automatic sending') }}</span>
+        @if ($scheduler['state'] === 'running')
             <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">{{ __('Running') }}</span>
-            <span class="text-xs text-gray-500">{{ __('last ran :when', ['when' => $schedulerSeen->diffForHumans()]) }}</span>
-        @elseif ($scheduler === 'stopped')
+            <span class="text-xs text-gray-500">{{ __('last ran :when', ['when' => $scheduler['seen']->diffForHumans()]) }}@if ($scheduler['by'] === 'tasks'), {{ __('each reporting job from its own task on this computer') }}@endif</span>
+        @elseif ($scheduler['state'] === 'stopped')
             <span class="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800">{{ __('Stopped') }}</span>
-            <span class="text-xs text-gray-500">{{ __('last ran :when. Nothing goes out on its own until it runs again.', ['when' => $schedulerSeen->diffForHumans()]) }}</span>
+            <span class="text-xs text-gray-500">{{ __('last ran :when. Nothing goes out on its own until it runs again.', ['when' => $scheduler['seen']->diffForHumans()]) }}</span>
         @else
             <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">{{ __('Not set up on this computer') }}</span>
             <span class="text-xs text-gray-500">{{ __('Reports only go out when someone presses “Send reports now”.') }}</span>
         @endif
     </div>
 
-    @if ($scheduler !== 'running')
-        <details class="mt-3 text-sm" @if ($scheduler === 'never') open @endif>
+    @if ($scheduler['state'] !== 'running')
+        <details class="mt-3 text-sm" @if ($scheduler['state'] === 'never') open @endif>
             <summary class="cursor-pointer font-medium text-gray-800">{{ __('How to start the scheduler on this computer (once)') }}</summary>
             <div class="mt-2 text-xs text-gray-600">
                 @if ($schedulerSetup['windows'])
@@ -89,7 +89,7 @@
                         {{ __('Send reports now') }}
                     </button>
                 </form>
-                <span class="max-w-2xl text-xs text-gray-500">{{ __('Runs the nightly jobs now for every branch that reports: builds the reports, daybooks and budget sheets for the last 3 months and for this month up to now, sends a check-in and delivers everything waiting. This month is marked provisional until it ends. Months that have not changed are not sent again.') }}</span>
+                <span class="max-w-2xl text-xs text-gray-500">{{ __('Runs the nightly jobs now for every branch that reports. They look at this month up to now, this school year, the one before it and every month already sent, and send the reports, daybooks and budget sheets that are new or have changed. This month is marked provisional until it ends.') }}</span>
             @else
                 <button type="button" disabled class="rounded-md bg-gray-900 px-4 py-2 text-sm font-semibold text-white opacity-50">{{ __('Send reports now') }}</button>
                 <span class="text-xs text-gray-500">{{ __('Fill in a branch’s connection below, tick “Send reports for this branch” and save first.') }}</span>
@@ -203,6 +203,36 @@
                         </dd>
                     </div>
                 </dl>
+
+                {{-- A report that could not be prepared never reaches the list of
+                     what was sent, so it is said here. --}}
+                @if ($current)
+                    <div class="mb-4 text-xs">
+                        <p class="font-medium text-gray-700">{{ __('Preparing the reports') }}</p>
+                        <ul class="mt-1 divide-y divide-gray-100 rounded border border-gray-200">
+                            @foreach ($send['runs'] as $row)
+                                <li class="flex flex-wrap gap-x-3 gap-y-1 px-3 py-2">
+                                    <span class="w-28 shrink-0 font-medium text-gray-800">{{ \App\Http\Controllers\Admin\EdutrustPayController::kindLabel($row['job']) }}</span>
+                                    @if ($row['ok'] === null)
+                                        <span class="text-gray-500">{{ $row['when'] ? __('being prepared now') : __('not prepared here yet') }}</span>
+                                    @elseif ($row['ok'])
+                                        <span class="text-emerald-700">{{ __('Prepared') }}</span>
+                                        <span class="text-gray-500">{{ $row['when']->diffForHumans() }}</span>
+                                    @else
+                                        <span class="font-medium text-rose-700">{{ __('Not prepared since :day', ['day' => $row['since']->translatedFormat('j F Y')]) }}</span>
+                                        <span class="basis-full text-gray-700">{{ $row['why'] }} {{ $row['next'] }}</span>
+                                        @if ($row['detail'])
+                                            <details class="basis-full text-gray-500">
+                                                <summary class="cursor-pointer">{{ __('For the technician') }}</summary>
+                                                <p class="mt-1 break-words font-mono">{{ $row['detail'] }}</p>
+                                            </details>
+                                        @endif
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
 
                 @if ($send['recent']->isNotEmpty())
                     <details class="mb-4 text-xs">

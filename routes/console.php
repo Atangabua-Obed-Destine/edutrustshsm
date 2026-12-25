@@ -66,30 +66,36 @@ Schedule::command('fees:remind')
 | All three are no-ops unless EDUTRUSTPAY_ENABLED is true.
 */
 
-// Daily, not monthly: it files any month not yet filed and refiles any recent
-// month that has since changed. Unchanged months are skipped. --to-date adds the
+// Daily, not monthly: it files any month not yet filed and refiles every month
+// that has since changed, however old: this school year, the one before it and
+// all that was ever sent. Unchanged months are skipped. --to-date adds the
 // month in progress, so the console shows this month's money up to last night
 // (provisional until the month is over) instead of nothing until it ends.
+//
+// The locks last two hours, not a day: a power cut in the middle of a job must
+// not keep the next night's from starting.
 Schedule::command('edutrustpay:report --months=3 --to-date')
     ->dailyAt('03:00')
-    ->withoutOverlapping()
+    ->withoutOverlapping(120)
     ->onOneServer();
 
 // Its own job, so a large daybook failing cannot hold the report back.
 Schedule::command('edutrustpay:daybook --months=3 --to-date')
     ->dailyAt('03:15')
-    ->withoutOverlapping()
+    ->withoutOverlapping(120)
     ->onOneServer();
 
 Schedule::command('edutrustpay:budget-sheet --months=3 --to-date')
     ->dailyAt('03:30')
-    ->withoutOverlapping()
+    ->withoutOverlapping(120)
     ->onOneServer();
 
-// Delivery retries on its own schedule; the outbox decides what is due.
+// Delivery retries on its own schedule; the outbox decides what is due. It also
+// prepares again, the same day, what failed at night or was missed because the
+// computer was off.
 Schedule::command('edutrustpay:flush')
     ->hourly()
-    ->withoutOverlapping()
+    ->withoutOverlapping(120)
     ->onOneServer();
 
 Schedule::command('edutrustpay:heartbeat')
