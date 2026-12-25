@@ -68,7 +68,11 @@ final class ConsoleAnswer
     /** For a school that is switched off: what the console says, and what becomes of the reports. */
     public function whyNothingIsTaken(): string
     {
-        return ($this->sentence() ?? __('This school is switched off on the console. Ask the console’s administrator to switch it on.'))
+        // The words of today's console, so that they can be put in French here.
+        $usual = "This school is switched off on the console. Ask the console's administrator to switch it on.";
+        $sentence = $this->sentence() ?? $usual;
+
+        return ($sentence === $usual ? __($usual) : $sentence)
             .' '.__('What this school has to send stays here and goes by itself once it is switched on, so nothing is lost.');
     }
 

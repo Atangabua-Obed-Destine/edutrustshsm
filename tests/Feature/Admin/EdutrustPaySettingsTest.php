@@ -7,6 +7,7 @@ use App\Models\EdutrustPaySetting;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\EdutrustPay\ConsoleAnswer;
 use App\Services\EdutrustPay\SettingsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -283,8 +284,11 @@ class EdutrustPaySettingsTest extends TestCase
         // An older console says it with the number it uses for a wrong key.
         $this->assertSame('This institution is not currently active.'.$kept,
             $said(401, ['error' => 'institution_inactive', 'message' => 'This institution is not currently active.']));
-        $this->assertSame('This school is switched off on the console. Ask the console’s administrator to switch it on.'.$kept,
-            $said(403, ['error' => 'institution_inactive']));
+        $usual = "This school is switched off on the console. Ask the console's administrator to switch it on.";
+        $this->assertSame($usual.$kept, $said(403, ['error' => 'institution_inactive']));
+        app()->setLocale('fr');
+        $this->assertStringStartsWith('Cette école est désactivée sur la console.', (new ConsoleAnswer(403, json_encode(['error' => 'institution_inactive', 'message' => $usual])))->whyNothingIsTaken());
+        app()->setLocale('en');
 
         // Any other no of the console, in its own words; a page of something else has none.
         $this->assertSame('Not from this address.', $said(403, ['error' => 'forbidden', 'message' => 'Not from this address.']));
