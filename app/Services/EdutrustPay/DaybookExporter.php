@@ -64,7 +64,8 @@ class DaybookExporter
     /** @return list<array<string, mixed>> */
     private function lines(Carbon $month, int $branchId): array
     {
-        $rows = $this->forBranch($this->daybook->rows($month->toDateString(), $month->copy()->endOfMonth()->toDateString()), $branchId);
+        [$from, $to] = [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()];
+        $rows = $this->forBranch($this->daybook->rows($from, $to)->concat($this->voidedLater($from, $to)), $branchId);
         $byHand = AccountMoney::read($rows->where('source', 'account')->pluck('source_id'));
 
         return $rows->map(function (array $row) use ($byHand) {
@@ -72,8 +73,9 @@ class DaybookExporter
             $amount = Money::of(number_format((float) $row['amount'], 2, '.', ''));
 
             // A receipt of a closed month taken back is a minus on the money
-            // that came in, in the book here. The console reads a correction as
-            // a line the other way: a fee going out, taken off the fees.
+            // that came in, in the book here; a payment voided later, a minus on
+            // the money that went out. The console reads a correction as a line
+            // the other way: a fee going out is taken off the fees.
             $back = $amount->isNegative();
 
             return [
@@ -89,6 +91,53 @@ class DaybookExporter
                 'source_id' => $row['source'].($back ? '_reversal' : '').':'.$row['source_id'],
             ];
         })->values()->all();
+    }
+
+    /**
+     * Suppliers paid and taxes paid over, and voided after their month was
+     * closed. The books keep the payment in its month and correct it on a later
+     * day; the book here drops it from the month it was paid in, which no longer
+     * agrees with its accounts. Sent, it stays on its day and comes back on the
+     * day of the correcting entry, as a receipt taken back does. One voided on
+     * its own day was a mistake: it is gone, as in the books.
+     *
+     * @return list<array<string, mixed>> as DaybookService::rows() gives them
+     */
+    private function voidedLater(string $from, string $to): array
+    {
+        $rows = [];
+        $add = function (string $source, object $p, string $heading, string $ref, string $paid, string $voided, ?string $party) use (&$rows, $from, $to) {
+            foreach ([[$p->payment_date, 1, $paid], [$p->corrected_on, -1, $voided]] as [$day, $sign, $words]) {
+                $day = substr((string) $day, 0, 10);
+
+                if ($day >= $from && $day <= $to) {
+                    $rows[] = ['date' => $day, 'ref' => $ref, 'description' => $words, 'party' => $party, 'method' => $p->payment_method ?? null,
+                        'direction' => DaybookService::OUT, 'amount' => $sign * (float) $p->amount, 'heading' => $heading, 'source' => $source, 'source_id' => (int) $p->id];
+                }
+            }
+        };
+
+        $voided = fn (string $table) => DB::table($table.' as p')
+            ->join('journal_entries as v', 'v.id', '=', 'p.void_journal_entry_id')
+            ->whereNotNull('p.voided_at')
+            ->whereRaw('DATE(v.entry_date) <> DATE(p.payment_date)')
+            ->where(fn ($q) => $q->where(fn ($paid) => $paid->whereDate('p.payment_date', '>=', $from)->whereDate('p.payment_date', '<=', $to))
+                ->orWhere(fn ($back) => $back->whereDate('v.entry_date', '>=', $from)->whereDate('v.entry_date', '<=', $to)))
+            ->select('p.*', 'v.entry_date as corrected_on');
+
+        foreach ($voided('tax_remittances')->get() as $p) {
+            $of = ['month' => $p->salary_month];
+            $add('remittance', $p, __('Taxes and contributions'), $p->reference ?: __('TAX-:id', ['id' => $p->id]),
+                __('Taxes and contributions remitted — :month', $of), __('Payment of taxes and contributions of a closed month voided — :month', $of), null);
+        }
+
+        foreach ($voided('supplier_payments')->join('suppliers as s', 's.id', '=', 'p.supplier_id')->addSelect('s.name as supplier')->get() as $p) {
+            $of = ['supplier' => $p->supplier];
+            $add('supplier', $p, __('Suppliers'), $p->number,
+                __('Supplier paid — :supplier', $of), __('Supplier payment of a closed month voided — :supplier', $of), $p->reference);
+        }
+
+        return $rows;
     }
 
     /**

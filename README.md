@@ -145,6 +145,7 @@ Under **System Settings → EdutrustPay Reporting**, paste the console address, 
 - Fees billed, collected and owed, pupils and staff go from the start.
 - Income, spending, cash, staff pay and suppliers' debts come from the school's own books, and go by themselves from the first posted entry of the month. There is nothing to switch on. A school that keeps no books here sends none, and the console says so.
 - What pupils owed is what they owed at the end of that month, not today. A fee counts as billed from the day it was typed, or from its first receipt when it was typed later. A fee with no due date is aged from that day.
+- Tax paid over or a supplier paid in a month since closed, and voided later: the daybook sent keeps the payment in its month and shows the money coming back on the day of the correction, as the books do. The Daybook page here drops it from the closed month.
 
 **What the fee figures mean.**
 

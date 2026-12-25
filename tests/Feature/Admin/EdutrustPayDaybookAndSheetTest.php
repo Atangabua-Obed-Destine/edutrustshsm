@@ -8,8 +8,11 @@ use App\Models\BudgetLine;
 use App\Models\DefaultAccountMapping;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
+use App\Models\SupplierPayment;
+use App\Models\TaxRemittance;
 use App\Services\EdutrustPay\BudgetSheetExporter;
 use App\Services\EdutrustPay\DaybookExporter;
+use App\Services\EdutrustPay\LedgerSummaryService;
 use EdutrustPay\Contract\BudgetSheet;
 use EdutrustPay\Contract\Daybook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -85,6 +88,61 @@ class EdutrustPayDaybookAndSheetTest extends TestCase
         $this->assertStringStartsWith('payment_reversal:', $back[0]['source_id']);
         $this->assertCount(1, collect($this->daybook('2026-10')['lines'])->where('amount', '15000.00'), 'October keeps it');
         $this->assertSame([], collect($this->daybook('2026-11')['lines'])->filter(fn ($l) => (float) $l['amount'] < 0)->all());
+    }
+
+    public function test_a_payment_voided_after_its_month_was_closed_stays_in_it_and_comes_back_later(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        $october = $this->daybook('2026-10');
+        $this->playNovember();
+
+        // The supplier's cheque of 50,000 and the tax of 20,000, both of October, voided in November.
+        $this->on('2026-11-18');
+        $this->void();
+        $this->assertSame($october['lines'], $this->daybook('2026-10')['lines'], 'October keeps both');
+
+        $back = collect($this->daybook('2026-11')['lines'])->filter(fn ($l) => str_contains($l['source_id'], '_reversal:') && $l['kind'] !== 'fee')
+            ->mapWithKeys(fn ($l) => [$l['heading'] => [$l['date'], $l['kind'], $l['direction'], $l['amount'], $l['description']]])->all();
+        $this->assertSame([
+            'Suppliers' => ['2026-11-18', 'expense', 'in', '50000.00', 'Supplier payment of a closed month voided — Wood and Iron'],
+            'Taxes and contributions' => ['2026-11-18', 'remittance', 'in', '20000.00', 'Payment of taxes and contributions of a closed month voided — 2026-10'],
+        ], $back);
+
+        foreach (['2026-10', '2026-11'] as $period) {
+            $this->assertEquals($this->movement($period), $this->net($this->daybook($period)), $period.': as in the books');
+        }
+    }
+
+    public function test_a_payment_voided_while_its_month_is_open_is_gone(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+
+        $this->void();
+        $lines = collect($this->daybook('2026-10')['lines']);
+        $this->assertCount(0, $lines->filter(fn ($l) => in_array($l['heading'], ['Suppliers', 'Taxes and contributions'], true)));
+        $this->assertCount(0, collect($this->daybook('2026-11')['lines']));
+        $this->assertEquals($this->movement('2026-10'), $this->net($this->daybook('2026-10')));
+    }
+
+    private function void(): void
+    {
+        $this->post(route('admin.supplier-payments.void', SupplierPayment::sole()), ['reason' => 'The cheque was never cashed', 'reviewed' => 1])->assertSessionHasNoErrors();
+        $this->post(route('admin.tax-remittances.void', TaxRemittance::sole()), ['void_reason' => 'Paid to the wrong office', 'reviewed' => 1])->assertSessionHasNoErrors();
+        $this->assertNull(session('error'));
+        $this->assertSame([1, 1], [SupplierPayment::whereNotNull('voided_at')->count(), TaxRemittance::whereNotNull('voided_at')->count()]);
+    }
+
+    /** What the cash and the bank moved by in the month, in the books. */
+    private function movement(string $period): float
+    {
+        return (float) (new LedgerSummaryService($this->branch->id, $period))->cash()['movement']->value();
+    }
+
+    private function net(array $daybook): float
+    {
+        return (float) $daybook['money_in'] - (float) $daybook['money_out'];
     }
 
     public function test_the_sheet_adds_up_to_the_money_received_and_says_what_is_on_no_line(): void
