@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPaySetting;
 use App\Services\EdutrustPay\ConnectionCheck;
+use App\Services\EdutrustPay\ConsoleAnswer;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\ReportParts;
 use App\Services\EdutrustPay\RunLog;
@@ -83,6 +84,9 @@ class EdutrustPayController extends Controller
         return [
             'lastDelivered' => EdutrustPayOutbox::where('branch_id', $branchId)->where('status', EdutrustPayOutbox::DELIVERED)->max('delivered_at'),
             'waiting' => EdutrustPayOutbox::where('branch_id', $branchId)->where('status', EdutrustPayOutbox::PENDING)->count(),
+            // Why they wait, when something did answer.
+            'answered' => EdutrustPayOutbox::where('branch_id', $branchId)->where('status', EdutrustPayOutbox::PENDING)
+                ->whereNotNull('last_status_code')->latest('updated_at')->first(OutboxService::LIST_COLUMNS),
             'problems' => app(OutboxService::class)->problems($branchId),
             // How the three jobs that prepare the reports last went.
             'runs' => RunLog::forPage($branchId),
@@ -157,7 +161,11 @@ class EdutrustPayController extends Controller
         $stepFailed = collect($results)->contains('ok', false);
 
         if ($waiting->isNotEmpty()) {
-            $message = __('The console could not be reached: :count item(s) are waiting here.', ['count' => $waiting->count()]).' '.self::explain($waiting->first());
+            // The first was tried; the rest may have been left for later because of it.
+            $answered = $waiting->firstWhere('last_status_code', '!==', null);
+            $message = ($answered
+                ? __('Not everything was received by the console: :count item(s) are waiting here.', ['count' => $waiting->count()])
+                : __('The console could not be reached: :count item(s) are waiting here.', ['count' => $waiting->count()])).' '.self::explain($answered ?? $waiting->first());
         } elseif ($problems->isNotEmpty()) {
             $message = __('The console refused :count item(s):', ['count' => $problems->count()]).' '.self::explain($problems->first());
         } elseif ($stepFailed) {
@@ -220,6 +228,14 @@ class EdutrustPayController extends Controller
 
         if ((int) $item->last_status_code === 401) {
             $said = __('The key id or secret is wrong, or the key was replaced on the console.');
+        }
+
+        if ((int) $item->last_status_code === 429) {
+            return __('Too much was sent to the console in one minute. The rest stays here and goes with the next deliveries, so nothing is lost.');
+        }
+
+        if ((new ConsoleAnswer((int) $item->last_status_code, (string) $item->last_response))->isSomethingElse()) {
+            return ConsoleAnswer::notTheConsole().' '.__('It stays here and is tried again, so nothing is lost.');
         }
 
         // The console always answers in JSON. A web page means something else

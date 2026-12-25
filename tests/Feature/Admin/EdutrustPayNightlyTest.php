@@ -36,7 +36,13 @@ class EdutrustPayNightlyTest extends TestCase
     {
         parent::setUp();
         $this->openSchool();
-        Http::fake(['*' => Http::response(['status' => 'accepted'], 202)]);
+        Http::fake(self::console());
+    }
+
+    /** What the console says when all is well. */
+    private static function console(): array
+    {
+        return ['*/heartbeat' => Http::response(['status' => 'ok'], 200), '*' => Http::response(['status' => 'accepted'], 202)];
     }
 
     /** The three jobs of the night, then delivery. */
@@ -348,6 +354,65 @@ class EdutrustPayNightlyTest extends TestCase
         $this->travelTo('2026-10-21 08:00:00');
         $this->artisan('edutrustpay:flush');
         $this->assertSame(2, $this->sent('daybook')['2026-10']);
+    }
+
+    /** From now on this is what answers at the console's address; without a body, the console as it should. */
+    private function answer(array|string|null $body = null, int $status = 200): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake($body === null ? self::console() : ['*' => Http::response($body, $status)]);
+    }
+
+    public function test_the_page_of_a_hotspot_is_not_taken_for_the_consoles_yes(): void
+    {
+        $this->playSeptember();
+
+        foreach (['<html><body>Welcome! Accept the terms to go online.</body></html>', ['status' => 'ok', 'service' => 'something else'], ''] as $page) {
+            $this->answer($page, 200);
+            $this->night('2026-10-20');
+
+            $this->assertSame(0, EdutrustPayOutbox::where('status', '!=', 'pending')->count(), 'nothing was received, and nothing refused');
+            Http::assertSentCount(1);
+        }
+
+        $this->get(route('admin.edutrustpay.index'))->assertOk()
+            ->assertSee('Another page answered in place of the EdutrustPay console.');
+        $waiting = EdutrustPayOutbox::count();
+        $this->post(route('admin.edutrustpay.send-now'))->assertSessionHas('error', fn ($said) => str_starts_with($said, 'Not everything was received by the console: '.($waiting + 1).' item(s) are waiting here. Another page answered'));
+
+        // Someone has signed in to the hotspot since.
+        $this->answer();
+        $this->travel(1)->hours();
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame(['2026-07' => 1, '2026-08' => 1, '2026-09' => 1, '2026-10' => 1], $this->sent('daybook'));
+        $this->assertSame(['2026-07' => 1, '2026-08' => 1, '2026-09' => 1, '2026-10' => 1], $this->sent('report'));
+    }
+
+    public function test_a_check_in_counts_as_received_only_in_the_consoles_words(): void
+    {
+        $this->answer(['status' => 'accepted'], 202);
+        $this->artisan('edutrustpay:heartbeat --send');
+        $this->assertSame('pending', EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->status);
+
+        $this->answer();
+        $this->artisan('edutrustpay:heartbeat --send');
+        $this->assertSame('delivered', EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->status);
+    }
+
+    public function test_what_was_too_much_for_one_minute_waits_for_the_next_delivery(): void
+    {
+        $this->playSeptember();
+        $this->answer(['message' => 'Too Many Attempts.'], 429);
+        $this->night('2026-10-20');
+
+        Http::assertSentCount(1);
+        $this->assertSame(0, EdutrustPayOutbox::where('status', '!=', 'pending')->count());
+        $this->get(route('admin.edutrustpay.index'))->assertSee('Too much was sent to the console in one minute.');
+
+        $this->answer();
+        $this->travel(1)->hours();
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame(['2026-07' => 1, '2026-08' => 1, '2026-09' => 1, '2026-10' => 1], $this->sent('report'));
     }
 
     public function test_a_month_refused_and_since_replaced_is_no_longer_counted_as_failing(): void

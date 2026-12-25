@@ -189,7 +189,9 @@
                         <dd class="mt-0.5 font-medium {{ $send['waiting'] ? 'text-amber-700' : 'text-gray-900' }}">
                             {{ $send['waiting'] ?: __('Nothing') }}
                             @if ($send['waiting'])
-                                <span class="block font-normal text-gray-500">{{ __('kept here and tried again on the next delivery, so nothing is lost') }}</span>
+                                <span class="block font-normal text-gray-500">{{ $send['answered']
+                                    ? \App\Http\Controllers\Admin\EdutrustPayController::explain($send['answered'])
+                                    : __('kept here and tried again on the next delivery, so nothing is lost') }}</span>
                             @endif
                         </dd>
                     </div>

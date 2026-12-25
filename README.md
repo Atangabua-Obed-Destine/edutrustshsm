@@ -162,6 +162,8 @@ What was collected is counted from the beginning. A receipt entered today and da
 
 **When something goes wrong.** Under each branch, **Preparing the reports** says how the last run went and why it failed. A job that failed, or was missed because the computer was off, is tried again during the day by the hourly delivery, and the console is told. A month whose records were removed from this system is left on the console as it was sent. If they were removed on purpose, run that job for the month with `--allow-empty`, for example `php artisan edutrustpay:daybook 2025-09 --allow-empty`. With several branches, something recorded while **All Branches** is chosen belongs to none of them: the report and the daybook of that month stay as they were sent, and the page says which records need their branch.
 
+Something counts as received only when the console itself says so. If another page answers, such as the sign-in page of a hotspot, everything stays here and is tried again: open a web page on the server, sign in to the network, and press **Send reports now**. The same when the console asks to slow down (it takes 60 items a minute): the rest goes with the next hourly deliveries.
+
 After an update of EduTrust, always run `php artisan migrate`: without the new tables, nothing is sent.
 
 ### A school reached through a tunnel

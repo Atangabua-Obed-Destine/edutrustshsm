@@ -180,12 +180,15 @@ class OutboxService
         // One at a time: a year of daybooks is too much to hold at once.
         $due = EdutrustPayOutbox::due()->when($limit, fn ($q) => $q->limit($limit))->pluck('id');
 
+        // Each branch has its own console address and key.
+        $held = [];
+
         foreach ($due as $id) {
             if ($until !== null && microtime(true) >= $until) {
                 break;
             }
 
-            if (! $item = EdutrustPayOutbox::find($id)) {
+            if (! ($item = EdutrustPayOutbox::find($id)) || isset($held[$item->branch_id])) {
                 continue;
             }
 
@@ -194,10 +197,10 @@ class OutboxService
             $outcome = $this->deliver($item);
             $result[$outcome]++;
 
-            // One dead network means the rest will fail too. Stop rather than
-            // burning every item's attempt count on the same outage.
-            if ($outcome === 'deferred' && $item->last_status_code === null) {
-                break;
+            // One dead network means the rest will fail too. Leave them rather
+            // than burning every item's attempt count on the same outage.
+            if ($outcome === 'deferred' && (new ConsoleAnswer($item->last_status_code, (string) $item->last_response))->holdsTheRest()) {
+                $held[$item->branch_id] = true;
             }
         }
 
@@ -250,13 +253,15 @@ class OutboxService
 
         $status = $response->status();
         $body = (string) $response->body();
+        $answer = new ConsoleAnswer($status, $body);
 
         /*
          * 202 accepted, 200 already had it. Both mean the far end is holding
          * this month, which is all that matters — a duplicate is the expected
          * outcome of a retry that succeeded the first time and lost the reply.
+         * Only in the console's own words: see ConsoleAnswer.
          */
-        if (in_array($status, [200, 202], true)) {
+        if ($answer->received($item->kind)) {
             $item->forceFill([
                 'status' => EdutrustPayOutbox::DELIVERED,
                 'delivered_at' => now(),
@@ -273,10 +278,12 @@ class OutboxService
          * conflict. Retrying is pointless and would bury the real problem under
          * attempt counts, so it stops and stays visible.
          *
-         * 409 is the one exception: this month was already filed with different
+         * 409 is one exception: this month was already filed with different
          * figures at the same sequence, so it is refiled at the next sequence.
+         * 408 and 429 are the other: too slow, or too many in one minute. Nothing
+         * is wrong with the payload, so it waits for the next delivery.
          */
-        if ($status >= 400 && $status < 500) {
+        if ($answer->refused()) {
             $item->forceFill([
                 'status' => EdutrustPayOutbox::FAILED,
                 'last_status_code' => $status,
@@ -297,7 +304,7 @@ class OutboxService
             return 'failed';
         }
 
-        // 5xx or anything else: their problem, probably temporary.
+        // 5xx, a web page, or anything else: probably temporary.
         return $this->defer($item, $status, $body);
     }
 
