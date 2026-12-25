@@ -670,6 +670,32 @@ class EdutrustPayNightlyTest extends TestCase
         $this->artisan('edutrustpay:doctor September')->assertFailed();
     }
 
+    public function test_the_doctor_says_that_an_older_contract_is_still_in_use_after_an_update(): void
+    {
+        // The package that came with the update, one version ahead of the one composer installed.
+        $here = base_path();
+        $files = app('files');
+        $files->copyDirectory("$here/packages/reporting-contract/src", $updated = storage_path('framework/testing/updated').'/packages/reporting-contract/src');
+        $files->copyDirectory("$here/packages/reporting-contract/fixtures", dirname($updated).'/fixtures');
+        $current = \EdutrustPay\Contract\ContractVersion::CURRENT;
+        file_put_contents("$updated/ContractVersion.php", str_replace("CURRENT = '$current'", "CURRENT = '99.9'", file_get_contents("$updated/ContractVersion.php")));
+
+        $doctor = function () {
+            \Illuminate\Support\Facades\Artisan::call('edutrustpay:doctor --offline');
+
+            return \Illuminate\Support\Facades\Artisan::output();
+        };
+
+        try {
+            $this->assertStringNotContainsString('vendor/edutrustpay', $doctor());
+            app()->setBasePath(dirname($updated, 3));
+            $this->assertStringContainsString("this update came with contract 99.9, and $current is still in use. Delete the folder vendor/edutrustpay and run composer install again.", $doctor());
+        } finally {
+            app()->setBasePath($here);
+            $files->deleteDirectory(dirname($updated, 3));
+        }
+    }
+
     /** Without the marks this computer has left itself; they are put back afterwards. */
     private function withNoMarks(callable $check): void
     {

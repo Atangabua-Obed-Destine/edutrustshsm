@@ -154,7 +154,7 @@ Under **System Settings → EdutrustPay Reporting**, paste the console address, 
 - `collection_rate`: the part of what was billed that has been paid: (expected less owed) divided by expected, between 0 and 1. Money paid ahead does not raise it.
 - `cash_share`: of the money received with a known way of paying, the part in notes and coins; credit used and money from before the system are not in it.
 - So collected less (expected less owed) is what was received and is set against no fee; the console shows exactly that. In the fee position of the year (`operational.fees`), expected less collected stays equal to owed less overpaid.
-- When nothing was billed by the end of the month, these figures are left out and the page says why. They are never sent as zeros.
+- When nothing was billed by the end of the month, what was billed, collected and owed, the rate and the share in cash are left out and the page says why. They are never sent as zeros. The fee position of the year still goes, and shows that nothing has been billed for it yet.
 
 **When.** The page should say **Running**. It does a minute or two after the scheduler is set up; where the Windows Task Scheduler starts each reporting command by a task of its own, after the second hourly delivery. A command run once by hand does not count: the page then says **Not known yet**. Each night the school looks at this month, this school year, the one before it and every month it ever sent, and sends only what is new or has changed. The current month is marked provisional until it ends; its debts are as old as they are on the day it is sent, and it goes once more when it is over. A month of a school that keeps books is final once its month is closed in the accounts; without books, ten days after it ends.
 
@@ -217,7 +217,12 @@ php artisan migrate --force
 npm ci
 npm run build
 php artisan optimize:clear
+php artisan edutrustpay:doctor
 ```
+
+The last command is for a school that reports to a body. The first line of its answer must say `contract 1.11`. If it names an older one, delete the folder `vendor/edutrustpay`, run `composer install --no-dev` again, and check once more.
+
+**The first update to contract 1.11.** During the night after it, closed months may go to the body's console once more: collected, owed and the share paid in cash are now worked out as section 6 says. The console asks about each closed month that changed. Nobody changed anything in the books, and the answer to each question is the update. Tell the body beforehand.
 
 ## If the super admin is locked out
 

@@ -92,6 +92,8 @@ class EdutrustPayReport extends EdutrustPayMonths
     protected function afterwards(): void
     {
         $this->reportWhatIsMissing($this->missing);
+        // The hourly delivery runs this again for the next branch, in one process.
+        $this->missing = [];
     }
 
     private function amount(string $value): string

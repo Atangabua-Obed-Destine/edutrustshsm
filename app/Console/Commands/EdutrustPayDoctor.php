@@ -58,6 +58,7 @@ class EdutrustPayDoctor extends Command
         }
 
         $this->line('<options=bold>EdutrustPay reporting check</>, contract '.ContractVersion::CURRENT);
+        $this->checkContract();
         $this->checkSignatures();
         $this->checkScheduler();
 
@@ -104,6 +105,20 @@ class EdutrustPayDoctor extends Command
         $this->info('All good. Nothing was queued or sent'.($this->option('offline') ? '.' : ', apart from a check-in.'));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Composer links the contract that comes with this system into vendor. Where
+     * the folder was once copied from another computer it is no link, and an
+     * update leaves the old one in place.
+     */
+    private function checkContract(): void
+    {
+        $came = preg_match("/CURRENT = '([\d.]+)'/", (string) @file_get_contents(base_path('packages/reporting-contract/src/ContractVersion.php')), $found) ? $found[1] : null;
+
+        if ($came !== null && $came !== ContractVersion::CURRENT) {
+            $this->bad('Contract', "this update came with contract $came, and ".ContractVersion::CURRENT.' is still in use. Delete the folder vendor/edutrustpay and run composer install again.');
+        }
     }
 
     /**

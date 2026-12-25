@@ -14,6 +14,7 @@ use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Models\Term;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -125,6 +126,25 @@ class EdutrustPayReportCommandTest extends TestCase
         $row = EdutrustPayOutbox::where('period', '2026-10')->sole();
         $this->assertSame(EdutrustPayOutbox::DELIVERED, $row->status);
         $this->assertSame(1, (int) $row->sequence);
+    }
+
+    public function test_a_second_run_does_not_repeat_what_the_first_one_said_is_missing(): void
+    {
+        $other = Branch::create(['code' => 'OTHER', 'name' => 'OTHER CAMPUS', 'is_active' => true]);
+        EdutrustPaySetting::create(['branch_id' => $other->id, 'enabled' => true, 'endpoint' => 'https://console.example.test', 'institution_ref' => '22222222-2222-4222-8222-222222222222',
+            'key_id' => 'etp_other', 'secret_ciphertext' => 'another-secret-of-sufficient-length']);
+        $says = function (Branch $branch) {
+            Artisan::call('edutrustpay:report', ['period' => '2026-10', '--branch' => $branch->id, '--dry-run' => true]);
+
+            return Artisan::output();
+        };
+
+        $this->assertStringContainsString("Not in {$this->branch->name}'s report for 2026-10", $says($this->branch));
+
+        // As when the hourly delivery prepares two branches again, one after the other.
+        $second = $says($other);
+        $this->assertStringContainsString("Not in OTHER CAMPUS's report for 2026-10", $second);
+        $this->assertStringNotContainsString($this->branch->name, $second);
     }
 
     private function billAFee(): void
