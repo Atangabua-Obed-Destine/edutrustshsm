@@ -300,26 +300,53 @@ class LedgerSummaryService
             ->selectRaw('COALESCE(SUM(l.debit - l.credit), 0) as cost')
             ->value('cost'));
 
-        $accounts = $posted()
-            ->where(fn ($q) => $q->where('a.account_code', 'like', '43%')->orWhere('a.account_code', 'like', '44%'))
-            ->distinct()->pluck('l.account_id');
-
-        // Account by account: paying one office too much does not settle another.
-        $owed = Money::sum($this->lines()->whereIn('l.account_id', $accounts)
-            ->groupBy('l.account_id')
-            ->selectRaw('SUM(l.credit - l.debit) as owed')
-            ->pluck('owed')
-            ->map(fn ($v) => Money::fromNumeric((string) max(0, round((float) $v, 2))))
-            ->all());
-
         foreach ($unposted as $slip) {
             if (substr((string) $slip->pay_date, 0, 10) >= $this->start) {
                 $cost = $cost->add(FeesAtMonthEnd::money(FeesAtMonthEnd::cents($slip->cost)));
             }
-            $owed = $owed->add(FeesAtMonthEnd::money(FeesAtMonthEnd::cents($slip->tax)));
         }
 
-        return ['cost' => $cost, 'owed' => $owed];
+        return ['cost' => $cost, 'owed' => $this->taxOwed($unposted)];
+    }
+
+    /**
+     * Account by account: paying one office too much does not settle another.
+     *
+     * The tax of a payslip the books do not have is added to the account it is
+     * owed on before anything is cut off at nothing, so that paying it over,
+     * which the books do have, takes it down. A payslip from before each tax had
+     * its own account says only how much: what was paid over beyond what the
+     * books owe settles that first.
+     */
+    private function taxOwed(\Illuminate\Support\Collection $unposted): Money
+    {
+        $ofNoAccount = (int) $unposted->sum(fn ($slip) => FeesAtMonthEnd::cents($slip->tax));
+
+        $onAccounts = DB::table('payroll_tax_lines')->whereIn('payroll_id', $unposted->pluck('id'))->whereNotNull('liability_account_id')
+            ->groupBy('liability_account_id')
+            ->selectRaw('liability_account_id as account_id, SUM(employee_amount + employer_amount) as tax')
+            ->pluck('tax', 'account_id');
+
+        $accounts = $this->lines()->whereIn('e.reference_type', ['payroll', 'tax_remittance'])
+            ->where(fn ($q) => $q->where('a.account_code', 'like', '43%')->orWhere('a.account_code', 'like', '44%'))
+            ->distinct()->pluck('l.account_id');
+
+        $owed = $this->lines()->whereIn('l.account_id', $accounts->merge($onAccounts->keys())->unique())
+            ->groupBy('l.account_id')
+            ->selectRaw('l.account_id, SUM(l.credit - l.debit) as owed')
+            ->pluck('owed', 'account_id')
+            ->map(fn ($v) => FeesAtMonthEnd::cents($v))
+            ->all();
+
+        foreach ($onAccounts as $account => $amount) {
+            $part = min($ofNoAccount, FeesAtMonthEnd::cents($amount));
+            $owed[$account] = ($owed[$account] ?? 0) + $part;
+            $ofNoAccount -= $part;
+        }
+
+        $tooMuch = array_sum(array_map(fn (int $cents) => max(0, -$cents), $owed));
+
+        return FeesAtMonthEnd::money(array_sum(array_map(fn (int $cents) => max(0, $cents), $owed)) + max(0, $ofNoAccount - $tooMuch));
     }
 
     /**

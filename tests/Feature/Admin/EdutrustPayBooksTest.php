@@ -4,8 +4,10 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Branch;
 use App\Models\JournalEntry;
+use App\Models\Payroll;
 use App\Models\StudentCredit;
 use App\Models\StudentFee;
+use App\Models\User;
 use App\Services\Accounting\FinancialStatements;
 use App\Services\CashFlowStatementService;
 use App\Services\EdutrustPay\DaybookExporter;
@@ -263,6 +265,35 @@ class EdutrustPayBooksTest extends TestCase
         // Every bill waived in full: nothing was asked, so no part of it was paid.
         StudentFee::query()->update(['waiver_amount' => 100000, 'net_amount' => 0]);
         $this->assertNotContains('enrolment', $this->report('2026-09')['capabilities']);
+    }
+
+    public function test_the_tax_of_a_salary_the_books_do_not_have_is_no_longer_owed_once_it_is_paid_over(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        $owed = fn () => $this->report('2026-11')['financial']['payroll']['statutory_liabilities'];
+
+        // Paid in October before the books began: 10,000 of income tax and 3,000 of insurance.
+        $slip = Payroll::create(['branch_id' => $this->branch->id, 'user_id' => User::where('email', 'sam@example.test')->value('id'), 'basic_salary' => 100000, 'gross_salary' => 100000,
+            'tax' => 11500, 'employer_tax' => 1500, 'net_salary' => 88500, 'total_cost' => 101500, 'salary_month' => '2026-08', 'pay_date' => '2026-10-02', 'status' => Payroll::STATUS_PAID]);
+        $this->on('2026-11-20');
+        $this->assertSame('29800.00', $owed(), '16,800 in the books and 13,000 outside them');
+
+        // The tax office is paid its 10,000. The payslip says only how much, not to whom.
+        $this->done($this->post(route('admin.tax-remittances.store'), ['liability_account_id' => $this->a['447']->id, 'source_account_id' => $this->a['521']->id,
+            'salary_month' => '2026-08', 'amount' => 10000, 'payment_date' => '2026-11-20', 'payment_account_id' => $this->bank->id, 'allow_overpayment' => 1, 'reviewed' => 1]));
+        $this->assertSame('19800.00', $owed());
+
+        // The same when it does say to whom.
+        $slip->taxLines()->createMany([
+            ['user_id' => $slip->user_id, 'salary_month' => '2026-08', 'label' => 'Income tax', 'employee_amount' => 10000, 'employer_amount' => 0, 'liability_account_id' => $this->a['447']->id],
+            ['user_id' => $slip->user_id, 'salary_month' => '2026-08', 'label' => 'Social insurance', 'employee_amount' => 1500, 'employer_amount' => 1500, 'liability_account_id' => $this->a['431']->id],
+        ]);
+        $this->assertSame('19800.00', $owed());
+
+        // 5,000 more than the tax office was owed does not settle the insurance.
+        $this->entry('2026-11-20', 'Income tax, paid twice', '447', '521', 5000);
+        $this->assertSame('19800.00', $owed());
     }
 
     public function test_what_happens_after_a_month_is_closed_does_not_change_it(): void
