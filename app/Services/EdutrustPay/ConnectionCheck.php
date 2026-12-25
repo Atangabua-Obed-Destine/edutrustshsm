@@ -47,8 +47,13 @@ final class ConnectionCheck
             return self::answer(false, __('Could not reach :endpoint. Reports will queue locally and retry, so this is not necessarily a problem with the credentials.', $at), reached: false);
         }
 
+        $said = new ConsoleAnswer($response->status(), (string) $response->body());
         $school = self::text($response->json('institution.name'));
         $ref = self::text($response->json('institution.ref'));
+
+        if ($said->switchedOff()) {
+            return self::answer(false, $said->whyNothingIsTaken());
+        }
 
         if ($response->status() === 401) {
             /*
@@ -67,8 +72,12 @@ final class ConnectionCheck
                 : __('The key works, but the institution reference written here is not the one the key was given for. Reports would be refused. Copy the reference and the key again, both from the same school on the console.'), $school);
         }
 
-        if (! $response->successful() || ! is_array($response->json())) {
-            return self::answer(false, __('Unexpected response (HTTP :status) from :endpoint.', ['status' => $response->status()] + $at));
+        if (! $said->received('heartbeat')) {
+            return self::answer(false, match (true) {
+                $said->isSomethingElse() => ConsoleAnswer::notTheConsole(),
+                $response->status() === 403 && $said->sentence() !== null => $said->sentence(),
+                default => __('Unexpected response (HTTP :status) from :endpoint.', ['status' => $response->status()] + $at),
+            });
         }
 
         return self::answer(true, $school !== null

@@ -264,6 +264,35 @@ class EdutrustPaySettingsTest extends TestCase
         $this->post(route('admin.edutrustpay.test', $this->branch))->assertSessionHas('error');
     }
 
+    public function test_a_school_switched_off_on_the_console_is_not_told_that_its_key_is_wrong(): void
+    {
+        $this->actingAs($this->editor());
+        $this->saveValidSettings();
+        $said = function (int $status, array|string $answer) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake(['*/api/v1/heartbeat' => Http::response($answer, $status)]);
+            $this->post(route('admin.edutrustpay.test', $this->branch))->assertSessionHas('error');
+
+            return EdutrustPaySetting::where('branch_id', $this->branch->id)->firstOrFail()->last_test_message;
+        };
+        $kept = ' What this school has to send stays here and goes by itself once it is switched on, so nothing is lost.';
+
+        $this->assertSame('This school is switched off on the console. Ask the administrator to switch it on.'.$kept,
+            $said(403, ['error' => 'institution_inactive', 'message' => 'This school is switched off on the console. Ask the administrator to switch it on.']));
+
+        // An older console says it with the number it uses for a wrong key.
+        $this->assertSame('This institution is not currently active.'.$kept,
+            $said(401, ['error' => 'institution_inactive', 'message' => 'This institution is not currently active.']));
+        $this->assertSame('This school is switched off on the console. Ask the console’s administrator to switch it on.'.$kept,
+            $said(403, ['error' => 'institution_inactive']));
+
+        // Any other no of the console, in its own words; a page of something else has none.
+        $this->assertSame('Not from this address.', $said(403, ['error' => 'forbidden', 'message' => 'Not from this address.']));
+        $this->assertStringStartsWith('Unexpected response (HTTP 403)', $said(403, '<html>Forbidden</html>'));
+        $this->assertStringStartsWith('Another page answered in place of the EdutrustPay console.', $said(200, '<html>Welcome</html>'));
+        $this->assertStringStartsWith('Another page answered in place of the EdutrustPay console.', $said(200, ['hello' => 'world']));
+    }
+
     public function test_a_rejected_credential_says_what_to_do_about_it(): void
     {
         Http::fake(['*/api/v1/heartbeat' => Http::response(['error' => 'invalid_signature'], 401)]);

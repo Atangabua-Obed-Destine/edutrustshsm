@@ -45,6 +45,30 @@ final class ConsoleAnswer
         return $this->status === null || $this->status < 400 || $this->status === 429;
     }
 
+    /**
+     * The key is right, and the console does not take anything from this school
+     * for now. Older consoles say it with 401, as they do for a wrong key.
+     */
+    public function switchedOff(): bool
+    {
+        return ($this->said['error'] ?? null) === 'institution_inactive';
+    }
+
+    /** The console's own sentence, if it gave one. */
+    public function sentence(): ?string
+    {
+        $sentence = $this->said['message'] ?? null;
+
+        return is_string($sentence) && trim($sentence) !== '' ? mb_substr(trim($sentence), 0, 300) : null;
+    }
+
+    /** For a school that is switched off: what the console says, and what becomes of the reports. */
+    public function whyNothingIsTaken(): string
+    {
+        return ($this->sentence() ?? __('This school is switched off on the console. Ask the console’s administrator to switch it on.'))
+            .' '.__('What this school has to send stays here and goes by itself once it is switched on, so nothing is lost.');
+    }
+
     /** Something said yes, and it was not the console. */
     public function isSomethingElse(): bool
     {
