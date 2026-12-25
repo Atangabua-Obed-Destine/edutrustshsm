@@ -322,8 +322,10 @@ class MarksController extends Controller implements HasMiddleware
             'sequence_id' => ['required', 'exists:sequences,id'],
             'marks' => ['required', 'array'],
             'marks.*.enrollment_id' => ['required', 'exists:student_enrollments,id'],
-            // Bounds come from School Settings, not a hardcoded /20.
-            'marks.*.score' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:'.$maxMark],
+            // Bounds come from School Settings, not a hardcoded /20. How fine
+            // a mark may be is judged below, pupil by pupil: a third decimal
+            // refused here lost the whole sheet and named nobody.
+            'marks.*.score' => ['nullable', 'numeric', 'min:0', 'max:'.$maxMark],
             'marks.*.is_absent' => ['nullable'],
             // The value each box had when the page was drawn, and whether
             // blanks may erase saved marks.
@@ -407,8 +409,11 @@ class MarksController extends Controller implements HasMiddleware
             foreach ($validated['marks'] as $markData) {
                 $eid = (int) $markData['enrollment_id'];
                 $isAbsent = ! empty($markData['is_absent']);
-                $score = $isAbsent ? null : (($markData['score'] ?? '') === '' || ($markData['score'] ?? null) === null ? null : round((float) $markData['score'], 2));
-                $mine = $isAbsent ? 'ABS' : $fmt($score);
+                $typed = $isAbsent || ($markData['score'] ?? '') === '' || ($markData['score'] ?? null) === null ? null : (float) $markData['score'];
+                $score = $typed === null ? null : round($typed, 2);
+                // A third decimal is kept as typed, so that 13.333 is not
+                // taken for the 13.33 already saved and is named below.
+                $mine = $isAbsent ? 'ABS' : ($typed !== null && abs($typed - $score) > 0.000001 ? (string) $typed : $fmt($score));
                 $mark = $saved->get($eid);
                 $savedValue = $mark ? ($mark->is_absent ? 'ABS' : $fmt($mark->score === null ? null : (float) $mark->score)) : '';
                 // A page drawn before "was" existed: treat it as nobody else's change.
@@ -417,10 +422,13 @@ class MarksController extends Controller implements HasMiddleware
                 if ($mine === $savedValue) {
                     continue;
                 }
-                // The school's own rule on halves and quarters: a mark that
-                // breaks it is named and not written. One saved before the
-                // rule, and not touched now, never comes this far.
-                if ($score !== null && ! \App\Support\MarkStep::fits($score)) {
+                // The school's own rule on halves and quarters, and never a
+                // third decimal: a mark that breaks it is named and not
+                // written. It is a rule for a mark this teacher typed (or was
+                // asked about): one saved before the rule and not touched
+                // now is passed over, also when a colleague has changed it
+                // meanwhile.
+                if ($typed !== null && ($mine !== $was || in_array($eid, $asked, true)) && ! \App\Support\MarkStep::fits($typed)) {
                     $unfit[$eid] = ($names[$eid] ?? '?').' '.$mine;
 
                     continue;

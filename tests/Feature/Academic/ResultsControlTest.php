@@ -292,6 +292,262 @@ class ResultsControlTest extends TestCase
         $this->assertSame([], $kept());
     }
 
+    private function holdOn(): void
+    {
+        $this->put(route('admin.settings.group.update', 'results'), ['results_when_owing' => 'hold'])->assertSessionHasNoErrors();
+    }
+
+    /** Ann's bill: tuition of 150,000 in three parts (1 October, 10 January, 1 April) and a PTA levy of 10,000 with no day. */
+    private function twoFees(): array
+    {
+        $tuition = $this->bill($this->ann, 150000, null, 'TUI');
+        $tuition->instalments = [['due' => '2026-10-01', 'amount' => 50000], ['due' => '2027-01-10', 'amount' => 50000], ['due' => '2027-04-01', 'amount' => 50000]];
+        $tuition->recalculate()->save();
+
+        return [$tuition, $this->bill($this->ann, 10000, null, 'PTA')];
+    }
+
+    private function cash(\App\Models\StudentFee $fee, int $amount): void
+    {
+        $this->actingAs($this->admin)->postJson(route('admin.collect-fees.store-payment'), ['student_fee_id' => $fee->id, 'amount' => $amount, 'payment_method' => 'cash', 'payment_date' => now()->toDateString()])->assertOk();
+    }
+
+    /** The cashier's order fills the tuition first: the money on January's part counts for the levy (review, 25 December 2026). */
+    public function test_a_family_that_pays_the_amount_shown_on_the_portal_sees_the_report_card(): void
+    {
+        $this->travelTo('2026-12-20');
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $card = $this->publishedCard();
+        $this->holdOn();
+        [$tuition, $pta] = $this->twoFees();
+        $parent = $this->parentOf($this->ann);
+
+        [$list, $open] = $this->familyLooks($parent, $card);
+        $list->assertSee('data-until-paid', false)->assertSee(format_currency(60000));
+        $open->assertForbidden();
+
+        // The family sends exactly that, on no fee in particular, and the office approves it.
+        $this->actingAs($parent, 'guardians')->post(route('parent.payments.store'), ['student_id' => $this->ann->student_id, 'fee_id' => '', 'amount' => 60000, 'payment_method' => 'mtn_momo', 'transaction_ref' => 'MP261220.1010.A12345', 'payment_date' => '2026-12-20', 'receipt' => \Illuminate\Http\UploadedFile::fake()->create('r.pdf', 20, 'application/pdf')])
+            ->assertSessionHasNoErrors()->assertRedirect(route('parent.payments.index'));
+        $this->actingAs($this->admin)->post(route('admin.parent-payments.approve', \App\Models\ParentPaymentSubmission::sole()), [])->assertSessionHas('success');
+        $this->assertSame(['60000.00', '0.00'], [$tuition->fresh()->paid_amount, $pta->fresh()->paid_amount], 'the order the money was put in is not changed');
+
+        [$list, $open] = $this->familyLooks($parent, $card);
+        $list->assertDontSee('data-until-paid', false)->assertSee(number_format($card->term_average, 2));
+        $open->assertOk();
+    }
+
+    public function test_cash_for_the_amount_shown_taken_on_one_fee_opens_the_report_card_until_the_next_part_is_late(): void
+    {
+        $this->travelTo('2026-12-20');
+        $card = $this->publishedCard();
+        $this->holdOn();
+        [$tuition] = $this->twoFees();
+        $parent = $this->parentOf($this->ann);
+        $kept = fn () => \App\Support\ResultsWhenOwing::keptFor([$this->ann->student_id]);
+        $this->assertSame([$this->ann->student_id => 60000.0], $kept());
+
+        $this->cash($tuition, 60000);
+        $this->assertSame([], $kept());
+        [, $open] = $this->familyLooks($parent, $card);
+        $open->assertOk();
+
+        // Money ahead is ahead only until its day: after 10 January the rest of that part and the levy are late.
+        $this->travelTo('2027-01-11');
+        $this->assertSame([$this->ann->student_id => 50000.0], $kept());
+    }
+
+    public function test_a_fee_paid_in_full_before_its_day_counts_for_what_is_due_on_another(): void
+    {
+        $this->travelTo('2026-12-20');
+        $this->publishedCard();
+        $this->holdOn();
+        $kept = fn () => \App\Support\ResultsWhenOwing::keptFor([$this->ann->student_id]);
+        $april = $this->bill($this->ann, 40000, '2027-04-01');
+        $this->bill($this->ann, 10000, null, 'PTA');
+        $this->assertSame([$this->ann->student_id => 10000.0], $kept());
+
+        $this->cash($april, 40000);
+        $this->assertSame('0.00', $april->fresh()->balance);
+        $this->assertSame([], $kept());
+
+        // Once its own day has passed it is simply a paid fee, and the levy is still owed.
+        $this->travelTo('2027-04-02');
+        $this->assertSame([$this->ann->student_id => 10000.0], $kept());
+    }
+
+    public function test_paying_a_payment_plan_to_the_end_early_does_not_close_the_report_card(): void
+    {
+        $this->travelTo('2026-09-20');
+        $this->publishedCard();
+        $this->holdOn();
+        $fee = $this->bill($this->ann, 150000, '2026-10-01');
+        $this->bill($this->ann, 10000, null, 'PTA');
+        $this->post(route('admin.payment-plans.store'), ['student_fee_id' => $fee->id, 'installments' => [['amount' => 50000, 'due_date' => '2026-10-01'], ['amount' => 50000, 'due_date' => '2027-01-10'], ['amount' => 50000, 'due_date' => '2027-04-01']]])->assertSessionHasNoErrors();
+        $kept = fn () => \App\Support\ResultsWhenOwing::keptFor([$this->ann->student_id]);
+
+        $this->travelTo('2026-12-20');
+        $this->assertSame([$this->ann->student_id => 60000.0], $kept());
+        $this->cash($fee, 140000);
+        $this->assertSame('active', $fee->fresh()->paymentPlan->status);
+        $this->assertSame([], $kept());
+
+        $this->cash($fee, 10000);
+        $this->assertSame('completed', $fee->fresh()->paymentPlan->status);
+        $this->assertSame([], $kept(), 'the last instalment, paid before its day, still counts');
+    }
+
+    public function test_money_moved_off_a_plan_paid_to_the_end_no_longer_counts_as_ahead(): void
+    {
+        $this->travelTo('2026-09-20');
+        $this->publishedCard();
+        $this->holdOn();
+        $fee = $this->bill($this->ann, 150000, '2027-04-01');
+        $exam = $this->bill($this->ann, 100000, '2026-10-01', 'EXM');
+        $this->bill($this->ann, 80000, null, 'PTA');
+        $this->post(route('admin.payment-plans.store'), ['student_fee_id' => $fee->id, 'installments' => [['amount' => 50000, 'due_date' => '2026-10-01'], ['amount' => 50000, 'due_date' => '2027-01-10'], ['amount' => 50000, 'due_date' => '2027-04-01']]])->assertSessionHasNoErrors();
+        $this->cash($fee, 150000);
+        $this->travelTo('2026-12-20');
+        $kept = fn () => \App\Support\ResultsWhenOwing::keptFor([$this->ann->student_id]);
+        $this->assertSame([$this->ann->student_id => 80000.0], $kept());
+
+        // 100,000 is moved to the examination fee: 150,000 paid in all, 180,000 already due.
+        $this->post(route('admin.assignment-history.transfer', $fee), ['target' => $exam->id, 'amount' => 100000, 'reason' => 'Paid on the wrong fee'])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertSame(['50000.00', '100000.00'], [$fee->fresh()->paid_amount, $exam->fresh()->paid_amount]);
+        $this->assertSame([$this->ann->student_id => 30000.0], $kept());
+    }
+
+    /** What the plan does not cover is due with the fee itself, not at once. */
+    public function test_a_payment_plan_kept_on_time_holds_nothing_back_when_a_discount_is_taken_away(): void
+    {
+        $this->travelTo('2026-09-20');
+        $card = $this->publishedCard();
+        $this->holdOn();
+        $fee = $this->bill($this->ann, 150000, '2027-04-01');
+        $this->post(route('admin.payment-plans.store'), ['student_fee_id' => $fee->id, 'installments' => [['amount' => 50000, 'due_date' => '2026-10-01'], ['amount' => 50000, 'due_date' => '2027-01-10'], ['amount' => 50000, 'due_date' => '2027-04-01']]])->assertSessionHasNoErrors();
+        $this->post(route('admin.fee-discounts.store'), ['student_enrollment_id' => $this->ann->id, 'discount_type' => 'fixed', 'value' => 30000, 'reason' => 'merit', 'apply_to' => 'specific_category', 'fee_category_id' => $fee->fee_category_id])->assertSessionHasNoErrors();
+        $this->cash($fee, 50000);
+        $this->travelTo('2026-12-20');
+        $kept = fn () => \App\Support\ResultsWhenOwing::keptFor([$this->ann->student_id]);
+        $this->assertSame([], $kept());
+
+        $this->delete(route('admin.fee-discounts.destroy', \App\Models\FeeDiscount::sole()))->assertSessionHas('success');
+        $fee->refresh();
+        $this->assertSame(['100000.00', '2027-04-01', 0.0], [$fee->balance, $fee->due_date->toDateString(), $fee->lateAmount()]);
+        $this->assertSame([], $kept(), 'the 30,000 outside the plan is due on 1 April with the fee');
+        [, $open] = $this->familyLooks($this->parentOf($this->ann), $card);
+        $open->assertOk();
+
+        // After the fee's own day, it is owed like the rest.
+        $this->travelTo('2027-04-02');
+        $this->assertSame([$this->ann->student_id => 100000.0], $kept());
+    }
+
+    public function test_a_whole_class_is_looked_up_in_as_many_questions_as_one_pupil(): void
+    {
+        $this->travelTo('2026-12-20');
+        \App\Models\Setting::put(\App\Support\ResultsWhenOwing::SETTING, 'hold', 'results');
+        foreach ([$this->ann, $this->ben] as $enrollment) {
+            $this->bill($enrollment, 50000, '2026-10-01');
+            $this->bill($enrollment, 20000, '2027-04-01', 'EXM')->forceFill(['paid_amount' => 20000])->recalculate()->save();
+            \App\Models\StudentCredit::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'amount' => 5000, 'used_amount' => 0, 'refunded_amount' => 0, 'balance' => 5000, 'source' => 'overpayment']);
+        }
+        $asked = function (array $pupils) use (&$kept): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $kept = \App\Support\ResultsWhenOwing::keptFor($pupils);
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        $asked([$this->ann->student_id]);   // the settings are read once and kept
+        $one = $asked([$this->ann->student_id]);
+        $this->assertSame([$this->ann->student_id => 25000.0], $kept);
+        $this->assertSame($one, $asked([$this->ann->student_id, $this->ben->student_id]));
+        $this->assertSame([$this->ann->student_id => 25000.0, $this->ben->student_id => 25000.0], $kept);
+    }
+
+    // ── The year-end decision is a result too ─────────────────────────────
+
+    private function decidedToRepeat(): AcademicSession
+    {
+        $next = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2027/2028', 'start_date' => '2027-09-01', 'end_date' => '2028-07-31', 'status' => 'upcoming', 'is_current' => false]);
+        $this->actingAs($this->admin)->post(route('admin.promotion.process'), ['decisions' => [['enrollment_id' => $this->ann->id, 'action' => 'repeat', 'target_class_id' => null]]])->assertSessionHas('success');
+        $this->assertSame('repeated', $this->ann->fresh()->status);
+
+        return $next;
+    }
+
+    private function childsPage(Guardian $parent)
+    {
+        return $this->actingAs($parent, 'guardians')->get(route('parent.student.show', $this->ann->student_id))->assertOk();
+    }
+
+    public function test_the_childs_page_does_not_tell_the_year_end_decision_while_results_wait_for_the_fees(): void
+    {
+        $this->travelTo('2027-06-20');
+        $card = $this->publishedCard();
+        $this->holdOn();
+        $fee = $this->bill($this->ann, 50000, '2026-10-01');
+        $parent = $this->parentOf($this->ann);
+        $this->decidedToRepeat();
+
+        [$list, $open] = $this->familyLooks($parent, $card);
+        $list->assertSee('data-until-paid', false);
+        $open->assertForbidden();
+        $this->childsPage($parent)->assertSee('2026/2027')->assertSee('Form 1A')->assertSee('Enrolled')
+            ->assertDontSee('Repeated')->assertDontSee('2027/2028');
+
+        // The office still reads the decision on its own screens.
+        $this->actingAs($this->admin)->get(route('admin.promotion.index', ['academic_session_id' => $this->year->id, 'class_section_id' => $this->section->id]))->assertOk()->assertSee('Ann');
+
+        // Paid: the decision is read with the results. The place for the year to come waits for that year.
+        $this->cash($fee, 50000);
+        $this->childsPage($parent)->assertSee('Repeated')->assertDontSee('2027/2028');
+        $this->travelTo('2027-09-01');
+        $this->childsPage($parent)->assertSee('Repeated')->assertSee('2027/2028');
+    }
+
+    public function test_a_pupil_who_finished_school_is_not_called_graduated_while_results_wait_for_the_fees(): void
+    {
+        $this->travelTo('2027-06-20');
+        $this->publishedCard();
+        $this->holdOn();
+        $fee = $this->bill($this->ann, 50000, '2026-10-01');
+        $parent = $this->parentOf($this->ann);
+        AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2027/2028', 'start_date' => '2027-09-01', 'end_date' => '2028-07-31', 'status' => 'upcoming', 'is_current' => false]);
+        $this->post(route('admin.promotion.process'), ['decisions' => [['enrollment_id' => $this->ann->id, 'action' => 'graduate', 'target_class_id' => null]]])->assertSessionHas('success');
+        $this->assertSame('graduated', $this->ann->student->fresh()->status);
+
+        $this->childsPage($parent)->assertSee('Form 1A')->assertDontSee('Graduated')->assertDontSee('Not enrolled');
+        $this->actingAs($parent, 'guardians')->get(route('parent.dashboard'))->assertOk()->assertSee('Form 1A')->assertDontSee('Not enrolled');
+
+        $this->cash($fee, 50000);
+        // The card asked for is the last term's: published, the page says it.
+        TermResult::query()->update(['term_id' => \App\Models\Term::orderByDesc('term_number')->value('id'), 'is_published' => true]);
+        $this->childsPage($parent)->assertSee('Graduated');
+    }
+
+    public function test_the_childs_page_does_not_tell_the_year_end_decision_before_the_results_are_published_or_while_a_card_is_withheld(): void
+    {
+        $this->travelTo('2027-06-20');
+        $this->approvedSheet();
+        $this->cards();
+        $parent = $this->parentOf($this->ann);
+        $this->decidedToRepeat();
+        $this->childsPage($parent)->assertSee('Enrolled')->assertDontSee('Repeated')->assertDontSee('2027/2028');
+
+        TermResult::query()->update(['is_published' => true]);
+        $this->childsPage($parent)->assertSee('Repeated');
+
+        $this->actingAs($this->admin)->post(route('admin.report-cards.withhold'), ['term_result_ids' => [$this->cardOf($this->ann)->id], 'reason' => 'A mark is disputed'])->assertRedirect();
+        $this->childsPage($parent)->assertSee('Enrolled')->assertDontSee('Repeated');
+
+        $this->actingAs($this->admin)->post(route('admin.report-cards.release', ResultHold::sole()), ['release_reason' => 'Settled'])->assertRedirect();
+        $this->childsPage($parent)->assertSee('Repeated');
+    }
+
     public function test_a_teacher_cannot_withhold_results(): void
     {
         $this->approvedSheet();
@@ -664,7 +920,7 @@ class ResultsControlTest extends TestCase
         $this->assertSame('0.01', \App\Support\MarkStep::current());
         $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.37, $this->ben->id => 9.5]))->assertSessionHas('success', 'Marks saved successfully.');
         $this->assertSame(['12.37', '9.5'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
-        $this->marksPage()->assertOk()->assertSee('step="any"', false);
+        $this->marksPage()->assertOk()->assertSee('step="0.01"', false)->assertDontSee('step="any"', false);
         $this->get(route('admin.settings.index'))->assertOk()->assertSee('How marks are entered')->assertSee('Halves');
     }
 
@@ -682,7 +938,7 @@ class ResultsControlTest extends TestCase
 
         $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.5, $this->ben->id => 9.5]))->assertSessionHas('success', 'Marks saved successfully.');
         $this->assertSame('12.5', $this->scoreOf($this->ann));
-        $this->marksPage()->assertOk()->assertSee('step="0.5"', false)->assertDontSee('step="any"', false);
+        $this->marksPage()->assertOk()->assertSee('step="0.5"', false)->assertDontSee('step="0.01"', false)->assertDontSee('step="any"', false);
 
         foreach (['1' => [[12, 0, 20], [12.5, 0.25]], '0.25' => [[12.25, 12.75, 13], [12.3, 12.1]], '0.01' => [[12.37, 0.01], [12.375]]] as $step => [$taken, $refused]) {
             foreach ($taken as $mark) {
@@ -700,7 +956,7 @@ class ResultsControlTest extends TestCase
         \App\Models\Setting::put(\App\Support\MarkStep::SETTING, '1', 'marks', 'string');
 
         // Ann's box keeps its old mark and lets the form through; Ben's is changed.
-        $this->marksPage()->assertOk()->assertSee('value="12.37"', false)->assertSee('step="any"', false)->assertSee('step="1"', false);
+        $this->marksPage()->assertOk()->assertSee('value="12.37"', false)->assertSee('step="0.01"', false)->assertSee('step="1"', false);
         $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.37, $this->ben->id => 10]))->assertSessionHas('success', 'Marks saved successfully.');
         $this->assertSame(['12.37', '10'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
 
@@ -720,5 +976,69 @@ class ResultsControlTest extends TestCase
 
         $this->post(route('admin.marks.correct', $submission), ['enrollment_id' => $this->ann->id, 'score' => 12.25, 'reason' => 'Script re-marked properly'])->assertSessionHas('success');
         $this->assertSame('12.25', $this->scoreOf($this->ann));
+    }
+
+    private function marksPageUrl(): string
+    {
+        return route('admin.marks.index', ['academic_session_id' => $this->year->id, 'form_id' => $this->section->form_id, 'class_section_id' => $this->section->id, 'subject_id' => $this->maths->id, 'term_id' => $this->term->id, 'sequence_id' => $this->sequence->id]);
+    }
+
+    public function test_a_mark_with_a_third_decimal_is_named_and_the_others_are_saved(): void
+    {
+        // The box itself stops at two decimals.
+        $this->marksPage()->assertOk()->assertSee('step="0.01"', false)->assertDontSee('step="any"', false);
+
+        $this->from($this->marksPageUrl())->post(route('admin.marks.save'), $this->sheet([$this->ann->id => '13.333', $this->ben->id => '9.5']))
+            ->assertRedirect($this->marksPageUrl())->assertSessionHasNoErrors()
+            ->assertSessionHas('error', fn ($said) => str_contains($said, 'Ann TEST 13.333') && str_contains($said, 'Any mark with up to two decimals') && ! str_contains($said, 'Ben'))
+            ->assertSessionHas('success', 'The other marks are saved.');
+        $this->assertSame([null, '9.5'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
+        $this->marksPage()->assertOk()->assertSee('value="9.5"', false);
+
+        // Typed over the same mark already saved, it is still not taken for it.
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => '13.33', $this->ben->id => '9.5']))->assertSessionHas('success', 'Marks saved successfully.');
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => '13.333', $this->ben->id => '9.5']))
+            ->assertSessionHas('error', fn ($said) => str_contains($said, 'Ann TEST 13.333'));
+        $this->assertSame('13.33', $this->scoreOf($this->ann));
+    }
+
+    public function test_a_third_decimal_over_a_mark_saved_before_the_choice_does_not_lose_the_sheet(): void
+    {
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.37]))->assertSessionHas('success');
+        $this->put(route('admin.settings.group.update', 'marks'), ['marks_step' => '0.5'])->assertSessionHas('success');
+
+        // Ann's box keeps its old mark and takes two decimals, never more; Ben's takes halves.
+        $html = $this->marksPage()->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="score-'.$this->ann->id.'"\s+value="12.37"\s+min="0" max="20" step="0.01"/', $html);
+        $this->assertMatchesRegularExpression('/id="score-'.$this->ben->id.'"\s+value=""\s+min="0" max="20" step="0.5"/', $html);
+
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => '13.333', $this->ben->id => '9.5']))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('error', fn ($said) => str_contains($said, 'Ann TEST 13.333') && str_contains($said, 'Halves'))
+            ->assertSessionHas('success', 'The other marks are saved.');
+        $this->assertSame(['12.37', '9.5'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
+    }
+
+    public function test_an_old_mark_the_teacher_did_not_touch_is_passed_over_when_a_colleague_changed_it(): void
+    {
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.37, $this->ben->id => 9]))->assertSessionHas('success');
+        $this->put(route('admin.settings.group.update', 'marks'), ['marks_step' => '0.5'])->assertSessionHas('success');
+        // A colleague changes Ann.
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 13]))->assertSessionHas('success', 'Marks saved successfully.');
+
+        // The teacher, whose page was drawn before, changes only Ben.
+        $sheet = $this->sheet([$this->ann->id => '12.37', $this->ben->id => '10']);
+        $sheet['marks'][$this->ann->id]['was'] = '12.37';
+        $sheet['marks'][$this->ben->id]['was'] = '9';
+        session()->flush();
+        $this->actingAs($this->teacher)->post(route('admin.marks.save'), $sheet)
+            ->assertSessionMissing('error')->assertSessionMissing('mark_conflicts')
+            ->assertSessionHas('success', 'Marks saved successfully.');
+        $this->assertSame(['13', '10'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
+
+        // Typed by the teacher, the same old mark has to fit.
+        $sheet['marks'][$this->ann->id]['was'] = '13';
+        $this->post(route('admin.marks.save'), $sheet)->assertSessionHas('error', fn ($said) => str_contains($said, 'Ann TEST 12.37'));
+        $this->assertSame('13', $this->scoreOf($this->ann));
     }
 }

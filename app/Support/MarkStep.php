@@ -55,11 +55,15 @@ class MarkStep
         return __(':marks: not saved. This school enters marks like this: :step.', ['marks' => $which, 'step' => self::inWords()]);
     }
 
-    /** The step of a number box: the school's, unless the mark already in it would not pass it. */
+    /**
+     * The step of a number box: the school's, unless the mark already in it
+     * would not pass it. Then two decimals, which every saved mark has: never
+     * "any", which let a third decimal leave the browser.
+     */
     public static function attribute(?string $shown = null): string
     {
         $step = self::current();
 
-        return $step === self::ANY || ($shown !== null && $shown !== '' && is_numeric($shown) && ! self::fits((float) $shown, $step)) ? 'any' : $step;
+        return $shown !== null && $shown !== '' && is_numeric($shown) && ! self::fits((float) $shown, $step) ? self::ANY : $step;
     }
 }

@@ -27,7 +27,7 @@
                 @endif
             </div>
         </div>
-        <span style="font-size:0.72rem; font-weight:600; padding:5px 12px; border-radius:99px; background:{{ $studentModel->status === 'active' ? 'rgba(34,197,94,0.2)' : 'rgba(148,163,184,0.2)' }}; color:{{ $studentModel->status === 'active' ? '#86efac' : '#cbd5e1' }}; text-transform:capitalize;">{{ say_code($studentModel->status) }}</span>
+        <span style="font-size:0.72rem; font-weight:600; padding:5px 12px; border-radius:99px; background:{{ $statusShown === 'active' ? 'rgba(34,197,94,0.2)' : 'rgba(148,163,184,0.2)' }}; color:{{ $statusShown === 'active' ? '#86efac' : '#cbd5e1' }}; text-transform:capitalize;">{{ say_code($statusShown) }}</span>
     </div>
 </div>
 
@@ -91,7 +91,7 @@
                                 {{ $h->classSection->name ?? $h->classSection->form->name ?? '—' }}
                                 @if($h->stream) · {{ $h->stream->name }} @endif
                             </div>
-                            <span style="display:inline-block; margin-top:4px; font-size:0.68rem; font-weight:600; padding:2px 8px; border-radius:99px; background:#f1f5f9; color:#475569; text-transform:capitalize;">{{ say_code($h->status) }}</span>
+                            <span style="display:inline-block; margin-top:4px; font-size:0.68rem; font-weight:600; padding:2px 8px; border-radius:99px; background:#f1f5f9; color:#475569; text-transform:capitalize;">{{ say_code($h->status_shown ?? $h->status) }}</span>
                         </div>
                     </div>
                 @endforeach

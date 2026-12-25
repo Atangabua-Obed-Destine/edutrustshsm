@@ -18,6 +18,13 @@ class ParentDashboardController extends Controller
             ->orderBy('first_name')
             ->get();
 
+        // A pupil who finished school keeps the class they finished in: "Not
+        // enrolled" would tell the family before the results are out.
+        foreach ($children->where('status', 'graduated')->whereNull('currentEnrollment') as $child) {
+            $child->setRelation('currentEnrollment', $child->enrollments()->with(['classSection.form', 'stream', 'academicSession'])->get()
+                ->sortBy(fn ($place) => [$place->academicSession?->start_date?->timestamp ?? 0, $place->id])->last());
+        }
+
         // Per-child fee snapshot (outstanding balance across all fees of the current enrollment).
         $feeSnapshots = [];
         foreach ($children as $child) {

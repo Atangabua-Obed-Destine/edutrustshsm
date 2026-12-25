@@ -148,10 +148,50 @@ class StudentFee extends Model
         return round(array_sum(array_column(array_filter($this->unpaidParts(), fn ($p) => $p['due'] && $p['due']->toDateString() < $on), 'amount')), 2);
     }
 
-    /** What is late on a day, and what has no day and so is owed already. */
+    /**
+     * What is late on a day, and what has no day and so is owed already.
+     * What a payment plan does not cover is due with the fee itself: it has
+     * the fee's own day here, and is owed at once only when the fee has none.
+     */
     public function toPayBy(\Carbon\CarbonInterface $on): float
     {
-        return round(array_sum(array_column(array_filter($this->unpaidParts(), fn ($p) => ! $p['due'] || $p['due']->toDateString() < $on->toDateString()), 'amount')), 2);
+        $on = $on->toDateString();
+
+        return round(array_sum(array_column(array_filter($this->unpaidParts(), function ($p) use ($on) {
+            $due = $p['due'] ?? $this->due_date;
+
+            return ! $due || $due->toDateString() < $on;
+        }), 'amount')), 2);
+    }
+
+    /**
+     * What is already paid on parts whose day has not come on a day: money
+     * the school holds ahead of the days agreed. A family judged on all its
+     * fees together (ResultsWhenOwing) has this counted for it, wherever the
+     * cashier's order put the money. A fee with no day has nothing ahead.
+     */
+    public function paidAhead(\Carbon\CarbonInterface $on): float
+    {
+        $on = $on->toDateString();
+        $ahead = fn ($due) => $due && \Illuminate\Support\Carbon::parse($due)->toDateString() >= $on;
+
+        // A plan paid to the end early is "completed": its days still stand
+        // while the fee is settled. Once the fee owes again (money moved off
+        // it, a price raised) the plan no longer rules, as in unpaidParts().
+        $plan = $this->paymentPlan;
+        if ($plan && ($plan->status === 'active' || ($plan->status === 'completed' && (float) $this->balance <= 0.005))) {
+            return round(min((float) $this->paid_amount, (float) $plan->installments->where('status', '!=', 'cancelled')
+                ->filter(fn ($i) => $ahead($i->due_date))->sum('paid_amount')), 2);
+        }
+
+        if ($this->instalments) {
+            $billed = array_sum(array_column(array_filter($this->calendarOnTheBill(), fn ($p) => $ahead($p['due'])), 'amount'));
+            $unpaid = array_sum(array_column(array_filter($this->unpaidParts(), fn ($p) => $ahead($p['due'])), 'amount'));
+
+            return max(0.0, round($billed - $unpaid, 2));
+        }
+
+        return $ahead($this->due_date) ? round((float) $this->paid_amount, 2) : 0.0;
     }
 
     /**

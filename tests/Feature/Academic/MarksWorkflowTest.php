@@ -546,7 +546,9 @@ class MarksWorkflowTest extends TestCase
         // Saving the sheet again, unchanged, goes through.
         $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 9.75]], ['opened_at' => now()->addMinute()->timestamp])->assertSessionHas('success');
 
-        // More than two decimals is refused in words.
-        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 9.755]])->assertSessionHasErrors('marks.0.score');
+        // More than two decimals is refused in words that name the pupil, and the saved mark stays.
+        $this->saveSheet([['enrollment_id' => $this->enrollment->id, 'score' => 9.755]])
+            ->assertSessionHasNoErrors()->assertSessionHas('error', fn ($m) => str_contains($m, 'Ann Test 9.755'));
+        $this->assertEquals(9.75, (float) Mark::firstOrFail()->score);
     }
 }
