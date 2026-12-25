@@ -157,6 +157,8 @@ Under **System Settings → EdutrustPay Reporting**, paste the console address, 
 
 **When.** The page should say **Running**. Each night the school looks at this month, this school year, the one before it and every month it ever sent, and sends only what is new or has changed. The current month is marked provisional until it ends; its debts are as old as they are on the day it is sent, and it goes once more when it is over. A month of a school that keeps books is final once its month is closed in the accounts; without books, ten days after it ends.
 
+What was collected is counted from the beginning. A receipt entered today and dated in April therefore changes April and every month since, and all of them go again, closed months too. The body's console then asks about each closed month that changed: the answer is the late receipt. An expense or an entry dated back changes its own month and the cash every later month starts from, so those go again as well.
+
 **When something goes wrong.** Under each branch, **Preparing the reports** says how the last run went and why it failed. A job that failed, or was missed because the computer was off, is tried again during the day by the hourly delivery, and the console is told. A month whose records were removed from this system is left on the console as it was sent. If they were removed on purpose, run that job for the month with `--allow-empty`, for example `php artisan edutrustpay:daybook 2025-09 --allow-empty`.
 
 After an update of EduTrust, always run `php artisan migrate`: without the new tables, nothing is sent.
