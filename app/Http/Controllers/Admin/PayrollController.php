@@ -587,7 +587,7 @@ class PayrollController extends Controller implements HasMiddleware
     public function payslip(Payroll $payroll)
     {
         return $this->payslipPdf(collect([$payroll]))
-            ->stream('payslip-'.$payroll->salary_month.'-'.($payroll->user?->staff_id ?? $payroll->id).'.pdf');
+            ->stream('payslip-'.$payroll->salary_month.'-'.(str($payroll->user?->staff_id)->replace('/', '-')->slug()->value() ?: $payroll->id).'.pdf');
     }
 
     /** Every payslip for a month, one page each, for printing in one go. */

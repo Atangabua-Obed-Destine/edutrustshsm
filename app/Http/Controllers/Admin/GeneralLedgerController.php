@@ -8,6 +8,7 @@ use App\Models\ChartOfAccount;
 use App\Models\JournalEntryLine;
 use App\Services\Accounting\FinancialStatements;
 use App\Services\Accounting\LedgerHealth;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -165,7 +166,7 @@ class GeneralLedgerController extends Controller implements HasMiddleware
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // byte-order mark, so Excel reads the accents
             foreach ($rows as $row) {
-                fputcsv($out, $row);
+                SchoolCsv::put($out, $row);
             }
             fclose($out);
         }, $filename.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

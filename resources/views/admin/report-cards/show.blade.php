@@ -275,15 +275,15 @@
                 <h4>{{ __('Class Statistics') }}</h4>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Class Average') }}</span>
-                    <span class="stat-value">{{ number_format($termResult->class_average, 2) }} / {{ $outOf }}</span>
+                    <span class="stat-value">{{ $termResult->class_average === null ? '—' : number_format($termResult->class_average, 2) }} / {{ $outOf }}</span>
                 </div>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Highest Average') }}</span>
-                    <span class="stat-value">{{ number_format($termResult->highest_average, 2) }}</span>
+                    <span class="stat-value">{{ $termResult->highest_average === null ? '—' : number_format($termResult->highest_average, 2) }}</span>
                 </div>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Lowest Average') }}</span>
-                    <span class="stat-value">{{ number_format($termResult->lowest_average, 2) }}</span>
+                    <span class="stat-value">{{ $termResult->lowest_average === null ? '—' : number_format($termResult->lowest_average, 2) }}</span>
                 </div>
                 <div class="stat-row">
                     <span class="stat-label">{{ __('Days Present / Total') }}</span>

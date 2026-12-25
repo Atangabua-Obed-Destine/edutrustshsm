@@ -320,6 +320,18 @@ class BudgetSheetTest extends TestCase
         $this->get(route('admin.budget-sheet.csv', $sheet))->assertSuccessful()->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
     }
 
+    public function test_a_year_written_with_a_bar_can_be_downloaded(): void
+    {
+        // A school year is 2025/2026, and a file name cannot hold the bar: the
+        // PDF answered with an error page.
+        $this->template();
+        $sheet = $this->sheet();
+        $sheet->update(['fiscal_year' => '2025/2026']);
+
+        $this->get(route('admin.budget-sheet.pdf', $sheet))->assertSuccessful()->assertDownload('income-expenditure-2025-2026.pdf');
+        $this->get(route('admin.budget-sheet.csv', $sheet))->assertSuccessful()->assertDownload('income-expenditure-2025-2026.csv');
+    }
+
     public function test_a_new_sheet_starts_from_last_year_and_carries_the_closing_balance(): void
     {
         $this->template();

@@ -274,6 +274,18 @@ class StudentDocumentsTest extends TestCase
         $this->assertSame(2, $rows[1]->rank);
     }
 
+    public function test_the_marks_of_a_class_named_with_a_bar_can_be_downloaded(): void
+    {
+        $this->mark($this->enrol($this->student('Ann', 'MAIN0009')), $this->maths, 16);
+        $this->section->update(['name' => 'Première A/B']);
+
+        $this->get(route('admin.documents.marksheet.csv', [
+            'academic_session_id' => $this->session->id,
+            'class_section_id' => $this->section->id,
+            'term_id' => $this->term->id,
+        ]))->assertSuccessful()->assertDownload();
+    }
+
     public function test_the_marksheet_csv_carries_a_bom_and_the_grid(): void
     {
         $ann = $this->enrol($this->student('Ann', 'MAIN0008'));

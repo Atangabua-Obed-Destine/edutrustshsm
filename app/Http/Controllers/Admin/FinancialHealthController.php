@@ -9,6 +9,7 @@ use App\Models\FiscalYear;
 use App\Models\SchoolSetting;
 use App\Services\Accounting\FinancialHealth;
 use App\Services\BudgetReconciliationService;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -146,7 +147,7 @@ class FinancialHealthController extends Controller implements HasMiddleware
         $out = fopen('php://temp', 'r+');
         fwrite($out, "\xEF\xBB\xBF");
         foreach ($rows as $row) {
-            fputcsv($out, $row);
+            SchoolCsv::put($out, $row);
         }
         rewind($out);
         $content = stream_get_contents($out);

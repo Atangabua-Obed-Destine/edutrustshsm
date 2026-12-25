@@ -9,6 +9,7 @@ use App\Models\ClassSection;
 use App\Models\Form;
 use App\Models\Term;
 use App\Services\AcademicAnalyticsService;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -85,7 +86,7 @@ class AcademicAnalyticsController extends Controller implements HasMiddleware
             fwrite($handle, "\xEF\xBB\xBF");
 
             foreach ($rows as $row) {
-                fputcsv($handle, $row);
+                SchoolCsv::put($handle, $row);
             }
 
             fclose($handle);

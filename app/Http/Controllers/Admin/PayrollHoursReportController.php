@@ -10,6 +10,7 @@ use App\Models\Payroll;
 use App\Models\PayrollHourLine;
 use App\Models\Subject;
 use App\Models\User;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -92,12 +93,12 @@ class PayrollHoursReportController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($lines) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
+            SchoolCsv::put($out, [
                 __('Month'), __('Staff ID'), __('Staff'), __('For'), __('Subject'), __('Class'), __('Quantity'), __('Unit'), __('Rate'), __('Amount'),
                 __('Rate from'), __('Rate on the card'), __('Note'), __('Claim form'), __('Status'),
             ]);
             foreach ($lines as $l) {
-                fputcsv($out, [
+                SchoolCsv::put($out, [
                     $l->payroll->salary_month, $l->payroll->user?->staff_id, $l->payroll->user?->full_name,
                     HourlyRate::activityLabel($l->activity), $l->subject?->name, $l->form?->name,
                     // Raw numbers, so the spreadsheet can add them up.

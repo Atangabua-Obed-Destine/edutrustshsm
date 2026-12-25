@@ -5,7 +5,7 @@ namespace App\Support;
 use Illuminate\Support\Carbon;
 
 /**
- * Reading the spreadsheets schools actually produce.
+ * Reading the spreadsheets schools actually produce, and writing ours.
  *
  * Excel in French saves with semicolons and in the old Windows encoding;
  * Excel in English with commas and sometimes a byte-order mark; either may
@@ -88,6 +88,18 @@ class SchoolCsv
         $marks = max(2, min(4, count($headers) - 1));
 
         return preg_match('/[\r\n][^\r\n]*(?:[,;\t][^\r\n]*){'.$marks.'}/', $value) === 1;
+    }
+
+    /**
+     * One row written the way Excel reads it: a quotation mark inside a value
+     * is doubled, and a backslash is only a backslash. Left to PHP's own
+     * default, a value holding \" broke its row, and PHP 8.4 warns about it.
+     *
+     * @param  resource  $handle
+     */
+    public static function put($handle, array $row, string $delimiter = ','): void
+    {
+        fputcsv($handle, $row, $delimiter, '"', '');
     }
 
     /** Two lines in one cell, written on one. */

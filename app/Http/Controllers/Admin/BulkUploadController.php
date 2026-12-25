@@ -83,8 +83,8 @@ class BulkUploadController extends Controller implements HasMiddleware
 
         $out = fopen('php://temp', 'w+');
         fwrite($out, "sep=,\n");
-        fputcsv($out, array_map(fn ($c) => rtrim($c, '*'), self::COLUMNS), ',', '"', '');
-        fputcsv($out, $example, ',', '"', '');
+        SchoolCsv::put($out, array_map(fn ($c) => rtrim($c, '*'), self::COLUMNS));
+        SchoolCsv::put($out, $example);
         rewind($out);
 
         return response(stream_get_contents($out), 200, [

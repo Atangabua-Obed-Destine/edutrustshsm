@@ -245,9 +245,9 @@ class Listing
             $out = fopen('php://output', 'w');
             // A byte-order mark, so Excel reads the accents in names correctly.
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, $headings, ',', '"', '');
+            SchoolCsv::put($out, $headings);
             foreach ($rows as $row) {
-                fputcsv($out, array_map(fn ($v) => $v === null ? '' : (string) $v, $row), ',', '"', '');
+                SchoolCsv::put($out, array_map(fn ($v) => $v === null ? '' : (string) $v, $row));
             }
             fclose($out);
         }, $file.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

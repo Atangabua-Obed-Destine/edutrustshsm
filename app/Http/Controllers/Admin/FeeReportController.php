@@ -10,6 +10,7 @@ use App\Models\FeeCategory;
 use App\Models\Payment;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
+use App\Support\SchoolCsv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -268,9 +269,9 @@ class FeeReportController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [__('Class'), __('Matricule'), __('Name'), __('Parent / Guardian'), __('Phone'), __('Total Fees'), __('Paid'), __('Arrears from earlier years'), __('Balance'), __('Left the school')]);
+            SchoolCsv::put($out, [__('Class'), __('Matricule'), __('Name'), __('Parent / Guardian'), __('Phone'), __('Total Fees'), __('Paid'), __('Arrears from earlier years'), __('Balance'), __('Left the school')]);
             foreach ($rows as $r) {
-                fputcsv($out, [$r['class'], $r['matricule'], $r['name'], $r['parent'], $r['phone'], $r['fees'], $r['paid'], $r['arrears'], $r['balance'], $r['left'] ? __('Yes') : '']);
+                SchoolCsv::put($out, [$r['class'], $r['matricule'], $r['name'], $r['parent'], $r['phone'], $r['fees'], $r['paid'], $r['arrears'], $r['balance'], $r['left'] ? __('Yes') : '']);
             }
             fclose($out);
         }, 'defaulters-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -356,13 +357,13 @@ class FeeReportController extends Controller implements HasMiddleware
             // Excel reads UTF-8 as Latin-1 without this, mangling accented names.
             fwrite($out, "\xEF\xBB\xBF");
 
-            fputcsv($out, [
+            SchoolCsv::put($out, [
                 __('Student ID'), __('Student Name'), __('Session'), __('Class'), __('Fee Category'),
                 __('Total Amount'), __('Paid Amount'), __('Remaining Balance'), __('Due Date'), __('Payments Count'),
             ]);
 
             foreach ($fees as $fee) {
-                fputcsv($out, [
+                SchoolCsv::put($out, [
                     $fee->enrollment?->student?->student_id,
                     $fee->enrollment?->student?->full_name,
                     $fee->enrollment?->academicSession?->name,

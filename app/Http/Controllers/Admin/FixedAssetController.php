@@ -11,6 +11,7 @@ use App\Models\FixedAssetCategory;
 use App\Models\PaymentAccount;
 use App\Services\DepreciationService;
 use App\Models\FiscalYear;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Carbon;
@@ -477,13 +478,13 @@ class FixedAssetController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($header, $rows, $footer) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, $header);
+            SchoolCsv::put($out, $header);
 
             foreach ($rows as $row) {
-                fputcsv($out, $row);
+                SchoolCsv::put($out, $row);
             }
 
-            fputcsv($out, $footer);
+            SchoolCsv::put($out, $footer);
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }

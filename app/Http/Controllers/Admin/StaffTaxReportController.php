@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\SchoolSetting;
 use App\Models\User;
 use App\Services\TaxCalculationService;
+use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -68,13 +69,13 @@ class StaffTaxReportController extends Controller implements HasMiddleware
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
 
-            fputcsv($out, [__('Staff ID'), __('Staff'), __('Gross'), __('Employee Tax'), __('Employer Tax'), __('Net'), __('Effective %')]);
+            SchoolCsv::put($out, [__('Staff ID'), __('Staff'), __('Gross'), __('Employee Tax'), __('Employer Tax'), __('Net'), __('Effective %')]);
 
             foreach ($report['rows'] as $r) {
-                fputcsv($out, [$r->staff->staff_id, $r->staff->full_name, $r->gross, $r->employee_tax, $r->employer_tax, $r->net, $r->effective]);
+                SchoolCsv::put($out, [$r->staff->staff_id, $r->staff->full_name, $r->gross, $r->employee_tax, $r->employer_tax, $r->net, $r->effective]);
             }
 
-            fputcsv($out, ['', __('Total'), $report['totals']['gross'], $report['totals']['employee_tax'], $report['totals']['employer_tax'], $report['totals']['net'], '']);
+            SchoolCsv::put($out, ['', __('Total'), $report['totals']['gross'], $report['totals']['employee_tax'], $report['totals']['employer_tax'], $report['totals']['net'], '']);
 
             fclose($out);
         }, $filename.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

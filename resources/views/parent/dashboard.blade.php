@@ -4,7 +4,6 @@
 
 @section('content')
 @php
-    use Illuminate\Support\Number;
     $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
 @endphp
 

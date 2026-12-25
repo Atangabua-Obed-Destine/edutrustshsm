@@ -82,7 +82,7 @@
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->department?->name ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->designation?->title ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->salary_type == 2 ? __('Hourly') : __('Fixed') }}</td>
-                    <td class="px-4 py-3 text-sm text-right">{{ number_format($s->basic_salary, 0) }}</td>
+                    <td class="px-4 py-3 text-sm text-right">{{ number_format((float) $s->basic_salary, 0) }}</td>
                     <td class="px-4 py-3"><span class="inline-flex px-2 py-0.5 rounded-full text-xs {{ $s->is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500' }}">{{ $s->is_active ? __('Active') : __('Inactive') }}</span></td>
                     <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                         <a href="{{ route('admin.staff.show', $s) }}" class="text-emerald-600 hover:text-emerald-800 text-xs font-medium">{{ __('View') }}</a>

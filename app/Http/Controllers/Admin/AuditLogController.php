@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -103,11 +104,12 @@ class AuditLogController extends Controller implements HasMiddleware
 
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['When', 'User', 'Action', 'Record', 'Record ID', 'IP', 'Changes']);
+            fwrite($out, "\xEF\xBB\xBF");
+            SchoolCsv::put($out, ['When', 'User', 'Action', 'Record', 'Record ID', 'IP', 'Changes']);
 
             $query->orderByDesc('created_at')->chunk(500, function ($chunk) use ($out) {
                 foreach ($chunk as $log) {
-                    fputcsv($out, [
+                    SchoolCsv::put($out, [
                         optional($log->created_at)->format('Y-m-d H:i:s'),
                         $log->who,
                         $log->action,

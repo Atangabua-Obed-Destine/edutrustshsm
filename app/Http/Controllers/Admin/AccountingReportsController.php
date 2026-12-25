@@ -11,6 +11,7 @@ use App\Models\SchoolSetting;
 use App\Models\StudentFee;
 use App\Services\AgingReportService;
 use App\Services\CashFlowStatementService;
+use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -197,12 +198,12 @@ class AccountingReportsController extends Controller implements HasMiddleware
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
 
-            fputcsv($out, $student
+            SchoolCsv::put($out, $student
                 ? [__('Student ID'), __('Student'), __('Class'), __('Fee'), __('Due'), __('Days'), __('Bucket'), __('Balance')]
                 : [__('Account Code'), __('Account'), __('Oldest entry'), __('Days'), __('Bucket'), __('Balance')]);
 
             foreach ($data['rows'] as $row) {
-                fputcsv($out, $student
+                SchoolCsv::put($out, $student
                     ? [$row->student?->student_id, trim(($row->student?->first_name ?? '').' '.($row->student?->last_name ?? '')),
                         $row->class, $row->category, $row->due_date?->format('Y-m-d'), $row->days_overdue, $row->bucket, $row->balance]
                     : [$row->account->account_code, $row->account->account_name,
@@ -210,12 +211,12 @@ class AccountingReportsController extends Controller implements HasMiddleware
             }
 
             foreach ($data['buckets'] as $bucket) {
-                fputcsv($out, $student
+                SchoolCsv::put($out, $student
                     ? ['', '', '', '', '', '', $bucket, $data['totals'][$bucket] ?? 0]
                     : ['', '', '', '', $bucket, $data['totals'][$bucket] ?? 0]);
             }
 
-            fputcsv($out, $student
+            SchoolCsv::put($out, $student
                 ? ['', '', '', '', '', '', __('Total'), $data['totals']['total'] ?? 0]
                 : ['', '', '', '', __('Total'), $data['totals']['total'] ?? 0]);
 
@@ -341,7 +342,7 @@ class AccountingReportsController extends Controller implements HasMiddleware
             $current = $comparative ? $report['current'] : $report;
             $previous = $comparative ? $report['previous'] : null;
 
-            fputcsv($out, $comparative
+            SchoolCsv::put($out, $comparative
                 ? [__('Section'), __('Line'), __('Current'), __('Previous'), __('Variance')]
                 : [__('Section'), __('Line'), __('Amount')]);
 
@@ -349,12 +350,12 @@ class AccountingReportsController extends Controller implements HasMiddleware
                 $prior = $comparative ? collect($previous['sections'][$key]['items'])->keyBy('key') : null;
 
                 foreach ($section['items'] as $item) {
-                    fputcsv($out, $comparative
+                    SchoolCsv::put($out, $comparative
                         ? [$section['title'], $item['label'], $item['amount'], $prior[$item['key']]['amount'] ?? 0, $report['variance'][$key][$item['key']] ?? 0]
                         : [$section['title'], $item['label'], $item['amount']]);
                 }
 
-                fputcsv($out, $comparative
+                SchoolCsv::put($out, $comparative
                     ? [$section['title'], __('Net cash from this activity'), $section['total'], $previous['sections'][$key]['total'], $report['variance'][$key]['_total']]
                     : [$section['title'], __('Net cash from this activity'), $section['total']]);
             }
@@ -364,7 +365,7 @@ class AccountingReportsController extends Controller implements HasMiddleware
                 [__('Cash at the start of the period'), 'opening_cash'],
                 [__('Cash at the end of the period'), 'closing_cash'],
             ] as [$label, $field]) {
-                fputcsv($out, $comparative
+                SchoolCsv::put($out, $comparative
                     ? ['', $label, $current[$field], $previous[$field], round($current[$field] - $previous[$field], 2)]
                     : ['', $label, $current[$field]]);
             }
