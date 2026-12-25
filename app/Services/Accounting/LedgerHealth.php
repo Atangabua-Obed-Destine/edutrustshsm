@@ -59,7 +59,7 @@ class LedgerHealth
             $this->check('reversal_orphans', __('Every reversal points at a real entry'), 'warn', $this->reversalOrphans(),
                 __('A reversal whose original is gone, or an entry marked reversed with no reversal, cannot be traced. Check it against the record it came from.')),
             $this->check('book_vs_ledger', __('Each cash and bank book agrees with its ledger account'), 'warn', $this->bookVsLedger(),
-                __('Since the cash book was linked to its ledger account, the two have moved differently. Usual causes: an opening balance or a deposit/withdrawal typed on the cash book only, or money posted to the ledger account without naming the cash book. Count the money first. If the ledger is wrong, post the difference with a journal entry; if the book is wrong, record it there as a deposit or withdrawal “Already in the ledger: correct this book only”.')),
+                __('Since the cash book was linked to its ledger account, the two have moved differently. Usual causes: an opening balance or a deposit/withdrawal typed on the cash book only, or money posted to the ledger account without naming the cash book. Count the money first. A receipt, expense or salary that names no cash box or bank is linked from Unlinked Transactions, never typed again. For what is left: if the ledger is wrong, post the difference with a journal entry; if the book is wrong, record it there as a deposit or withdrawal “Already in the ledger: correct this book only”.')),
             $this->check('payables_unposted', __('Every supplier bill and payment has its posted entry'), 'stop', $this->payablesUnposted(),
                 __('An approved bill or a payment has no posted entry for its amount. It was changed outside the application; void it and enter it again.')),
             $this->check('payables_vs_401', __('Supplier bills agree with the suppliers account'), 'warn', $this->payablesDrift(),
@@ -387,6 +387,12 @@ class LedgerHealth
      * (paxhitestbed's point), and comparing balances would flag every school
      * from the first day. Several books may share one account (two tills on
      * 571), so they are compared together, from the earliest link.
+     *
+     * A receipt, expense or salary posted before the link and tied to the book
+     * afterwards (Unlinked > Link Account) makes its cash book line now, while
+     * its entry is older. Its entry is counted then, so that both sides hold
+     * the same money. The other way round, an entry made since that only takes
+     * back one from before the link is left out, as the one it takes back is.
      */
     private function bookVsLedger(): Collection
     {
@@ -397,9 +403,10 @@ class LedgerHealth
 
         return $groups->map(function ($books, $accountId) {
             $since = $books->pluck('ledger_linked_at')->filter()->min();
+            $bookIds = $books->pluck('id')->all();
 
             $book = (float) DB::table('payment_account_transactions')
-                ->whereIn('payment_account_id', $books->pluck('id'))
+                ->whereIn('payment_account_id', $bookIds)
                 ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
                 ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE -amount END), 0) as n")
                 ->value('n');
@@ -408,7 +415,11 @@ class LedgerHealth
                 ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
                 ->where('e.is_posted', true)->whereNull('e.deleted_at')
                 ->where('l.account_id', $accountId)
-                ->when($since, fn ($q) => $q->where('e.created_at', '>=', $since))
+                ->when($since, fn ($q) => $q->where(fn ($w) => $w
+                    ->where(fn ($new) => $new->where('e.created_at', '>=', $since)
+                        ->whereNotExists(fn ($o) => $o->from('journal_entries as o')->whereColumn('o.id', 'e.reversed_entry_id')->where('o.created_at', '<', $since)))
+                    ->orWhere(fn ($old) => $old->where('e.created_at', '<', $since)
+                        ->whereExists(fn ($x) => $this->linkedSince($x, $since, $bookIds)))))
                 ->selectRaw('COALESCE(SUM(l.debit) - SUM(l.credit), 0) as n')->value('n');
 
             if (abs($gl - $book) < 0.01) {
@@ -423,6 +434,31 @@ class LedgerHealth
                     'gl' => number_format($gl, 2),
                 ])];
         })->filter()->values();
+    }
+
+    /**
+     * The entry (e) is the standing one of a record whose cash book line (t)
+     * was made since the link. A fee receipt is posted piece by piece: one
+     * entry for each fee it paid, and one for what was left over as the
+     * pupil's credit.
+     *
+     * @param  array<int>  $bookIds
+     */
+    private function linkedSince($query, string $since, array $bookIds): void
+    {
+        $query->from('transaction_mappings as m')
+            ->join('payment_account_transactions as t', fn ($j) => $j->whereIn('t.payment_account_id', $bookIds)->where('t.created_at', '>=', $since))
+            ->whereColumn('m.journal_entry_id', 'e.id')
+            ->where('m.status', 'active')
+            ->where(fn ($own) => $own
+                ->where(fn ($same) => $same->where('t.reference_type', '!=', 'fee_payment')
+                    ->whereColumn('m.transaction_type', 't.reference_type')->whereColumn('m.transaction_id', 't.reference_id'))
+                ->orWhere(fn ($fee) => $fee->where('t.reference_type', 'fee_payment')
+                    ->whereIn('m.transaction_type', ['fee_payment', 'arrears_collected'])
+                    ->whereIn('m.transaction_id', fn ($a) => $a->from('payment_allocations')->whereColumn('payment_allocations.payment_id', 't.reference_id')->select('payment_allocations.id')))
+                ->orWhere(fn ($credit) => $credit->where('t.reference_type', 'fee_payment')
+                    ->where('m.transaction_type', 'student_credit')
+                    ->whereIn('m.transaction_id', fn ($c) => $c->from('student_credits')->whereColumn('student_credits.payment_id', 't.reference_id')->select('student_credits.id'))));
     }
 
     /** Same rules as the Unmapped screen, counted rather than listed. */

@@ -245,9 +245,10 @@ class TransactionAutoMapService
         // A receipt back-dated into a closed month posts today instead of
         // being refused, which would lose the receipt along with the entry.
         [$date, $moved] = JournalEntry::fileDate($date);
-        if ($moved) {
-            $description .= ' '.__('(month closed: filed on :date)', ['date' => format_date($date)]);
-        }
+        $filed = $moved ? ' '.__('(month closed: filed on :date)', ['date' => format_date($date)]) : '';
+        // The column holds 255 characters. A long title is cut, never the
+        // "filed on" words: BudgetReconciliationService looks for them.
+        $description = mb_substr($description, 0, 255 - mb_strlen($filed)).$filed;
         $fy = FiscalYear::forDate($date);
         $period = AccountingPeriod::forDate($date);
 

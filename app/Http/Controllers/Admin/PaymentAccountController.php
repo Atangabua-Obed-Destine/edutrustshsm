@@ -4,9 +4,17 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
+use App\Models\AuditLog;
+use App\Models\BankReconciliation;
+use App\Models\Expense;
+use App\Models\Income;
+use App\Models\Payment;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
 use App\Models\PaymentAccountType;
+use App\Models\Payroll;
+use App\Models\StaffLoan;
+use App\Models\TransactionMapping;
 use App\Services\PaymentAccountService;
 use App\Services\TransactionAutoMapService;
 use App\Support\MoneyReason;
@@ -175,7 +183,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
 
         $list = new \App\Support\Listing($request, 'account-book', __('Account Book').' · '.$payment_account->title, [
             'date' => ['label' => __('Date'), 'value' => fn ($t) => $t->transaction_date],
-            'description' => ['label' => __('Description'), 'value' => fn ($t) => $t->reason ? __($t->title) : $t->title],
+            'description' => ['label' => __('Description'), 'value' => fn ($t) => $t->shown_title],
             'source' => ['label' => __('Source'), 'value' => $sourceLabel],
             'method' => ['label' => __('Method'), 'value' => fn ($t) => say_code($t->payment_method, '')],
             'debit' => ['label' => __('Debit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'debit' ? $t->amount : null],
@@ -221,7 +229,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
         app(TransactionAutoMapService::class)->postBetween($line->reference_type, $line->id, (int) $debit, (int) $credit, [
             'amount' => $line->amount,
             'date' => $line->transaction_date->toDateString(),
-            'description' => ($in ? __('Deposit into :account', ['account' => $account->title]) : __('Withdrawal from :account', ['account' => $account->title])).': '.__($line->title),
+            'description' => ($in ? __('Deposit into :account', ['account' => $account->title]) : __('Withdrawal from :account', ['account' => $account->title])).': '.$line->shown_title,
         ]);
     }
 
@@ -298,7 +306,17 @@ class PaymentAccountController extends Controller implements HasMiddleware
 
         \App\Support\ClosedMonth::keep($transaction->transaction_date);
 
+        // A statement that was checked and completed shows this money: taking
+        // the line away would leave the book short of what the bank holds.
+        if ($statement = $this->reconciledOn($transaction)) {
+            return back()->with('error', __('This line was not deleted: the statement of :date, already reconciled, shows this money. To correct it, record a new deposit or withdrawal dated today.', ['date' => format_date($statement)]));
+        }
+
         DB::transaction(function () use ($transaction) {
+            // What it was and what it was for stay on record. The date as
+            // the day it names: as an instant it reads a day early in UTC.
+            AuditLog::log('deleted', PaymentAccountTransaction::class, $transaction->id,
+                ['transaction_date' => $transaction->transaction_date?->toDateString()] + $transaction->toArray(), null);
             // Its entry in the ledger goes back with it.
             if ($transaction->reference_type) {
                 app(TransactionAutoMapService::class)->reverse($transaction->reference_type, $transaction->id);
@@ -310,6 +328,30 @@ class PaymentAccountController extends Controller implements HasMiddleware
         });
 
         return back()->with('success', __('Transaction deleted and balance adjusted.'));
+    }
+
+    /**
+     * The date of the completed bank reconciliation in which the ledger entry
+     * of this line was ticked, or null. Asked here and not in the service that
+     * reverses entries: an expense whose category changes is reversed and
+     * posted again, and that has to stay possible.
+     */
+    private function reconciledOn(PaymentAccountTransaction $line): ?string
+    {
+        $entryId = $line->reference_type
+            ? TransactionMapping::where('transaction_type', $line->reference_type)->where('transaction_id', $line->id)->where('status', 'active')->value('journal_entry_id')
+            : null;
+        if (! $entryId) {
+            return null;
+        }
+
+        return DB::table('bank_reconciliation_items as i')
+            ->join('bank_reconciliations as r', 'r.id', '=', 'i.bank_reconciliation_id')
+            ->join('journal_entry_lines as l', 'l.id', '=', 'i.journal_entry_line_id')
+            ->where('l.journal_entry_id', $entryId)
+            ->where('i.is_cleared', true)
+            ->where('r.status', BankReconciliation::STATUS_COMPLETED)
+            ->min('r.statement_date');
     }
 
     private function validateMovement(Request $request, PaymentAccount $account, bool $in): array
@@ -332,11 +374,68 @@ class PaymentAccountController extends Controller implements HasMiddleware
                 : __('Write what it is in the description.'),
         ]);
         \App\Support\ClosedMonth::refuseNew($validated['transaction_date']);
+        if ($validated['reason'] === MoneyReason::BOOK_ONLY && $this->hasUnlinkedRecordOn($account, $in)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['reason' => $in
+                ? __('Nothing was saved. A receipt or an income already recorded is in the ledger on this account, but in no cash box or bank. Do not type it again: open Unlinked Transactions and use Link Account to put it in this book.')
+                : __('Nothing was saved. An expense, a salary or a staff loan already recorded is in the ledger on this account, but in no cash box or bank. Do not type it again: open Unlinked Transactions and use Link Account to take it out of this book.')]);
+        }
         $validated['other_side'] = MoneyReason::accountFor($account, $in, $validated['reason'], (int) ($validated['ledger_account_id'] ?? 0) ?: null);
         // Kept in English, and said in the reader's language where it is shown.
         $validated['title'] = ($validated['title'] ?? null) ?: MoneyReason::of($in)[$validated['reason']][0];
 
         return $validated;
+    }
+
+    /**
+     * Money that has its own receipt, expense or salary is linked to the book
+     * from the Unlinked list and never typed again: typed, the daybook would
+     * have it twice. True when a standing record of this direction (the kinds
+     * the Unlinked list shows) names no cash box or bank while its entry is on
+     * this box's ledger account.
+     *
+     * Not every record on that list counts: one dated and posted before the
+     * box was opened with money in it is in that opening balance already, and
+     * stays on the list for good. Posted since, it is the gap Ledger Health
+     * shows, and has to be linked.
+     */
+    private function hasUnlinkedRecordOn(PaymentAccount $account, bool $in): bool
+    {
+        $opened = $account->transactions()->where('reference_type', PaymentAccountTransaction::REF_DEPOSIT)
+            ->where('title', PaymentAccountTransaction::OPENING_TITLE)->min('transaction_date');
+        $opened = $opened ? \Illuminate\Support\Carbon::parse($opened)->toDateString() : null;
+        $linked = PaymentAccount::where('chart_of_account_id', $account->chart_of_account_id)->min('ledger_linked_at');
+
+        // $pieces: a fee receipt is posted piece by piece, under the ids of that table.
+        $waiting = function ($records, string $date, array $types, ?string $pieces = null) use ($account, $opened, $linked): bool {
+            $table = $records->getModel()->getTable();
+
+            return $records->whereNull($table.'.payment_account_id')
+                ->whereExists(fn ($q) => $q->from('transaction_mappings as m')
+                    ->join('journal_entries as e', 'e.id', '=', 'm.journal_entry_id')
+                    ->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'e.id')
+                    ->when($pieces,
+                        fn ($q) => $q->join($pieces.' as piece', 'piece.id', '=', 'm.transaction_id')->whereColumn('piece.payment_id', $table.'.id'),
+                        fn ($q) => $q->whereColumn('m.transaction_id', $table.'.id'))
+                    ->whereIn('m.transaction_type', $types)
+                    ->where('m.status', 'active')
+                    ->where('l.account_id', $account->chart_of_account_id)
+                    ->when($opened, fn ($q) => $q->where(fn ($w) => $w->whereDate($table.'.'.$date, '>=', $opened)
+                        ->when($linked, fn ($w) => $w->orWhere('e.created_at', '>=', $linked)))))
+                ->exists();
+        };
+
+        if ($in) {
+            // As on the Unlinked list: only receipts that brought cash.
+            $receipts = fn () => Payment::where('verification_status', 'verified')->whereNotIn('payment_method', Payment::NON_CASH_METHODS);
+
+            return $waiting(Income::query(), 'date', ['income'])
+                || $waiting($receipts(), 'payment_date', ['fee_payment', 'arrears_collected'], 'payment_allocations')
+                || $waiting($receipts(), 'payment_date', ['student_credit'], 'student_credits');
+        }
+
+        return $waiting(Expense::query(), 'date', ['expense'])
+            || $waiting(Payroll::where('status', Payroll::STATUS_PAID), 'pay_date', ['payroll'])
+            || $waiting(StaffLoan::where('status', StaffLoan::STATUS_ACTIVE), 'given_on', ['staff_loan']);
     }
 
     private function unlinkedCount(): int

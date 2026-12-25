@@ -49,7 +49,7 @@
                 @forelse($transactions as $txn)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->transaction_date->format('d/m/Y') }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->reason ? __($txn->title) : ($txn->title ?? '—') }}
+                    <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->shown_title ?? '—' }}
                         @if($txn->ledgerAccount)<span class="block text-xs text-gray-400">{{ $txn->ledgerAccount->account_code }} · {{ app()->getLocale() === 'fr' && $txn->ledgerAccount->account_name_fr ? $txn->ledgerAccount->account_name_fr : $txn->ledgerAccount->account_name }}</span>@endif
                         @if($txn->reason && $txn->description)<span class="block text-xs text-gray-500">{{ $txn->description }}</span>@endif</td>
                     <td class="px-4 py-3 text-sm">
@@ -61,7 +61,7 @@
                     <td class="px-4 py-3 text-sm text-right font-medium text-gray-900">{{ format_amount($txn->balance_after) }}</td>
                     <td class="px-4 py-3 text-right">
                         @unless($txn->isLinked())
-                        @php $__confirm2 = ['title' => __('Delete this transaction?'), 'warning' => __('The account balance moves back by this amount.'), 'amount' => (float) $txn->amount, 'rows' => [[__('Date'), $txn->transaction_date?->format('d/m/Y')], [__('Description'), $txn->title]], 'tick' => __('I have checked this is the transaction to delete.'), 'confirm' => __('Yes, delete it')]; @endphp
+                        @php $__confirm2 = ['title' => __('Delete this transaction?'), 'warning' => $txn->chart_of_account_id ? __('The account balance moves back by this amount, and its entry in the ledger is reversed.') : __('The account balance moves back by this amount.'), 'amount' => (float) $txn->amount, 'rows' => [[__('Date'), $txn->transaction_date?->format('d/m/Y')], [__('Description'), $txn->shown_title]], 'tick' => __('I have checked this is the transaction to delete.'), 'confirm' => __('Yes, delete it')]; @endphp
                         <form method="POST" action="{{ route('admin.payment-account.transaction.destroy', $txn) }}" class="inline" data-confirm='@json($__confirm2)'>
                             @csrf @method('DELETE')
                             <button type="submit" class="text-red-600 hover:text-red-800 text-xs font-medium">{{ __('Delete') }}</button>

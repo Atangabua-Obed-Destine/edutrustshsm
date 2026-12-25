@@ -254,7 +254,17 @@ class DaybookService
             ->get()
             ->groupBy('payment_id');
 
-        return $rows->map(function (array $row) use ($lines, $mappings, $levelLines, $payrollLine, $own, $categoryOf, $feeSplits) {
+        // A deposit or withdrawal whose reason is a cost or an income of the
+        // school (bank charges, a shortage, a surplus) went to class 6 or 7 of
+        // the ledger and is on no line of the sheet. A loan or the owner's
+        // money is neither, and stays outside the analysis.
+        $offSheet = DB::table('payment_account_transactions as t')
+            ->join('chart_of_accounts as c', 'c.id', '=', 't.chart_of_account_id')
+            ->whereIn('t.id', $ids('account'))
+            ->where(fn ($q) => $q->where('c.account_code', 'like', '6%')->orWhere('c.account_code', 'like', '7%'))
+            ->pluck('t.id')->flip();
+
+        return $rows->map(function (array $row) use ($lines, $mappings, $levelLines, $payrollLine, $own, $categoryOf, $feeSplits, $offSheet) {
             $byLine = [];
             $add = function (?int $lineId, float $amount) use (&$byLine) {
                 $key = $lineId ?: '';
@@ -289,6 +299,11 @@ class DaybookService
                     }
                     if ($placed + 0.009 < abs($row['amount'])) {
                         $add(null, $sign * (abs($row['amount']) - $placed));
+                    }
+                    break;
+                case 'account':
+                    if ($offSheet->has($row['source_id'])) {
+                        $add(null, $row['amount']);
                     }
                     break;
             }

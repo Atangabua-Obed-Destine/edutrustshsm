@@ -25,18 +25,21 @@
         : __('For money that is neither an expense nor a salary: those are recorded under Expenses and Payroll. Money moved to another cash box or bank is a Fund Transfer.') }}
     @if($account->chart_of_account_id)
     <span data-when-posted>{{ __('The entry is posted to the ledger: :box on one side, the account chosen here on the other.', ['box' => $account->ledgerAccount?->account_code.' '.$account->title]) }}</span>
-    <span data-when-book-only hidden>{{ __('Nothing is posted: only this book moves. Use it to close a gap that Ledger Health shows, and write why in the description.') }}</span>
+    <span data-when-book-only hidden>{{ __('Nothing is posted: only this book moves. Use it for a gap that Ledger Health shows and no receipt, expense or salary explains, and write why in the description. Money that has its own receipt, expense or salary is not typed again: link it from Unlinked Transactions.') }}</span>
     @else
     {{ __('This account is not linked to the ledger, so nothing is posted there.') }}
     @endif
 </p>
 @push('scripts')
 <script>
-    // The usual account follows the reason, until the person chooses another.
+    // The usual account follows the reason. One the person picked before
+    // saying what the money is stays; once the reason changes, the account
+    // is the usual one of the new reason, to be changed again if need be.
     document.querySelectorAll('[data-money-reason]').forEach(box => {
         const reason = box.querySelector('[name=reason]'), ledger = box.querySelector('[name=ledger_account_id]');
         if (!ledger) return;
-        let own = ledger.value !== '';
+        const usual = () => reason.selectedOptions[0]?.dataset.account || '';
+        let own = ledger.value !== '' && ledger.value !== usual(), before = reason.value;
         // The ledger already has it: no account to choose, nothing posted.
         const bookOnly = () => {
             const only = reason.value === 'book_only', note = box.nextElementSibling;
@@ -49,7 +52,7 @@
         };
         bookOnly();
         ledger.addEventListener('change', () => { own = ledger.value !== ''; });
-        reason.addEventListener('change', () => { if (!own) ledger.value = reason.selectedOptions[0].dataset.account || ''; own = false; bookOnly(); });
+        reason.addEventListener('change', () => { if (!own || before !== '') ledger.value = usual(); own = false; before = reason.value; bookOnly(); });
     });
 </script>
 @endpush

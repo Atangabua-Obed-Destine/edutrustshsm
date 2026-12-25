@@ -20,9 +20,13 @@ class MoneyReason
 {
     /**
      * The one answer that posts nothing: the ledger has the money and this
-     * book does not (receipts posted without naming a cash box, for one).
-     * Without it, a gap Ledger Health reports could never be closed from the
-     * side of the book.
+     * book does not, and no record of its own could put it there (an entry
+     * made by hand on the ledger account, for one). Without it, such a gap on
+     * Ledger Health could never be closed from the side of the book.
+     *
+     * Money that has its own receipt, expense or salary is never typed again:
+     * it is linked to the book from the Unlinked list, or the daybook would
+     * have it twice. The answer is refused while such a record waits there.
      */
     public const BOOK_ONLY = 'book_only';
 

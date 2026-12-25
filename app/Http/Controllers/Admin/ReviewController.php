@@ -329,7 +329,7 @@ class ReviewController extends Controller
             $in = $t->transaction_type === 'credit';
             $rows[] = [
                 $names[$t->payment_account_id] ?? '#'.$t->payment_account_id,
-                $t->title ?: ($t->description ?: ''),
+                $t->shown_title ?: ($t->description ?: ''),
                 $in ? format_amount($t->amount) : '',
                 $in ? '' : format_amount($t->amount),
             ];

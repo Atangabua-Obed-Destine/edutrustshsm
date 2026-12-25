@@ -38,6 +38,10 @@ use Illuminate\Support\Facades\DB;
  *                       disposals reference_type asset_disposal;
  *   manual entries      is_system_generated false (journal entries, their
  *                       reversals) and recurring entries;
+ *   cash book           a deposit or withdrawal typed on a cash box or bank
+ *                       whose reason is a cost or an income (bank charges 631,
+ *                       a shortage 658, a surplus 758): reference_type deposit
+ *                       / withdrawal, on no line of the sheet;
  *   fee billing         fees on accrual only (FeeAccrual): reference_type
  *                       fee_billing, Dr 411 / Cr class 7 when the fee is
  *                       billed; its receipts and credit used then credit 411;
@@ -74,7 +78,7 @@ class BudgetReconciliationService
     /** Order the explained differences are listed in. */
     public const CAUSES = [
         'unposted', 'prior_system', 'arrears_collected', 'student_credit_used', 'fees_billed', 'payroll',
-        'manual', 'depreciation', 'asset_disposal', 'filed_other_date', 'posted_outside_class', 'posted_not_on_sheet',
+        'manual', 'cash_book', 'depreciation', 'asset_disposal', 'filed_other_date', 'posted_outside_class', 'posted_not_on_sheet',
     ];
 
     private ?Collection $accounts = null;
@@ -172,7 +176,7 @@ class BudgetReconciliationService
         }
 
         // In the ledger only.
-        foreach (['manual', 'depreciation', 'asset_disposal'] as $cause) {
+        foreach (['manual', 'cash_book', 'depreciation', 'asset_disposal'] as $cause) {
             if (abs($bySource[$cause] ?? 0) >= 0.005) {
                 $causes[$cause] = ['amount' => round(-$bySource[$cause], 2), 'count' => $ledger['counts'][$class][$cause] ?? 0];
             }
@@ -435,6 +439,7 @@ class BudgetReconciliationService
             'payroll' => ['payroll', null],
             'depreciation' => ['depreciation', null],
             'asset_disposal' => ['asset_disposal', null],
+            'deposit', 'withdrawal' => ['cash_book', null],
             FeeAccrual::REFERENCE_TYPE => ['fee_billing', null],
             default => ['other:'.($type ?: 'system'), null],
         };
@@ -462,6 +467,7 @@ class BudgetReconciliationService
             'fees_billed' => __('Fees billed not yet collected: income in the ledger when billed (fees on accrual), on the sheet only when paid'),
             'payroll' => __('Payroll: full cost on the sheet against 66x in the ledger'),
             'manual' => __('Manual and recurring journal entries: in the ledger only'),
+            'cash_book' => __('Bank charges, shortages and surpluses recorded as a deposit or withdrawal: in the ledger only'),
             'depreciation' => __('Depreciation (68x): in the ledger only'),
             'asset_disposal' => __('Asset disposals: in the ledger only'),
             'filed_other_date' => __('Dated in a closed month but filed on another date'),

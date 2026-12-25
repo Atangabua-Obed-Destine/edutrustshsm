@@ -61,6 +61,20 @@ class PaymentAccountTransaction extends Model
     }
 
     /**
+     * The title as a person reads it. A deposit or withdrawal with a reason
+     * keeps its title in English (the reason's own words, unless the person
+     * typed one), and it is said in the reader's language where it is shown.
+     */
+    public function getShownTitleAttribute(): ?string
+    {
+        // A title such as "Stock" is also the name of a file of words, and
+        // then a whole list comes back: the title stands as it was typed.
+        $said = $this->reason && $this->title ? __($this->title) : $this->title;
+
+        return is_string($said) ? $said : $this->title;
+    }
+
+    /**
      * The lines of an account that come after a date, or after one line of
      * that date: the order a statement is read in, whatever order they were
      * typed in.

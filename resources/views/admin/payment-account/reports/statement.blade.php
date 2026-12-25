@@ -45,7 +45,7 @@
                 @forelse($transactions as $txn)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->transaction_date->format('d/m/Y') }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->title ?? '—' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->shown_title ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-right text-red-700">{{ $txn->transaction_type === 'debit' ? format_amount($txn->amount) : '' }}</td>
                     <td class="px-4 py-3 text-sm text-right text-green-700">{{ $txn->transaction_type === 'credit' ? format_amount($txn->amount) : '' }}</td>
                     <td class="px-4 py-3 text-sm text-right text-gray-900">{{ format_amount($txn->balance_after) }}</td>

@@ -68,7 +68,7 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
             'account' => ['label' => __('Account'),
                 'sort' => fn ($q, $dir) => $q->orderBy(PaymentAccount::select('title')->whereColumn('payment_accounts.id', 'payment_account_transactions.payment_account_id')->limit(1), $dir),
                 'value' => fn ($t) => $t->paymentAccount?->title],
-            'description' => ['label' => __('Description'), 'sort' => 'payment_account_transactions.title', 'value' => fn ($t) => $t->title],
+            'description' => ['label' => __('Description'), 'sort' => 'payment_account_transactions.title', 'value' => fn ($t) => $t->shown_title],
             'method' => ['label' => __('Method'), 'sort' => 'payment_account_transactions.payment_method', 'value' => fn ($t) => say_code($t->payment_method, '')],
             'debit' => ['label' => __('Debit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'debit' ? $t->amount : null],
             'credit' => ['label' => __('Credit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'credit' ? $t->amount : null],
