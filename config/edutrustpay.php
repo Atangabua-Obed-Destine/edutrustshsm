@@ -54,48 +54,65 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | What this school can currently report
+    | The language the school writes to its body in
     |--------------------------------------------------------------------------
     |
-    | THIS LIST IS SHORTER THAN IT LOOKS, AND THAT IS THE POINT.
+    | Headings and descriptions of the daybook, whoever starts the sending: the
+    | nightly run, or someone whose own screens are in the other language.
     |
-    | This deployment has student enrolments, fee structures and payments, but
-    | its general ledger has not been used: journal_entries is empty. So it
-    | cannot report a ledger, cash position, control totals or anything derived
-    | from them — and it must not pretend to. On the console those show as
-    | "not yet reporting", which is true, rather than as zeroes, which would be
-    | a lie about a school that simply has not started posting yet.
+    */
+
+    'locale' => env('EDUTRUSTPAY_LOCALE', env('APP_LOCALE', 'en')),
+
+    /*
+    |--------------------------------------------------------------------------
+    | The parts of the monthly report
+    |--------------------------------------------------------------------------
     |
-    | Note this is close to the OPPOSITE of what the university on paxhitestbed
-    | can report: that system has a full ledger but no student fee data wired to
-    | the contract, so it reports `ledger` and not `enrolment`. Neither
-    | institution's capabilities are a subset of the other's, which is exactly
-    | why the platform declares capabilities per institution rather than
-    | assuming a common floor.
+    | Every part this system can work out. Being on this list does not mean it is
+    | sent: each month, a part goes only when the records behind it are there for
+    | that month, and otherwise it is left out with the reason in words. The
+    | console then shows "doesn't send this", never zero. The decision is made in
+    | one place, PeriodReportBuilder::part(); the settings page, the command and
+    | `php artisan edutrustpay:doctor` show what it decided and why.
     |
-    | Add to this list as modules come online, and only then.
+    |   ledger       Income and spending by OHADA group, cash at the start and at
+    |                the end, control totals. From the month's first posted
+    |                journal entry on. A school that keeps no books sends none.
+    |   integrity    With the ledger: a fingerprint of its lines, entries
+    |                reversed, entries added after the month ended.
+    |   payroll      From the first salary paid through payroll on: what staff
+    |                cost, and tax and social insurance not yet paid over.
+    |   payables     Suppliers' bills, or else the suppliers' accounts (40).
+    |   bank_recon   Only for a month whose bank statement was checked.
+    |   enrolment    Fees billed, collected and the share of cash, once a fee
+    |                has been received.
+    |   receivables  What pupils owed at month end, once a fee has been billed.
+    |   fees         The same for the school year, form by form.
+    |   fees_charged Fee structures and bills, per form, no student named.
+    |   students     Each student once, per form.
+    |   staff        Number, name, department and post. Never pay.
+    |
+    | There is no "budget" here on purpose: the budget goes line by line as its
+    | own document (edutrustpay:budget-sheet), and two totals beside it would be
+    | a second version of the same thing.
+    |
+    | Take a line out to stop sending that part whatever the records say.
     |
     */
 
     'capabilities' => [
-        'enrolment',    // student_enrollments + student_fees + payments
-        'receivables',  // AgingReportService::studentFees()
-        'fees_charged', // fee_structures + student_fees, per form, no student named
-        'students',     // student_enrollments, each student once, per form
-        'staff',        // users on the Staff screen: number, name, department, post. Never pay.
-        'fees',         // the year's fees: expected, collected, owed, by form and fee
-
-        /*
-         * NOT DECLARED, with reasons:
-         *
-         *   ledger, integrity — journal_entries is empty. The OHADA chart is
-         *     seeded and the observers are wired, but nothing has been posted,
-         *     so there is no ledger to summarise or hash.
-         *   payables — no supplier ledger in use.
-         *   payroll — the payrolls table is empty.
-         *   budget — no budget module.
-         *   bank_recon — no bank statement import.
-         */
+        'ledger',
+        'integrity',
+        'payroll',
+        'payables',
+        'bank_recon',
+        'enrolment',
+        'receivables',
+        'fees',
+        'fees_charged',
+        'students',
+        'staff',
     ],
 
 ];

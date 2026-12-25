@@ -2,18 +2,13 @@
 
 namespace App\Services\EdutrustPay;
 
-use App\Models\Payment;
-use App\Models\StudentEnrollment;
-use App\Models\StudentFee;
+use App\Support\FeeReceipts;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Money;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Summarises one calendar month of enrolment and fee collection for a branch.
- *
- * This is what this school can honestly report today. Its general ledger is
- * empty, so there is nothing here about income by OHADA group or cash position —
- * see config/edutrustpay.php.
  *
  * WHY THE FIGURES HERE MATTER MORE THAN THEY LOOK
  *
@@ -55,6 +50,12 @@ class FeeSummaryService
         return (new PeopleSummaryService($this->branchId, substr($this->start, 0, 7)))->studentCount();
     }
 
+    /** Fees as they stood at month end: billed, set against them, still owed. */
+    public function fees(): FeesAtMonthEnd
+    {
+        return new FeesAtMonthEnd($this->branchId, $this->end);
+    }
+
     /**
      * What the school has billed, as at the end of the month.
      *
@@ -63,66 +64,56 @@ class FeeSummaryService
      */
     public function expectedFees(): Money
     {
-        return Money::fromNumeric((string) (StudentFee::withoutBranchScope()
-            ->where('branch_id', $this->branchId)
-            ->whereDate('created_at', '<=', $this->end)
-            ->sum('net_amount') ?? 0));
+        return $this->fees()->totals()['expected'];
     }
 
     /**
-     * Cash actually received against fees, cumulatively to the end of the month.
+     * What has been set against those fees, cumulatively to the end of the month.
      *
      * Cumulative rather than in-month so that it is comparable with
      * expected_fees above; a single month's receipts against a whole year's
      * billing would look like a catastrophic collection failure every month.
+     *
+     * What was set against fees, not every receipt added up. Money paid over
+     * what was owed is held as the pupil's credit and pays another fee later;
+     * adding up receipts counted it on arrival and again when the credit was
+     * used, and a school could show more collected than billed. Counted this
+     * way it agrees with the fee position for the year.
      */
     public function collected(): Money
     {
-        return Money::fromNumeric((string) ($this->paymentsQuery()
-            ->whereDate('payment_date', '<=', $this->end)
-            ->sum('amount') ?? 0));
+        return $this->fees()->totals()['collected'];
     }
 
     /**
-     * The proportion of collected fees taken as physical cash.
+     * The proportion of the money received for fees that came as physical cash.
+     *
+     * Money that really came in: a receipt paid from a pupil's credit brings
+     * nothing new, and one from before the switch was received in the old
+     * system, by whatever means (Payment::NON_CASH_METHODS). Neither is cash,
+     * and neither is anything else, so both are left out of the two sides.
      *
      * Measured over the SAME WINDOW as collected() — cumulative to the end of
-     * the month — and that consistency was learned the hard way.
+     * the month. A month with no receipts has no cash share of its own, and the
+     * contract's enrolment block has a single required slot for it: the only
+     * thing that could be sent is "0", which reads as "none of it was cash"
+     * rather than "there was nothing to take".
      *
-     * Measuring it in-month is the more useful question, because a cash share
-     * that climbs month on month is the signal worth seeing. But a month with no
-     * receipts then has no cash share at all, and the contract's enrolment block
-     * has a single required slot for it: the only thing that could be sent is
-     * "0", which reads as "none of it was cash" rather than "there was nothing
-     * to take". On this school's real data that produced a confident 0.0000 for
-     * every month — a false figure of exactly the kind this platform exists to
-     * prevent, in the platform's own client.
-     *
-     * So it matches collected(): both cumulative, both defined whenever any
-     * money has ever come in, and the two are directly comparable.
-     *
-     * CONTRACT LIMITATION worth fixing upstream: cash_share cannot currently
-     * express "no receipts this period", and it cannot carry both the in-month
-     * and the running share. Either would need a contract change.
-     *
-     * Returns null only when nothing has ever been collected.
+     * Returns null only when no money has ever been received.
      */
     public function cashShare(): ?string
     {
-        $total = (float) ($this->paymentsQuery()
-            ->whereDate('payment_date', '<=', $this->end)
-            ->sum('amount') ?? 0);
+        $received = DB::table('payments as p')
+            ->joinSub(FeeReceipts::moved(null, $this->end), 'm', 'm.id', '=', 'p.id')
+            ->where('p.branch_id', $this->branchId)
+            ->selectRaw("COALESCE(SUM(p.amount * m.sign), 0) as total, COALESCE(SUM(CASE WHEN p.payment_method = 'cash' THEN p.amount * m.sign ELSE 0 END), 0) as cash")
+            ->first();
 
-        if ($total <= 0) {
+        if ((float) $received->total <= 0) {
             return null;
         }
 
-        $cash = (float) ($this->paymentsQuery()
-            ->whereDate('payment_date', '<=', $this->end)
-            ->where('payment_method', 'cash')
-            ->sum('amount') ?? 0);
-
-        return number_format(min(1, $cash / $total), 4, '.', '');
+        return number_format(max(0, min(1, (float) $received->cash / (float) $received->total)), 4, '.', '');
     }
 
     public function collectionRate(Money $expected, Money $collected): string
@@ -134,20 +125,6 @@ class FeeSummaryService
         }
 
         return number_format(min(1, (float) $collected->value() / $expectedFloat), 4, '.', '');
-    }
-
-    /**
-     * Only verified payments count.
-     *
-     * A payment still awaiting verification is a claim that money arrived, not
-     * evidence of it — and counting claims would defeat the point of comparing
-     * collections against what was billed.
-     */
-    private function paymentsQuery()
-    {
-        return Payment::withoutBranchScope()
-            ->where('branch_id', $this->branchId)
-            ->where('verification_status', 'verified');
     }
 
     public function endDate(): string

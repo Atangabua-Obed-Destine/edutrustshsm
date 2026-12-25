@@ -99,38 +99,40 @@
 </div>
 
 {{--
-    What this school can report, stated before the credentials.
+    What the monthly report holds, stated before the credentials.
 
-    Somebody looking at the body's console will see "not yet reporting" against
-    several figures and should be able to find out why from this end, without
-    having to ask.
+    Somebody looking at the body's console will see "doesn't send this" against
+    a figure and should be able to find out why from this end, without having to
+    ask. The answer is worked out by the same code that builds the report.
 --}}
 <div class="mb-6 rounded-lg border border-gray-200 bg-white p-4">
     <h2 class="text-sm font-semibold text-gray-900">{{ __('What this school reports') }}</h2>
-
-    <div class="mt-3 flex flex-wrap gap-2">
-        @foreach ($capabilities as $capability)
-            <span class="rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                {{ say_code($capability) }}
-            </span>
-        @endforeach
-
-        @foreach ($notDeclared as $capability)
-            <span class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-500" title="{{ __('Not reported yet — shows on the console as “not yet reporting”, never as zero.') }}">
-                {{ say_code($capability) }}
-            </span>
-        @endforeach
-    </div>
-
-    <p class="mt-3 text-xs text-gray-500">
-        {{ __('Greyed items are not reported. On the console they show as “not yet reporting” rather than as zero — a missing figure and a zero figure are different facts. This list is set in code, not here, because it describes what this system can actually produce.') }}
+    <p class="mt-1 max-w-3xl text-xs text-gray-500">
+        {{ __('Each part goes by itself as soon as the records behind it are here for the month: there is nothing to switch on. A part that is not sent shows on the console as “doesn’t send this”, never as zero, because a missing figure and a zero are different facts.') }}
     </p>
 
-    @if (in_array('ledger', $notDeclared, true))
-        <p class="mt-2 text-xs text-amber-700">
-            {{ __('Ledger and integrity are not reported because no journal entries have been posted in this system yet. That is the largest gap and the one worth closing first.') }}
-        </p>
-    @endif
+    @foreach ($parts as $branchId => $report)
+        <div class="mt-3">
+            <p class="text-xs font-medium text-gray-700">
+                @if (count($parts) > 1){{ $branches->firstWhere('id', $branchId)->name }} · @endif{{ __('Report for :month', ['month' => $report['month']]) }}
+            </p>
+            <ul class="mt-1 divide-y divide-gray-100 text-xs">
+                @foreach ($report['parts'] as $part)
+                    <li class="flex gap-3 py-1.5">
+                        <span @class([
+                            'mt-0.5 h-fit w-16 shrink-0 rounded px-2 py-0.5 text-center font-medium',
+                            'bg-emerald-100 text-emerald-800' => $part['sent'],
+                            'bg-gray-100 text-gray-600' => ! $part['sent'],
+                        ])>{{ $part['sent'] ? __('Sent') : __('Not sent') }}</span>
+                        <span>
+                            <span class="font-medium text-gray-800">{{ $part['label'] }}</span>
+                            @if ($part['why'])<span class="block text-gray-500">{{ $part['why'] }}</span>@endif
+                        </span>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endforeach
 </div>
 
 @foreach ($branches as $branch)

@@ -7,9 +7,9 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPaySetting;
+use App\Services\EdutrustPay\ReportParts;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
-use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Signer;
 use Illuminate\Http\Request;
@@ -54,6 +54,8 @@ class EdutrustPayController extends Controller
         $branches = Branch::orderBy('name')->get();
 
         $settings = EdutrustPaySetting::whereIn('branch_id', $branches->pluck('id'))->get()->keyBy('branch_id');
+        // What would go matters before anything is connected, too.
+        $reporting = $resolver->configuredBranchIds() ?: $branches->where('is_active', true)->pluck('id')->all();
 
         return view('admin.edutrustpay.index', [
             'branches' => $branches,
@@ -61,8 +63,7 @@ class EdutrustPayController extends Controller
             // Shows whether each branch is currently resolving from the database
             // or still from .env, so nobody wonders why a saved value is ignored.
             'resolved' => $branches->mapWithKeys(fn ($b) => [$b->id => $resolver->forBranch((int) $b->id)]),
-            'capabilities' => (array) config('edutrustpay.capabilities', []),
-            'notDeclared' => array_diff(Capability::all(), (array) config('edutrustpay.capabilities', [])),
+            'parts' => collect($reporting)->mapWithKeys(fn ($id) => [(int) $id => ReportParts::forPage((int) $id)])->all(),
             'contractVersion' => ContractVersion::CURRENT,
 
             // Is it sending? The scheduler, the queue and what the console answered.

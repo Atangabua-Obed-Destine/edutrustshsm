@@ -7,9 +7,9 @@ use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\SettingsResolver;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\ReportingMonths;
+use App\Services\EdutrustPay\ReportParts;
 use Carbon\Carbon;
 use App\Models\EdutrustPayOutbox;
-use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Fingerprint;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\Validator;
@@ -53,6 +53,7 @@ class EdutrustPayReport extends Command
         }
 
         $rows = [];
+        $missing = [];
         $failed = 0;
 
         foreach ($branches as $branch) {
@@ -61,6 +62,8 @@ class EdutrustPayReport extends Command
                     $forced = $this->option('sequence') ? (int) $this->option('sequence') : null;
                     $latest = $forced ? null : $outbox->latestFor((int) $branch->id, $period);
                     $payload = $builder->build((int) $branch->id, $period, $forced ?? $latest?->sequence ?? 1, $this->option('status') ?: null);
+
+                    $missing[$branch->id] = [$branch->name, $period, $builder->leftOut()];
 
                     // A month already delivered is refiled only if it changed.
                     if ($latest?->status === EdutrustPayOutbox::DELIVERED) {
@@ -118,7 +121,7 @@ class EdutrustPayReport extends Command
             $rows
         );
 
-        $this->reportWhatIsMissing();
+        $this->reportWhatIsMissing($missing);
 
         if ($this->option('dry-run')) {
             $this->comment('Nothing was queued.');
@@ -164,27 +167,26 @@ class EdutrustPayReport extends Command
     }
 
     /**
-     * Say plainly what is not being reported and why.
+     * Say plainly what is not being reported and why, for the last month built.
      *
-     * Somebody looking at the console will see "not yet reporting" against these
+     * Somebody looking at the console will see "doesn't send this" against these
      * and should be able to find out why from this end without guessing.
+     *
+     * @param  array<int, array{string, string, array<string, string>}>  $missing  branch, month, part => reason
      */
-    private function reportWhatIsMissing(): void
+    private function reportWhatIsMissing(array $missing): void
     {
-        $missing = array_diff(Capability::all(), (array) config('edutrustpay.capabilities', []));
+        foreach ($missing as [$branch, $period, $parts]) {
+            if ($parts === []) {
+                continue;
+            }
 
-        if ($missing === []) {
-            return;
-        }
+            $this->newLine();
+            $this->line("<comment>Not in {$branch}'s report for $period:</comment> the console shows \"doesn't send this\", never zero.");
 
-        $this->newLine();
-        $this->line('<comment>Not declared:</comment> '.implode(', ', $missing));
-        $this->line('These show on the console as "doesn\'t send this" rather than as zero, which is the intent.');
-
-        if (in_array('ledger', $missing, true)) {
-            $this->line('  ledger, integrity — journal_entries is empty here. The chart of accounts is seeded');
-            $this->line('    and the observers are wired, but nothing has been posted, so there is no ledger');
-            $this->line('    to summarise. This is the largest gap and the one worth closing first.');
+            foreach ($parts as $part => $why) {
+                $this->line('  '.ReportParts::label($part).': '.$why);
+            }
         }
     }
 }
