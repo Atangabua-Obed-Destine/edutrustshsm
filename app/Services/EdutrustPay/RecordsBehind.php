@@ -2,6 +2,7 @@
 
 namespace App\Services\EdutrustPay;
 
+use App\Models\EdutrustPayOutbox;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Money;
@@ -93,13 +94,36 @@ final class RecordsBehind
         return $lost ? (new LedgerSummaryService($branchId, $period))->entriesOfNoBranch() : [];
     }
 
+    /**
+     * Whether the books a changed daybook or budget sheet leans on were in the
+     * reports and are here no more. The lines come from the receipts and the
+     * payments, but the day a payment was voided, or a receipt typed again came
+     * in, stands only in the books, and that may be in a later month. A sheet
+     * also adds up the months since its budget began.
+     *
+     * A report sent since without books says that they were removed on purpose.
+     *
+     * @param  array<string, mixed>  $now
+     */
+    public static function booksGone(int $branchId, string $kind, string $period, array $now): bool
+    {
+        if ($kind === 'report') {
+            return false;
+        }
+
+        return EdutrustPayOutbox::where('branch_id', $branchId)->where('kind', 'report')
+            ->where('period', '>=', min($period, substr($now['budget']['starts'] ?? $period, 0, 7)))
+            ->orderBy('sequence')->get(['period', 'payload'])->keyBy('period')
+            ->contains(fn (EdutrustPayOutbox $last) => in_array(Capability::LEDGER, json_decode($last->payload, true)['capabilities'] ?? [], true)
+                && ! self::anyEntryIn($branchId, Carbon::createFromFormat('!Y-m', $last->period)->endOfMonth()));
+    }
+
     private static function reportGone(int $branchId, Carbon $end, array $sent, array $now): bool
     {
         $lost = fn (string ...$parts) => array_diff(array_intersect($parts, $sent['capabilities'] ?? []), $now['capabilities'] ?? []) !== [];
         $day = $end->toDateString();
 
-        if ($lost(Capability::LEDGER) && ! self::ofBranch('journal_entries', $branchId)
-            ->whereDate('entry_date', '>=', $end->copy()->startOfMonth()->toDateString())->whereDate('entry_date', '<=', $day)->exists()) {
+        if ($lost(Capability::LEDGER) && ! self::anyEntryIn($branchId, $end)) {
             return true;
         }
 
@@ -149,6 +173,12 @@ final class RecordsBehind
         }
 
         return false;
+    }
+
+    private static function anyEntryIn(int $branchId, Carbon $end): bool
+    {
+        return self::ofBranch('journal_entries', $branchId)
+            ->whereDate('entry_date', '>=', $end->copy()->startOfMonth()->toDateString())->whereDate('entry_date', '<=', $end->toDateString())->exists();
     }
 
     private static function anyMoneyBy(int $branchId, Carbon $end): bool

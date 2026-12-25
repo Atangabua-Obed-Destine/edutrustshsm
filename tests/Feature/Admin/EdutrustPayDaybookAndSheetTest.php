@@ -7,6 +7,8 @@ use App\Models\Budget;
 use App\Models\BudgetAllocation;
 use App\Models\BudgetLine;
 use App\Models\DefaultAccountMapping;
+use App\Models\EdutrustPayOutbox;
+use App\Models\EdutrustPayRun;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
 use App\Models\StudentCredit;
@@ -20,6 +22,7 @@ use EdutrustPay\Contract\BudgetSheet;
 use EdutrustPay\Contract\Daybook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -150,6 +153,76 @@ class EdutrustPayDaybookAndSheetTest extends TestCase
         $this->post(route('admin.tax-remittances.void', TaxRemittance::sole()), ['void_reason' => 'Paid to the wrong office', 'reviewed' => 1])->assertSessionHasNoErrors();
         $this->assertNull(session('error'));
         $this->assertSame([1, 1], [SupplierPayment::whereNotNull('voided_at')->count(), TaxRemittance::whereNotNull('voided_at')->count()]);
+    }
+
+    /** The three jobs of a night, with everything received by the console. @return array<string, int> kind and month => version */
+    private function night(string $day): array
+    {
+        Http::fake(['*' => Http::response(['status' => 'accepted'], 202)]);
+        $this->on($day);
+
+        foreach (['report', 'daybook', 'budget-sheet'] as $job) {
+            $this->artisan("edutrustpay:$job --months=3 --to-date --send");
+        }
+
+        return EdutrustPayOutbox::orderBy('sequence')->get()->mapWithKeys(fn ($o) => [$o->kind.' '.$o->period => (int) $o->sequence])->sortKeys()->all();
+    }
+
+    private function loseTheBooks(): void
+    {
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+        DB::table('supplier_payments')->update(['journal_entry_id' => null, 'void_journal_entry_id' => null]);
+        DB::table('tax_remittances')->update(['journal_entry_id' => null, 'void_journal_entry_id' => null]);
+        DB::table('journal_entry_lines')->delete();
+        DB::table('journal_entries')->delete();
+    }
+
+    public function test_with_the_books_lost_no_poorer_daybook_or_sheet_goes_over_a_good_one(): void
+    {
+        $this->sheetLines();
+        $this->playSeptember();
+        $this->playOctober();
+        $this->playNovember();
+        $this->on('2026-11-18');
+        $this->void();
+        $sent = $this->night('2026-12-10');
+
+        // Only the books have the day on which the cheque and the tax were voided.
+        $this->loseTheBooks();
+        $this->assertNotEquals(json_decode(EdutrustPayOutbox::where('kind', 'daybook')->where('period', '2026-10')->sole()->payload, true)['money_out'], (string) $this->daybook('2026-10')['money_out']);
+
+        $still = fn (array $versions) => array_filter($versions, fn ($k) => ! str_starts_with($k, 'report'), ARRAY_FILTER_USE_KEY);
+        $this->assertSame($still($sent), $still($this->night('2026-12-11')));
+
+        foreach (['daybook', 'budget_sheet'] as $job) {
+            $run = EdutrustPayRun::where('job', $job)->sole();
+            $this->assertSame(['data_gone', false], [$run->problem, $run->ok], $job);
+        }
+
+        // Lost on purpose: said once for the report of each month, and the rest follows.
+        foreach (['2026-09', '2026-10', '2026-11'] as $period) {
+            $this->artisan("edutrustpay:report $period --allow-empty --send")->assertSuccessful();
+        }
+
+        $after = $this->night('2026-12-12');
+        $this->assertSame([2, 2, 2, 2], [$after['daybook 2026-10'], $after['daybook 2026-11'], $after['budget_sheet 2026-10'], $after['budget_sheet 2026-11']]);
+        $this->assertTrue(EdutrustPayRun::where('job', 'daybook')->sole()->ok);
+    }
+
+    public function test_with_the_books_lost_a_daybook_that_needs_none_is_not_complained_about(): void
+    {
+        $this->sheetLines();
+        $this->playSeptember();
+        $this->playOctober();
+        $this->playNovember();
+        $sent = $this->night('2026-12-10');
+        $this->loseTheBooks();
+        $now = $this->night('2026-12-11');
+
+        foreach (['daybook', 'budget_sheet'] as $job) {
+            $this->assertTrue(EdutrustPayRun::where('job', $job)->sole()->ok, $job);
+            $this->assertSame([$sent["$job 2026-10"], $sent["$job 2026-11"]], [$now["$job 2026-10"], $now["$job 2026-11"]], $job);
+        }
     }
 
     /** What the cash and the bank moved by in the month, in the books. */

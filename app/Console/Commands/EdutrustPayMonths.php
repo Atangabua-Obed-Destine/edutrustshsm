@@ -141,6 +141,10 @@ abstract class EdutrustPayMonths extends Command
             if (RecordsBehind::gone($branchId, $this->kind(), $period, $before, $document)) {
                 throw new CannotSend('data_gone', 'the records it was made from are no longer in this system, so what was sent before is left as it is. If they were removed on purpose, run this again with --allow-empty.');
             }
+
+            if ($this->changed($latest, $document) && RecordsBehind::booksGone($branchId, $this->kind(), $period, $document)) {
+                throw new CannotSend('data_gone', 'the accounting entries it leans on are no longer in this system, so what was sent before is left as it is. If they were removed on purpose, send the report of their months again with --allow-empty.');
+            }
         }
 
         $document['sequence'] = $forced ?? $latest?->sequence ?? 1;
