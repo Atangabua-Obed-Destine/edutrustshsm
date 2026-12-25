@@ -16,6 +16,7 @@ use App\Services\EdutrustPay\LedgerSummaryService;
 use EdutrustPay\Contract\BudgetSheet;
 use EdutrustPay\Contract\Daybook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -124,6 +125,20 @@ class EdutrustPayDaybookAndSheetTest extends TestCase
         $this->assertCount(0, $lines->filter(fn ($l) => in_array($l['heading'], ['Suppliers', 'Taxes and contributions'], true)));
         $this->assertCount(0, collect($this->daybook('2026-11')['lines']));
         $this->assertEquals($this->movement('2026-10'), $this->net($this->daybook('2026-10')));
+    }
+
+    public function test_with_one_branch_what_names_none_is_its_own(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        [$september, $october] = [$this->daybook('2026-09')['lines'], $this->daybook('2026-10')['lines']];
+
+        // As an old import left them.
+        foreach (['payments', 'expenses', 'payrolls', 'tax_remittances', 'staff_loans', 'payment_account_transactions', 'payment_accounts'] as $table) {
+            DB::table($table)->update(['branch_id' => null]);
+        }
+
+        $this->assertSame([$september, $october], [$this->daybook('2026-09')['lines'], $this->daybook('2026-10')['lines']]);
     }
 
     private function void(): void

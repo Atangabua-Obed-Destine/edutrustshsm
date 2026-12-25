@@ -212,6 +212,11 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame([['no_branch', '2026-09'], ['no_branch', '2026-09']], $runs->map(fn ($r) => [$r->problem, $r->months])->all());
         $this->get(route('admin.edutrustpay.index'))->assertOk()
             ->assertSee('Something in the books names no branch')->assertSee('cannot be told apart for September 2026')->assertSee($nameless->entry_number);
+        // The daybook has the expense too, and would look complete without it.
+        $daybooks = fn () => EdutrustPayOutbox::where('kind', 'daybook')->where('period', '2026-09')->where('status', 'delivered')->orderBy('id')->pluck('sequence')->all();
+        $this->assertSame([1, 1], $daybooks());
+        $this->assertSame([['no_branch', '2026-09'], ['no_branch', '2026-09']], EdutrustPayRun::where('job', 'daybook')->get()->map(fn ($r) => [$r->problem, $r->months])->all());
+
         $this->artisan('edutrustpay:heartbeat');
         $this->assertStringContainsString('Monthly report not prepared since 21 October: something recorded there names no branch, so what was sent before stands.',
             json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->where('branch_id', $this->branch->id)->sole()->payload, true)['note']);
@@ -221,8 +226,10 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame([], (new LedgerSummaryService($this->branch->id, '2026-09'))->entriesOfNoBranch());
 
         $nameless->forceFill(['journal_type' => 'general', 'branch_id' => $this->branch->id])->save();
+        DB::table('expenses')->whereNull('branch_id')->update(['branch_id' => $this->branch->id]);
         $this->night('2026-10-22');
         $this->assertSame([1, 1, 2], $september()->pluck('sequence')->all());
+        $this->assertSame([1, 1, 2], $daybooks());
         $this->assertSame('25500.00', json_decode($september()->last()->payload, true)['financial']['expenditure_by_group']['60']);
         $this->assertTrue($runs->first()->fresh()->ok);
     }

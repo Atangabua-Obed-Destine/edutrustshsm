@@ -3,6 +3,7 @@
 namespace App\Services\EdutrustPay;
 
 use App\Services\DaybookService;
+use App\Support\BranchContext;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Daybook;
 use EdutrustPay\Contract\Money;
@@ -158,11 +159,9 @@ class DaybookExporter
         $ids = fn (string $source) => $rows->where('source', $source)->pluck('source_id');
         $owned = fn (string $table, string $source) => DB::table($table)
             ->whereIn('id', $ids($source))
-            ->where('branch_id', $branchId)
-            ->pluck('id')
-            ->flip();
+            ->pluck('branch_id', 'id');
 
-        $mine = [
+        $branchOf = [
             'payment' => $owned('payments', 'payment'),
             'income' => $owned('incomes', 'income'),
             'expense' => $owned('expenses', 'expense'),
@@ -176,20 +175,26 @@ class DaybookExporter
             'supplier' => DB::table('supplier_payments as p')
                 ->join('payment_accounts as a', 'a.id', '=', 'p.payment_account_id')
                 ->whereIn('p.id', $ids('supplier'))
-                ->where('a.branch_id', $branchId)
-                ->pluck('p.id')
-                ->flip(),
+                ->pluck('a.branch_id', 'p.id'),
             // A refund has no branch of its own: it belongs to the pupil's enrolment.
             'refund' => DB::table('student_credit_refunds as r')
                 ->join('student_credits as c', 'c.id', '=', 'r.student_credit_id')
                 ->join('student_enrollments as e', 'e.id', '=', 'c.student_enrollment_id')
                 ->whereIn('r.id', $ids('refund'))
-                ->where('e.branch_id', $branchId)
-                ->pluck('r.id')
-                ->flip(),
+                ->pluck('e.branch_id', 'r.id'),
         ];
 
-        return $rows->filter(fn (array $row) => $mine[$row['source']]->has($row['source_id']));
+        // What names no branch belongs to the only branch there is. With several
+        // it is somebody's, and a daybook without it would look complete.
+        $nobody = BranchContext::onlyBranch();
+        $of = fn (array $row) => $branchOf[$row['source']][$row['source_id']] ?? $nobody;
+
+        if (($nameless = $rows->filter(fn (array $row) => $of($row) === null))->isNotEmpty()) {
+            throw new CannotSend('no_branch', 'these lines of the daybook name no branch, so what was sent before is left as it is: '
+                .PeriodReportBuilder::few($nameless->map(fn (array $row) => (string) ($row['ref'] ?: $row['source'].'-'.$row['source_id']))->values()->all()).'. Give them their branch.');
+        }
+
+        return $rows->filter(fn (array $row) => (int) $of($row) === $branchId);
     }
 
     private function method(?string $method): ?string
