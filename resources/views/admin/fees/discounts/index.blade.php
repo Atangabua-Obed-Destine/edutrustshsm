@@ -23,7 +23,14 @@
             <div class="px-6 py-4 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <p class="font-semibold text-gray-900">{{ $w->request->enrollment?->student?->full_name ?? '—' }} <span class="text-xs font-normal text-gray-500">{{ $w->request->enrollment?->student?->student_id }} · {{ $w->request->enrollment?->classSection?->name }}</span></p>
+                        <p class="font-semibold text-gray-900">{{ $w->request->enrollment?->student?->full_name ?? '—' }} <span class="text-xs font-normal text-gray-500">{{ $w->request->enrollment?->student?->student_id }} · {{ $w->request->enrollment?->classSection?->name }}</span>
+                            {{-- Which year's bill it comes off: a request can outlast the year it was made in. --}}
+                            @if($currentYear && $w->request->enrollment && (int) $w->request->enrollment->academic_session_id !== (int) $currentYear)
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">{{ __('Bill of :year, not this year', ['year' => $w->request->enrollment->academicSession?->name ?? '—']) }}</span>
+                            @else
+                            <span class="text-xs font-normal text-gray-500">· {{ $w->request->enrollment?->academicSession?->name }}</span>
+                            @endif
+                        </p>
                         <p class="text-sm text-gray-800">{{ $w->request->inWords() }} · {{ __($reasons[$w->request->reason] ?? $w->request->reason) }}</p>
                         @if($w->request->description)<p class="text-sm text-gray-600">{{ $w->request->description }}</p>@endif
                         <p class="text-xs text-gray-400 mt-1">{{ __('Asked :date by :user', ['date' => $w->request->created_at->format('d/m/Y H:i'), 'user' => $w->request->requestedBy?->full_name ?? '—']) }}</p>
@@ -34,7 +41,9 @@
                         @endforeach
                     </div>
                 </div>
-                @if($w->problem)<p class="text-sm text-red-700">{{ $w->problem }}</p>@endif
+                @if($w->held->isNotEmpty())<p class="text-sm text-amber-800">{{ __('Already has: :what', ['what' => $w->held->map->inWords()->join(', ')]) }}</p>@endif
+                @if($w->problem)<p class="text-sm text-red-700">{{ $w->problem }}</p>
+                @elseif($w->off->isEmpty())<p class="text-sm text-amber-800">{{ \App\Services\FeeDiscounts::nothingComesOff(given: false) }}</p>@endif
                 <div class="flex flex-wrap items-center gap-2">
                     @can('fee-discount.approve')
                     @if((int) $w->request->requested_by === (int) auth()->id() && ! auth()->user()->isAdmin())
@@ -134,7 +143,9 @@
                         {{ $d->enrollment->student->full_name ?? __('N/A') }}
                         <div class="text-xs text-gray-400">{{ $d->enrollment->student->student_id ?? '' }}</div>
                     </td>
-                    <td class="px-6 py-4 text-gray-600">{{ $d->enrollment->classSection->name ?? __('N/A') }}</td>
+                    <td class="px-6 py-4 text-gray-600">{{ $d->enrollment->classSection->name ?? __('N/A') }}
+                        @if($currentYear && $d->enrollment && (int) $d->enrollment->academic_session_id !== (int) $currentYear)<div class="text-xs text-amber-700">{{ $d->enrollment->academicSession?->name }}</div>@endif
+                    </td>
                     <td class="px-6 py-4">
                         @php $reasonColors = ['scholarship' => 'purple', 'staff_child' => 'blue', 'sibling' => 'cyan', 'financial_hardship' => 'amber', 'merit' => 'emerald', 'other' => 'gray']; $c = $reasonColors[$d->reason] ?? 'gray'; @endphp
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-{{ $c }}-100 text-{{ $c }}-800">

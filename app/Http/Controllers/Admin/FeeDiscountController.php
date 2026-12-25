@@ -32,6 +32,8 @@ class FeeDiscountController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
+            // Whoever may only approve has to reach the page the requests are on.
+            new Middleware('permission:fee-discount.view|fee-discount.create|fee-discount.edit|fee-discount.delete|fee-discount.approve', only: ['index']),
             static::can('fee-discount.approve', ['approve', 'reject']),
             static::can('fee-discount.create', ['withdraw']),
         ];
@@ -40,17 +42,32 @@ class FeeDiscountController extends Controller implements HasMiddleware
     public function index(Request $request, FeeDiscounts $service)
     {
         $currentSession = AcademicSession::current();
-        $query = FeeDiscount::with(['enrollment.student', 'enrollment.classSection.form', 'feeCategory', 'approvedBy']);
+        $query = FeeDiscount::with(['enrollment.student', 'enrollment.classSection.form', 'enrollment.academicSession', 'feeCategory', 'approvedBy']);
 
-        if ($currentSession) {
-            $query->whereHas('enrollment', fn ($q) => $q->where('academic_session_id', $currentSession->id));
-        }
+        // This year's discounts, and those given since last year ended on an
+        // older bill: a request approved after the year was changed comes off
+        // last year's bill, and has to be found here to be taken away again.
+        // The year is often changed in the holidays, before its first day; it is
+        // sometimes changed before last year's last day too, and then what
+        // tells is that the pupil already had this year's place.
+        $since = $currentSession?->start_date->toDateString();
+        $lastEnded = $currentSession ? AcademicSession::where('start_date', '<', $since)->max('end_date') : null;
+        $since = $lastEnded ? min($since, substr((string) $lastEnded, 0, 10)) : $since;
+        $ofThisYear = fn ($q) => $q->when($currentSession, fn ($q) => $q->where(fn ($q) => $q
+            ->whereHas('enrollment', fn ($e) => $e->where('academic_session_id', $currentSession->id))
+            ->orWhere('fee_discounts.created_at', '>=', $since)
+            ->orWhereExists(fn ($x) => $x->from('student_enrollments as held_on')
+                ->join('student_enrollments as this_year', 'this_year.student_id', '=', 'held_on.student_id')
+                ->whereColumn('held_on.id', 'fee_discounts.student_enrollment_id')
+                ->where('this_year.academic_session_id', $currentSession->id)
+                ->whereColumn('this_year.created_at', '<=', 'fee_discounts.created_at'))));
+        $ofThisYear($query);
 
         if ($reason = $request->input('reason')) {
             $query->where('reason', $reason);
         }
 
-        $list = $this->discountList($request)->filters([
+        $list = $this->discountList($request, $currentSession?->id)->filters([
             __('Reason') => $reason ? __(self::REASONS[$reason] ?? ucfirst(str_replace('_', ' ', $reason))) : null,
         ]);
 
@@ -61,20 +78,23 @@ class FeeDiscountController extends Controller implements HasMiddleware
         $discounts = $list->paginate($query);
 
         $stats = [
-            'total' => FeeDiscount::when($currentSession, fn ($q) => $q->whereHas('enrollment', fn ($sq) => $sq->where('academic_session_id', $currentSession->id)))->count(),
-            'scholarship' => FeeDiscount::where('reason', 'scholarship')->when($currentSession, fn ($q) => $q->whereHas('enrollment', fn ($sq) => $sq->where('academic_session_id', $currentSession->id)))->count(),
-            'staff_child' => FeeDiscount::where('reason', 'staff_child')->when($currentSession, fn ($q) => $q->whereHas('enrollment', fn ($sq) => $sq->where('academic_session_id', $currentSession->id)))->count(),
-            'hardship' => FeeDiscount::where('reason', 'financial_hardship')->when($currentSession, fn ($q) => $q->whereHas('enrollment', fn ($sq) => $sq->where('academic_session_id', $currentSession->id)))->count(),
+            'total' => $ofThisYear(FeeDiscount::query())->count(),
+            'scholarship' => $ofThisYear(FeeDiscount::where('reason', 'scholarship'))->count(),
+            'staff_child' => $ofThisYear(FeeDiscount::where('reason', 'staff_child'))->count(),
+            'hardship' => $ofThisYear(FeeDiscount::where('reason', 'financial_hardship'))->count(),
         ];
 
-        $waiting = FeeDiscountRequest::waiting()->with(['enrollment.student', 'enrollment.classSection', 'feeCategory', 'requestedBy'])->oldest('id')->get()
-            ->map(fn (FeeDiscountRequest $r) => (object) (['request' => $r] + $service->effect($r->only(FeeDiscountRequest::TERMS))));
+        $waiting = FeeDiscountRequest::waiting()->with(['enrollment.student', 'enrollment.classSection', 'enrollment.academicSession', 'feeCategory', 'requestedBy'])->oldest('id')->get();
+        // What each pupil holds already: the same discount is not given twice unseen.
+        $held = FeeDiscount::with('feeCategory')->whereIn('student_enrollment_id', $waiting->pluck('student_enrollment_id'))->oldest('id')->get()->groupBy('student_enrollment_id');
+        $waiting = $waiting->map(fn (FeeDiscountRequest $r) => (object) (['request' => $r, 'held' => $held->get($r->student_enrollment_id, collect())]
+            + $service->effect($r->only(FeeDiscountRequest::TERMS))));
         // An answer stays in view for a month, for the person who asked.
         $refused = FeeDiscountRequest::where('status', FeeDiscountRequest::REJECTED)->where('reviewed_at', '>=', now()->subDays(30))
             ->with(['enrollment.student', 'feeCategory', 'requestedBy', 'reviewedBy'])->latest('reviewed_at')->limit(20)->get();
 
         return view('admin.fees.discounts.index', compact('discounts', 'stats', 'list', 'waiting', 'refused')
-            + ['reasons' => self::REASONS, 'asks' => ! FeeDiscounts::givesAlone($request->user())]);
+            + ['reasons' => self::REASONS, 'asks' => ! FeeDiscounts::givesAlone($request->user()), 'currentYear' => $currentSession?->id]);
     }
 
     /** What each reason is called, as the filter on the list names it. */
@@ -84,7 +104,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
     ];
 
     /** The discount list's columns: what sorts, and what an export writes. */
-    private function discountList(Request $request): \App\Support\Listing
+    private function discountList(Request $request, ?int $currentYear): \App\Support\Listing
     {
         // The pupil's name and class, as values the list can sort on.
         $student = fn (string $column) => StudentEnrollment::query()
@@ -102,8 +122,11 @@ class FeeDiscountController extends Controller implements HasMiddleware
             'student' => ['label' => __('Student'), 'sort' => fn ($q, $dir) => $q->orderBy($student('last_name'), $dir)->orderBy($student('first_name'), $dir),
                 'value' => fn ($d) => $d->enrollment?->student?->full_name],
             'student_id' => ['label' => __('Student ID'), 'value' => fn ($d) => $d->enrollment?->student?->student_id],
+            // With the year, when the bill is not this year's.
             'class' => ['label' => __('Class'), 'sort' => fn ($q, $dir) => $q->orderBy($class(), $dir),
-                'value' => fn ($d) => $d->enrollment?->classSection?->name],
+                'value' => fn ($d) => $currentYear && $d->enrollment && (int) $d->enrollment->academic_session_id !== $currentYear
+                    ? trim($d->enrollment->classSection?->name.' ('.$d->enrollment->academicSession?->name.')')
+                    : $d->enrollment?->classSection?->name],
             'reason' => ['label' => __('Reason'), 'sort' => 'fee_discounts.reason',
                 'value' => fn ($d) => __(self::REASONS[$d->reason] ?? ucfirst(str_replace('_', ' ', (string) $d->reason)))],
             'type' => ['label' => __('Type'), 'sort' => 'fee_discounts.discount_type', 'value' => fn ($d) => __(ucfirst((string) $d->discount_type))],
@@ -158,16 +181,21 @@ class FeeDiscountController extends Controller implements HasMiddleware
 
             try {
                 $asked = $discounts->ask($validated);
+            } catch (\PDOException $e) {
+                throw $e;   // a fault of the database is not a refusal: its SQL is never put on the screen
             } catch (RuntimeException $e) {
                 return back()->withInput()->with('error', $e->getMessage());
             }
 
             return redirect()->route('admin.fee-discounts.index')
-                ->with('success', __('Sent for approval: :what. The bill changes when an administrator approves.', ['what' => $asked->inWords()]));
+                ->with('success', __('Sent for approval: :what. The bill changes when an administrator approves.', ['what' => $asked->inWords()])
+                    .($discounts->effect($validated)['off']->isEmpty() ? ' '.FeeDiscounts::nothingComesOff(given: false) : ''));
         }
 
         try {
             $given = $discounts->give($validated);
+        } catch (\PDOException $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
@@ -178,13 +206,15 @@ class FeeDiscountController extends Controller implements HasMiddleware
     /** @param  list<string>  $given */
     private function said(array $given): string
     {
-        return __('Discount applied successfully.').($given ? ' '.implode(', ', $given).'.' : '');
+        return $given ? __('Discount applied successfully.').' '.implode(', ', $given).'.' : FeeDiscounts::nothingComesOff(given: true);
     }
 
     public function approve(FeeDiscountRequest $discountRequest, FeeDiscounts $discounts)
     {
         try {
             return back()->with('success', $this->said($discounts->approve($discountRequest)));
+        } catch (\PDOException $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -196,6 +226,8 @@ class FeeDiscountController extends Controller implements HasMiddleware
 
         try {
             $discounts->reject($discountRequest, $data['rejection_reason']);
+        } catch (\PDOException $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -207,6 +239,8 @@ class FeeDiscountController extends Controller implements HasMiddleware
     {
         try {
             $discounts->withdraw($discountRequest);
+        } catch (\PDOException $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -217,7 +251,9 @@ class FeeDiscountController extends Controller implements HasMiddleware
     public function destroy(FeeDiscount $feeDiscount)
     {
         [$unplanned, $short] = DB::transaction(function () use ($feeDiscount) {
-            $fees = StudentFee::with(['paymentPlan', 'feeCategory'])->where('student_enrollment_id', $feeDiscount->student_enrollment_id)
+            // The enrolment first, then its fees: the order payments lock in.
+            \App\Models\StudentEnrollment::whereKey($feeDiscount->student_enrollment_id)->lockForUpdate()->value('id');
+            $fees = StudentFee::with(['paymentPlan', 'feeCategory'])->lockForUpdate()->where('student_enrollment_id', $feeDiscount->student_enrollment_id)
                 ->when($feeDiscount->apply_to === 'specific_category', fn ($q) => $q->where('fee_category_id', $feeDiscount->fee_category_id))
                 ->get();
 

@@ -278,16 +278,29 @@ class PaymentRecorder
      *   4. whatever is left is credit, held for the pupil.
      *
      * @param  array  $explicit  [['fee_id' => int, 'amount' => float], ...]
+     * @param  bool  $lock  read the fees again and hold them: for saving, not for showing
      * @return array{lines: list<array{fee: StudentFee, amount: float, balance_before: float, balance_after: float}>, allocated: float, credit: float}
      */
-    public function plan(int $enrollmentId, float $amount, ?int $targetFeeId = null, array $explicit = []): array
+    public function plan(int $enrollmentId, float $amount, ?int $targetFeeId = null, array $explicit = [], bool $lock = false): array
     {
-        $fees = $this->pupilFees($enrollmentId)
-            ->with(['feeCategory', 'enrollment.academicSession'])
+        $query = $this->pupilFees($enrollmentId)
             ->orderBy('academic_sessions.start_date')
-            ->orderBy('student_fees.id')
-            ->get()
-            ->keyBy('id');
+            ->orderBy('student_fees.id');
+
+        if ($lock) {
+            // A discount given on last year's bill in the same instant is not
+            // held back by the lock on this year's enrolment, and a figure
+            // read earlier in the transaction may be older than it. A locking
+            // read waits for it and returns what is committed now, so money
+            // beyond the lowered fee becomes credit instead of vanishing. On
+            // the fees alone: locking the joined query would hold the school
+            // year's row as well.
+            $ids = $query->pluck('student_fees.id');
+            $held = StudentFee::with(['feeCategory', 'enrollment.academicSession'])->whereKey($ids)->lockForUpdate()->get()->keyBy('id');
+            $fees = $ids->map(fn ($id) => $held->get($id))->filter()->keyBy('id');
+        } else {
+            $fees = $query->with(['feeCategory', 'enrollment.academicSession'])->get()->keyBy('id');
+        }
 
         $targetFeeId = $targetFeeId ? (int) $targetFeeId : null;
         $owing = $fees->map(fn (StudentFee $fee) => max(0.0, (float) $fee->balance))->all();
@@ -356,7 +369,7 @@ class PaymentRecorder
     ): array {
         $applied = [];
 
-        foreach ($this->plan($payment->student_enrollment_id, $amount, $targetFeeId, $explicit)['lines'] as $line) {
+        foreach ($this->plan($payment->student_enrollment_id, $amount, $targetFeeId, $explicit, lock: true)['lines'] as $line) {
             PaymentAllocation::create([
                 'branch_id'      => $payment->branch_id,
                 'payment_id'     => $payment->id,

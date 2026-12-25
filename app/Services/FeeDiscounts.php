@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\FeeDiscount;
 use App\Models\FeeDiscountRequest;
+use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -70,6 +71,14 @@ class FeeDiscounts
         return ['off' => $off, 'shares' => $shares, 'problem' => $problem];
     }
 
+    /** Said when a discount is on a fee the pupil does not have: before it is given, and after. */
+    public static function nothingComesOff(bool $given): string
+    {
+        return $given
+            ? __('The discount is recorded, but nothing comes off now: this pupil has no such fee. It will be taken off if the fee is billed later.')
+            : __('Nothing would come off now: this pupil has no such fee. Once approved, the discount is taken off if the fee is billed later.');
+    }
+
     /**
      * @param  array<string, mixed>  $terms
      * @return list<string> what came off each fee, in words
@@ -79,6 +88,17 @@ class FeeDiscounts
     public function give(array $terms, ?FeeDiscountRequest $request = null): array
     {
         return DB::transaction(function () use ($terms, $request) {
+            // The enrolment first, as a payment takes it (PaymentRecorder):
+            // the two then wait for each other instead of ending in a deadlock.
+            StudentEnrollment::whereKey($terms['student_enrollment_id'])->lockForUpdate()->value('id');
+
+            // Given directly while somebody's request for the same pupil
+            // waits, the pupil got both: the request stayed open to approve.
+            $waiting = $request ? null : FeeDiscountRequest::waiting()->where('student_enrollment_id', $terms['student_enrollment_id'])->oldest('id')->first();
+            if ($waiting) {
+                throw new RuntimeException(__('A request for this pupil is waiting (:what): approve or refuse it first.', ['what' => $waiting->inWords()]));
+            }
+
             $effect = $this->effect($terms, lock: true);
             if ($effect['problem']) {
                 throw new RuntimeException($effect['problem']);
@@ -94,7 +114,7 @@ class FeeDiscounts
             $request?->update(['fee_discount_id' => $discount->id]);
 
             return $effect['off']->map(fn ($o) => __(':amount off :fee', ['amount' => format_amount($o['amount']), 'fee' => $o['fee']->feeCategory?->name]))->all();
-        });
+        }, attempts: 3); // a payment for the same pupil at the same second: MySQL undoes one, which starts again
     }
 
     /**
@@ -105,9 +125,21 @@ class FeeDiscounts
     public function ask(array $terms): FeeDiscountRequest
     {
         return DB::transaction(function () use ($terms) {
+            StudentEnrollment::whereKey($terms['student_enrollment_id'])->lockForUpdate()->value('id');   // as give() does
+
             // Said now rather than to the administrator later.
             if ($problem = $this->effect($terms, lock: true)['problem']) {
                 throw new RuntimeException($problem);
+            }
+
+            // The very same discount, for the same reason, is held already.
+            // Another one on the same fees may be right: a scholarship and a
+            // sibling discount, both on all fees.
+            $held = FeeDiscount::where('student_enrollment_id', $terms['student_enrollment_id'])
+                ->where('apply_to', $terms['apply_to'])->where('fee_category_id', $terms['fee_category_id'] ?? null)
+                ->where('discount_type', $terms['discount_type'])->where('value', round((float) $terms['value'], 2))->where('reason', $terms['reason'])->first();
+            if ($held) {
+                throw new RuntimeException(__('This pupil already has this discount (:what, given on :date). Nothing was sent.', ['what' => $held->inWords(), 'date' => $held->created_at->format('d/m/Y')]));
             }
 
             $waiting = FeeDiscountRequest::waiting()->where('student_enrollment_id', $terms['student_enrollment_id'])
@@ -119,7 +151,7 @@ class FeeDiscounts
             return FeeDiscountRequest::create(collect($terms)->only(FeeDiscountRequest::TERMS)->all() + [
                 'status' => FeeDiscountRequest::REQUESTED, 'requested_by' => auth()->id(),
             ]);
-        });
+        }, attempts: 3);
     }
 
     /** @return list<string> what came off each fee, in words */
@@ -142,7 +174,7 @@ class FeeDiscounts
             }
 
             return $given;
-        });
+        }, attempts: 3);
     }
 
     public function reject(FeeDiscountRequest $request, string $reason): void

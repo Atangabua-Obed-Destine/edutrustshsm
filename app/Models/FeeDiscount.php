@@ -87,6 +87,12 @@ class FeeDiscount extends Model
         return [$shares, $sum];
     }
 
+    /** "50 % off all fees", as the request for it said. */
+    public function inWords(): string
+    {
+        return (new FeeDiscountRequest($this->only(FeeDiscountRequest::TERMS)))->setRelation('feeCategory', $this->feeCategory)->inWords();
+    }
+
     public function enrollment()
     {
         return $this->belongsTo(StudentEnrollment::class, 'student_enrollment_id');

@@ -51,10 +51,12 @@ return new class extends Migration
             DB::table('role_permission')->insertOrIgnore(['role_id' => $role, 'permission_id' => $approve, 'created_at' => now(), 'updated_at' => now()]);
         }
 
-        // Taking a discount away undoes what an administrator decided.
+        // Taking a discount away undoes what an administrator decided: no
+        // other role keeps that right, a bursar role the school made itself
+        // no more than the accountant. The school can tick it again on purpose.
         DB::table('role_permission')
             ->whereIn('permission_id', DB::table('permissions')->where('name', 'fee-discount.delete')->select('id'))
-            ->whereIn('role_id', DB::table('roles')->where('name', 'accountant')->select('id'))->delete();
+            ->whereNotIn('role_id', DB::table('roles')->whereIn('name', ['super_admin', 'admin'])->select('id'))->delete();
     }
 
     public function down(): void
