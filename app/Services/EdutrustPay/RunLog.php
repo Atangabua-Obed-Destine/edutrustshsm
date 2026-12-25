@@ -39,6 +39,9 @@ final class RunLog
     /** Just under the hour between two deliveries. */
     private const TRY_AGAIN_AFTER_MINUTES = 55;
 
+    /** Characters of the check-in's note. */
+    private const NOTE_AT_MOST = 255;
+
     /** A nightly job not seen for this long was missed: the computer was off. */
     private const MISSED_AFTER_HOURS = 25;
 
@@ -246,10 +249,13 @@ final class RunLog
             return $undelivered > 0 ? 'Alive, but reports are failing to deliver from this end.' : 'Alive.';
         }
 
-        $said = $failed->map(fn (EdutrustPayRun $run) => sprintf('%s not prepared since %s: %s.',
-            ['report' => 'Monthly report', 'daybook' => 'Daybook', 'budget_sheet' => 'Budget sheet'][$run->job] ?? $run->job,
-            ($run->failed_since ?? $run->last_run_at)->locale('en')->isoFormat('D MMMM'),
-            match ($run->problem) {
+        $since = fn (EdutrustPayRun $run) => ($run->failed_since ?? $run->last_run_at)->locale('en')->isoFormat('D MMMM');
+
+        // Several jobs, one reason, since the same day: said once.
+        $said = $failed->groupBy(fn (EdutrustPayRun $run) => $run->problem.' '.$since($run))->map(fn ($runs) => sprintf('%s not prepared since %s: %s.',
+            ucfirst($runs->map(fn (EdutrustPayRun $run) => ['report' => 'monthly report', 'budget_sheet' => 'budget sheet'][$run->job] ?? $run->job)->join(', ', ' and ')),
+            $since($runs->first()),
+            match ($runs->first()->problem) {
                 'several_branches' => 'this system has several branches and their money cannot be told apart',
                 'data_gone' => 'the records are no longer in the system, so what was sent before stands',
                 'no_branch' => 'something recorded there names no branch, so what was sent before stands',
@@ -257,8 +263,25 @@ final class RunLog
                 'invalid' => 'it did not pass the checks made before sending',
                 'unfinished' => 'the job started and did not finish',
                 default => 'an error in the school’s system',
-            }));
+            }))->values();
 
-        return mb_substr('Alive. '.$said->implode(' ').($undelivered > 0 ? ' Reports are also failing to deliver.' : ''), 0, 255);
+        if ($undelivered > 0) {
+            $said->push('Reports are also failing to deliver.');
+        }
+
+        // Whole sentences, as many as fit.
+        $note = 'Alive.';
+
+        foreach ($said as $n => $sentence) {
+            $more = $n < $said->count() - 1 ? ' And more.' : '';
+
+            if (mb_strlen("$note $sentence$more") > self::NOTE_AT_MOST) {
+                return $note.' And more.';
+            }
+
+            $note .= ' '.$sentence;
+        }
+
+        return $note;
     }
 }

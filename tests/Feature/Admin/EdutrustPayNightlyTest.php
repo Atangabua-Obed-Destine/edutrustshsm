@@ -224,7 +224,8 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame([['no_branch', '2026-09'], ['no_branch', '2026-09']], EdutrustPayRun::where('job', 'daybook')->get()->map(fn ($r) => [$r->problem, $r->months])->all());
 
         $this->artisan('edutrustpay:heartbeat');
-        $this->assertStringContainsString('Monthly report not prepared since 21 October: something recorded there names no branch, so what was sent before stands.',
+        $this->assertSame('Alive. Monthly report and daybook not prepared since 21 October: something recorded there names no branch, so what was sent before stands. '
+            .'Budget sheet not prepared since 20 October: this system has several branches and their money cannot be told apart.',
             json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->where('branch_id', $this->branch->id)->sole()->payload, true)['note']);
 
         // Closing a year for all branches at once is in no figure, and stops nothing.
@@ -303,6 +304,31 @@ class EdutrustPayNightlyTest extends TestCase
 
         $this->artisan('edutrustpay:heartbeat');
         $this->assertSame('Alive.', json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->payload, true)['note']);
+    }
+
+    public function test_the_check_in_says_whole_sentences_only(): void
+    {
+        $this->on('2026-11-05');
+        $jobs = ['report' => 'data_gone', 'daybook' => 'no_branch', 'budget_sheet' => 'several_branches'];
+        foreach ($jobs as $job => $reason) {
+            RunLog::finish(RunLog::start($this->branch->id, $job), [['period' => '2026-09', 'reason' => $reason, 'detail' => '']]);
+        }
+        $this->on('2026-12-05');
+        $first = 'Alive. Monthly report not prepared since 5 November: the records are no longer in the system, so what was sent before stands.';
+        $this->assertSame($first.' Daybook not prepared since 5 November: something recorded there names no branch, so what was sent before stands. And more.', RunLog::note($this->branch->id, 0));
+
+        // The longest it can get still fits, and still ends with a full stop.
+        foreach (['several_branches', 'data_gone', 'no_branch', 'database', 'invalid', 'unfinished', 'unexpected'] as $reason) {
+            foreach (array_keys($jobs) as $n => $job) {
+                EdutrustPayRun::where('job', $job)->update(['problem' => $reason, 'failed_since' => "2026-09-1$n 03:00:00"]);
+            }
+            foreach ([0, 2] as $undelivered) {
+                $note = RunLog::note($this->branch->id, $undelivered);
+                $this->assertLessThanOrEqual(255, mb_strlen($note));
+                $this->assertStringEndsWith('.', $note);
+                $this->assertTrue(str_ends_with($note, 'And more.') || (str_contains($note, 'Budget sheet') && ($undelivered === 0 || str_ends_with($note, 'Reports are also failing to deliver.'))), $note);
+            }
+        }
     }
 
     public function test_a_job_cut_short_says_that_the_database_may_have_stopped_too(): void
