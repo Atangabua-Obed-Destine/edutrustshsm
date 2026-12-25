@@ -123,6 +123,8 @@ class PaymentAccountService
             'description'        => $meta['description'] ?? null,
             'reference_type'     => $meta['reference_type'] ?? null,
             'reference_id'       => $meta['reference_id'] ?? null,
+            'reason'             => $meta['reason'] ?? null,
+            'chart_of_account_id' => $meta['chart_of_account_id'] ?? null,
             'payment_method'     => $meta['payment_method'] ?? null,
             'payment_reference'  => $meta['payment_reference'] ?? null,
             'attach'             => $meta['attach'] ?? null,

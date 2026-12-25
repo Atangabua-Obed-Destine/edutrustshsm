@@ -12,7 +12,7 @@ class PaymentAccountTransaction extends Model
     protected $fillable = [
         'branch_id',
         'payment_account_id', 'transaction_type', 'amount', 'transaction_date',
-        'title', 'description', 'reference_type', 'reference_id',
+        'title', 'description', 'reference_type', 'reference_id', 'reason', 'chart_of_account_id',
         'payment_method', 'payment_reference', 'balance_after', 'attach', 'created_by',
     ];
 
@@ -90,6 +90,12 @@ class PaymentAccountTransaction extends Model
     public function paymentAccount()
     {
         return $this->belongsTo(PaymentAccount::class);
+    }
+
+    /** The other side of a deposit or withdrawal in the ledger. */
+    public function ledgerAccount()
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_id');
     }
 
     public function createdBy()

@@ -173,7 +173,7 @@ class ReviewDryRunTest extends TestCase
     public function test_each_money_action_is_refused_without_its_review_and_done_with_it(): void
     {
         // Cash and bank accounts.
-        $movement = ['amount' => 10000, 'transaction_date' => '2026-02-01', 'title' => 'Slip'];
+        $movement = ['amount' => 10000, 'transaction_date' => '2026-02-01', 'reason' => 'owner', 'ledger_account_id' => $this->a['101']->id, 'title' => 'Slip'];
         $count = PaymentAccountTransaction::count();
         $this->assertRefusedThenDone('POST', route('admin.payment-account.deposit', $this->till), $movement,
             fn () => PaymentAccountTransaction::count() === $count + 1);
@@ -235,7 +235,7 @@ class ReviewDryRunTest extends TestCase
 
     public function test_a_json_submission_without_its_review_gets_a_422(): void
     {
-        $this->postJson(route('admin.payment-account.deposit', $this->till), ['amount' => 1000, 'transaction_date' => '2026-02-01'])
+        $this->postJson(route('admin.payment-account.deposit', $this->till), ['amount' => 1000, 'transaction_date' => '2026-02-01', 'reason' => 'owner', 'ledger_account_id' => $this->a['101']->id])
             ->assertStatus(422)->assertJsonValidationErrors('reviewed');
     }
 
@@ -341,7 +341,7 @@ class ReviewDryRunTest extends TestCase
         $before = $this->snapshot();
 
         // Overdraft: the till holds 300,000.
-        $html = $this->dryRun(route('admin.payment-account.withdraw', $this->till), ['amount' => 900000, 'transaction_date' => '2026-02-01'])
+        $html = $this->dryRun(route('admin.payment-account.withdraw', $this->till), ['amount' => 900000, 'transaction_date' => '2026-02-01', 'reason' => 'owner', 'ledger_account_id' => $this->a['101']->id])
             ->assertOk()->getContent();
         $this->assertStringContainsString('data-ok="0"', $html);
         $this->assertStringContainsString('Insufficient balance', $html);
@@ -391,7 +391,7 @@ class ReviewDryRunTest extends TestCase
         foreach ([['amount' => 5000, 'ok' => '1'], ['amount' => -5, 'ok' => '0']] as $try) {
             session()->flash('status', 'From the last screen');
 
-            $this->dryRun(route('admin.payment-account.deposit', $this->till), ['amount' => $try['amount'], 'transaction_date' => '2026-02-01'])
+            $this->dryRun(route('admin.payment-account.deposit', $this->till), ['amount' => $try['amount'], 'transaction_date' => '2026-02-01', 'reason' => 'owner', 'ledger_account_id' => $this->a['101']->id])
                 ->assertOk()->assertSee('data-ok="'.$try['ok'].'"', false);
 
             $this->assertSame('me', session('keep'));
@@ -412,7 +412,7 @@ class ReviewDryRunTest extends TestCase
         $slip = UploadedFile::fake()->image('slip.jpg');
 
         $html = $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->post(route('admin.review.dry-run'), [
-            'amount' => 5000, 'transaction_date' => '2026-02-01', 'attach' => $slip,
+            'amount' => 5000, 'transaction_date' => '2026-02-01', 'reason' => 'owner', 'ledger_account_id' => $this->a['101']->id, 'attach' => $slip,
             '_review_target' => route('admin.payment-account.deposit', $this->till), '_review_method' => 'POST',
         ])->assertOk()->getContent();
 
@@ -422,7 +422,7 @@ class ReviewDryRunTest extends TestCase
         $this->assertSame(0, PaymentAccountTransaction::whereNotNull('attach')->count());
 
         $this->post(route('admin.payment-account.deposit', $this->till), [
-            'amount' => 5000, 'transaction_date' => '2026-02-01', 'attach' => UploadedFile::fake()->image('slip.jpg'), 'reviewed' => 1,
+            'amount' => 5000, 'transaction_date' => '2026-02-01', 'reason' => 'owner', 'ledger_account_id' => $this->a['101']->id, 'attach' => UploadedFile::fake()->image('slip.jpg'), 'reviewed' => 1,
         ])->assertSessionHasNoErrors();
         $this->assertCount(1, Storage::disk('local')->allFiles(), 'confirming keeps it');
     }
@@ -431,7 +431,7 @@ class ReviewDryRunTest extends TestCase
     {
         // The test's own transaction stays open and untouched.
         $level = DB::transactionLevel();
-        $this->dryRun(route('admin.payment-account.deposit', $this->till), ['amount' => 5000, 'transaction_date' => '2026-02-01'])->assertOk();
+        $this->dryRun(route('admin.payment-account.deposit', $this->till), ['amount' => 5000, 'transaction_date' => '2026-02-01', 'reason' => 'owner', 'ledger_account_id' => $this->a['101']->id])->assertOk();
         $this->assertSame($level, DB::transactionLevel());
     }
 

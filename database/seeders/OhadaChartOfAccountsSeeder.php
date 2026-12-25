@@ -19,6 +19,8 @@ class OhadaChartOfAccountsSeeder extends Seeder
             // ── Class 1 — Capital & Equity ──
             ['10', 'Capital & Reserves', 'Capital et Réserves', 1, 'equity', 'heading', 'credit'],
             ['101', 'Share Capital', 'Capital social', 1, 'equity', 'detail', 'credit'],
+            // What the owner puts into the school or takes out of it.
+            ['104', "Owner's Account", "Compte de l'exploitant", 1, 'equity', 'detail', 'credit'],
             // SYSCOHADA: the closing books the result to 13; allocating it the
             // next year moves it to reserves (11) and carried forward (12).
             ['11', 'Reserves', 'Réserves', 1, 'equity', 'heading', 'credit'],
@@ -30,6 +32,9 @@ class OhadaChartOfAccountsSeeder extends Seeder
             ['13', 'Net Result for the Year', 'Résultat net de l\'exercice', 1, 'equity', 'heading', 'credit'],
             ['131', 'Net Result: Profit', 'Résultat net : bénéfice', 1, 'equity', 'detail', 'credit'],
             ['139', 'Net Result: Loss', 'Résultat net : perte', 1, 'equity', 'detail', 'debit'],
+            ['16', 'Loans and Similar Debts', 'Emprunts et dettes assimilées', 1, 'liability', 'heading', 'credit'],
+            ['162', 'Loans from Banks', 'Emprunts et dettes auprès des établissements de crédit', 1, 'liability', 'detail', 'credit'],
+            ['168', 'Other Loans and Debts', 'Autres emprunts et dettes', 1, 'liability', 'detail', 'credit'],
 
             // ── Class 2 — Fixed Assets ──
             ['21', 'Tangible Fixed Assets', 'Immobilisations corporelles', 2, 'asset', 'heading', 'debit'],

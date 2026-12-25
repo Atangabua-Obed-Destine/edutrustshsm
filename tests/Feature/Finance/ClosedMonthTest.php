@@ -182,7 +182,7 @@ class ClosedMonthTest extends TestCase
     public function test_a_transfer_or_a_deposit_of_a_closed_month_is_not_deleted(): void
     {
         $this->post(route('admin.payment-account-transfer.store'), ['from_account_id' => $this->cash->id, 'to_account_id' => $this->bank->id, 'amount' => 100000, 'transfer_date' => '2026-01-15', 'reviewed' => 1])->assertSessionHas('success');
-        $this->post(route('admin.payment-account.deposit', $this->cash), ['amount' => 7000, 'transaction_date' => '2026-01-16', 'reviewed' => 1])->assertSessionHasNoErrors();
+        $this->post(route('admin.payment-account.deposit', $this->cash), ['amount' => 7000, 'transaction_date' => '2026-01-16', 'reason' => 'surplus', 'reviewed' => 1])->assertSessionHasNoErrors();
         $deposit = PaymentAccountTransaction::where('amount', 7000)->sole();
         $this->closeJanuary();
         $before = $this->january();
@@ -193,7 +193,7 @@ class ClosedMonthTest extends TestCase
         $this->assertSame(1, PaymentAccountTransfer::count());
 
         // Nor is a new one dated into it: nobody owes a transfer a date in January.
-        $this->refused($this->post(route('admin.payment-account.withdraw', $this->cash), ['amount' => 1000, 'transaction_date' => '2026-01-20', 'reviewed' => 1]));
+        $this->refused($this->post(route('admin.payment-account.withdraw', $this->cash), ['amount' => 1000, 'transaction_date' => '2026-01-20', 'reason' => 'shortage', 'reviewed' => 1]));
         $this->refused($this->post(route('admin.payment-account-transfer.store'), ['from_account_id' => $this->cash->id, 'to_account_id' => $this->bank->id, 'amount' => 1000, 'transfer_date' => '2026-01-20', 'reviewed' => 1]));
         $this->assertSame($before, $this->january());
     }

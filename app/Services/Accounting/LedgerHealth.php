@@ -59,7 +59,7 @@ class LedgerHealth
             $this->check('reversal_orphans', __('Every reversal points at a real entry'), 'warn', $this->reversalOrphans(),
                 __('A reversal whose original is gone, or an entry marked reversed with no reversal, cannot be traced. Check it against the record it came from.')),
             $this->check('book_vs_ledger', __('Each cash and bank book agrees with its ledger account'), 'warn', $this->bookVsLedger(),
-                __('Since the cash book was linked to its ledger account, the two have moved differently. Usual causes: an opening balance or a deposit/withdrawal typed on the cash book only, or money posted to the ledger account without naming the cash book. Post the difference with a journal entry, or correct the cash book.')),
+                __('Since the cash book was linked to its ledger account, the two have moved differently. Usual causes: an opening balance or a deposit/withdrawal typed on the cash book only, or money posted to the ledger account without naming the cash book. Count the money first. If the ledger is wrong, post the difference with a journal entry; if the book is wrong, record it there as a deposit or withdrawal “Already in the ledger: correct this book only”.')),
             $this->check('payables_unposted', __('Every supplier bill and payment has its posted entry'), 'stop', $this->payablesUnposted(),
                 __('An approved bill or a payment has no posted entry for its amount. It was changed outside the application; void it and enter it again.')),
             $this->check('payables_vs_401', __('Supplier bills agree with the suppliers account'), 'warn', $this->payablesDrift(),
@@ -229,6 +229,8 @@ class LedgerHealth
             // loan repayments, on both sides, so its total is cost + those.
             'payroll' => ['payrolls', '(s.total_cost + COALESCE((SELECT SUM(d.amount) FROM payroll_details d WHERE d.payroll_id = s.id AND d.status = 0 AND (d.liability_account_id IS NOT NULL OR d.staff_loan_id IS NOT NULL)), 0))', null],
             'transfer' => ['payment_account_transfers', 'amount', 'transfer_date'],
+            'deposit' => ['payment_account_transactions', 'amount', 'transaction_date'],
+            'withdrawal' => ['payment_account_transactions', 'amount', 'transaction_date'],
             'staff_loan' => ['staff_loans', 'amount', 'given_on'],
             'credit_refund' => ['student_credit_refunds', 'amount', null],
         ];

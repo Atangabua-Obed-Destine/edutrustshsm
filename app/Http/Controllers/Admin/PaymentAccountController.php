@@ -8,11 +8,14 @@ use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
 use App\Models\PaymentAccountType;
 use App\Services\PaymentAccountService;
+use App\Services\TransactionAutoMapService;
+use App\Support\MoneyReason;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 
 class PaymentAccountController extends Controller implements HasMiddleware
@@ -167,12 +170,12 @@ class PaymentAccountController extends Controller implements HasMiddleware
     {
         // A running-balance ledger: each row's balance follows from the rows
         // before it, so the order is fixed (newest first) and not re-sortable.
-        $query = $payment_account->transactions()->getQuery();
+        $query = $payment_account->transactions()->with('ledgerAccount')->getQuery();
         $sourceLabel = fn ($t) => $t->reference_type ? __(ucfirst(str_replace('_', ' ', $t->reference_type))) : __('Manual');
 
         $list = new \App\Support\Listing($request, 'account-book', __('Account Book').' · '.$payment_account->title, [
             'date' => ['label' => __('Date'), 'value' => fn ($t) => $t->transaction_date],
-            'description' => ['label' => __('Description'), 'value' => fn ($t) => $t->title],
+            'description' => ['label' => __('Description'), 'value' => fn ($t) => $t->reason ? __($t->title) : $t->title],
             'source' => ['label' => __('Source'), 'value' => $sourceLabel],
             'method' => ['label' => __('Method'), 'value' => fn ($t) => say_code($t->payment_method, '')],
             'debit' => ['label' => __('Debit'), 'money' => true, 'value' => fn ($t) => $t->transaction_type === 'debit' ? $t->amount : null],
@@ -192,24 +195,54 @@ class PaymentAccountController extends Controller implements HasMiddleware
 
     public function depositForm(PaymentAccount $payment_account)
     {
-        return view('admin.payment-account.deposit', ['account' => $payment_account]);
+        return view('admin.payment-account.deposit', ['account' => $payment_account] + $this->reasons($payment_account, true));
+    }
+
+    /** What the form asks: what the money is for, and the ledger account that goes with it. */
+    private function reasons(PaymentAccount $account, bool $in): array
+    {
+        $accounts = MoneyReason::accounts();
+
+        return ['in' => $in, 'reasons' => MoneyReason::of($in, $account), 'ledgerAccounts' => $accounts, 'usual' => MoneyReason::usual($in, $accounts)];
+    }
+
+    /**
+     * The entry in the ledger for money put in or taken out by hand: the cash
+     * box or bank on one side, what the money is for on the other. Nothing
+     * for an account that is not in the ledger.
+     */
+    private function post(PaymentAccountTransaction $line, PaymentAccount $account, bool $in): void
+    {
+        if (! $line->chart_of_account_id || ! $account->chart_of_account_id) {
+            return;
+        }
+        [$debit, $credit] = $in ? [$account->chart_of_account_id, $line->chart_of_account_id] : [$line->chart_of_account_id, $account->chart_of_account_id];
+
+        app(TransactionAutoMapService::class)->postBetween($line->reference_type, $line->id, (int) $debit, (int) $credit, [
+            'amount' => $line->amount,
+            'date' => $line->transaction_date->toDateString(),
+            'description' => ($in ? __('Deposit into :account', ['account' => $account->title]) : __('Withdrawal from :account', ['account' => $account->title])).': '.__($line->title),
+        ]);
     }
 
     public function deposit(Request $request, PaymentAccount $payment_account)
     {
-        $validated = $this->validateMovement($request);
+        $validated = $this->validateMovement($request, $payment_account, true);
 
         DB::transaction(function () use ($request, $payment_account, $validated) {
-            $this->accounts->credit($payment_account, $validated['amount'], [
+            $line = $this->accounts->credit($payment_account, $validated['amount'], [
                 'transaction_date' => $validated['transaction_date'],
-                'title'            => $validated['title'] ?? 'Deposit',
+                'title'            => $validated['title'],
                 'description'      => $validated['description'] ?? null,
                 'reference_type'   => PaymentAccountTransaction::REF_DEPOSIT,
+                'reason'           => $validated['reason'],
+                'chart_of_account_id' => $validated['other_side'],
                 'payment_method'   => $validated['payment_method'] ?? null,
                 'payment_reference' => $validated['payment_reference'] ?? null,
                 'attach'           => $request->hasFile('attach')
                     ? $request->file('attach')->store('accounts/transactions', 'local') : null,
             ]);
+            $this->post($line, $payment_account, true);
         });
 
         return redirect()->route('admin.payment-account.account-book', $payment_account)
@@ -218,25 +251,28 @@ class PaymentAccountController extends Controller implements HasMiddleware
 
     public function withdrawForm(PaymentAccount $payment_account)
     {
-        return view('admin.payment-account.withdraw', ['account' => $payment_account]);
+        return view('admin.payment-account.withdraw', ['account' => $payment_account] + $this->reasons($payment_account, false));
     }
 
     public function withdraw(Request $request, PaymentAccount $payment_account)
     {
-        $validated = $this->validateMovement($request);
+        $validated = $this->validateMovement($request, $payment_account, false);
 
         try {
             DB::transaction(function () use ($request, $payment_account, $validated) {
-                $this->accounts->debit($payment_account, $validated['amount'], [
+                $line = $this->accounts->debit($payment_account, $validated['amount'], [
                     'transaction_date' => $validated['transaction_date'],
-                    'title'            => $validated['title'] ?? 'Withdrawal',
+                    'title'            => $validated['title'],
                     'description'      => $validated['description'] ?? null,
                     'reference_type'   => PaymentAccountTransaction::REF_WITHDRAWAL,
+                    'reason'           => $validated['reason'],
+                    'chart_of_account_id' => $validated['other_side'],
                     'payment_method'   => $validated['payment_method'] ?? null,
                     'payment_reference' => $validated['payment_reference'] ?? null,
                     'attach'           => $request->hasFile('attach')
                         ? $request->file('attach')->store('accounts/transactions', 'local') : null,
                 ]);
+                $this->post($line, $payment_account, false);
             });
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -263,6 +299,10 @@ class PaymentAccountController extends Controller implements HasMiddleware
         \App\Support\ClosedMonth::keep($transaction->transaction_date);
 
         DB::transaction(function () use ($transaction) {
+            // Its entry in the ledger goes back with it.
+            if ($transaction->reference_type) {
+                app(TransactionAutoMapService::class)->reverse($transaction->reference_type, $transaction->id);
+            }
             $this->accounts->reverseTransaction($transaction);
             if ($transaction->attach) {
                 DB::afterCommit(fn () => Storage::disk('local')->delete($transaction->attach));
@@ -272,18 +312,29 @@ class PaymentAccountController extends Controller implements HasMiddleware
         return back()->with('success', __('Transaction deleted and balance adjusted.'));
     }
 
-    private function validateMovement(Request $request): array
+    private function validateMovement(Request $request, PaymentAccount $account, bool $in): array
     {
         $validated = $request->validate([
+            'reason'            => ['required', Rule::in(array_keys(MoneyReason::of($in, $account)))],
+            'ledger_account_id' => ['nullable', 'integer'],
             'amount'            => ['required', 'numeric', 'min:0.01'],
             'transaction_date'  => ['required', 'date', 'before_or_equal:today'],
             'title'             => ['nullable', 'string', 'max:191'],
-            'description'       => ['nullable', 'string'],
+            // "Something else" has to say what; a correction, why.
+            'description'       => [Rule::requiredIf(MoneyReason::needsExplaining($request->input('reason'))), 'nullable', 'string'],
             'payment_method'    => ['nullable', 'string', 'max:191'],
             'payment_reference' => ['nullable', 'string', 'max:191'],
             'attach'            => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:20480'],
+        ], [
+            'reason.required' => $in ? __('Say what this money is.') : __('Say what the money is for.'),
+            'description.required' => $request->input('reason') === MoneyReason::BOOK_ONLY
+                ? __('Write in the description where the ledger has this money, and why the book does not.')
+                : __('Write what it is in the description.'),
         ]);
         \App\Support\ClosedMonth::refuseNew($validated['transaction_date']);
+        $validated['other_side'] = MoneyReason::accountFor($account, $in, $validated['reason'], (int) ($validated['ledger_account_id'] ?? 0) ?: null);
+        // Kept in English, and said in the reader's language where it is shown.
+        $validated['title'] = ($validated['title'] ?? null) ?: MoneyReason::of($in)[$validated['reason']][0];
 
         return $validated;
     }

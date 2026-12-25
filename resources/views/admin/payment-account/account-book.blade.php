@@ -49,7 +49,9 @@
                 @forelse($transactions as $txn)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $txn->transaction_date->format('d/m/Y') }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->title ?? '—' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-900">{{ $txn->reason ? __($txn->title) : ($txn->title ?? '—') }}
+                        @if($txn->ledgerAccount)<span class="block text-xs text-gray-400">{{ $txn->ledgerAccount->account_code }} · {{ app()->getLocale() === 'fr' && $txn->ledgerAccount->account_name_fr ? $txn->ledgerAccount->account_name_fr : $txn->ledgerAccount->account_name }}</span>@endif
+                        @if($txn->reason && $txn->description)<span class="block text-xs text-gray-500">{{ $txn->description }}</span>@endif</td>
                     <td class="px-4 py-3 text-sm">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600">{{ $txn->reference_type ? str_replace('_', ' ', $txn->reference_type) : 'manual' }}</span>
                     </td>

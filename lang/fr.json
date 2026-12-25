@@ -5501,7 +5501,6 @@
     "primary": "principal",
     "Reopen this recorded term? Its marks can be changed again.": "Rouvrir ce trimestre enregistré ? Ses notes pourront être modifiées.",
     "No unlinked transactions. Every transaction is linked.": "Aucune opération non liée. Toutes les opérations sont liées.",
-    "Since the cash book was linked to its ledger account, the two have moved differently. Usual causes: an opening balance or a deposit/withdrawal typed on the cash book only, or money posted to the ledger account without naming the cash book. Post the difference with a journal entry, or correct the cash book.": "Depuis que le journal de trésorerie est lié à son compte du grand livre, les deux ont évolué différemment. Causes habituelles : un solde d'ouverture ou un dépôt/retrait saisi seulement dans le journal de trésorerie, ou un montant passé sur le compte du grand livre sans nommer le journal de trésorerie. Passez la différence par une écriture, ou corrigez le journal de trésorerie.",
     "Choose a bank, cash or mobile money account (class 5).": "Choisissez un compte de banque, de caisse ou de mobile money (classe 5).",
     "A reconciliation of this account is already in progress (statement of :date). Finish or delete it first.": "Un rapprochement de ce compte est déjà en cours (relevé du :date). Terminez-le ou supprimez-le d'abord.",
     "This account is already reconciled to :date. Use a later statement.": "Ce compte est déjà rapproché au :date. Utilisez un relevé plus récent.",
@@ -7351,5 +7350,9 @@
     "A mark that does not fit is refused when it is typed, on the mark sheet and when a mark is corrected. Marks already saved stay as they are.": "Une note qui ne convient pas est refusée à la saisie, sur la feuille de notes et lors d'une correction. Les notes déjà enregistrées restent telles quelles.",
     "Payroll hour line": "Ligne d'heures de paie",
     "Staff hourly attendance": "Présence horaire du personnel",
-    "Fee discount request": "Demande de remise"
+    "Fee discount request": "Demande de remise",
+    "Already in the ledger: correct this book only": "Déjà au grand livre : corriger ce livre seulement",
+    "Write in the description where the ledger has this money, and why the book does not.": "Écrivez dans la description où cet argent figure au grand livre, et pourquoi il manque au livre de caisse.",
+    "Nothing is posted: only this book moves. Use it to close a gap that Ledger Health shows, and write why in the description.": "Rien n'est comptabilisé : seul ce livre change. Servez-vous-en pour combler un écart signalé par la Santé du grand livre, et écrivez-en la raison dans la description.",
+    "Since the cash book was linked to its ledger account, the two have moved differently. Usual causes: an opening balance or a deposit/withdrawal typed on the cash book only, or money posted to the ledger account without naming the cash book. Count the money first. If the ledger is wrong, post the difference with a journal entry; if the book is wrong, record it there as a deposit or withdrawal “Already in the ledger: correct this book only”.": "Depuis que le journal de trésorerie est lié à son compte du grand livre, les deux ont évolué différemment. Causes habituelles : un solde d'ouverture ou un dépôt/retrait saisi seulement dans le journal de trésorerie, ou un montant passé sur le compte du grand livre sans nommer le journal de trésorerie. Comptez d'abord l'argent. Si c'est le grand livre qui est faux, passez la différence par une écriture ; si c'est le livre, enregistrez-la comme dépôt ou retrait « Déjà au grand livre : corriger ce livre seulement »."
 }
