@@ -86,7 +86,7 @@ trait SchoolWithBooks
             ['401', 'Suppliers', 'credit'], ['408', 'Invoices not yet received', 'credit'], ['411', 'Pupils', 'debit'], ['419', 'Pupils, credit held', 'credit'],
             ['425', 'Staff advances', 'debit'], ['428', 'Deductions owed', 'credit'], ['431', 'Social insurance', 'credit'], ['447', 'State, taxes', 'credit'],
             ['521', 'Bank', 'debit'], ['571', 'Cash', 'debit'],
-            ['601', 'Supplies', 'debit'], ['605', 'Electricity', 'debit'], ['624', 'Repairs', 'debit'], ['631', 'Bank charges', 'debit'],
+            ['601', 'Supplies', 'debit'], ['605', 'Electricity', 'debit'], ['624', 'Repairs', 'debit'], ['631', 'Bank charges', 'debit'], ['658', 'Sundry costs', 'debit'],
             ['661', 'Salaries', 'debit'], ['664', 'Employer contributions', 'debit'], ['701', 'Tuition', 'credit'], ['706', 'Other fees', 'credit'], ['758', 'Sundry income', 'credit'],
         ] as [$code, $name, $kind]) {
             $class = (int) $code[0];

@@ -109,6 +109,8 @@ final class RecordsBehind
         foreach ($lines as $line) {
             [$source, $id] = array_pad(explode(':', (string) ($line['source_id'] ?? ''), 2), 2, '');
 
+            $source = str_replace('_reversal', '', $source);
+
             if (isset(self::TABLES[$source])) {
                 $ids[self::TABLES[$source]][] = (int) $id;
             }

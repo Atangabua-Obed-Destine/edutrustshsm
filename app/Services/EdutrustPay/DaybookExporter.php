@@ -32,7 +32,8 @@ class DaybookExporter
         'refund' => 'refund',
         'remittance' => 'remittance',
         'supplier' => 'expense',
-        // Money that is neither income nor a cost of the school.
+        // Money that is neither income nor a cost of the school. What was put
+        // into or taken out of an account by hand is read by AccountMoney.
         'loan' => 'other',
         'asset' => 'other',
         'account' => 'other',
@@ -55,22 +56,39 @@ class DaybookExporter
         }
 
         $month = Carbon::createFromFormat('!Y-m', $period);
-        $rows = $this->daybook->rows($month->toDateString(), $month->copy()->endOfMonth()->toDateString());
-
-        $lines = $this->forBranch($rows, $branchId)->map(fn (array $row) => [
-            'date' => substr((string) $row['date'], 0, 10),
-            'ref' => (string) ($row['ref'] ?: $row['source'].'-'.$row['source_id']),
-            'description' => (string) ($row['description'] ?: $row['heading']),
-            'party' => $row['party'] ?? null,
-            'heading' => (string) $row['heading'],
-            'kind' => self::KINDS[$row['source']],
-            'direction' => $row['direction'],
-            'amount' => Money::of(number_format((float) $row['amount'], 2, '.', '')),
-            'method' => $this->method($row['method'] ?? null),
-            'source_id' => $row['source'].':'.$row['source_id'],
-        ])->values()->all();
+        $lines = ReportingLanguage::use(fn () => $this->lines($month, $branchId));
 
         return Daybook::build($settings['institution_ref'], $period, $sequence, gmdate('Y-m-d\TH:i:s\Z'), 'XAF', $lines);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function lines(Carbon $month, int $branchId): array
+    {
+        $rows = $this->forBranch($this->daybook->rows($month->toDateString(), $month->copy()->endOfMonth()->toDateString()), $branchId);
+        $byHand = AccountMoney::read($rows->where('source', 'account')->pluck('source_id'));
+
+        return $rows->map(function (array $row) use ($byHand) {
+            $is = $row['source'] === 'account' ? $byHand[$row['source_id']] : ['kind' => self::KINDS[$row['source']], 'heading' => (string) $row['heading']];
+            $amount = Money::of(number_format((float) $row['amount'], 2, '.', ''));
+
+            // A receipt of a closed month taken back is a minus on the money
+            // that came in, in the book here. The console reads a correction as
+            // a line the other way: a fee going out, taken off the fees.
+            $back = $amount->isNegative();
+
+            return [
+                'date' => substr((string) $row['date'], 0, 10),
+                'ref' => (string) ($row['ref'] ?: $row['source'].'-'.$row['source_id']),
+                'description' => (string) ($row['description'] ?: $row['heading']),
+                'party' => $row['party'] ?? null,
+                'heading' => $is['heading'],
+                'kind' => $is['kind'],
+                'direction' => ! $back ? $row['direction'] : ($row['direction'] === Daybook::IN ? Daybook::OUT : Daybook::IN),
+                'amount' => $back ? Money::zero()->subtract($amount) : $amount,
+                'method' => $this->method($row['method'] ?? null),
+                'source_id' => $row['source'].($back ? '_reversal' : '').':'.$row['source_id'],
+            ];
+        })->values()->all();
     }
 
     /**
