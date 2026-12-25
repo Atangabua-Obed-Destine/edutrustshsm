@@ -278,7 +278,6 @@ class User extends Authenticatable
         'admin.bank-reconciliations.index', 'admin.recurring-entries.index', 'admin.accounting-reports.general-ledger',
         'admin.account-mappings.index', 'admin.accounting-reports.index', 'admin.fixed-assets.index',
         'admin.leaves.index', 'admin.leave-types.index', 'admin.staff-attendance.index', 'admin.hourly-attendance.index', 'admin.payroll.report',
-        'admin.payroll-hours.index', 'admin.hourly-rates.index',
         'admin.staff-loans.index', 'admin.payroll-settings.index', 'admin.work-shifts.index', 'admin.designations.index',
         'admin.allowance-types.index', 'admin.deduction-types.index', 'admin.tax-groups.index', 'admin.tax-settings.index',
         'admin.tax-report.index', 'admin.tax-remittances.index', 'admin.timetable.teacher-schedule',
