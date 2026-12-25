@@ -80,6 +80,62 @@ final class Capability
     public const FEES = 'fees';
 
     /**
+     * A health facility's month of patients: outpatient visits, admissions,
+     * discharges, deaths (maternal deaths apart), beds and bed-days, deliveries,
+     * referrals, emergencies, laboratory tests and imaging, with the ten most
+     * common diagnoses by ICD-10 code and every notifiable disease. Counts only;
+     * no patient is named, and a diagnosis seen fewer than five times is sent as
+     * "fewer than 5". Since contract 1.5.
+     */
+    public const HEALTH_ACTIVITY = 'health_activity';
+
+    /**
+     * The pharmacy at month end: stock value, what expired or was written off in
+     * the month, what expires within 90 days, losses on stock adjustments, and
+     * the essential drugs out of stock, by name. Since contract 1.5.
+     */
+    public const PHARMACY = 'pharmacy';
+
+    /**
+     * Claims on insurers, one row per insurer: billed in the month, submitted,
+     * paid and refused in the month, and outstanding at month end by age.
+     * Since contract 1.5.
+     */
+    public const INSURANCE = 'insurance';
+
+    /**
+     * The cash and billing controls of a health facility: blind cash-count
+     * shortfalls, voided receipts, discounts given, emergency bills left unpaid,
+     * and patient files opened outside working hours. Since contract 1.5.
+     */
+    public const HEALTH_CONTROLS = 'health_controls';
+
+    /**
+     * The values of the indicators a body defined and assigned to this
+     * institution: dataset by dataset, each value exact, with its breakdown by
+     * sex and age where the indicator asks for one. Since contract 1.6. See
+     * Indicators for the rules both sides share.
+     */
+    public const INDICATORS = 'indicators';
+
+    /**
+     * The month day by day, since contract 1.10: for each day of the month that
+     * has ended, the money received and paid out, and for a health facility its
+     * patients, the notifiable diseases seen (exactly) and the essential drugs
+     * out of stock at the day's close. An institution chooses which of the
+     * three parts it sends, and sends the same parts every day, so a part never
+     * missing on one day is read as nothing having happened. Counts only; no
+     * patient is named. See PayloadBuilder::daily().
+     */
+    public const DAILY = 'daily';
+
+    /** The parts that only a health facility sends. */
+    public const HEALTH_PARTS = [self::HEALTH_ACTIVITY, self::PHARMACY, self::INSURANCE, self::HEALTH_CONTROLS];
+
+    /** The institution type that sends them. */
+    public const HEALTH_TYPE = 'health';
+
+    /**
      * Every capability, in the order the console's capability matrix shows them.
      *
      * @return list<string>
@@ -99,6 +155,12 @@ final class Capability
             self::STUDENTS,
             self::STAFF,
             self::FEES,
+            self::HEALTH_ACTIVITY,
+            self::PHARMACY,
+            self::INSURANCE,
+            self::HEALTH_CONTROLS,
+            self::INDICATORS,
+            self::DAILY,
         ];
     }
 
@@ -136,6 +198,12 @@ final class Capability
             self::STUDENTS => ['operational.students'],
             self::STAFF => ['operational.staff'],
             self::FEES => ['operational.fees'],
+            self::HEALTH_ACTIVITY => ['operational.health_activity'],
+            self::PHARMACY => ['operational.pharmacy'],
+            self::INSURANCE => ['financial.insurance'],
+            self::HEALTH_CONTROLS => ['operational.health_controls'],
+            self::INDICATORS => ['operational.indicators'],
+            self::DAILY => ['operational.daily'],
             self::INTEGRITY => ['integrity'],
         ];
     }
@@ -160,7 +228,10 @@ final class Capability
      */
     public static function notApplicableTo(string $institutionType): array
     {
-        return in_array($institutionType, self::WITHOUT_PUPILS, true) ? [self::ENROLMENT, self::FEES_CHARGED, self::STUDENTS, self::FEES] : [];
+        $excluded = in_array($institutionType, self::WITHOUT_PUPILS, true) ? [self::ENROLMENT, self::FEES_CHARGED, self::STUDENTS, self::FEES] : [];
+
+        // Patients, a pharmacy and insurance claims belong to a health facility only.
+        return $institutionType === self::HEALTH_TYPE ? $excluded : array_merge($excluded, self::HEALTH_PARTS);
     }
 
     /** Institution types that have no pupils, so no enrolment and no school fees. */
