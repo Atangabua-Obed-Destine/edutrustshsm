@@ -211,7 +211,7 @@
                         <p class="font-medium text-gray-700">{{ __('Preparing the reports') }}</p>
                         <ul class="mt-1 divide-y divide-gray-100 rounded border border-gray-200">
                             @foreach ($send['runs'] as $row)
-                                <li class="flex flex-wrap gap-x-3 gap-y-1 px-3 py-2">
+                                <li class="flex flex-wrap gap-2 px-3 py-2">
                                     <span class="w-28 shrink-0 font-medium text-gray-800">{{ \App\Http\Controllers\Admin\EdutrustPayController::kindLabel($row['job']) }}</span>
                                     @if ($row['ok'] === null)
                                         <span class="text-gray-500">{{ $row['when'] ? __('being prepared now') : __('not prepared here yet') }}</span>
@@ -220,9 +220,9 @@
                                         <span class="text-gray-500">{{ $row['when']->diffForHumans() }}</span>
                                     @else
                                         <span class="font-medium text-rose-700">{{ __('Not prepared since :day', ['day' => $row['since']->translatedFormat('j F Y')]) }}</span>
-                                        <span class="basis-full text-gray-700">{{ $row['why'] }} {{ $row['next'] }}</span>
+                                        <span class="w-full text-gray-700">{{ $row['why'] }} {{ $row['next'] }}</span>
                                         @if ($row['detail'])
-                                            <details class="basis-full text-gray-500">
+                                            <details class="w-full text-gray-500">
                                                 <summary class="cursor-pointer">{{ __('For the technician') }}</summary>
                                                 <p class="mt-1 break-words font-mono">{{ $row['detail'] }}</p>
                                             </details>
