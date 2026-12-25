@@ -16,7 +16,8 @@ use Throwable;
  * while the network is down. This is the command that turns "a hotspot for
  * thirty seconds a day" into reliable monthly reporting.
  *
- * It also prepares again, later the same day, what the night could not.
+ * It also prepares again, later the same day, what the night could not, and
+ * makes the daily check-in where the computer is off when that is due.
  */
 class EdutrustPayFlush extends Command
 {
@@ -44,6 +45,11 @@ class EdutrustPayFlush extends Command
         $this->deliver($outbox);
 
         if (! $this->option('limit') && $this->prepareWhatIsLate()) {
+            $this->deliver($outbox);
+        }
+
+        // After what was late, so that it tells how that went and what still waits.
+        if (! $this->option('limit') && $this->checkInWhereItIsLate()) {
             $this->deliver($outbox);
         }
 
@@ -100,6 +106,27 @@ class EdutrustPayFlush extends Command
                 $this->call(RunLog::JOBS[$job], RunLog::NIGHTLY + ['--branch' => $branchId]);
             } catch (Throwable $e) {
                 // One that cannot start must not stop the others, nor the delivery.
+                $this->error(Refusal::says($e));
+            }
+        }
+
+        return $due !== [];
+    }
+
+    /**
+     * Without it, a school whose computer is off at half past five never checks
+     * in, and only the check-in tells the body what could not be prepared.
+     *
+     * @return bool whether any branch was late
+     */
+    private function checkInWhereItIsLate(): bool
+    {
+        $due = RunLog::checkInsDue(app(SettingsResolver::class)->configuredBranchIds());
+
+        foreach ($due as $branchId) {
+            try {
+                $this->call('edutrustpay:heartbeat', ['--branch' => $branchId]);
+            } catch (Throwable $e) {
                 $this->error(Refusal::says($e));
             }
         }

@@ -18,7 +18,9 @@ use Illuminate\Console\Command;
  */
 class EdutrustPayHeartbeat extends Command
 {
-    protected $signature = 'edutrustpay:heartbeat {--send : Deliver immediately rather than queueing}';
+    protected $signature = 'edutrustpay:heartbeat
+        {--branch= : Only this branch id}
+        {--send : Deliver immediately rather than queueing}';
 
     protected $description = 'Tell EdutrustPay each branch is alive.';
 
@@ -32,7 +34,11 @@ class EdutrustPayHeartbeat extends Command
             return self::SUCCESS;
         }
 
-        foreach (Branch::whereIn('id', $configured)->get() as $branch) {
+        $branches = Branch::whereIn('id', $configured)
+            ->when($this->option('branch'), fn ($q) => $q->where('id', (int) $this->option('branch')))
+            ->get();
+
+        foreach ($branches as $branch) {
             $pending = EdutrustPayOutbox::where('branch_id', $branch->id)
                 ->where('status', EdutrustPayOutbox::PENDING)->count();
 
@@ -52,6 +58,7 @@ class EdutrustPayHeartbeat extends Command
                 'period' => null,
                 'sequence' => 1,
             ], 'heartbeat');
+            RunLog::checkedIn((int) $branch->id);
 
             $outcome = $this->option('send') ? $outbox->deliver($item) : 'queued';
 

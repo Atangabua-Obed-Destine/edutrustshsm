@@ -2,6 +2,7 @@
 
 namespace App\Services\EdutrustPay;
 
+use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPayRun;
 use Carbon\Carbon;
 use PDOException;
@@ -23,6 +24,9 @@ final class RunLog
         'daybook' => 'edutrustpay:daybook',
         'budget_sheet' => 'edutrustpay:budget-sheet',
     ];
+
+    /** The daily check-in, kept beside them: only when it was last made. */
+    private const CHECK_IN = 'check_in';
 
     /** The months each nightly run covers, on top of every month already sent. */
     public const NIGHTLY = ['--months' => 3, '--to-date' => true];
@@ -118,6 +122,30 @@ final class RunLog
         }
 
         return $due;
+    }
+
+    public static function checkedIn(int $branchId): void
+    {
+        EdutrustPayRun::updateOrCreate(['branch_id' => $branchId, 'job' => self::CHECK_IN], ['ok' => true, 'last_run_at' => now()]);
+    }
+
+    /**
+     * The branches that have made no check-in since the morning before last: the
+     * computer is off at half past five. A new branch is written down first, as
+     * in due(), unless the console has heard from it before.
+     *
+     * @param  array<int, int>  $branchIds
+     * @return list<int>
+     */
+    public static function checkInsDue(array $branchIds): array
+    {
+        return array_values(array_filter($branchIds, function (int $branchId) {
+            $run = EdutrustPayRun::firstOrCreate(['branch_id' => $branchId, 'job' => self::CHECK_IN], [
+                'last_run_at' => EdutrustPayOutbox::where('branch_id', $branchId)->where('kind', 'heartbeat')->max('delivered_at'),
+            ]);
+
+            return ($run->last_run_at ?? $run->created_at)->lte(now()->subHours(self::MISSED_AFTER_HOURS));
+        }));
     }
 
     private static function isDue(EdutrustPayRun $run): bool

@@ -356,6 +356,68 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame(2, $this->sent('daybook')['2026-10']);
     }
 
+    public function test_a_check_in_missed_because_the_computer_was_off_goes_with_the_hourly_delivery(): void
+    {
+        $this->playSeptember();
+        $checkIns = fn () => Http::recorded(fn ($request) => str_ends_with($request->url(), '/heartbeat'))->map(fn ($pair) => json_decode($pair[0]->body(), true))->values();
+
+        $this->travelTo('2026-10-20 08:00:00');
+        $this->artisan('edutrustpay:flush');
+        $this->assertCount(0, $checkIns(), 'a new school is only written down');
+        $this->travelTo('2026-10-21 05:30:00');
+        $this->artisan('edutrustpay:heartbeat');
+        $this->travelTo('2026-10-21 06:00:00');
+        $this->artisan('edutrustpay:flush');
+        $this->assertCount(1, $checkIns());
+
+        // On at half past five the next day too: nothing to make up for.
+        $this->travelTo('2026-10-22 05:30:00');
+        $this->artisan('edutrustpay:heartbeat');
+        foreach (['06:00', '12:00', '18:00'] as $hour) {
+            $this->travelTo("2026-10-22 $hour:00");
+            $this->artisan('edutrustpay:flush');
+        }
+        $this->assertCount(2, $checkIns());
+
+        // Then off until the 4th of November, and one job cannot be prepared.
+        $broken = \Mockery::mock(BudgetSheetExporter::class);
+        $broken->shouldReceive('document')->andThrow(new \RuntimeException('Something odd.'));
+        $this->app->instance(BudgetSheetExporter::class, $broken);
+        $this->travelTo('2026-11-04 08:00:00');
+        $this->artisan('edutrustpay:flush');
+        $this->assertCount(3, $checkIns());
+        $this->assertSame(['Alive. Budget sheet not prepared since 4 November: an error in the school’s system.', 0], [$checkIns()[2]['note'], $checkIns()[2]['pending_reports']], 'after what was late: it tells how that went');
+
+        $this->travelTo('2026-11-04 17:00:00');
+        $this->artisan('edutrustpay:flush');
+        $this->assertCount(3, $checkIns(), 'once a day');
+
+        // Never on at half past five: one a day all the same.
+        foreach (['05', '06'] as $day) {
+            foreach (['08', '10', '16'] as $hour) {
+                $this->travelTo("2026-11-$day $hour:00:00");
+                $this->artisan('edutrustpay:flush');
+            }
+        }
+        $this->assertCount(5, $checkIns());
+    }
+
+    public function test_only_the_branch_that_is_late_checks_in_again(): void
+    {
+        // As an earlier version left it: check-ins received, and no note of when they were made.
+        $other = Branch::create(['code' => 'OTHER', 'name' => 'OTHER CAMPUS', 'is_active' => true]);
+        EdutrustPaySetting::create(['branch_id' => $other->id, 'enabled' => true, 'endpoint' => 'https://console.example.test', 'institution_ref' => '22222222-2222-4222-8222-222222222222',
+            'key_id' => 'etp_other', 'secret_ciphertext' => 'another-secret-of-sufficient-length']);
+        $this->on('2026-10-20');
+        foreach ([$this->branch->id => 26, $other->id => 5] as $branchId => $hours) {
+            EdutrustPayOutbox::create(['branch_id' => $branchId, 'kind' => 'heartbeat', 'period' => null, 'sequence' => 1, 'payload' => '{}', 'payload_hash' => 'x', 'status' => 'delivered', 'delivered_at' => now()->subHours($hours)]);
+        }
+
+        $this->artisan('edutrustpay:flush');
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->hasHeader('X-Edutrust-Key-Id', 'etp_test'));
+    }
+
     /** From now on this is what answers at the console's address; without a body, the console as it should. */
     private function answer(array|string|null $body = null, int $status = 200): void
     {

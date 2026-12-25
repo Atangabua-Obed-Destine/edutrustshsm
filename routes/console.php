@@ -92,7 +92,7 @@ Schedule::command('edutrustpay:budget-sheet --months=3 --to-date')
 
 // Delivery retries on its own schedule; the outbox decides what is due. It also
 // prepares again, the same day, what failed at night or was missed because the
-// computer was off.
+// computer was off, and makes the check-in below when that was missed.
 Schedule::command('edutrustpay:flush')
     ->hourly()
     ->withoutOverlapping(120)
