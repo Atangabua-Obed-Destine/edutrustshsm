@@ -28,7 +28,7 @@ final class RunLog
     public const NIGHTLY = ['--months' => 3, '--to-date' => true];
 
     /** Reasons that will be the same in an hour: only the nightly run tries these again. */
-    private const SAME_IN_AN_HOUR = ['several_branches', 'data_gone', 'invalid'];
+    private const SAME_IN_AN_HOUR = ['several_branches', 'data_gone', 'no_branch', 'invalid'];
 
     private const TRIES_A_DAY = 4;
 
@@ -182,6 +182,7 @@ final class RunLog
         return match ($run->problem) {
             'several_branches' => __('This system has more than one branch, and its budget sheet adds up the money of all of them. It is not sent, so that no branch’s sheet carries another’s spending.'),
             'data_gone' => __('The records behind :months are no longer in this system. What was sent before is left as it is on the console, not replaced by an empty month. If they were removed on purpose, ask the technician to run this job with --allow-empty.', ['months' => $months]),
+            'no_branch' => __('Something in the books names no branch, and this system has several, so the books of each cannot be told apart for :months. What was sent before is left as it is on the console. It happens when something is recorded with “All Branches” chosen at the top of the page. Ask the technician to give it its branch.', ['months' => $months]),
             'database' => __('The database did not answer, or refused.'),
             'invalid' => __('What was prepared for :months does not follow the console’s rules, so it was not sent. Ask the technician.', ['months' => $months]),
             'unfinished' => __('It started and did not finish: the computer was switched off, or ran out of memory.'),
@@ -223,6 +224,7 @@ final class RunLog
             match ($run->problem) {
                 'several_branches' => 'this system has several branches and their money cannot be told apart',
                 'data_gone' => 'the records are no longer in the system, so what was sent before stands',
+                'no_branch' => 'something recorded there names no branch, so what was sent before stands',
                 'database' => 'the database did not answer, or refused',
                 'invalid' => 'it did not pass the checks made before sending',
                 'unfinished' => 'the job started and did not finish',

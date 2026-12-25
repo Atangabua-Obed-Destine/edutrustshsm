@@ -191,7 +191,8 @@ class PeriodReportBuilder
     private function noBooks(LedgerSummaryService $books, array $named): ?string
     {
         if ($orphans = $books->entriesOfNoBranch()) {
-            return trans_choice('{1} One entry of the books names no branch, and this system has several, so this branch’s books cannot be told apart.|[2,*] :count entries of the books name no branch, and this system has several, so this branch’s books cannot be told apart.', $orphans);
+            return trans_choice('{1} One entry of the books names no branch, and this system has several, so this branch’s books cannot be told apart.|[2,*] :count entries of the books name no branch, and this system has several, so this branch’s books cannot be told apart.', count($orphans))
+                .' '.__('Ask the technician to give it its branch: :entries.', ['entries' => self::few($orphans)]);
         }
 
         if ($books->entryCount() > 0) {
@@ -209,6 +210,12 @@ class PeriodReportBuilder
 
         return __('Nothing is posted in the books of this school yet, so its income, spending and cash are not known here.').$waiting
             .($missing ? ' '.__('What is missing: :list.', ['list' => implode('; ', $missing)]) : '');
+    }
+
+    /** @param  list<string>  $list */
+    public static function few(array $list): string
+    {
+        return implode(', ', array_slice($list, 0, 5)).(count($list) > 5 ? ' …' : '');
     }
 
     /**

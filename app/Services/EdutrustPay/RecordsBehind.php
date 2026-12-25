@@ -75,6 +75,24 @@ final class RecordsBehind
         };
     }
 
+    /**
+     * The entries that keep a month's books from going, when the report sent
+     * before had them: they name no branch, in a system with several. One such
+     * entry takes the books of every branch away, and a report without them
+     * would replace the good one.
+     *
+     * @param  array<string, mixed>  $sent
+     * @param  array<string, mixed>  $now
+     * @return list<string> their numbers
+     */
+    public static function entriesOfNoBranch(int $branchId, string $kind, string $period, array $sent, array $now): array
+    {
+        $lost = $kind === 'report' && in_array(Capability::LEDGER, $sent['capabilities'] ?? [], true)
+            && ! in_array(Capability::LEDGER, $now['capabilities'] ?? [], true);
+
+        return $lost ? (new LedgerSummaryService($branchId, $period))->entriesOfNoBranch() : [];
+    }
+
     private static function reportGone(int $branchId, Carbon $end, array $sent, array $now): bool
     {
         $lost = fn (string ...$parts) => array_diff(array_intersect($parts, $sent['capabilities'] ?? []), $now['capabilities'] ?? []) !== [];

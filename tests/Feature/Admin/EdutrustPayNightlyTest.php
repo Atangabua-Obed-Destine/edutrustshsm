@@ -2,14 +2,19 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPayRun;
+use App\Models\EdutrustPaySetting;
 use App\Models\Expense;
+use App\Models\JournalEntry;
 use App\Models\StudentFee;
 use App\Services\EdutrustPay\BudgetSheetExporter;
 use App\Services\EdutrustPay\DaybookExporter;
+use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\SchedulerPulse;
+use App\Support\BranchContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -158,6 +163,47 @@ class EdutrustPayNightlyTest extends TestCase
         // Removed on purpose: somebody says so.
         $this->artisan('edutrustpay:daybook 2026-09 --allow-empty --send')->assertSuccessful();
         $this->assertSame(2, $this->sent('daybook')['2026-09']);
+    }
+
+    public function test_something_recorded_for_no_branch_leaves_the_good_reports_and_says_why(): void
+    {
+        $this->playSeptember();
+        $of = ['branch_id' => Branch::create(['code' => 'OTHER', 'name' => 'OTHER CAMPUS', 'is_active' => true])->id];
+        EdutrustPaySetting::create($of + ['enabled' => true, 'endpoint' => 'https://console.example.test', 'institution_ref' => '22222222-2222-4222-8222-222222222222',
+            'key_id' => 'etp_other', 'secret_ciphertext' => 'another-secret-of-sufficient-length']);
+        $this->entry('2026-09-20', 'Hall hired', '571', '758', 9000)->forceFill($of)->save();
+        $this->night('2026-10-20');
+        $september = fn () => EdutrustPayOutbox::where('kind', 'report')->where('period', '2026-09')->where('status', 'delivered')->orderBy('id')->get();
+        $this->assertSame([1, 1], $september()->pluck('sequence')->all());
+        $before = $september()->pluck('payload')->all();
+
+        // The owner, looking at all branches at once, records the chalk of September.
+        $this->withSession([BranchContext::SESSION_KEY => BranchContext::ALL]);
+        BranchContext::flush();
+        $this->expense('Chalk', 500, '2026-09-28');
+        $this->withSession([BranchContext::SESSION_KEY => $this->branch->id]);
+        $nameless = JournalEntry::withoutGlobalScopes()->latest('id')->first();
+        $this->assertSame([null, 'Expense - Chalk'], [$nameless->branch_id, $nameless->description]);
+
+        $this->night('2026-10-21');
+        $this->assertSame($before, $september()->pluck('payload')->all(), 'both keep what they have');
+        $runs = EdutrustPayRun::where('job', 'report')->get();
+        $this->assertSame([['no_branch', '2026-09'], ['no_branch', '2026-09']], $runs->map(fn ($r) => [$r->problem, $r->months])->all());
+        $this->get(route('admin.edutrustpay.index'))->assertOk()
+            ->assertSee('Something in the books names no branch')->assertSee('cannot be told apart for September 2026')->assertSee($nameless->entry_number);
+        $this->artisan('edutrustpay:heartbeat');
+        $this->assertStringContainsString('Monthly report not prepared since 21 October: something recorded there names no branch, so what was sent before stands.',
+            json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->where('branch_id', $this->branch->id)->sole()->payload, true)['note']);
+
+        // Closing a year for all branches at once is in no figure, and stops nothing.
+        $nameless->forceFill(['journal_type' => 'closing'])->save();
+        $this->assertSame([], (new LedgerSummaryService($this->branch->id, '2026-09'))->entriesOfNoBranch());
+
+        $nameless->forceFill(['journal_type' => 'general', 'branch_id' => $this->branch->id])->save();
+        $this->night('2026-10-22');
+        $this->assertSame([1, 1, 2], $september()->pluck('sequence')->all());
+        $this->assertSame('25500.00', json_decode($september()->last()->payload, true)['financial']['expenditure_by_group']['60']);
+        $this->assertTrue($runs->first()->fresh()->ok);
     }
 
     public function test_an_expense_taken_out_of_a_month_still_being_worked_on_is_a_correction(): void

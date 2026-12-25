@@ -74,17 +74,22 @@ class LedgerSummaryService
     }
 
     /**
-     * Posted entries that name no branch, in a system with more than one. Whose
-     * they are cannot be told, so no branch's books can be summarised.
+     * Posted entries that name no branch, in a system with more than one: their
+     * numbers. Whose they are cannot be told, so no branch's books can be
+     * summarised. A year-end closing is in no figure here, so it stops nothing.
+     *
+     * @return list<string>
      */
-    public function entriesOfNoBranch(): int
+    public function entriesOfNoBranch(): array
     {
         if (BranchContext::onlyBranch() === $this->branchId) {
-            return 0;
+            return [];
         }
 
         return DB::table('journal_entries')->whereNull('branch_id')->whereNull('deleted_at')
-            ->where('is_posted', true)->whereDate('entry_date', '<=', $this->end)->count();
+            ->where('is_posted', true)->where('journal_type', '!=', 'closing')
+            ->whereDate('entry_date', '<=', $this->end)->orderBy('entry_date')->orderBy('id')
+            ->pluck('entry_number')->map(fn ($number) => (string) $number)->all();
     }
 
     /* --------------------------------------------------- income, spending */

@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Services\EdutrustPay\CannotSend;
 use App\Services\EdutrustPay\OutboxService;
+use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\RecordsBehind;
 use App\Services\EdutrustPay\ReportingMonths;
 use App\Services\EdutrustPay\RunLog;
@@ -130,9 +131,16 @@ abstract class EdutrustPayMonths extends Command
             return ['none', null];
         }
 
-        if ($latest && ! $this->option('allow-empty')
-            && RecordsBehind::gone($branchId, $this->kind(), $period, (array) json_decode($latest->payload, true), $document)) {
-            throw new CannotSend('data_gone', 'the records it was made from are no longer in this system, so what was sent before is left as it is. If they were removed on purpose, run this again with --allow-empty.');
+        if ($latest && ! $this->option('allow-empty')) {
+            $before = (array) json_decode($latest->payload, true);
+
+            if ($nameless = RecordsBehind::entriesOfNoBranch($branchId, $this->kind(), $period, $before, $document)) {
+                throw new CannotSend('no_branch', 'these entries of the books name no branch, so what was sent before is left as it is: '.PeriodReportBuilder::few($nameless).'. Give them their branch.');
+            }
+
+            if (RecordsBehind::gone($branchId, $this->kind(), $period, $before, $document)) {
+                throw new CannotSend('data_gone', 'the records it was made from are no longer in this system, so what was sent before is left as it is. If they were removed on purpose, run this again with --allow-empty.');
+            }
         }
 
         $document['sequence'] = $forced ?? $latest?->sequence ?? 1;
