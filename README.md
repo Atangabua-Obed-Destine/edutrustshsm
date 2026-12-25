@@ -221,4 +221,4 @@ Copy `.env.example` to `.env`, set `APP_ENV=local` and `APP_DEBUG=true`, then ru
 
 `php artisan test` runs the tests on an in-memory database.
 
-`packages/reporting-contract` is a copy of the same package in the EdutrustPay repository, kept here so a clone installs on its own. Copy it again when the contract changes.
+`packages/reporting-contract` is a copy of the same package in the EdutrustPay repository, kept here so a clone installs on its own. Copy it again when the contract changes. Its own tests: `vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php packages/reporting-contract/tests`.
