@@ -266,6 +266,26 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame(['Alive, but reports are failing to deliver from this end.', 1], [$said()['note'], $said()['failed_reports']]);
     }
 
+    public function test_the_doctor_checks_everything_and_sends_no_report(): void
+    {
+        $this->playSeptember();
+        $this->on('2026-10-20');
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*/api/v1/heartbeat' => Http::response(['status' => 'ok', 'institution' => ['name' => 'Test School', 'ref' => '11111111-1111-4111-8111-111111111111']])]);
+
+        \Illuminate\Support\Facades\Artisan::call('edutrustpay:doctor', ['period' => '2026-09']);
+        $said = \Illuminate\Support\Facades\Artisan::output();
+
+        foreach (['published examples give the same signature', 'Scheduler', 'Connected as Test School.', '2026-09 builds and follows', '+ Income, spending and cash, from the books',
+            'Staff pay, and tax and social insurance still to pay over: not sent. No salary', '3 line(s), 1060000.00 in and 25000.00 out', 'no school budget covers 2026-09', 'nothing is refused'] as $words) {
+            $this->assertStringContainsString($words, $said);
+        }
+
+        $this->assertSame(0, EdutrustPayOutbox::count(), 'nothing is queued');
+        Http::assertSentCount(1);
+        $this->artisan('edutrustpay:doctor September')->assertFailed();
+    }
+
     public function test_reports_started_by_tasks_of_their_own_count_as_automatic_sending(): void
     {
         $files = [SchedulerPulse::path(), SchedulerPulse::tasksPath()];

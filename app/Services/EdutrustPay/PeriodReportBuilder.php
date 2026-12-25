@@ -124,7 +124,7 @@ class PeriodReportBuilder
                         ->groupNames($books->groupNames());
                 }),
 
-            Capability::INTEGRITY => ($why = $this->noBooks($books, $named)) !== null ? self::without($why)
+            Capability::INTEGRITY => $this->noBooks($books, $named) !== null ? self::without(__('They go with the income, spending and cash from the books.'))
                 : self::with(fn (PayloadBuilder $b) => $b->integrity($books->hash(), $books->auditEvents(), $books->reversals(), $books->lateEntries())),
 
             Capability::PAYROLL => ($pay = $books->payroll()) === null
