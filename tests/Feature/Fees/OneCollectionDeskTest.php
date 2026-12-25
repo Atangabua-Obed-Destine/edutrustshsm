@@ -53,7 +53,7 @@ class OneCollectionDeskTest extends TestCase
         $this->actingAs($admin);
 
         foreach (['last' => ['2025/2026', false], 'now' => ['2026/2027', true], 'next' => ['2027/2028', false]] as $key => [$name, $current]) {
-            $this->years[$key] = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => $name, 'start_date' => substr($name, 0, 4).'-09-01', 'end_date' => substr($name, 5).'-07-31', 'status' => $current ? 'active' : 'completed', 'is_current' => $current]);
+            $this->years[$key] = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => $name, 'start_date' => substr($name, 0, 4).'-09-01', 'end_date' => substr($name, 5).'-07-31', 'status' => $current ? 'active' : 'past', 'is_current' => $current]);
         }
         $this->term = Term::create(['branch_id' => $this->branch->id, 'term_number' => 1, 'name' => 'First Term', 'start_date' => '2026-09-07', 'end_date' => '2026-12-18', 'is_current' => true]);
         $form = Form::create(['branch_id' => $this->branch->id, 'name' => 'Primary 3', 'short_name' => 'P3', 'level' => 'primary', 'school_level' => 'nursery_primary', 'education_system' => 'english', 'has_streams' => false, 'display_order' => 3, 'is_active' => true]);

@@ -97,7 +97,7 @@ class TheBooksAddUpTest extends TestCase
 
         $this->cash = ChartOfAccount::create([
             'branch_id' => $this->branch->id, 'account_code' => '571', 'account_name' => 'Cash', 'class_number' => 5,
-            'level' => 3, 'account_type' => 'asset', 'account_category' => 'cash', 'normal_balance' => 'debit', 'is_active' => true, 'is_detail' => true,
+            'level' => 3, 'account_type' => 'asset', 'account_category' => 'detail', 'normal_balance' => 'debit', 'is_active' => true, 'is_detail' => true,
         ]);
         $type = PaymentAccountType::create(['branch_id' => $this->branch->id, 'title' => 'Cash', 'slug' => 'cash', 'status' => true]);
         $this->box = PaymentAccount::create([

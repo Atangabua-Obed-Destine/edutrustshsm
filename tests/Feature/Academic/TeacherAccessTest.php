@@ -148,7 +148,7 @@ class TeacherAccessTest extends TestCase
     public function test_a_class_teacher_prints_their_own_class_list_and_no_other(): void
     {
         // Last year this pupil sat Primary 3 too: a repeater.
-        $old = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2024/2025', 'start_date' => '2024-09-01', 'end_date' => '2025-07-31', 'status' => 'closed', 'is_current' => false]);
+        $old = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2024/2025', 'start_date' => '2024-09-01', 'end_date' => '2025-07-31', 'status' => 'past', 'is_current' => false]);
         StudentEnrollment::create(['branch_id' => $this->branch->id, 'student_id' => $this->p3Pupil->student_id, 'academic_session_id' => $old->id, 'term_id' => $this->term->id, 'class_section_id' => $this->p3->id, 'residence_type' => 'day', 'enrollment_date' => '2024-09-05', 'status' => 'promoted']);
 
         $this->actingAs($this->teacher);

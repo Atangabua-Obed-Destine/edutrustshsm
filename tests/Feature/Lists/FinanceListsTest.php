@@ -83,7 +83,7 @@ class FinanceListsTest extends TestCase
     {
         return ChartOfAccount::create([
             'branch_id' => $this->branch->id, 'account_code' => $code, 'account_name' => 'Account '.$code,
-            'class_number' => $class, 'account_type' => 'detail', 'normal_balance' => 'debit', 'is_active' => true,
+            'class_number' => $class, 'account_type' => [1 => 'equity', 2 => 'asset', 3 => 'asset', 4 => 'liability', 5 => 'asset', 6 => 'expense', 7 => 'revenue', 8 => 'other'][(int) $class], 'normal_balance' => 'debit', 'is_active' => true,
         ]);
     }
 

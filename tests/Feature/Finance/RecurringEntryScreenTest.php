@@ -58,11 +58,11 @@ class RecurringEntryScreenTest extends TestCase
 
         $this->rent = ChartOfAccount::create([
             'branch_id' => $this->branch->id, 'account_code' => '622', 'account_name' => 'Rent',
-            'class_number' => 6, 'account_type' => 'detail', 'normal_balance' => 'debit', 'is_active' => true,
+            'class_number' => 6, 'account_type' => 'expense', 'normal_balance' => 'debit', 'is_active' => true,
         ]);
         $this->bank = ChartOfAccount::create([
             'branch_id' => $this->branch->id, 'account_code' => '521', 'account_name' => 'Bank',
-            'class_number' => 5, 'account_type' => 'detail', 'normal_balance' => 'debit', 'is_active' => true,
+            'class_number' => 5, 'account_type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true,
         ]);
     }
 

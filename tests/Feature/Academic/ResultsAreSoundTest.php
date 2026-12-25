@@ -85,7 +85,8 @@ class ResultsAreSoundTest extends TestCase
 
     private function user(string $name, string $role): User
     {
-        $user = User::create(['first_name' => $name, 'last_name' => 'Staff', 'email' => strtolower($name).'@example.test', 'password' => 'password', 'role' => $role, 'is_active' => true]);
+        $user = User::create(['first_name' => $name, 'last_name' => 'Staff', 'email' => strtolower($name).'@example.test', 'password' => 'password', 'role' => User::primaryRoleFor([$role]), 'is_active' => true]);
+        $user->roles()->syncWithoutDetaching(Role::where('name', $role)->pluck('id'));
         $user->branches()->attach($this->branch->id, ['is_default' => true]);
 
         return $user;

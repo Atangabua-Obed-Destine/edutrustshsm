@@ -161,7 +161,7 @@ class QaRegressionTest extends TestCase
     {
         $e = $this->pupil($this->year1, 'A1');
         $tuition = FeeCategory::create(['branch_id' => $this->branch->id, 'name' => 'Tuition', 'code' => 'TUI', 'is_tuition' => true, 'is_active' => true, 'is_mandatory' => true]);
-        $fee = StudentFee::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $e->id, 'fee_category_id' => $tuition->id, 'original_amount' => 75500, 'net_amount' => 75500, 'paid_amount' => 0, 'balance' => 75500, 'status' => 'pending']);
+        $fee = StudentFee::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $e->id, 'fee_category_id' => $tuition->id, 'original_amount' => 75500, 'net_amount' => 75500, 'paid_amount' => 0, 'balance' => 75500, 'status' => 'unpaid']);
 
         $this->post(route('admin.fee-discounts.store'), [
             'student_enrollment_id' => $e->id, 'discount_type' => 'percentage', 'value' => 12.5,

@@ -36,7 +36,7 @@ class PrivilegeTest extends TestCase
     private function person(string $email, array $roles, string $primary): User
     {
         $u = User::create(['first_name' => 'Pat', 'last_name' => ucfirst(strtok($email, '@')), 'email' => $email, 'password' => 'password',
-            'role' => $primary, 'is_active' => true, 'basic_salary' => 100000, 'salary_type' => 1]);
+            'role' => User::primaryRoleFor([$primary]), 'is_active' => true, 'basic_salary' => 100000, 'salary_type' => 1]);
         $u->roles()->sync(Role::whereIn('name', $roles)->pluck('id'));
         $u->branches()->attach($this->branch->id, ['is_default' => true]);
 

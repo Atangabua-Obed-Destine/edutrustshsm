@@ -128,6 +128,9 @@ class RestoreTest extends TestCase
 
     public function test_a_table_that_cannot_be_counted_does_not_stop_the_way_back(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('The torn page is made with a function only SQLite can be given.');
+        }
         $good = $this->backUp();
         // A column that ends in an error when it is read, as a damaged page does.
         $torn = false;

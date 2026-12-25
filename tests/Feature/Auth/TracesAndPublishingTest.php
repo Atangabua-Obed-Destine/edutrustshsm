@@ -41,7 +41,7 @@ class TracesAndPublishingTest extends TestCase
     private function person(string $name, array $roles, string $written = 'staff'): User
     {
         $u = User::create(['first_name' => 'Pat', 'last_name' => ucfirst($name), 'email' => $name.'@example.test', 'password' => 'first-password',
-            'role' => $written, 'is_active' => true, 'basic_salary' => 100000, 'salary_type' => 1]);
+            'role' => User::primaryRoleFor([$written]), 'is_active' => true, 'basic_salary' => 100000, 'salary_type' => 1]);
         $u->roles()->sync(Role::whereIn('name', $roles)->pluck('id'));
         $u->branches()->attach($this->branch->id, ['is_default' => true]);
 

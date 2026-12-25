@@ -148,10 +148,11 @@ class BillAfterMoveTest extends TestCase
 
     public function test_somebody_who_may_not_change_fees_is_told_and_the_bill_waits(): void
     {
-        $clerk = User::create(['first_name' => 'Rose', 'last_name' => 'Clerk', 'email' => 'rose@example.test', 'password' => 'password', 'role' => 'receptionist', 'is_active' => true]);
+        $clerk = User::create(['first_name' => 'Rose', 'last_name' => 'Clerk', 'email' => 'rose@example.test', 'password' => 'password', 'role' => 'staff', 'is_active' => true]);
         $clerk->branches()->attach($this->branch->id, ['is_default' => true]);
         $role = Role::firstOrCreate(['name' => 'receptionist'], ['display_name' => 'Receptionist', 'is_system' => true]);
         $role->permissions()->sync(collect(['student.view', 'student.edit'])->map(fn ($name) => Permission::firstOrCreate(['name' => $name], ['group_name' => 'students', 'display_name' => $name])->id));
+        $clerk->roles()->attach($role);
         $this->actingAs($clerk);
 
         $this->edit(['class_section_id' => $this->p4->id])->assertRedirect(route('admin.students.show', $this->bih))

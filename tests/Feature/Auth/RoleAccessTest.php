@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,14 +20,18 @@ class RoleAccessTest extends TestCase
 
     private function user(string $role): User
     {
-        return User::create([
+        $user = User::create([
             'first_name' => 'Test',
             'last_name' => ucfirst($role),
             'email' => $role.'@example.test',
             'password' => 'password',
-            'role' => $role,
+            // The account knows seven words; any other role is held beside 'staff', as the screens write it.
+            'role' => in_array($role, ['parent', 'student'], true) ? $role : User::primaryRoleFor([$role]),
             'is_active' => true,
         ]);
+        $user->roles()->sync(Role::where('name', $role)->pluck('id'));
+
+        return $user;
     }
 
     public function test_accountant_role_persists(): void

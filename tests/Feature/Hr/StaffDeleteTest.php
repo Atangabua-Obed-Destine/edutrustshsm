@@ -34,7 +34,7 @@ class StaffDeleteTest extends TestCase
     private function person(string $email, string $role): User
     {
         $u = User::create(['first_name' => 'Pat', 'last_name' => ucfirst(strtok($email, '@')), 'email' => $email, 'password' => 'password',
-            'role' => $role, 'is_active' => true, 'basic_salary' => 90000, 'salary_type' => 1]);
+            'role' => User::primaryRoleFor([$role]), 'is_active' => true, 'basic_salary' => 90000, 'salary_type' => 1]);
         $u->roles()->sync(Role::where('name', $role)->pluck('id'));
 
         return $u->fresh();

@@ -123,7 +123,7 @@ class StudentCreditRefundTest extends TestCase
         return ChartOfAccount::create([
             'branch_id' => $this->branch->id, 'account_code' => $code,
             'account_name' => $name, 'class_number' => $class,
-            'account_type' => 'detail', 'normal_balance' => $normal, 'is_active' => true,
+            'account_type' => [1 => 'equity', 2 => 'asset', 3 => 'asset', 4 => 'liability', 5 => 'asset', 6 => 'expense', 7 => 'revenue', 8 => 'other'][(int) $class], 'normal_balance' => $normal, 'is_active' => true,
         ]);
     }
 
@@ -464,8 +464,8 @@ class StudentCreditRefundTest extends TestCase
         $role = \App\Models\Role::create(['name' => 'bursar', 'display_name' => 'Bursar']);
         $role->permissions()->sync(collect(['student-credit.view', 'student-credit.request-refund', 'student-credit.approve-refund', 'student-credit.process-refund'])
             ->map(fn ($name) => \App\Models\Permission::firstOrCreate(['name' => $name], ['display_name' => $name, 'group_name' => 'Student Credit'])->id));
-        $bursar = fn (string $email) => tap(User::create(['first_name' => 'Bo', 'last_name' => 'Bursar', 'email' => $email, 'password' => 'password', 'role' => 'bursar', 'is_active' => true]),
-            fn ($user) => $user->branches()->attach($this->branch->id, ['is_default' => true]));
+        $bursar = fn (string $email) => tap(User::create(['first_name' => 'Bo', 'last_name' => 'Bursar', 'email' => $email, 'password' => 'password', 'role' => 'staff', 'is_active' => true]),
+            fn ($user) => [$user->roles()->attach($role), $user->branches()->attach($this->branch->id, ['is_default' => true])]);
         [$asks, $other] = [$bursar('one@example.test'), $bursar('two@example.test')];
 
         $this->actingAs($asks);

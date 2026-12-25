@@ -66,7 +66,7 @@ class StudentAcademicHistoryTest extends TestCase
 
         $this->year1 = AcademicSession::create([
             'branch_id' => $this->branch->id, 'name' => '2024/2025',
-            'start_date' => '2024-09-01', 'end_date' => '2025-07-31', 'status' => 'completed',
+            'start_date' => '2024-09-01', 'end_date' => '2025-07-31', 'status' => 'past',
         ]);
         $this->year2 = AcademicSession::create([
             'branch_id' => $this->branch->id, 'name' => '2025/2026',

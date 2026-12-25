@@ -60,7 +60,7 @@ class FeePolicyTest extends TestCase
         $admin->branches()->attach($this->branch->id, ['is_default' => true]);
         $this->actingAs($admin);
 
-        $old = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-07-31', 'status' => 'completed', 'is_current' => false]);
+        $old = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2025/2026', 'start_date' => '2025-09-01', 'end_date' => '2026-07-31', 'status' => 'past', 'is_current' => false]);
         $year = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2026/2027', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'status' => 'active', 'is_current' => true]);
         $term = Term::create(['branch_id' => $this->branch->id, 'term_number' => 1, 'name' => 'First Term', 'start_date' => '2026-09-07', 'end_date' => '2026-12-18', 'is_current' => true]);
         $batch = Batch::create(['branch_id' => $this->branch->id, 'name' => '2025', 'shortcode' => '25', 'is_active' => true]);
@@ -205,7 +205,7 @@ class FeePolicyTest extends TestCase
     {
         $fy = FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'is_active' => true, 'is_closed' => false]);
         AccountingPeriod::create(['branch_id' => $this->branch->id, 'fiscal_year_id' => $fy->id, 'name' => 'October 2026', 'period_number' => 10, 'start_date' => '2026-10-01', 'end_date' => '2026-10-31', 'is_closed' => false]);
-        $account = fn ($code, $class, $normal) => ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => $code, 'account_name' => $code, 'class_number' => $class, 'account_type' => 'detail', 'normal_balance' => $normal, 'is_active' => true]);
+        $account = fn ($code, $class, $normal) => ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => $code, 'account_name' => $code, 'class_number' => $class, 'account_type' => [1 => 'equity', 2 => 'asset', 3 => 'asset', 4 => 'liability', 5 => 'asset', 6 => 'expense', 7 => 'revenue', 8 => 'other'][(int) $class], 'normal_balance' => $normal, 'is_active' => true]);
         $cash = $account('571', 5, 'debit');
         $tuitionRevenue = $account('7061', 7, 'credit');
         $ptaRevenue = $account('7068', 7, 'credit');
