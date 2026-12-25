@@ -2,6 +2,7 @@
 
 namespace App\Services\EdutrustPay;
 
+use Carbon\Carbon;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Fingerprint;
 
@@ -16,6 +17,10 @@ use EdutrustPay\Contract\Fingerprint;
  *     collected, its status): always. This is the contract's Fingerprint.
  *   - Anything else in it changed, while the month is still settling: yes, so
  *     the console shows today's position.
+ *   - It was written while the month was still running, and the month is over:
+ *     yes, once. What was owed, and for how long, was as at that day; and the
+ *     console takes no later change of a month for a change of an old month
+ *     until it holds one written after the month had ended.
  *   - Anything else in it changed, once the month is filed final or long over:
  *     no. A discount granted today is written onto the fee whatever month it
  *     was billed in, and the staff list is today's list.
@@ -39,7 +44,7 @@ final class RefilingRule
         $sent = Canonical::decode($sentJson);
         $now = Canonical::decode(Canonical::encode($now));
 
-        if (Fingerprint::of($sent) !== Fingerprint::of($now)) {
+        if (self::ranOut($sent) || Fingerprint::of($sent) !== Fingerprint::of($now)) {
             return true;
         }
 
@@ -50,6 +55,21 @@ final class RefilingRule
         }
 
         return self::content($sent, $settled) !== self::content($now, $settled);
+    }
+
+    /** Was this written before its month had ended, and has the month ended since? */
+    private static function ranOut(array $sent): bool
+    {
+        if (empty($sent['generated_at']) || empty($sent['period'])) {
+            return false;
+        }
+
+        // The day here or on the console's clock (UTC), whichever is the
+        // earlier: a month is over only when it is over for both.
+        $day = fn (Carbon $at) => min($at->copy()->setTimezone(config('app.timezone'))->toDateString(), $at->copy()->utc()->toDateString());
+        $last = Carbon::createFromFormat('!Y-m', $sent['period'])->endOfMonth()->toDateString();
+
+        return $day(Carbon::parse($sent['generated_at'])) <= $last && $day(Carbon::now()) > $last;
     }
 
     /** @param  array<string, mixed>  $report */

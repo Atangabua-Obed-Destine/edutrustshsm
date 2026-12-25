@@ -267,6 +267,25 @@ class EdutrustPayBooksTest extends TestCase
         $this->assertNotContains('enrolment', $this->report('2026-09')['capabilities']);
     }
 
+    public function test_in_the_month_still_running_a_debt_is_as_old_as_it_is_today(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        $this->on('2026-12-02');
+        $ages = fn (string $of) => array_filter($this->report('2026-12')['financial'][$of]['ageing'], fn ($v) => $v !== '0.00');
+
+        // The roof was to be paid by 11 November: 21 days ago. By the 31st it is 50.
+        $this->assertSame(['0_30' => '70000.00'], $ages('payables'));
+        // Anne's exam fee was due on 20 October, 43 days ago; Boris was billed on 7 September, 86 days ago.
+        $this->assertSame(['31_60' => '20000.00', '61_90' => '85000.00'], $ages('receivables'));
+
+        foreach (['2026-12-31', '2027-01-20'] as $day) {
+            $this->on($day);
+            $this->assertSame(['31_60' => '70000.00'], $ages('payables'), $day);
+            $this->assertSame(['61_90' => '20000.00', '90_plus' => '85000.00'], $ages('receivables'), $day);
+        }
+    }
+
     public function test_the_tax_of_a_salary_the_books_do_not_have_is_no_longer_owed_once_it_is_paid_over(): void
     {
         $this->playSeptember();

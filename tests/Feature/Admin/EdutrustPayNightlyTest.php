@@ -89,6 +89,26 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame(['2026-09' => 2, '2026-10' => 1, '2026-11' => 2, '2026-12' => 1, '2027-01' => 1, '2027-02' => 1], $this->sent('daybook'));
     }
 
+    public function test_a_month_sent_while_it_was_running_goes_once_more_when_it_is_over(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+
+        $this->night('2026-11-20');
+        $this->night('2026-11-21');
+        $this->assertSame(1, $this->sent('report')['2026-11'], 'nothing changed');
+        $ages = fn () => json_decode(EdutrustPayOutbox::where('kind', 'report')->where('period', '2026-11')->latest('sequence')->first()->payload, true)['financial']['receivables']['ageing'];
+        $this->assertSame(['20000.00', '85000.00'], [$ages()['31_60'], $ages()['61_90']], '31 and 74 days');
+
+        // The computer was off until January, and nothing was entered for November.
+        $this->night('2027-01-20');
+        $this->assertSame(['20000.00', '85000.00'], [$ages()['31_60'], $ages()['61_90']], '41 and 84 days on 30 November');
+        $this->assertSame(['2026-11' => 2, '2026-12' => 1], array_intersect_key($this->sent('report'), ['2026-11' => 1, '2026-12' => 1]));
+        $this->night('2027-01-21');
+        $this->assertSame(2, $this->sent('report')['2026-11'], 'once');
+        $this->assertSame(1, $this->sent('daybook')['2026-11'], 'what moved in it is the same');
+    }
+
     public function test_a_discount_or_a_new_colleague_does_not_send_old_months_again(): void
     {
         $this->playSeptember();

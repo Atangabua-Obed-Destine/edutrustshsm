@@ -415,13 +415,11 @@ class LedgerSummaryService
     /** @param  list<array{0: string, 1: int}>  $owed  day due, cents */
     private function aged(array $owed): array
     {
-        $asOf = Carbon::parse($this->end);
         $buckets = ['0_30' => 0, '31_60' => 0, '61_90' => 0, '90_plus' => 0];
 
         foreach ($owed as [$due, $cents]) {
             if ($cents > 0) {
-                $days = max(0, (int) Carbon::parse(substr($due, 0, 10))->diffInDays($asOf, false));
-                $buckets[FeesAtMonthEnd::bucket($days)] += $cents;
+                $buckets[FeesAtMonthEnd::bucket(FeesAtMonthEnd::daysLate($due, $this->end))] += $cents;
             }
         }
 

@@ -134,14 +134,11 @@ class FeesAtMonthEnd
             ->get(['sf.id', 'sf.net_amount', 'sf.fine_amount', 'sf.balance', 'sf.due_date', 'sf.instalments', 'sf.created_at', 'paid.paid', 'paid.first_on']);
 
         $plans = $this->plans();
-        $asOf = Carbon::parse($this->end);
         $buckets = ['0_30' => 0, '31_60' => 0, '61_90' => 0, '90_plus' => 0];
 
         foreach ($fees as $fee) {
             foreach ($this->parts($fee, $plans->get($fee->id)) as [$due, $cents]) {
-                $days = max(0, (int) Carbon::parse(substr((string) $due, 0, 10))->diffInDays($asOf, false));
-
-                $buckets[self::bucket($days)] += $cents;
+                $buckets[self::bucket(self::daysLate((string) $due, $this->end))] += $cents;
             }
         }
 
@@ -211,6 +208,16 @@ class FeesAtMonthEnd
             ->orderBy('i.due_date')->orderBy('i.id')
             ->get(['p.student_fee_id', 'i.due_date', 'i.amount'])
             ->groupBy('student_fee_id');
+    }
+
+    /**
+     * How many days past its day something still owed was at a month's end. In
+     * the month still running that is today: counted to its last day, a bill 21
+     * days late on the 2nd was sent as more than 30 days late.
+     */
+    public static function daysLate(string $due, string $monthEnd): int
+    {
+        return max(0, (int) Carbon::parse(substr($due, 0, 10))->diffInDays(Carbon::parse($monthEnd)->min(Carbon::today()), false));
     }
 
     /** The contract's age for a number of days: 0 to 30, 31 to 60, 61 to 90, more. */

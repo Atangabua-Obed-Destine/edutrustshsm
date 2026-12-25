@@ -66,7 +66,7 @@ class PeriodReportBuilder
             $builder = PayloadBuilder::for($settings['institution_ref'], $period)
                 ->status($status ?? $this->statusFor($branchId, $period))
                 ->sequence($sequence)
-                ->generatedAt(gmdate('Y-m-d\TH:i:s\Z'))
+                ->generatedAt(Carbon::now('UTC')->format('Y-m-d\TH:i:s\Z'))
                 ->currency('XAF');
 
             foreach ($parts as $part) {
