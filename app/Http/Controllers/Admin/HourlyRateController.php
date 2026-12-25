@@ -38,22 +38,31 @@ class HourlyRateController extends Controller implements HasMiddleware
 
     public function index(Request $request)
     {
-        $staff = User::staff()->where('is_active', true)->orderBy('first_name')->orderBy('last_name')
-            ->get(['id', 'staff_id', 'first_name', 'last_name', 'other_names', 'salary_type', 'basic_salary']);
         $rates = HourlyRate::with(['user', 'form'])->withCount('hourLines')->get()
             ->sortBy(fn (HourlyRate $r) => [
                 $r->status ? 0 : 1, $r->user_id ? 0 : 1, $r->user?->full_name ?? '', $r->form?->display_order ?? 999,
                 $r->level ?? 'zz', $r->activity ?? 'zz', -($r->effective_from?->timestamp ?? 0),
             ])->values();
+        $editing = $request->filled('edit') ? $rates->firstWhere('id', $request->integer('edit')) : null;
+
+        // The rate being changed keeps its own person, class and cycle in the
+        // lists even when they are no longer in use: left out, the form would
+        // send nothing for them and the rate would become everyone's.
+        $staff = User::where(fn ($q) => $q->where(fn ($active) => $active->staff()->where('is_active', true))
+            ->when($editing?->user_id, fn ($own, $id) => $own->orWhere('id', $id)))
+            ->orderBy('first_name')->orderBy('last_name')
+            ->get(['id', 'staff_id', 'first_name', 'last_name', 'other_names', 'salary_type', 'basic_salary', 'is_active']);
 
         return view('admin.hr.hourly-rates.index', [
             'rates' => $rates,
             'staff' => $staff,
-            'hourlyStaff' => $staff->where('salary_type', 2)->values(),
-            'forms' => Form::active()->forActiveSchoolLevels()->ordered()->get(['id', 'name', 'level']),
-            'levels' => collect(LevelContext::options())->flatMap(fn ($l) => Form::levelsFor($l))->values(),
+            'hourlyStaff' => $staff->where('salary_type', 2)->where('is_active', true)->values(),
+            'forms' => Form::where(fn ($q) => $q->where(fn ($active) => $active->active()->forActiveSchoolLevels())
+                ->when($editing?->form_id, fn ($own, $id) => $own->orWhere('id', $id)))->ordered()->get(['id', 'name', 'level']),
+            'levels' => collect(LevelContext::options())->flatMap(fn ($l) => Form::levelsFor($l))
+                ->merge(array_filter([$editing?->level]))->unique()->values(),
             'activities' => HourlyRate::ACTIVITIES,
-            'editing' => $request->filled('edit') ? $rates->firstWhere('id', $request->integer('edit')) : null,
+            'editing' => $editing,
             'check' => $this->check($request),
         ]);
     }

@@ -7,7 +7,7 @@
 <div class="space-y-4">
     <div>
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Hourly rate card') }}</h3>
-        <p class="text-sm text-gray-500">{{ __('What an hour is paid. A person\'s own rate here comes first, then the hourly rate on their staff record, then the rates for everyone. When several fit, the most exact one is used: a class before a cycle, a cycle before all classes.') }}</p>
+        <p class="text-sm text-gray-500">{{ __('What an hour is paid. A person\'s own rate here comes first, then the hourly rate on their staff record, then the rates for everyone. When several fit, the most exact one is used: a class before a cycle, a cycle before all classes.') }} {{ __('Marked scripts and other work not counted in hours are paid only from a rate made for that work.') }}</p>
     </div>
 
     @if($errors->any())

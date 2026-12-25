@@ -79,13 +79,18 @@ return new class extends Migration
         $this->addPermissions();
     }
 
-    /** The register goes to whoever keeps the daily staff register. */
+    /**
+     * The register goes to whoever keeps the daily staff register. "Mark" and
+     * "Report" alone read as school marks and report cards on the Roles screen,
+     * so these two say what they are (as in RolesAndPermissionsSeeder).
+     */
     private function addPermissions(): void
     {
+        $titles = ['view' => 'View', 'mark' => 'Mark lessons', 'report' => 'Monthly report'];
         foreach (['view' => 'view', 'mark' => 'mark', 'report' => 'report'] as $verb => $like) {
             $id = DB::table('permissions')->where('name', 'hourly-attendance.'.$verb)->value('id')
                 ?? DB::table('permissions')->insertGetId([
-                    'name' => 'hourly-attendance.'.$verb, 'display_name' => ucfirst($verb), 'group_name' => 'Hourly Attendance',
+                    'name' => 'hourly-attendance.'.$verb, 'display_name' => $titles[$verb], 'group_name' => 'Hourly Attendance',
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
             $roles = DB::table('role_permission')

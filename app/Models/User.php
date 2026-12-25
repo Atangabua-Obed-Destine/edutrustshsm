@@ -121,10 +121,20 @@ class User extends Authenticatable
         return $this->hasMany(StaffTaxExemption::class);
     }
 
-    /** Staff = users with a non-admin employment role. */
+    /**
+     * Staff = users with a non-admin employment role. The account carries only
+     * the most senior role (primaryRoleFor), so an administrator who also
+     * teaches, or who is paid by the hour, is still one of the staff: left out,
+     * their lessons could not be marked and their payslip could not be made.
+     */
     public function scopeStaff($query)
     {
-        return $query->whereNotIn('role', ['super_admin', 'admin', 'parent', 'student']);
+        $never = ['super_admin', 'admin', 'parent', 'student'];
+
+        return $query->where(fn ($q) => $q->whereNotIn('role', $never)
+            ->orWhere(fn ($also) => $also->whereIn('role', ['super_admin', 'admin'])
+                ->where(fn ($employed) => $employed->where('salary_type', 2)
+                    ->orWhereHas('roles', fn ($r) => $r->whereNotIn('name', $never)))));
     }
 
     /**

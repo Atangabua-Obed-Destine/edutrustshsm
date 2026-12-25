@@ -24,6 +24,16 @@ class RolesAndPermissionsSeeder extends Seeder
         'fee-discount.approve', 'fee-discount.delete',
     ];
 
+    /**
+     * Rights whose bare verb reads wrongly on the Roles screen: in French
+     * "Mark" is a school mark and "Report" a report card. Kept in step with
+     * migration 2026_12_24_250000.
+     */
+    public const DISPLAY_NAMES = [
+        'hourly-attendance.mark' => 'Mark lessons',
+        'hourly-attendance.report' => 'Monthly report',
+    ];
+
     public function run(): void
     {
         // ── Define all permissions grouped by module ──
@@ -168,7 +178,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 $allPermissions[] = Permission::firstOrCreate(
                     ['name' => $name],
                     [
-                        'display_name' => ucfirst($action),
+                        'display_name' => self::DISPLAY_NAMES[$name] ?? ucfirst($action),
                         'group_name' => $group,
                     ]
                 );

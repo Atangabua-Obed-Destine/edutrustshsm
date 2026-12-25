@@ -231,7 +231,7 @@ class StaffController extends Controller implements HasMiddleware
 
         if ($history->isNotEmpty()) {
             return back()->with('error', __(':name has :what on record, which deleting would destroy. Deactivate the account instead (untick Active on their staff record): they can no longer sign in, and their history stays.', [
-                'name' => $staff->full_name, 'what' => $history->implode(', '),
+                'name' => $staff->full_name, 'what' => $history->map(fn ($what) => __($what))->implode(', '),
             ]));
         }
 

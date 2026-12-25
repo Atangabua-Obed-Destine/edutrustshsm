@@ -44,7 +44,7 @@ class StaffHourlyAttendanceController extends Controller implements HasMiddlewar
     {
         $request->validate(['date' => ['nullable', 'date'], 'staff' => ['nullable', 'integer']]);
         $date = Carbon::parse($request->input('date') ?: now()->toDateString())->startOfDay();
-        $staff = $this->hourlyStaff();
+        $staff = $this->hourlyStaff($date);
         $chosen = $request->filled('staff') ? $staff->where('id', $request->integer('staff')) : $staff;
 
         $onLeave = Leave::where('status', 'approved')->whereDate('from_date', '<=', $date)->whereDate('to_date', '>=', $date)
@@ -76,43 +76,65 @@ class StaffHourlyAttendanceController extends Controller implements HasMiddlewar
 
         $date = Carbon::parse($data['date'])->startOfDay();
         $marked = collect();
+        // Lessons left out, each said: nothing is dropped without a word.
+        $gone = collect();
+        $twice = collect();
 
-        DB::transaction(function () use ($data, $date, $marked) {
+        DB::transaction(function () use ($data, $date, $marked, $gone, $twice) {
             $day = strtolower($date->englishDayOfWeek);
             $session = $this->sessionOn($date);
-            $hourly = $this->hourlyStaff()->keyBy('id');
+            $hourly = $this->hourlyStaff($date)->keyBy('id');
+            $at = fn ($time) => substr((string) $time, 0, 5);
 
-            foreach ($data['lessons'] as $row) {
+            // Lessons no longer given go first, so that two lessons that run
+            // over each other can be changed round in one save.
+            $rows = collect($data['lessons'])->sortBy(fn ($row) => in_array($row['status'] ?? '', StaffHourlyAttendance::PAID, true) ? 1 : 0);
+            foreach ($rows as $row) {
                 if (empty($row['status'])) {
                     continue;
                 }
                 $values = ['status' => $row['status'], 'note' => $row['note'] ?? null, 'recorded_by' => auth()->id()];
+                $paid = in_array($row['status'], StaffHourlyAttendance::PAID, true);
 
                 // A lesson already in the register keeps the times it was given
                 // at, whatever the timetable says today.
                 $record = empty($row['record']) ? null : StaffHourlyAttendance::whereDate('date', $date)->find($row['record']);
-                if ($record) {
-                    $record->update($values);
-                    $marked->push($record->user_id);
+                if (! $record) {
+                    // Everything else comes from the timetable, not from the page.
+                    $entry = TimetableEntry::where('day_of_week', $day)->where('academic_session_id', $session?->id)->find($row['entry'] ?? 0);
+                    if (! $entry || ! $hourly->has($entry->teacher_id)) {
+                        $gone->push($row);
+
+                        continue;
+                    }
+                    $lesson = [
+                        'user_id' => $entry->teacher_id, 'subject_id' => $entry->subject_id,
+                        'class_section_id' => $entry->class_section_id, 'start_time' => $entry->start_time,
+                    ];
+                    // Two people saving the same day: the second changes the record of the first.
+                    $record = StaffHourlyAttendance::where($lesson)->whereDate('date', $date)->first();
+                }
+
+                // A double period split on the timetable after it was marked: the
+                // same hour is not paid a second time.
+                $times = $record ?? $entry;
+                $over = $paid && ! ($record && $record->share() > 0)
+                    ? StaffHourlyAttendance::overlapping((int) ($record->user_id ?? $entry->teacher_id), $date, $times->start_time, $times->end_time, $record?->id)
+                    : null;
+                if ($over) {
+                    $twice->push(__(':name, :from – :to (already marked from :start to :end)', [
+                        'name' => $over->user?->full_name,
+                        'from' => $at($times->start_time), 'to' => $at($times->end_time),
+                        'start' => $at($over->start_time), 'end' => $at($over->end_time),
+                    ]));
 
                     continue;
                 }
 
-                // Everything else comes from the timetable, not from the page.
-                $entry = TimetableEntry::where('day_of_week', $day)->where('academic_session_id', $session?->id)->find($row['entry'] ?? 0);
-                if (! $entry || ! $hourly->has($entry->teacher_id)) {
-                    continue;
-                }
-                $lesson = [
-                    'user_id' => $entry->teacher_id, 'subject_id' => $entry->subject_id,
-                    'class_section_id' => $entry->class_section_id, 'start_time' => $entry->start_time,
-                ];
-                // Two people saving the same day: the second changes the record of the first.
-                $same = StaffHourlyAttendance::where($lesson)->whereDate('date', $date)->first();
-                $same ? $same->update($values) : StaffHourlyAttendance::create($lesson + $values + [
+                $record ? $record->update($values) : StaffHourlyAttendance::create($lesson + $values + [
                     'date' => $date->toDateString(), 'end_time' => $entry->end_time, 'academic_session_id' => $entry->academic_session_id,
                 ]);
-                $marked->push($entry->teacher_id);
+                $marked->push($record->user_id ?? $entry->teacher_id);
             }
         });
 
@@ -121,8 +143,19 @@ class StaffHourlyAttendanceController extends Controller implements HasMiddlewar
         $made = Payroll::with('user')->where('salary_month', $date->format('Y-m'))->whereIn('user_id', $marked->unique())->get()
             ->map(fn (Payroll $p) => $p->user?->full_name)->filter();
 
-        return back()->with('success', ($marked->isEmpty() ? __('No lesson was marked.') : trans_choice(':count lesson saved.|:count lessons saved.', $marked->count(), ['count' => $marked->count()]))
-            .($made->isEmpty() ? '' : ' '.__('The payslip of this month is already made for :names: its hours do not change by themselves.', ['names' => $made->implode(', ')])));
+        $left = collect([
+            $gone->isEmpty() ? null : trans_choice(':count lesson was not saved: the timetable changed while this page was open. Mark it again.|:count lessons were not saved: the timetable changed while this page was open. Mark them again.', $gone->count(), ['count' => $gone->count()]),
+            $twice->isEmpty() ? null : trans_choice(':count lesson was not saved, because it runs over a lesson already marked as given: :lessons. Mark only one of them as given.|:count lessons were not saved, because they run over a lesson already marked as given: :lessons. Mark only one of them as given.', $twice->count(), ['count' => $twice->count(), 'lessons' => $twice->implode('; ')]),
+        ])->filter();
+        $saved = ($marked->isEmpty() ? __('No lesson was marked.') : trans_choice(':count lesson saved.|:count lessons saved.', $marked->count(), ['count' => $marked->count()]))
+            .($made->isEmpty() ? '' : ' '.__('The payslip of this month is already made for :names: its hours do not change by themselves.', ['names' => $made->implode(', ')]));
+
+        // Nothing saved and something left out: only the error, not a green "No lesson was marked."
+        return match (true) {
+            $left->isEmpty() => back()->with('success', $saved),
+            $marked->isEmpty() => back()->with('error', $left->implode(' ')),
+            default => back()->with('success', $saved)->with('error', $left->implode(' ')),
+        };
     }
 
     /** The month, one line per member of staff. */
@@ -175,9 +208,20 @@ class StaffHourlyAttendanceController extends Controller implements HasMiddlewar
         ]);
     }
 
-    private function hourlyStaff(): Collection
+    /**
+     * Staff paid by the hour. For a day of the register: those still here,
+     * those who left on or after that day, and anyone with a lesson already
+     * recorded on it, whatever became of them since. Someone who left earlier
+     * and is still on the timetable stays out, so "Mark all" does not pay them.
+     */
+    private function hourlyStaff(?Carbon $date = null): Collection
     {
-        return User::staff()->where('is_active', true)->where('salary_type', 2)->orderBy('first_name')->orderBy('last_name')->get();
+        return User::where(fn ($q) => $q
+            ->where(fn ($hourly) => $hourly->staff()->where('salary_type', 2)
+                ->where(fn ($here) => $here->where('is_active', true)
+                    ->when($date, fn ($left) => $left->orWhereDate('ending_date', '>=', $date))))
+            ->when($date, fn ($marked) => $marked->orWhereIn('id', StaffHourlyAttendance::whereDate('date', $date)->select('user_id'))))
+            ->orderBy('first_name')->orderBy('last_name')->get();
     }
 
     /** The school year the date falls in: last June is not on this year's timetable. */

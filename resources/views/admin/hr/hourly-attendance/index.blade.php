@@ -90,9 +90,15 @@
     </form>
     @push('scripts')
     <script>
-        document.querySelectorAll('[data-mark-all]').forEach(b => b.addEventListener('click', () => {
-            document.querySelectorAll('.lesson-status').forEach(s => { s.value = b.dataset.markAll; });
-        }));
+        // Only the lessons not marked when the page opened, nor set by hand since:
+        // leave and what is recorded stay, and a second button can replace the first.
+        (() => {
+            const blank = new Set([...document.querySelectorAll('.lesson-status')].filter(s => s.value === ''));
+            blank.forEach(s => s.addEventListener('change', () => blank.delete(s)));
+            document.querySelectorAll('[data-mark-all]').forEach(b => b.addEventListener('click', () => {
+                blank.forEach(s => { s.value = b.dataset.markAll; });
+            }));
+        })();
     </script>
     @endpush
     @endif

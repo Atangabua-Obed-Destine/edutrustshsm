@@ -28,6 +28,9 @@ class StaffHourlyAttendance extends Model
     /** How much of the lesson is paid. */
     private const SHARE = ['present' => 1.0, 'half' => 0.5];
 
+    /** The statuses that are paid. */
+    public const PAID = ['present', 'half'];
+
     protected $fillable = [
         'user_id', 'academic_session_id', 'subject_id', 'class_section_id', 'date', 'start_time', 'end_time', 'status', 'note', 'recorded_by',
     ];
@@ -75,6 +78,24 @@ class StaffHourlyAttendance extends Model
     public function paidMinutes(): float
     {
         return $this->hasTimes() ? (strtotime($this->end_time) - strtotime($this->start_time)) / 60 * $this->share() : 0.0;
+    }
+
+    /**
+     * Another paid lesson of the same person on that day that starts at a
+     * different time and runs over these times. Lessons that start together
+     * are two classes taken as one, which lessons() already pays once.
+     */
+    public static function overlapping(int $userId, Carbon $date, ?string $start, ?string $end, ?int $exceptId = null): ?self
+    {
+        $at = fn ($time) => substr((string) $time, 0, 5);
+        if (! $start || ! $end) {
+            return null;
+        }
+
+        return self::with('user')->where('user_id', $userId)->whereDate('date', $date)->whereIn('status', self::PAID)
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+            ->whereNotNull('start_time')->whereNotNull('end_time')->orderBy('start_time')->get()
+            ->first(fn (self $r) => $at($r->start_time) !== $at($start) && $at($r->start_time) < $at($end) && $at($start) < $at($r->end_time));
     }
 
     /**
