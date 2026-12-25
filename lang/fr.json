@@ -6522,7 +6522,7 @@
     ":count days ago": "il y a :count jours",
     "Last backup: :when": "Dernière sauvegarde : :when",
     "It should be made every day. If this computer was on, the scheduler is not running on it.": "Elle devrait être faite chaque jour. Si cet ordinateur était allumé, c'est que le planificateur n'y tourne pas.",
-    "It started and did not finish: the computer was switched off, or ran out of memory.": "La tâche a commencé et ne s’est pas terminée : l’ordinateur a été éteint, ou a manqué de mémoire.",
+    "It started and did not finish: the computer was switched off or ran out of memory, or the database stopped answering.": "La tâche a commencé et ne s’est pas terminée : l’ordinateur a été éteint ou a manqué de mémoire, ou la base de données ne répondait plus.",
     "The last backup did not work": "La dernière sauvegarde a échoué",
     "A backup could not be read back": "Une sauvegarde n'a pas pu être relue",
     "Backups are only on this computer": "Les sauvegardes ne sont que sur cet ordinateur",

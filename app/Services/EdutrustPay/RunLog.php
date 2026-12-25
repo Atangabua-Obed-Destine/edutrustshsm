@@ -185,7 +185,7 @@ final class RunLog
             'no_branch' => __('Something in the books names no branch, and this system has several, so the books of each cannot be told apart for :months. What was sent before is left as it is on the console. It happens when something is recorded with “All Branches” chosen at the top of the page. Ask the technician to give it its branch.', ['months' => $months]),
             'database' => __('The database did not answer, or refused.'),
             'invalid' => __('What was prepared for :months does not follow the console’s rules, so it was not sent. Ask the technician.', ['months' => $months]),
-            'unfinished' => __('It started and did not finish: the computer was switched off, or ran out of memory.'),
+            'unfinished' => __('It started and did not finish: the computer was switched off or ran out of memory, or the database stopped answering.'),
             default => __('Something went wrong while it was being prepared. Ask the technician: the details are in the log of this system.'),
         };
     }

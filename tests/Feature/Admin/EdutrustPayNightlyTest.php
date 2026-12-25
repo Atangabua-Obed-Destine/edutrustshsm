@@ -13,6 +13,7 @@ use App\Services\EdutrustPay\BudgetSheetExporter;
 use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
+use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Support\BranchContext;
 use Illuminate\Database\QueryException;
@@ -289,6 +290,19 @@ class EdutrustPayNightlyTest extends TestCase
 
         $this->artisan('edutrustpay:heartbeat');
         $this->assertSame('Alive.', json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->payload, true)['note']);
+    }
+
+    public function test_a_job_cut_short_says_that_the_database_may_have_stopped_too(): void
+    {
+        // The database went away in the middle: not even that could be written down.
+        $this->on('2026-11-05');
+        RunLog::start($this->branch->id, 'report');
+        $this->travel(2)->hours();
+
+        $this->get(route('admin.edutrustpay.index'))->assertOk()
+            ->assertSee('the computer was switched off or ran out of memory, or the database stopped answering.');
+        app()->setLocale('fr');
+        $this->assertStringContainsString('ou la base de données ne répondait plus', RunLog::inWords($this->run_('report')));
     }
 
     public function test_a_job_that_keeps_failing_is_not_tried_all_day(): void
