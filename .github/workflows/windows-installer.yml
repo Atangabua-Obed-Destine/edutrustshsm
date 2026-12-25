@@ -1,0 +1,196 @@
+# Installs EduTrust on a clean Windows computer the way a technician does, with
+# the services, the closed folders and the scheduler that need administrator
+# rights, then uses it: a school, a backup, an update that works and one that
+# does not, a restore.
+#
+# It runs when the installer changes, or by hand (Actions, Windows installer,
+# Run workflow). It installs and updates several times over: allow an hour of a
+# Windows machine.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'install/windows/**'
+      - '.github/workflows/windows-installer.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        # The PowerShell every Windows computer has, not the newer one.
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Free the ports a school's computer has free
+        run: |
+          foreach ($name in 'W3SVC', 'WAS', 'MySQL', 'MySQL80', 'MariaDB') { Get-Service $name -ErrorAction SilentlyContinue | Stop-Service -Force }
+          Get-NetTCPConnection -State Listen -LocalPort 80, 3306 -ErrorAction SilentlyContinue | Format-Table LocalAddress, LocalPort, OwningProcess
+
+      - name: Get the code
+        run: |
+          mkdir C:\EduTrust | Out-Null
+          icacls C:\EduTrust /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+          git clone --quiet "$env:GITHUB_WORKSPACE" C:\EduTrust\app
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Install
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Install-EduTrust.ps1 -Address http://localhost
+          exit $LASTEXITCODE
+
+      - name: Who runs what
+        run: |
+          Get-CimInstance Win32_Service -Filter "Name like 'EduTrust%'" | Format-List Name, State, StartMode, StartName, PathName
+          Get-ScheduledTask -TaskName 'EduTrust scheduler' | ForEach-Object { $_.Principal; $_.Triggers; $_.Settings } | Format-List
+          foreach ($path in 'C:\EduTrust', 'C:\EduTrust\private', 'C:\EduTrust\app\.env', 'C:\EduTrust\app\storage', 'C:\EduTrust\data\mysql', 'C:\EduTrust\programs') { icacls $path }
+          $web = (Get-CimInstance Win32_Service -Filter "Name='EduTrustWeb'").StartName
+          if ($web -notmatch 'LocalService') { throw "The web server runs as $web" }
+          $rights = (icacls 'C:\EduTrust\app\.env') -join ' '
+          if ($rights -match 'Users|Everyone') { throw 'Every Windows user can read .env' }
+          $secret = (icacls 'C:\EduTrust\private\database-root.cnf') -join ' '
+          if ($secret -match 'LOCAL SERVICE') { throw 'The web server can read the master password of the database' }
+          Get-NetFirewallRule -DisplayName 'EduTrust' | Format-List DisplayName, Enabled, Profile, Action
+
+      - name: Name the school, make a backup from the browser
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # At the full hour the scheduler makes a backup of its own.
+          Disable-ScheduledTask -TaskName 'EduTrust scheduler' | Out-Null
+          while (Get-Process php -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }
+          Get-ChildItem C:\EduTrust\backups -Filter *.zip | Remove-Item
+          $log = Get-ChildItem C:\EduTrust\logs\install-*.log | Sort-Object LastWriteTime | Select-Object -Last 1
+          $link = [regex]::Matches((Get-Content -LiteralPath $log.FullName -Raw), 'http://localhost/install/\w+') | Select-Object -Last 1
+          function Token($page) { [regex]::Match($page.Content, 'name="_token"[^>]*value="([^"]+)"').Groups[1].Value }
+          $page = Invoke-WebRequest $link.Value -SessionVariable web -UseBasicParsing
+          $page = Invoke-WebRequest $link.Value -WebSession $web -UseBasicParsing -Method Post -Body @{ _token = (Token $page); school_name = 'Test College'; school_code = 'TC'; school_level_mode = 'both'; sections = 'both'; start_with_standard = '1'; accounting_year = 'calendar'; first_name = 'Ada'; last_name = 'Test'; email = 'ada@example.test'; password = 'Trial-12345'; password_confirmation = 'Trial-12345' }
+          $page = Invoke-WebRequest http://localhost/admin/backups -WebSession $web -UseBasicParsing
+          $page = Invoke-WebRequest http://localhost/admin/backups -WebSession $web -UseBasicParsing -Method Post -Body @{ _token = (Token $page) }
+          $zip = @(Get-ChildItem C:\EduTrust\backups -Filter *.zip)
+          if ($zip.Count -ne 1) { throw 'The backup button made no backup.' }
+          $page = Invoke-WebRequest "http://localhost/admin/backups/$($zip[0].Name)/test" -WebSession $web -UseBasicParsing -Method Post -Body @{ _token = (Token $page) }
+          if ($page.Content -notmatch 'This backup can be put back') { throw 'The backup could not be read back.' }
+          Enable-ScheduledTask -TaskName 'EduTrust scheduler' | Out-Null
+
+      - name: The scheduler does its work by itself
+        run: |
+          $pulse = 'C:\EduTrust\app\storage\app\edutrustpay-scheduler-pulse'
+          for ($i = 0; $i -lt 150 -and -not (Test-Path $pulse); $i++) { Start-Sleep -Seconds 1 }
+          Get-ScheduledTaskInfo -TaskName 'EduTrust scheduler' | Format-List
+          if (-not (Test-Path $pulse)) { throw 'The scheduler did not run within two and a half minutes.' }
+
+      - name: A computer that is switched off and on again
+        run: |
+          Restart-Service EduTrustDatabase, EduTrustWeb
+          Start-Sleep -Seconds 5
+          $page = Invoke-WebRequest http://localhost/login -UseBasicParsing
+          if ($page.StatusCode -ne 200) { throw "EduTrust answered $($page.StatusCode)" }
+
+      - name: The installer again, on another port and back
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Install-EduTrust.ps1 -WebPort 8080 -Address http://localhost:8080
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((Invoke-WebRequest http://localhost:8080/login -UseBasicParsing).StatusCode -ne 200) { throw 'EduTrust did not move to port 8080.' }
+          if (-not (Select-String -LiteralPath C:\EduTrust\app\.env -Pattern '^APP_URL=http://localhost:8080$')) { throw 'EduTrust does not know its new address.' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Install-EduTrust.ps1 -WebPort 80 -Address http://localhost
+          exit $LASTEXITCODE
+
+      - name: Windows installed anew around an EduTrust that is still whole
+        run: |
+          Stop-Service EduTrustWeb, EduTrustDatabase
+          foreach ($name in 'EduTrustWeb', 'EduTrustDatabase') { sc.exe delete $name; if ($LASTEXITCODE -ne 0) { throw "$name could not be deleted" } }
+          Unregister-ScheduledTask -TaskName 'EduTrust scheduler' -Confirm:$false
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Install-EduTrust.ps1 -Address http://localhost
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $database = Get-CimInstance Win32_Service -Filter "Name='EduTrustDatabase'"
+          $database | Format-List Name, State, StartMode, StartName, PathName
+          if ($database.StartName -ne 'NT SERVICE\EduTrustDatabase') { throw "The database runs as $($database.StartName)" }
+          if ((Invoke-WebRequest http://localhost/login -UseBasicParsing).StatusCode -ne 200) { throw 'EduTrust did not come back.' }
+
+      - name: A second copy does not take the services of the first
+        run: |
+          mkdir C:\Second | Out-Null
+          git clone --quiet "$env:GITHUB_WORKSPACE" C:\Second\app
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\Second\app\install\windows\Install-EduTrust.ps1 -Folder C:\Second -WebPort 8081 -DatabasePort 3307 -Address http://localhost:8081
+          if ($LASTEXITCODE -eq 0) { throw 'It was installed.' }
+          if ((Invoke-WebRequest http://localhost/login -UseBasicParsing).StatusCode -ne 200) { throw 'The first one was touched.' }
+          exit 0
+
+      - name: A command of an administrator does not run what the web server could write
+        run: |
+          $planted = 'C:\EduTrust\app\bootstrap\cache\config.php'
+          Set-Content -LiteralPath $planted -Value '<?php touch("C:/planted.txt"); return [];'
+          C:\EduTrust\edutrust.cmd --version
+          Remove-Item -LiteralPath $planted
+          if (Test-Path C:\planted.txt) { throw 'It did.' }
+
+      - name: An update with a new version, and the programs
+        run: |
+          function Publish($Name, $Body) {
+            Set-Content -LiteralPath "$env:GITHUB_WORKSPACE\database\migrations\$Name.php" -Encoding ascii -Value "<?php return new class extends \Illuminate\Database\Migrations\Migration { public function up(): void { $Body } };"
+            git -C $env:GITHUB_WORKSPACE add -A
+            git -C $env:GITHUB_WORKSPACE -c user.name=test -c user.email=test@example.test commit --quiet -m $Name
+          }
+          Publish '2099_01_01_000001_a_new_table' "\Schema::create('update_test', fn (`$t) => `$t->id());"
+          # Just installed, so all are the newest: make them look old, or nothing would be replaced.
+          $marks = @{ php = 'php-8.4.0.zip'; apache = 'httpd-2.4.1.zip'; mysql = 'mariadb-11.4.1.zip'; node = 'node-v24.0.0.zip' }
+          foreach ($name in $marks.Keys) { Set-Content -LiteralPath "C:\EduTrust\programs\$name\edutrust-installed.txt" -Value $marks[$name] }
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Update-EduTrust.ps1 -Programs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($name in $marks.Keys) { if ((Get-Content -LiteralPath "C:\EduTrust\programs\$name\edutrust-installed.txt" -Raw).Trim() -eq $marks[$name]) { throw "$name was not replaced." } }
+          if ((& C:\EduTrust\edutrust.cmd migrate:status --no-ansi | Out-String) -notmatch 'a_new_table .*Ran') { throw 'The database did not follow.' }
+          if ([datetime] (Get-ScheduledTask -TaskName 'EduTrust scheduler').Triggers[0].StartBoundary -gt (Get-Date)) { throw 'The scheduler was left waiting.' }
+
+          Publish '2099_01_01_000002_a_mistake' "\Schema::create('half_made', fn (`$t) => `$t->id()); throw new \RuntimeException('on purpose');"
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Update-EduTrust.ps1
+          if ($LASTEXITCODE -eq 0) { throw 'An update that fails was called good.' }
+          $page = $(try { (Invoke-WebRequest http://localhost/login -UseBasicParsing).StatusCode } catch { [int] $_.Exception.Response.StatusCode })
+          if ($page -ne 503) { throw "EduTrust should be closed after half an update; it answered $page." }
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Update-EduTrust.ps1 -Undo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((Invoke-WebRequest http://localhost/login -UseBasicParsing).StatusCode -ne 200) { throw 'EduTrust did not open again.' }
+          if ((& C:\EduTrust\edutrust.cmd migrate:status --no-ansi | Out-String) -match 'a_mistake') { throw 'The version before did not come back.' }
+
+      - name: Put a backup back
+        run: |
+          $zip = Get-ChildItem C:\EduTrust\backups -Filter *.zip | Sort-Object LastWriteTime | Select-Object -First 1
+          & C:\EduTrust\edutrust.cmd edutrust:restore $zip.FullName --replace --no-interaction
+          exit $LASTEXITCODE
+
+      # Local Service may act as somebody else who connects to it, which has led
+      # from a hole in a web program to the whole computer. An account of its own
+      # without that right would be better. This tells whether Apache runs so;
+      # the installer does not do it yet, and a no here fails nothing.
+      - name: Would the web server run with fewer rights
+        continue-on-error: true
+        run: |
+          $sid = '*' + [regex]::Match((sc.exe showsid EduTrustWeb | Out-String), 'S-1-5-80-[\d-]+').Value
+          foreach ($folder in 'programs', 'config', 'app') { icacls "C:\EduTrust\$folder" /grant "${sid}:(OI)(CI)RX" /Q }
+          foreach ($folder in 'logs', 'backups', 'app\storage', 'app\bootstrap\cache') { icacls "C:\EduTrust\$folder" /grant "${sid}:(OI)(CI)M" /Q }
+          icacls C:\EduTrust /grant "${sid}:(RX)" /Q
+          sc.exe config EduTrustWeb obj= "NT SERVICE\EduTrustWeb"
+          sc.exe privs EduTrustWeb SeChangeNotifyPrivilege
+          Restart-Service EduTrustWeb
+          Start-Sleep -Seconds 5
+          sc.exe qprivs EduTrustWeb
+          Get-CimInstance Win32_Service -Filter "Name='EduTrustWeb'" | Format-List Name, State, StartName
+          "EduTrust answers $((Invoke-WebRequest http://localhost/login -UseBasicParsing).StatusCode)"
+
+      - name: What the logs say
+        if: always()
+        run: |
+          Get-ChildItem C:\EduTrust\logs, C:\EduTrust\app\storage\logs, C:\EduTrust\data\mysql\*.err -File -ErrorAction SilentlyContinue | ForEach-Object { "---- $($_.FullName)"; Get-Content -LiteralPath $_.FullName -Tail 60 }
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager' } -MaxEvents 15 -ErrorAction SilentlyContinue | Format-Table TimeCreated, Message -Wrap

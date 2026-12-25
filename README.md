@@ -2,75 +2,178 @@
 
 School management for Cameroonian schools, powered by I-NNOVA.
 
-This guide is for the technician installing EduTrust on a school's server, from a bare machine to a school ready to use. It works on Windows with XAMPP and on Linux.
+This guide is for the technician installing EduTrust on a school's server, from a bare machine to a school ready to use.
 
-1. [Prepare the server](#1-prepare-the-server)
-2. [Get the code](#2-get-the-code)
-3. [Run the installer](#3-run-the-installer)
+1. [Choose the server](#1-choose-the-server)
+2. [Windows: run the installer](#2-windows-run-the-installer)
+3. [Linux](#3-linux)
 4. [Create the school and its super admin](#4-create-the-school-and-its-super-admin)
-5. [Linux only: the web server](#5-linux-only-the-web-server)
+5. [The web server](#5-the-web-server)
 6. [After installing](#6-after-installing)
 7. [Updating a school](#7-updating-a-school)
+8. [XAMPP](#8-xampp)
+9. [Moving a school from XAMPP](#9-moving-a-school-from-xampp)
 
-## 1. Prepare the server
+## 1. Choose the server
 
-The server needs:
+- **One Windows computer at the school:** use the [Windows installer](#2-windows-run-the-installer). It sets up PHP, Apache and MariaDB as Windows services that start with the computer.
+- **A small computer that does nothing else:** Ubuntu Linux is the steadiest choice. See [Linux](#3-linux).
+- **A demonstration or a training on your own laptop:** the Windows installer with `-Trial`, or [XAMPP](#8-xampp).
 
-- PHP 8.2 or newer, with these extensions on: `bcmath`, `ctype`, `dom`, `fileinfo`, `gd`, `iconv`, `mbstring`, `openssl`, `pdo_mysql`, `simplexml`, `tokenizer`, `xml`, `xmlreader`, `xmlwriter`, `zip`, `zlib`
-- MySQL or MariaDB
+Do not run a school on XAMPP. Its makers say it is for development only: anybody at the computer can open the whole database without a password, and when Windows shuts down while MySQL runs from the XAMPP window, the database can be damaged.
+
+EduTrust needs:
+
+- PHP 8.2 or newer (8.4 recommended: PHP 8.2 gets no more security fixes after 31 December 2026), with these extensions on: `bcmath`, `ctype`, `dom`, `fileinfo`, `gd`, `iconv`, `mbstring`, `openssl`, `pdo_mysql`, `simplexml`, `tokenizer`, `xml`, `xmlreader`, `xmlwriter`, `zip`, `zlib`
+- MariaDB (11.4 recommended) or MySQL
 - Apache or Nginx
-- Composer 2, Node.js 18 or newer, and Git
+- Composer 2, Git, and Node.js 20.19, 22.12 or newer
 - Internet access during the installation
 
-### Windows (XAMPP)
+It is tested on PHP 8.2 with MariaDB 10.4, and on PHP 8.4 with MariaDB 11.4.
 
-1. Install XAMPP (PHP, MariaDB and Apache), Composer, Node.js and Git for Windows.
-2. Turn on `gd` and `zip`, which XAMPP leaves off. Open `C:\xampp\php\php.ini` (XAMPP Control Panel → Apache → Config → PHP (php.ini)) and remove the `;` at the start of these two lines:
+## 2. Windows: run the installer
+
+You need Windows 10 or 11 (64-bit), 4 GB of memory or more, 5 GB of free disk, and an administrator account.
+
+1. In the school's router, reserve a fixed address for this computer, for example `192.168.1.10`. Otherwise the address of EduTrust changes one day and nobody can open it.
+2. Install [Git for Windows](https://git-scm.com/download/win), with the choices it proposes.
+3. Open **PowerShell as administrator** (right click → Run as administrator). Make the folder, close it to the other users of the computer, and get the code:
 
    ```
-   extension=gd
-   extension=zip
+   mkdir C:\EduTrust
+   icacls C:\EduTrust /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+   git clone https://github.com/Atangabua-Obed-Destine/edutrustshsm.git C:\EduTrust\app
+   ```
+4. Run the installer:
+
+   ```
+   powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Install-EduTrust.ps1
    ```
 
-   Save, then restart Apache. Without them `composer install` stops with an error such as `requires ext-gd`, and the Excel exports cannot work.
-3. Start Apache and MySQL in the XAMPP Control Panel.
-4. Check from a terminal: `php -m` must list `gd` and `zip`.
+It asks for one thing, the address the school's computers will type, and proposes the one this computer has. It then downloads about 200 MB from the makers of PHP, Apache, MariaDB and Node.js, checks each file against the checksum its maker publishes, installs everything, checks that EduTrust opens and its secrets do not, and prints a private link. Go on with [step 4](#4-create-the-school-and-its-super-admin).
 
-### Linux (Ubuntu or Debian)
+If it stops, it says why. Put that right and run the same command again: it goes on where it stopped, also after a power cut, and never touches a school that already has accounts.
+
+**What it sets up**
+
+| | |
+|---|---|
+| Web server | Service `EduTrustWeb`, port 80. Only `C:\EduTrust\app\public` is served |
+| Database | Service `EduTrustDatabase`, port 3306. It answers this computer only, and has a long random password |
+| Daily work | The task `EduTrust scheduler`, every minute, also when nobody is signed in |
+| Backups | `C:\EduTrust\backups` |
+| Passwords of the database | `C:\EduTrust\private` |
+| Messages when something fails | `C:\EduTrust\logs`, and `C:\EduTrust\app\storage\logs` |
+| EduTrust's commands | `C:\EduTrust\edutrust`, for example `C:\EduTrust\edutrust edutrust:backup` |
+
+Only administrators of the computer can open `C:\EduTrust`. Windows no longer puts the computer to sleep on mains power, and its firewall lets the school's network in. There is no phpMyAdmin.
+
+**When other computers cannot open EduTrust:** Windows may take the school's network for a public place. Settings → Network & internet → the network → **Private network**.
+
+**When the address of this computer has changed:** run the installer again and add the new one, for example `-Address http://192.168.2.10`.
+
+**Slow or costly internet at the school:** download the programs elsewhere first, on any Windows computer with the code, and carry the folder on a USB disk. The school's computer then downloads only the libraries of EduTrust itself.
+
+```
+powershell -ExecutionPolicy Bypass -File .\install\windows\Install-EduTrust.ps1 -DownloadOnly -Downloads E:\edutrust-programs
+```
+
+At the school, add `-Downloads E:\edutrust-programs` to the command of step 4.
+
+**To try EduTrust on a laptop**, without administrator rights and without services. It opens on that laptop only. In the folder of the code:
+
+```
+powershell -ExecutionPolicy Bypass -File .\install\windows\Install-EduTrust.ps1 -Trial -Folder C:\Users\me\edutrust-trial -WebPort 8080 -DatabasePort 3307
+```
+
+The same command starts it again another day, also without internet; `-StopTrial` with the same `-Folder` stops it.
+
+## 3. Linux
+
+### Prepare Ubuntu or Debian
 
 ```
 sudo apt update
-sudo apt install apache2 mariadb-server git unzip composer nodejs npm \
-  php php-cli php-mysql php-gd php-zip php-mbstring php-xml php-bcmath php-curl
+sudo apt install apache2 mariadb-server git unzip composer curl acl \
+  php php-cli php-mysql php-gd php-zip php-mbstring php-xml php-bcmath php-curl php-intl
 sudo a2enmod rewrite && sudo systemctl restart apache2
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+sudo apt install nodejs
 ```
 
-Check that `php -v` shows 8.2 or newer and `node -v` shows 18 or newer.
+The last two lines bring Node.js: the one that comes with Ubuntu or Debian is often too old. Check that `php -v` shows 8.2 or newer and `node -v` shows 20.19, 22.12 or newer.
 
-## 2. Get the code
-
-Clone into the web folder (`C:\xampp\htdocs` on Windows, `/var/www` on Linux):
+### Get the code
 
 ```
-git clone https://github.com/Atangabua-Obed-Destine/edutrustshsm.git edutrust
-cd edutrust
+sudo mkdir /var/www/edutrust
+sudo chown $USER /var/www/edutrust
+git clone https://github.com/Atangabua-Obed-Destine/edutrustshsm.git /var/www/edutrust
+cd /var/www/edutrust
 composer install --no-dev
 ```
 
 Run Composer inside the cloned folder and do not delete anything from it: it installs the EdutrustPay package from the repository's own `packages/reporting-contract` folder.
 
-## 3. Run the installer
+Both you and the web server write in two of its folders, you when you update and the web server every day:
+
+```
+sudo setfacl -R -m u:www-data:rwX,u:$USER:rwX storage bootstrap/cache
+sudo setfacl -R -d -m u:www-data:rwX,u:$USER:rwX storage bootstrap/cache
+```
+
+A server set up with an older version of this guide needs these two lines once, before its next update.
+
+### Make the database user
+
+Put a long password of your own in the place of `A-LONG-PASSWORD`, letters and digits only:
+
+```
+sudo mariadb -e "CREATE USER 'edutrust'@'localhost' IDENTIFIED BY 'A-LONG-PASSWORD'; GRANT ALL PRIVILEGES ON \`edutrust%\`.* TO 'edutrust'@'localhost';"
+```
+
+### Point the web server at EduTrust
+
+Write this in a new file, `sudo nano /etc/apache2/sites-available/edutrust.conf`:
+
+```
+<VirtualHost *:80>
+    DocumentRoot "/var/www/edutrust/public"
+    php_value upload_max_filesize 64M
+    php_value post_max_size 72M
+    php_value memory_limit 512M
+    php_value max_input_vars 10000
+    <Directory "/var/www/edutrust/public">
+        AllowOverride All
+        Require all granted
+    </Directory>
+    <Directory "/var/www/edutrust/public/storage">
+        AllowOverride None
+    </Directory>
+</VirtualHost>
+```
+
+The four `php_value` lines let parents send photos of receipts, and let long mark sheets be saved: without them PHP refuses a photo of more than 2 MB. A server set up with an older version of this guide needs them too.
+
+Turn the file on in the place of Ubuntu's own page:
+
+```
+sudo a2dissite 000-default
+sudo a2ensite edutrust
+sudo systemctl reload apache2
+```
+
+### Run the installer
 
 ```
 php artisan edutrust:install
 ```
 
-On Windows, run it in PowerShell or Command Prompt rather than Git Bash, which can hang on the password question.
+It asks for:
 
-The installer asks for:
-
-- **The address** the school's computers will type to reach EduTrust, for example `http://192.168.1.10/edutrust/public`. Use the server's network address (`ipconfig` on Windows, `ip a` on Linux), not `localhost`, or other computers will not load uploaded logos. With the document root on `public` (step 5), the address is `http://192.168.1.10`.
-- **The database details**: host, name, user and password. It creates the database if it does not exist.
+- **The address** the school's computers will type to reach EduTrust, for example `http://192.168.1.10`. Use the server's network address (`ip a`), not `localhost`, or other computers will not load uploaded logos.
+- **The database details**: host `127.0.0.1`, port `3306`, name `edutrust` (it must begin with `edutrust`), and the user `edutrust` with the password you have just made. Not `root`, which MariaDB on Linux refuses to a web server. The installer creates the database.
 
 It then checks every PHP extension above and names any that is missing, writes `.env`, builds the screens, creates the tables and links storage. It finishes by printing a private link.
 
@@ -85,32 +188,16 @@ Open the link in a browser, on the server or any computer on the school's networ
 
 You arrive on the dashboard, signed in, with a list of what to set up next: the academic year, terms, sequences, subjects, classes, the intake batch and fees. Each item links to its screen, and **Configuration Health** shows the full list.
 
-The link works once. If it gets lost, run `php artisan edutrust:install` again for a new one.
+The link works once. If it gets lost, run the installer again for a new one.
 
 ## 5. The web server
 
 Only the `public` folder may be served. Everything else in the project folder is private: `.env` holds the database password and the application key, and `storage` holds the logs and pupils' documents.
 
-- **Best:** point the web server's document root at the `public` folder, with `AllowOverride All` on Apache. On Windows with XAMPP, add a virtual host in `C:\xampp\apache\conf\extra\httpd-vhosts.conf`:
-
-  ```
-  <VirtualHost *:80>
-      DocumentRoot "C:/xampp/htdocs/edutrust/public"
-      <Directory "C:/xampp/htdocs/edutrust/public">
-          AllowOverride All
-          Require all granted
-      </Directory>
-  </VirtualHost>
-  ```
-
-  and the address becomes `http://192.168.1.10`.
-- **Otherwise** (reached as `http://192.168.1.10/edutrust/public`): keep the `.htaccess` file that comes in the project folder. It sends every address outside `public` to the application, so `http://192.168.1.10/edutrust/.env` is refused. Do not delete it.
+- **With the Windows installer** this is done.
+- **On Linux** this was done [before the installer](#point-the-web-server-at-edutrust).
+- **When the whole project folder is in a web folder** (reached as `http://192.168.1.10/edutrust/public`): keep the `.htaccess` file that comes in the project folder. It sends every address outside `public` to the application, so `http://192.168.1.10/edutrust/.env` is refused. Do not delete it.
 - The installer, and Configuration Health afterwards, ask the server for `.env`, `.git` and the log the way anyone on the network could, and stop or warn if any answers.
-- Make the folders EduTrust writes to writable by the web server's user:
-
-  ```
-  sudo chown -R www-data:www-data storage bootstrap/cache
-  ```
 
 ## 6. After installing
 
@@ -118,13 +205,9 @@ Only the `public` folder may be served. Everything else in the project folder is
 
 The daily backup, late-fee fines, recurring entries, fee reminders and the EdutrustPay reports all run on the scheduler, which must run every minute.
 
-Windows, in an administrator PowerShell:
+The Windows installer has set it up: look for **EduTrust scheduler** in the Task Scheduler of Windows.
 
-```
-schtasks /create /tn "EduTrust scheduler" /sc minute /mo 1 /ru SYSTEM /tr "C:\xampp\php\php.exe C:\xampp\htdocs\edutrust\artisan schedule:run"
-```
-
-Linux, in `crontab -e`:
+Linux, in `sudo crontab -u www-data -e`, the list of the web server's user. In your own or root's, the backups would not be made, or EduTrust could not read them:
 
 ```
 * * * * * cd /var/www/edutrust && php artisan schedule:run >> /dev/null 2>&1
@@ -132,40 +215,59 @@ Linux, in `crontab -e`:
 
 ### Email
 
-Until a mail server is set, emails only go to a log file. Add the school's `MAIL_*` settings to `.env`, and parent invitations, fee reminders and payslips are sent as soon as they are asked for. Configuration Health says when it is not set, and the parent's page keeps the invitation link to pass on by hand.
+Until a mail server is set, emails only go to a log file. Add the school's `MAIL_*` settings to `.env` (`C:\EduTrust\app\.env` with the Windows installer), and parent invitations, fee reminders and payslips are sent as soon as they are asked for. Configuration Health says when it is not set, and the parent's page keeps the invitation link to pass on by hand.
 
 ### EdutrustPay
 
-Under **System Settings → EdutrustPay Reporting**, paste the console address, institution reference, key id and secret that the body gives you, then press **Test connection** and **Send reports now**.
+Under **System Settings → EdutrustPay Reporting**, paste the console address, institution reference, key id and secret that the body gives you, tick **Send reports for this branch** and press **Save**. Then press **Test connection** and **Send reports now**.
 
 The page should say the scheduler is **Running**. Each night the school then sends the last three complete months and the current month up to that day. The current month is marked provisional until it ends, then sent again as final.
 
 ### A school reached through a tunnel
 
-If the school is reached from outside through Cloudflare Tunnel or a similar service, the tunnel program normally runs on the server itself, and nothing needs setting.
+If the school is reached from outside through Cloudflare Tunnel or a similar service, the tunnel program normally runs on the server itself. Put the address parents use in `.env`, as `APP_URL=https://school.example.com`: the button in fee reminders leads there. Send parents their invitations while EduTrust is open at that `https` address too, because the link in an invitation is the address you are working at.
 
-If it runs on a different computer, add that computer's address to `.env`, keeping the first two:
+The tunnel must lead to EduTrust and to nothing else: `http://localhost:80` with the Windows installer. **On a computer with XAMPP** the same tunnel also opens `/phpmyadmin`, and with it the whole database, to the internet, because XAMPP takes a visitor from the tunnel for somebody sitting at the computer. From a phone on mobile data, open the school's address followed by `/phpmyadmin`. If anything but "not found" appears, [close it](#8-xampp) the same day.
+
+If the tunnel program runs on a different computer, add that computer's address to `.env`, keeping the first two:
 
 ```
 TRUSTED_PROXIES=127.0.0.1,::1,192.168.1.20
 ```
 
-Then run `php artisan config:clear`. Without it, payments over the tunnel fail with "The server could not be reached", because the browser blocks the page's own requests.
+Without it, payments over the tunnel fail with "The server could not be reached", because the browser blocks the page's own requests.
 
 ### Opening EduTrust as an app
 
 On each office computer, open EduTrust in Google Chrome and sign in once. Then:
 
-- **Through the tunnel (an `https` address):** click the install icon at the right of the address bar, or open the menu ⋮ and choose **Install EduTrust**.
-- **On the school network (an `http://192.168…` address):** open the menu ⋮ → **Cast, save and share** → **Create shortcut**, and tick **Open as window**.
+- **Through the tunnel (an `https` address):** click the install icon at the right of the address bar, or open the menu ⋮ → **Cast, save and share** → **Install EduTrust…**.
+- **On the school network (an `http://192.168…` address):** open the menu ⋮ → **Cast, save and share** → **Install page as app…** → **Install**.
 
 EduTrust then opens from a desktop or taskbar icon in its own window, without the browser's address bar. The icon is the school's logo if one is set in School Settings.
 
 ### Backups
 
-Once the scheduler runs (see above), EduTrust makes one backup a day: a zip with the database and the uploaded files, in `storage/app/backups`. Sign in as the super admin, open **System Settings → Backups** and:
+Once the scheduler runs (see above), EduTrust makes one backup a day: a zip with the database and the uploaded files, in `C:\EduTrust\backups` with the Windows installer and in `storage/app/backups` otherwise. Sign in as the super admin, open **System Settings → Backups** and:
 
-- choose a **second folder**: a USB disk, a second disk, or a folder that Google Drive or OneDrive sends to the internet. A backup that is only on the server is lost with it. With Google Drive choose **Mirror files** in its settings and give the folder on `C:`; its own drive letter exists only for the person signed in, and the daily backup does not see it.
+- choose a **second folder**: a USB disk, a second disk, or a folder that Google Drive or OneDrive sends to the internet. A backup that is only on the server is lost with it.
+  - With the Windows installer, make that folder straight on a disk, not inside Documents, Desktop or another folder under `C:\Users`: Windows closes those to the server. For Google Drive, make `C:\EduTrust Google Drive`, then in the settings of Google Drive choose **Add folder** and pick it.
+  - Close that folder before you use it: a new folder on a disk can be read and emptied by everybody who signs in to the computer, and a backup holds everything. In PowerShell as administrator, with the Windows account that runs Google Drive in the place of `ADA`:
+
+    ```
+    mkdir "C:\EduTrust Google Drive"
+    icacls "C:\EduTrust Google Drive" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-19:(OI)(CI)M' 'ADA:(OI)(CI)M'
+    ```
+
+    For a folder on a second disk, the same without the last part. A USB disk is protected only by being locked away.
+  - With XAMPP and Google Drive, choose **Mirror files** in its settings and give the folder on `C:`; its own drive letter exists only for the person signed in, and the daily backup does not see it.
+  - On Linux, give the disk a fixed place that the web server may write in. `lsblk -f` shows the disk's UUID. Make the place with `sudo mkdir /mnt/edutrust-backups`, add this line to `/etc/fstab`, and run `sudo mount -a`, also each time the disk is plugged in again:
+
+    ```
+    UUID=XXXX-XXXX /mnt/edutrust-backups auto uid=33,gid=33,umask=007,nofail 0 0
+    ```
+
+    33 is the number of the web server's user. For a disk formatted as ext4, write `defaults,nofail` in the place of `uid=33,gid=33,umask=007,nofail`, and after mounting run `sudo chown www-data /mnt/edutrust-backups`.
 - press **Back up now**, then **Try it**, which reads the backup back into a database of its own and counts the rows.
 
 Every backup of the last 7 days is kept, then the last one of each month for six months, and never fewer than the newest seven. The dashboard warns the super admin when backups are late, failed or not copied, when the disk fills up, and when the clock of the computer is wrong.
@@ -175,30 +277,130 @@ Keep a copy of `.env` somewhere else. It is not in the backups, and without its 
 To put a backup back, on this computer or on a new one where EduTrust is installed:
 
 ```
-php artisan edutrust:restore "E:\EduTrust backups\edutrust_my-school_2026-12-24_160000_1a2b3c4d.zip"
+C:\EduTrust\edutrust edutrust:restore "E:\EduTrust backups\edutrust_my-school_2026-12-24_160000_1a2b3c4d.zip"
 ```
+
+In the place of `C:\EduTrust\edutrust`, write `php artisan` on XAMPP and `sudo -u www-data php artisan` on Linux, in the EduTrust folder. The same goes for the other commands in this guide. On Linux, copy the zip to `/tmp` first: the web server's user cannot read a USB disk that somebody else opened.
 
 It reads the backup through and loads it into a second database first, so a damaged file changes nothing. It keeps what is there now, as far as it can still be read, and asks before replacing it. EduTrust is closed meanwhile and opens again when its database is whole. At the end it asks for the last number in the receipt book, so that no receipt number is given out twice; the same can be set in **School Settings**. If `mysqldump` is not found, set `MYSQL_BIN` in `.env` to the folder it is in; `BACKUP_FOLDER` moves the backups of the server elsewhere.
 
 ## 7. Updating a school
 
-Back up first, then in the EduTrust folder:
+### Windows, with the installer
+
+In PowerShell as administrator:
 
 ```
+powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Update-EduTrust.ps1
+```
+
+It fetches the new version while the school works, closes EduTrust for a few minutes, makes a backup, puts the new version in place, and opens EduTrust again. If something fails half way, a power cut for example, EduTrust stays closed, so that nobody works on half an update: put right what it names and run it again.
+
+If that cannot be done the same day, go back. The version and the database of before the update return, and EduTrust opens:
+
+```
+powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Update-EduTrust.ps1 -Undo
+```
+
+If it says that files of EduTrust were changed on the computer, somebody edited them by hand. It names them, and gives the two commands that keep a copy of the changes and take them out.
+
+Two or three times a year add `-Programs`, which also brings PHP, Apache, MariaDB and Node.js to their newest safe release. A program that does not work after its update is put back as it was.
+
+### Linux and XAMPP
+
+Back up first, then in the EduTrust folder (on XAMPP in **Command Prompt**: PowerShell may refuse `npm`):
+
+```
+php artisan down
 git pull
 composer install --no-dev
 php artisan migrate --force
 npm ci
 npm run build
 php artisan optimize:clear
+php artisan up
 ```
+
+If a line fails, put it right and go on from there: EduTrust stays closed until the last line.
+
+## 8. XAMPP
+
+For a demonstration, or a school that is on it already until it [moves](#9-moving-a-school-from-xampp).
+
+1. Install the newest [XAMPP](https://www.apachefriends.org) with PHP 8.4, Composer, Node.js and Git for Windows.
+2. Turn on `gd`, `intl` and `zip`, which XAMPP leaves off. Open `C:\xampp\php\php.ini` (XAMPP Control Panel → Apache → Config → PHP (php.ini)), remove the `;` at the start of these lines, save, and restart Apache:
+
+   ```
+   extension=gd
+   extension=intl
+   extension=zip
+   ```
+
+   Without the first and the last `composer install` stops with an error such as `requires ext-gd`, and the Excel exports cannot work.
+3. Start Apache and MySQL in the XAMPP Control Panel. Then, in `C:\xampp\htdocs`, get the code and install it:
+
+   ```
+   git clone https://github.com/Atangabua-Obed-Destine/edutrustshsm.git edutrust
+   cd edutrust
+   composer install --no-dev
+   php artisan edutrust:install
+   ```
+
+   The address is `http://192.168.1.10/edutrust/public`, and the database user `root` without a password. Use PowerShell or Command Prompt rather than Git Bash, which can hang on the password question.
+4. Set up the scheduler, in Command Prompt as administrator:
+
+   ```
+   schtasks /create /tn "EduTrust scheduler" /sc minute /mo 1 /ru SYSTEM /tr "C:\xampp\php\php.exe C:\xampp\htdocs\edutrust\artisan schedule:run"
+   ```
+
+If a school works on it, even for a short time:
+
+- **Close phpMyAdmin.** In `C:\xampp\apache\conf\extra\httpd-xampp.conf`, put a `#` before the line `Alias /phpmyadmin "C:/xampp/phpMyAdmin/"`, and restart Apache. `http://localhost/phpmyadmin` must then say "not found".
+- **Make Apache and MySQL services:** in the XAMPP Control Panel, opened as administrator, click the red cross on the left of each, which turns it into a green tick. Windows then stops them properly when it shuts down.
+
+## 9. Moving a school from XAMPP
+
+Choose an hour when nobody works. The school loses nothing: everything is in the backup, and XAMPP stays as it is until you remove it.
+
+1. In EduTrust on XAMPP, bring the school to the newest version ([step 7](#linux-and-xampp)). Write down the number of pupils, the last receipt and the balance of each cash box and bank: the old EduTrust cannot be opened beside the new one. Then **System Settings → Backups → Back up now**, and **Try it** on that backup.
+2. Copy the zip to a USB disk, and a copy of the old `.env` with it.
+3. On the same computer: stop Apache and MySQL in the XAMPP Control Panel, and if there is a green tick on the left of either, click it, so that it does not start again with Windows.
+4. Run the [Windows installer](#2-windows-run-the-installer). Do not open the link it prints.
+5. Put the backup in place:
+
+   ```
+   C:\EduTrust\edutrust edutrust:restore "E:\edutrust_my-school_2026-12-24_160000_1a2b3c4d.zip"
+   ```
+6. Open `C:\EduTrust\app\.env` as administrator and copy these lines from the old `.env`, in the place of the new ones: `APP_KEY`, which opens the saved e-mail and EdutrustPay passwords, and every `MAIL_*`, `EDUTRUSTPAY_*` and `TRUSTED_PROXIES` line. A line that the new file does not have goes at its end. If the old `APP_URL` is an `https` address, copy it too, without `/edutrust/public` at the end.
+7. Sign in, and compare the number of pupils, the last receipt and the balances with what you wrote down. Choose the second folder for the backups again.
+8. The address of EduTrust is shorter now: `http://192.168.1.10`, without `/edutrust/public`. Make the icon on each computer again. If there is a tunnel, point it at `http://localhost:80`.
+9. So that addresses people have saved still open, write these lines in a new file `C:\EduTrust\config\extra.conf`, as administrator, and run `Restart-Service EduTrustWeb`. `edutrust` is the name the folder had in `htdocs`:
+
+   ```
+   RewriteEngine On
+   RewriteCond %{HTTP:X-Forwarded-Proto} =https
+   RewriteRule ^/edutrust/public(?:/(.*))?$ https://%{HTTP_HOST}/$1 [R=302,L]
+   RewriteRule ^/edutrust/public(?:/(.*))?$ /$1 [R=302,L]
+   ```
+
+Keep XAMPP and the zip for a month, then uninstall XAMPP. Do not start its MySQL meanwhile: it would take the port of the new database.
+
+**To go back to XAMPP**, in PowerShell as administrator:
+
+```
+Stop-Service EduTrustWeb, EduTrustDatabase
+Set-Service EduTrustWeb -StartupType Disabled
+Set-Service EduTrustDatabase -StartupType Disabled
+```
+
+Then start Apache and MySQL in the XAMPP Control Panel, and make its scheduler again ([XAMPP](#8-xampp), step 4; answer yes when Windows asks to replace the task). What was typed in the new EduTrust meanwhile is not in the old one. To try the move again, run the Windows installer once more: it turns its services on again.
 
 ## If the super admin is locked out
 
 There is no password reset by email yet. On the server, run:
 
 ```
-php artisan edutrust:reset-admin
+C:\EduTrust\edutrust edutrust:reset-admin
 ```
 
 It gives the account a temporary password, which has to be changed at the first sign-in.
