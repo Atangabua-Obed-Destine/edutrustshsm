@@ -383,7 +383,7 @@
                         {{ __('Test connection') }}
                     </button>
                     <span class="ml-2 text-xs text-gray-500">
-                        {{ __('Sends a signed heartbeat. Proves the credentials still work — the most likely failure is a key rotated on the platform and never updated here.') }}
+                        {{ __('Sends a signed check-in with no figures. It shows whether the key still works and which school it belongs to on the console.') }}
                     </span>
                 </form>
             @endcan

@@ -222,6 +222,48 @@ class EdutrustPaySettingsTest extends TestCase
         $this->assertNotNull($setting->last_tested_at);
     }
 
+    public function test_the_test_says_which_school_the_key_belongs_to(): void
+    {
+        $this->actingAs($this->editor());
+        $this->saveValidSettings();
+        $said = function (int $status, array $answer) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake(['*/api/v1/heartbeat' => Http::response($answer, $status)]);
+            $this->post(route('admin.edutrustpay.test', $this->branch));
+            Http::assertSent(fn ($request) => $request->data()['institution_ref'] === '11111111-2222-3333-4444-555555555555');
+            $setting = EdutrustPaySetting::where('branch_id', $this->branch->id)->firstOrFail();
+
+            return [$setting->last_test_ok, $setting->last_test_message];
+        };
+
+        [$ok, $message] = $said(200, ['status' => 'ok', 'institution' => ['name' => 'Test College', 'ref' => '11111111-2222-3333-4444-555555555555']]);
+        $this->assertTrue($ok);
+        $this->assertStringStartsWith('Connected as Test College.', $message);
+
+        // A console that says whose key it is and leaves the comparison to us.
+        [$ok, $message] = $said(200, ['status' => 'ok', 'institution' => ['name' => 'Another College', 'ref' => '99999999-2222-3333-4444-555555555555']]);
+        $this->assertFalse($ok);
+        $this->assertStringContainsString('it belongs to Another College', $message);
+
+        // One that refuses, with the name and without it.
+        [$ok, $message] = $said(422, ['error' => 'institution_mismatch', 'institution' => ['name' => 'Another College', 'ref' => '99999999-2222-3333-4444-555555555555']]);
+        $this->assertFalse($ok);
+        $this->assertStringContainsString('it belongs to Another College', $message);
+        [$ok, $message] = $said(422, ['error' => 'institution_mismatch']);
+        $this->assertFalse($ok);
+        $this->assertStringContainsString('not the one the key was given for', $message);
+
+        // An older one, that does neither.
+        [$ok, $message] = $said(200, ['status' => 'ok', 'contract_version' => '1.11.0']);
+        $this->assertTrue($ok);
+        $this->assertStringContainsString('does not say which school', $message);
+
+        // Another website at that address is not a console.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response('<html>Welcome</html>', 200)]);
+        $this->post(route('admin.edutrustpay.test', $this->branch))->assertSessionHas('error');
+    }
+
     public function test_a_rejected_credential_says_what_to_do_about_it(): void
     {
         Http::fake(['*/api/v1/heartbeat' => Http::response(['error' => 'invalid_signature'], 401)]);

@@ -7,16 +7,15 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPaySetting;
+use App\Services\EdutrustPay\ConnectionCheck;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\ReportParts;
 use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
 use EdutrustPay\Contract\ContractVersion;
-use EdutrustPay\Contract\Signer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Http;
 
 /**
  * The EdutrustPay connection settings screen.
@@ -299,13 +298,10 @@ class EdutrustPayController extends Controller
     /**
      * Prove the credentials work, from here, now.
      *
-     * A heartbeat rather than a report: it carries no figures, is signed exactly
-     * as a report is, and is a useful thing to have sent anyway — it tells the
-     * body this school is alive.
-     *
      * This is the check that catches the most likely real failure, which is a
      * key rotated on the platform and never updated here. Nothing else notices
-     * until month end, when the reports start bouncing.
+     * until month end, when the reports start bouncing. It also says which
+     * school the key belongs to (ConnectionCheck).
      */
     public function test(Request $request, Branch $branch, SettingsResolver $resolver)
     {
@@ -317,43 +313,9 @@ class EdutrustPayController extends Controller
             return back()->with('error', __('Nothing to test yet — :branch has no endpoint, reference, key id and secret.', ['branch' => $branch->name]));
         }
 
-        $body = json_encode(['note' => 'Connection test from the school settings screen.']);
-        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $answer = ConnectionCheck::run($settings, ConnectionCheck::FROM_THE_PAGE);
 
-        try {
-            $response = Http::withHeaders([
-                'X-Edutrust-Key-Id' => $settings['key_id'],
-                'X-Edutrust-Timestamp' => $timestamp,
-                'X-Edutrust-Signature' => Signer::signRaw($body, $timestamp, $settings['secret']),
-                'Accept' => 'application/json',
-            ])->withBody($body, 'application/json')
-                ->timeout(15)
-                ->post(rtrim($settings['endpoint'], '/').'/api/v1/heartbeat');
-        } catch (\Throwable $e) {
-            return $this->recordTest($branch, false, __('Could not reach :endpoint. Reports will queue locally and retry, so this is not necessarily a problem with the credentials.', [
-                'endpoint' => $settings['endpoint'],
-            ]));
-        }
-
-        if ($response->successful()) {
-            return $this->recordTest($branch, true, __('Accepted by :endpoint. A heartbeat was recorded against this school.', [
-                'endpoint' => $settings['endpoint'],
-            ]));
-        }
-
-        if ($response->status() === 401) {
-            /*
-             * The console answers an unknown key and a bad signature
-             * identically, on purpose, so that live key ids cannot be
-             * enumerated. Say what to check rather than guessing which it was.
-             */
-            return $this->recordTest($branch, false, __('Rejected. The key id or secret is wrong, or the key has been rotated or revoked on the platform. Ask the operator to reissue and paste the new values here.'));
-        }
-
-        return $this->recordTest($branch, false, __('Unexpected response (HTTP :status) from :endpoint.', [
-            'status' => $response->status(),
-            'endpoint' => $settings['endpoint'],
-        ]));
+        return $this->recordTest($branch, $answer['ok'], $answer['message']);
     }
 
     private function recordTest(Branch $branch, bool $ok, string $message)
