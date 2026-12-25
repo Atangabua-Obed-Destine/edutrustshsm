@@ -194,6 +194,104 @@ class ResultsControlTest extends TestCase
             ->assertOk();
     }
 
+    private function bill(StudentEnrollment $enrollment, int $amount, ?string $due, string $code = 'TUI'): \App\Models\StudentFee
+    {
+        $category = \App\Models\FeeCategory::firstOrCreate(['branch_id' => $this->branch->id, 'code' => $code], ['name' => $code, 'is_active' => true]);
+        $fee = new \App\Models\StudentFee(['branch_id' => $this->branch->id, 'student_enrollment_id' => $enrollment->id, 'fee_category_id' => $category->id, 'original_amount' => $amount, 'due_date' => $due]);
+        $fee->recalculate()->save();
+
+        return $fee;
+    }
+
+    private function publishedCard(): TermResult
+    {
+        $this->approvedSheet();
+        $this->cards();
+        TermResult::query()->update(['is_published' => true]);
+
+        return $this->cardOf($this->ann);
+    }
+
+    /** What the family of Ann finds: the page of her cards, and the card itself. */
+    private function familyLooks(Guardian $parent, TermResult $card): array
+    {
+        $list = $this->actingAs($parent, 'guardians')->get(route('parent.report-cards.index', $this->ann->student_id))->assertOk();
+        $open = $this->actingAs($parent, 'guardians')->get(route('parent.report-cards.show', [$this->ann->student_id, $card]));
+
+        return [$list, $open];
+    }
+
+    /** Each school decides whether a family that owes sees the results (review list, question 7). */
+    public function test_results_are_shown_whatever_is_owed_unless_the_school_says_otherwise(): void
+    {
+        $this->travelTo('2026-12-20');
+        $card = $this->publishedCard();
+        $this->bill($this->ann, 50000, '2026-10-01');
+
+        [$list, $open] = $this->familyLooks($this->parentOf($this->ann), $card);
+        $list->assertSee(number_format($card->term_average, 2))->assertDontSee('data-until-paid', false);
+        $open->assertOk();
+    }
+
+    public function test_a_school_can_show_results_once_what_is_due_is_paid(): void
+    {
+        $this->travelTo('2026-12-20');
+        $card = $this->publishedCard();
+        $fee = $this->bill($this->ann, 50000, '2026-10-01');
+        $parent = $this->parentOf($this->ann);
+        $this->put(route('admin.settings.group.update', 'results'), ['results_when_owing' => 'never'])->assertSessionHasErrors('results_when_owing');
+        $this->put(route('admin.settings.group.update', 'results'), ['results_when_owing' => 'hold'])->assertSessionHasNoErrors();
+        $this->get(route('admin.settings.index'))->assertOk()->assertSee('value="hold" class="mt-1" checked', false);
+
+        // The family reads that the card is ready and what is due, and no figures.
+        [$list, $open] = $this->familyLooks($parent, $card);
+        $list->assertSee('data-until-paid', false)->assertSee(format_currency(50000))->assertDontSee(number_format($card->term_average, 2));
+        $open->assertForbidden()->assertSee('once the fees that are due are paid');
+
+        // The office sees whose card waits, and still opens it; a teacher is not told who owes.
+        $screen = route('admin.report-cards.index', ['form_id' => $this->section->form_id] + $this->classFilter());
+        $this->actingAs($this->admin)->get($screen)->assertOk()->assertSee('data-until-paid', false);
+        $this->get(route('admin.report-cards.show', $card))->assertOk();
+        $this->actingAs($this->teacher)->get($screen)->assertOk()->assertDontSee('data-until-paid', false);
+
+        // Paid: it opens by itself.
+        $fee->paid_amount = 50000;
+        $fee->recalculate()->save();
+        [$list, $open] = $this->familyLooks($parent, $card);
+        $list->assertSee(number_format($card->term_average, 2))->assertDontSee('data-until-paid', false);
+        $open->assertOk();
+    }
+
+    public function test_only_what_is_already_due_keeps_results_back(): void
+    {
+        $this->travelTo('2026-12-20');
+        $this->publishedCard();
+        $kept = fn () => \App\Support\ResultsWhenOwing::keptFor([$this->ann->student_id]);
+        $later = $this->bill($this->ann, 30000, '2027-01-15');
+        \App\Models\Setting::put(\App\Support\ResultsWhenOwing::SETTING, 'hold', 'results');
+        $this->assertSame([], $kept(), 'a part whose day has not come');
+
+        // The same fee in two parts, the first late.
+        $later->instalments = [['due' => '2026-10-01', 'amount' => 20000], ['due' => '2027-01-15', 'amount' => 10000]];
+        $later->recalculate()->save();
+        $this->assertSame([$this->ann->student_id => 20000.0], $kept());
+
+        // Next year's fees, billed early, are no debt yet.
+        $next = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => '2027/2028', 'start_date' => '2027-09-01', 'end_date' => '2028-07-31', 'status' => 'upcoming', 'is_current' => false]);
+        $place = $this->ann->replicate()->fill(['academic_session_id' => $next->id]);
+        $place->save();
+        $this->bill($place, 90000, null);
+        $this->assertSame([$this->ann->student_id => 20000.0], $kept());
+
+        // A fee with no day is owed from the day it is billed.
+        $this->bill($this->ann, 5000, null, 'EXM');
+        $this->assertSame([$this->ann->student_id => 25000.0], $kept());
+
+        // Money of the family the school already holds counts as paid.
+        \App\Models\StudentCredit::create(['branch_id' => $this->branch->id, 'student_enrollment_id' => $this->ann->id, 'amount' => 25000, 'used_amount' => 0, 'refunded_amount' => 0, 'balance' => 25000, 'source' => 'overpayment']);
+        $this->assertSame([], $kept());
+    }
+
     public function test_a_teacher_cannot_withhold_results(): void
     {
         $this->approvedSheet();

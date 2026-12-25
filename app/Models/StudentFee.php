@@ -148,6 +148,12 @@ class StudentFee extends Model
         return round(array_sum(array_column(array_filter($this->unpaidParts(), fn ($p) => $p['due'] && $p['due']->toDateString() < $on), 'amount')), 2);
     }
 
+    /** What is late on a day, and what has no day and so is owed already. */
+    public function toPayBy(\Carbon\CarbonInterface $on): float
+    {
+        return round(array_sum(array_column(array_filter($this->unpaidParts(), fn ($p) => ! $p['due'] || $p['due']->toDateString() < $on->toDateString()), 'amount')), 2);
+    }
+
     /**
      * What a pupil still owes from other school years.
      *

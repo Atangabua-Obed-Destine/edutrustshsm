@@ -8,6 +8,7 @@ use App\Models\ResultHold;
 use App\Models\SchoolSetting;
 use App\Models\TermResult;
 use App\Support\ParentContext;
+use App\Support\ResultsWhenOwing;
 
 class ParentReportCardController extends Controller
 {
@@ -28,7 +29,10 @@ class ParentReportCardController extends Controller
             // it exists, but not opened, and shows no figures.
             ->each(fn (TermResult $r) => $r->setAttribute('withheld', ResultHold::holds($r)));
 
-        return view('parent.report-cards.index', compact('studentModel', 'results'));
+        // This school shows results once what is due is paid.
+        $toPay = ResultsWhenOwing::keptFor([$studentModel->id])[$studentModel->id] ?? 0.0;
+
+        return view('parent.report-cards.index', compact('studentModel', 'results', 'toPay'));
     }
 
     /** Show a single published report card — reuses the admin report-card view. */
@@ -40,6 +44,7 @@ class ParentReportCardController extends Controller
         abort_if($termResult->enrollment->student_id !== $studentModel->id, 403);
         abort_if(! $termResult->is_published, 403, __('This report card has not been published yet.'));
         abort_if(ResultHold::holds($termResult), 403, __('The school has withheld this report card. Please contact the school.'));
+        abort_if(ResultsWhenOwing::keptFor([$studentModel->id]) !== [], 403, __('This report card is ready. It opens here once the fees that are due are paid.'));
 
         // A year from before the system has no report card of its own here:
         // its results are shown as recorded from the school's paper ones.

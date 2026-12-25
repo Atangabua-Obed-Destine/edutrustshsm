@@ -177,6 +177,32 @@
         </div>
     </form>
 
+    {{-- Report cards of a family that owes fees --}}
+    <form id="results-when-owing" action="{{ route('admin.settings.group.update', 'results') }}" method="POST" class="bg-white rounded-xl shadow-sm border border-gray-200">
+        @csrf
+        @method('PUT')
+        <div class="p-6 space-y-4">
+            <div>
+                <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wider mb-1">{{ __('Results when fees are owed') }}</h3>
+                <p class="text-sm text-gray-500">{{ __('What parents see on the parent portal once report cards are published. The office sees and prints every card either way.') }}</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                @foreach(['show' => [__('Show them to every family'), __('Fees are followed up apart from the results.')], 'hold' => [__('Show them once what is due is paid'), __('Parents read that the results are ready and what is due. A part whose day has not come, or a payment plan kept up to date, holds nothing back.')]] as $value => [$title, $desc])
+                <label class="flex items-start gap-3 border rounded-xl p-4 cursor-pointer border-gray-200 hover:border-teal-400">
+                    <input type="radio" name="results_when_owing" value="{{ $value }}" class="mt-1" @checked(old('results_when_owing', $kv['results.when_owing'] ?? 'show') === $value) required>
+                    <span>
+                        <span class="block text-sm font-semibold text-gray-800">{{ $title }}</span>
+                        <span class="block text-xs text-gray-500">{{ $desc }}</span>
+                    </span>
+                </label>
+                @endforeach
+            </div>
+            <div class="flex justify-end">
+                <button type="submit" class="bg-[#1e293b] hover:bg-[#334155] text-white px-5 py-2 rounded-lg text-sm font-medium">{{ __('Save this choice') }}</button>
+            </div>
+        </div>
+    </form>
+
     <form id="level-mode" action="{{ route('admin.settings.level-mode') }}" method="POST" class="bg-white rounded-xl shadow-sm border border-gray-200">
         @csrf
         <div class="p-6">

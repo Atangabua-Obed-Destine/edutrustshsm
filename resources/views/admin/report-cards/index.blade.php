@@ -259,6 +259,8 @@
                             @php $__hold = $holds->get($result->enrollment->student_id); @endphp
                             @if($__hold)
                             <span title="{{ $__hold->reason }}" style="display: block; margin-bottom: 3px; font-size: 0.7rem; font-weight: 700; color: #b45309; text-transform: uppercase;" data-withheld>{{ __('Withheld') }}</span>
+                            @elseif(isset($owing[$result->enrollment->student_id]))
+                            <span title="{{ __('The parents see this card once :amount is paid.', ['amount' => format_currency($owing[$result->enrollment->student_id])]) }}" style="display: block; margin-bottom: 3px; font-size: 0.7rem; font-weight: 700; color: #b45309;" data-until-paid>{{ __('Until fees are paid') }}</span>
                             @endif
                             @if($result->is_published)
                             <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 500; color: #16a34a;">

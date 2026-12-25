@@ -7129,5 +7129,19 @@
     "{0} No period yet|{1} 1 period in the day|[2,*] :count periods in the day": "{0} Aucune plage horaire|{1} 1 plage horaire dans la journée|[2,*] :count plages horaires dans la journée",
     "Minimum 8 characters": "8 caractères au moins",
     "e.g. Uncle, Aunt": "ex. : oncle, tante",
-    "e.g. Parent, Uncle": "ex. : parent, oncle"
+    "e.g. Parent, Uncle": "ex. : parent, oncle",
+    "This report card is ready. It opens here once the fees that are due are paid.": "Ce bulletin est prêt. Il s'ouvrira ici dès que les frais échus seront payés.",
+    "The parents see this card once :amount is paid.": "Les parents verront ce bulletin dès que :amount seront payés.",
+    "Until fees are paid": "En attente des frais",
+    "Results when fees are owed": "Résultats quand des frais sont dus",
+    "What parents see on the parent portal once report cards are published. The office sees and prints every card either way.": "Ce que les parents voient sur le portail des parents une fois les bulletins publiés. Dans les deux cas, le secrétariat voit et imprime tous les bulletins.",
+    "Show them to every family": "Les montrer à toutes les familles",
+    "Fees are followed up apart from the results.": "Les frais sont suivis à part, sans lien avec les résultats.",
+    "Show them once what is due is paid": "Les montrer une fois les frais échus payés",
+    "Parents read that the results are ready and what is due. A part whose day has not come, or a payment plan kept up to date, holds nothing back.": "Les parents lisent que les résultats sont prêts et ce qui est dû. Une tranche dont la date n'est pas arrivée, ou un échéancier respecté, ne retient rien.",
+    "Save this choice": "Enregistrer ce choix",
+    "The results are ready": "Les résultats sont prêts",
+    "They open here once the fees that are due are paid: :amount.": "Ils s'ouvriront ici dès que les frais échus seront payés : :amount.",
+    "See the fees": "Voir les frais",
+    "Ready, opens once the fees due are paid": "Prêt, s'ouvre dès que les frais échus sont payés"
 }

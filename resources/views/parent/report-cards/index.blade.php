@@ -16,6 +16,13 @@
         <p style="font-size:0.84rem; color:#64748b; margin-top:6px;">{{ __('Report cards appear here once the school publishes them.') }}</p>
     </div>
 @else
+    @if($toPay > 0)
+    <div class="pp-card" style="padding:18px 20px; margin-bottom:18px; border:1px solid #fde68a; background:#fffbeb;" data-until-paid>
+        <p style="font-size:0.9rem; font-weight:700; color:#92400e;">{{ __('The results are ready') }}</p>
+        <p style="font-size:0.84rem; color:#78350f; margin-top:4px;">{{ __('They open here once the fees that are due are paid: :amount.', ['amount' => format_currency($toPay)]) }}</p>
+        <a href="{{ route('parent.fees.index', $studentModel->id) }}" style="display:inline-block; margin-top:8px; font-size:0.82rem; font-weight:600; color:#0f766e;">{{ __('See the fees') }} →</a>
+    </div>
+    @endif
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px,1fr)); gap:16px;">
         @foreach($results as $r)
             @php
@@ -30,6 +37,14 @@
                 <div style="font-size:0.76rem; color:#64748b; margin-top:2px;">{{ $r->enrollment->academicSession->name ?? '' }}</div>
                 <p style="font-size:0.84rem; color:#92400e; font-weight:600; margin-top:12px;">{{ __('Withheld by the school') }}</p>
                 <p style="font-size:0.78rem; color:#78350f; margin-top:4px;">{{ __('Please contact the school to see this report card.') }}</p>
+            </div>
+            @continue
+            @endif
+            @if($toPay > 0)
+            <div class="pp-card" style="padding:20px;">
+                <div style="font-size:0.95rem; font-weight:700; color:#0f172a;">{{ $r->term->name ?? '—' }}</div>
+                <div style="font-size:0.76rem; color:#64748b; margin-top:2px;">{{ $r->enrollment->academicSession->name ?? '' }}</div>
+                <p style="font-size:0.84rem; color:#92400e; font-weight:600; margin-top:12px;">{{ __('Ready, opens once the fees due are paid') }}</p>
             </div>
             @continue
             @endif

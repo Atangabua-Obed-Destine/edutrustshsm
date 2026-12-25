@@ -108,6 +108,11 @@ class SettingsController extends Controller implements HasMiddleware
                     'report_card_show_rank' => ['nullable', 'boolean'],
                 ],
             ],
+            // Whether a family that owes fees sees report cards on the portal.
+            'results' => [
+                'fields' => [\App\Support\ResultsWhenOwing::SETTING => 'string'],
+                'rules' => ['results_when_owing' => ['required', 'in:show,hold']],
+            ],
             // The bilingual Cameroon state block printed above the letterhead
             // on every document (agreed with paxhitestbed: settings, never
             // markup typed into a view).

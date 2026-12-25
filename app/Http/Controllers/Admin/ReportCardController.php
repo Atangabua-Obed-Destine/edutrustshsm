@@ -95,10 +95,14 @@ class ReportCardController extends Controller implements HasMiddleware
             ->get()
             ->keyBy('student_id');
 
+        // Whose card waits for the fees; what a family owes is not for every teacher.
+        $owing = auth()->user()->can('results-control.withhold')
+            ? \App\Support\ResultsWhenOwing::keptFor($results->pluck('enrollment.student_id')) : [];
+
         return view('admin.report-cards.index', compact(
             'sessions', 'forms', 'terms', 'classSections',
             'sessionId', 'formId', 'classSectionId', 'termId',
-            'results', 'selectedClass', 'selectedTerm', 'currentSession', 'holds'
+            'results', 'selectedClass', 'selectedTerm', 'currentSession', 'holds', 'owing'
         ));
     }
 
