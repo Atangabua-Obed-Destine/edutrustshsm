@@ -24,7 +24,7 @@
             </div>
             <div>
                 <dt class="text-gray-500">{{ __('User') }}</dt>
-                <dd class="font-medium text-gray-900">{{ $log->user?->full_name ?? __('System') }}</dd>
+                <dd class="font-medium text-gray-900">{{ $log->who }}</dd>
             </div>
             <div>
                 <dt class="text-gray-500">{{ __('Action') }}</dt>

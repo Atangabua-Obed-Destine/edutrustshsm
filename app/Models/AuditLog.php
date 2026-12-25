@@ -20,7 +20,7 @@ class AuditLog extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'branch_id', 'user_id', 'action', 'model_type', 'model_id',
+        'branch_id', 'user_id', 'guardian_id', 'action', 'model_type', 'model_id',
         'old_values', 'new_values', 'ip_address', 'user_agent', 'created_at',
     ];
 
@@ -36,6 +36,19 @@ class AuditLog extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** The parent who did it in the portal, when it was not a member of staff. */
+    public function guardian()
+    {
+        return $this->belongsTo(Guardian::class)->withoutGlobalScopes();
+    }
+
+    /** Who did it, as the trail shows it: a member of staff, a parent, or the system itself. */
+    public function getWhoAttribute(): string
+    {
+        return $this->user?->full_name
+            ?? ($this->guardian ? __(':name (parent)', ['name' => $this->guardian->display_name]) : __('System'));
     }
 
     public function branch()
@@ -64,12 +77,16 @@ class AuditLog extends Model
 
     public static function log(string $action, ?string $modelType = null, ?int $modelId = null, ?array $old = null, ?array $new = null): self
     {
+        // In the portal the person signed in is a parent, whose number is not
+        // that of a member of staff.
+        $who = auth()->user();
+
         return static::create([
             // Stamp the branch explicitly; there is no global scope doing it.
             'branch_id' => BranchContext::isActive() && ! BranchContext::isAllBranches()
                 ? (BranchContext::current() ?: null)
                 : null,
-            'user_id' => auth()->id(),
+            'user_id' => $who instanceof User ? $who->getKey() : null,
             'action' => $action,
             'model_type' => $modelType,
             'model_id' => $modelId,
@@ -78,6 +95,6 @@ class AuditLog extends Model
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
             'created_at' => now(),
-        ]);
+        ] + ($who instanceof Guardian ? ['guardian_id' => $who->getKey()] : []));
     }
 }

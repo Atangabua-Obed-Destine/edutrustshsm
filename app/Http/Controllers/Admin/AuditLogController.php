@@ -35,7 +35,7 @@ class AuditLogController extends Controller implements HasMiddleware
 
     public function index(Request $request)
     {
-        $query = $this->filtered($request)->with('user:id,first_name,last_name,email');
+        $query = $this->filtered($request)->with(['user:id,first_name,last_name,email', 'guardian']);
         $users = User::orderBy('first_name')->get(['id', 'first_name', 'last_name']);
 
         $list = $this->logList($request)->filters([
@@ -76,7 +76,7 @@ class AuditLogController extends Controller implements HasMiddleware
                 'value' => fn ($l) => optional($l->created_at)->format('d/m/Y H:i')],
             'user' => ['label' => __('User'),
                 'sort' => fn ($q, $dir) => $q->orderBy($person('first_name'), $dir)->orderBy($person('last_name'), $dir),
-                'value' => fn ($l) => $l->user?->full_name ?? __('System')],
+                'value' => fn ($l) => $l->who],
             'action' => ['label' => __('Action'), 'sort' => 'audit_logs.action',
                 'value' => fn ($l) => __(ucfirst(str_replace('_', ' ', (string) $l->action)))],
             'record' => ['label' => __('Record'), 'sort' => 'audit_logs.model_type',
@@ -90,7 +90,7 @@ class AuditLogController extends Controller implements HasMiddleware
 
     public function show(AuditLog $auditLog)
     {
-        $auditLog->load('user:id,first_name,last_name,email');
+        $auditLog->load(['user:id,first_name,last_name,email', 'guardian']);
 
         return view('admin.audit-log.show', ['log' => $auditLog]);
     }
@@ -98,7 +98,7 @@ class AuditLogController extends Controller implements HasMiddleware
     /** Stream the filtered trail as CSV (streamed so a long history can't exhaust memory). */
     public function export(Request $request): StreamedResponse
     {
-        $query = $this->filtered($request)->with('user:id,first_name,last_name');
+        $query = $this->filtered($request)->with(['user:id,first_name,last_name', 'guardian']);
         $filename = 'audit-log-'.now()->format('Y-m-d-His').'.csv';
 
         return response()->streamDownload(function () use ($query) {
@@ -109,7 +109,7 @@ class AuditLogController extends Controller implements HasMiddleware
                 foreach ($chunk as $log) {
                     fputcsv($out, [
                         optional($log->created_at)->format('Y-m-d H:i:s'),
-                        $log->user?->full_name ?? '—',
+                        $log->who,
                         $log->action,
                         class_basename($log->model_type ?? ''),
                         $log->model_id,

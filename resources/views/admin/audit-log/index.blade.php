@@ -86,7 +86,7 @@
                     <td class="px-6 py-3 whitespace-nowrap text-gray-600">
                         {{ optional($log->created_at)->format('d/m/Y H:i') ?? '—' }}
                     </td>
-                    <td class="px-6 py-3">{{ $log->user?->full_name ?? __('System') }}</td>
+                    <td class="px-6 py-3">{{ $log->who }}</td>
                     <td class="px-6 py-3">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ $tone }}">
                             {{ __(ucfirst(str_replace('_', ' ', $log->action))) }}
