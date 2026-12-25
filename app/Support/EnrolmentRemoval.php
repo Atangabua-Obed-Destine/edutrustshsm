@@ -16,9 +16,10 @@ class EnrolmentRemoval
 {
     /**
      * Goes with the enrolment: its subjects are made again from the class.
-     * Fees are the caller's to answer for; each has rules of its own.
+     * Fees are the caller's to answer for; each has rules of its own. A
+     * discount only asked for changed nothing (one that was given is below).
      */
-    public const MAY_GO_WITH_IT = ['student_subjects', 'student_fees'];
+    public const MAY_GO_WITH_IT = ['student_subjects', 'student_fees', 'fee_discount_requests'];
 
     /** @return array<string, string> table => what is there, in words */
     public static function labels(): array

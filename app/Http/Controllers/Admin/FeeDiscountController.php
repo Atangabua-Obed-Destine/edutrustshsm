@@ -7,20 +7,37 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\AcademicSession;
 use App\Models\FeeCategory;
 use App\Models\FeeDiscount;
+use App\Models\FeeDiscountRequest;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
+use App\Services\FeeDiscounts;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
+/**
+ * Discounts: whoever keeps the fees asks, an administrator gives. Taking one
+ * away again is for those who hold the right to delete, which the accountant
+ * does not.
+ */
 class FeeDiscountController extends Controller implements HasMiddleware
 {
     use AuthorizesModule;
 
     protected static string $access = 'fee-discount';
 
-    public function index(Request $request)
+    /** @return array<int, Middleware> */
+    protected static function extraMiddleware(): array
+    {
+        return [
+            static::can('fee-discount.approve', ['approve', 'reject']),
+            static::can('fee-discount.create', ['withdraw']),
+        ];
+    }
+
+    public function index(Request $request, FeeDiscounts $service)
     {
         $currentSession = AcademicSession::current();
         $query = FeeDiscount::with(['enrollment.student', 'enrollment.classSection.form', 'feeCategory', 'approvedBy']);
@@ -50,7 +67,14 @@ class FeeDiscountController extends Controller implements HasMiddleware
             'hardship' => FeeDiscount::where('reason', 'financial_hardship')->when($currentSession, fn ($q) => $q->whereHas('enrollment', fn ($sq) => $sq->where('academic_session_id', $currentSession->id)))->count(),
         ];
 
-        return view('admin.fees.discounts.index', compact('discounts', 'stats', 'list'));
+        $waiting = FeeDiscountRequest::waiting()->with(['enrollment.student', 'enrollment.classSection', 'feeCategory', 'requestedBy'])->oldest('id')->get()
+            ->map(fn (FeeDiscountRequest $r) => (object) (['request' => $r] + $service->effect($r->only(FeeDiscountRequest::TERMS))));
+        // An answer stays in view for a month, for the person who asked.
+        $refused = FeeDiscountRequest::where('status', FeeDiscountRequest::REJECTED)->where('reviewed_at', '>=', now()->subDays(30))
+            ->with(['enrollment.student', 'feeCategory', 'requestedBy', 'reviewedBy'])->latest('reviewed_at')->limit(20)->get();
+
+        return view('admin.fees.discounts.index', compact('discounts', 'stats', 'list', 'waiting', 'refused')
+            + ['reasons' => self::REASONS, 'asks' => ! FeeDiscounts::givesAlone($request->user())]);
     }
 
     /** What each reason is called, as the filter on the list names it. */
@@ -106,10 +130,10 @@ class FeeDiscountController extends Controller implements HasMiddleware
                 ->sortBy(fn ($e) => $e->student->last_name);
         }
 
-        return view('admin.fees.discounts.create', compact('enrollments', 'categories'));
+        return view('admin.fees.discounts.create', compact('enrollments', 'categories') + ['asks' => ! FeeDiscounts::givesAlone($request->user())]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, FeeDiscounts $discounts)
     {
         $validated = $request->validate([
             'student_enrollment_id' => ['required', 'exists:student_enrollments,id'],
@@ -124,62 +148,70 @@ class FeeDiscountController extends Controller implements HasMiddleware
         if ($validated['discount_type'] === 'percentage' && $validated['value'] > 100) {
             return back()->withInput()->withErrors(['value' => __('Percentage discount cannot exceed 100%.')]);
         }
-
-        // A discount that would bring a fee below what has already been paid
-        // used to floor the balance at zero and the family's excess vanished.
-        // Refuse it here; the excess has to go back as a credit, which is a
-        // deliberate act, not a side effect.
-        $targets = StudentFee::where('student_enrollment_id', $validated['student_enrollment_id'])
-            ->when($validated['apply_to'] === 'specific_category', fn ($q) => $q->where('fee_category_id', $validated['fee_category_id']), fn ($q) => $q->where('full_price', false))
-            ->get();
-        // One sum off the whole bill is one sum, not that much off every fee.
-        $shares = null;
-        if ($validated['discount_type'] === 'fixed' && $validated['apply_to'] === 'all_fees') {
-            [$shares, $over] = FeeDiscount::shareOut(round((float) $validated['value'], 0), $targets->load('feeCategory'));
-            if ($over > 0) {
-                return back()->withInput()->with('error', __('This pupil has :left left to pay, less than the discount. Give a smaller sum; what was already paid can be given back as a refund.', ['left' => format_amount(round((float) $validated['value'], 0) - $over).' FCFA']));
-            }
-            $targets = collect();
-        }
-        foreach ($targets as $fee) {
-            $cut = (new FeeDiscount($validated))->amountOn((float) $fee->original_amount);
-            if ((float) $fee->net_amount - $cut < (float) $fee->paid_amount - 0.5) {
-                return back()->withInput()->with('error', __('This discount would bring :fee below the :paid already paid. Record the refund or credit for the difference first, then apply a smaller discount.', [
-                    'fee' => $fee->feeCategory?->name ?? __('a fee'),
-                    'paid' => number_format((float) $fee->paid_amount),
-                ]));
-            }
+        if ($validated['apply_to'] === 'all_fees') {
+            $validated['fee_category_id'] = null;   // chosen before, then hidden on the page
         }
 
-        $given = DB::transaction(function () use ($validated, $shares) {
-            $discount = FeeDiscount::create(array_merge($validated, [
-                'approved_by' => auth()->id(), 'shares' => $shares,
-            ]));
+        if (! FeeDiscounts::givesAlone($request->user())) {
+            // The administrator decides on what is written here.
+            $request->validate(['description' => ['required', 'string', 'min:5']], ['description.*' => __('Write why the family should have this discount: the administrator decides on it.')]);
 
-            // Apply discount to student fees
-            $query = StudentFee::where('student_enrollment_id', $validated['student_enrollment_id']);
-            if ($validated['apply_to'] === 'specific_category') {
-                $query->where('fee_category_id', $validated['fee_category_id']);
-            } else {
-                $query->where('full_price', false);
+            try {
+                $asked = $discounts->ask($validated);
+            } catch (RuntimeException $e) {
+                return back()->withInput()->with('error', $e->getMessage());
             }
 
-            $given = [];
-            foreach ($query->with('feeCategory')->get() as $fee) {
-                $off = $shares === null ? $discount->amountOn((float) $fee->original_amount) : ($shares[$fee->id] ?? 0);
-                if ($off <= 0) {
-                    continue;
-                }
-                $fee->discount_amount = $fee->discount_amount + $off;
-                $fee->recalculate()->save();
-                $given[] = __(':amount off :fee', ['amount' => format_amount($off), 'fee' => $fee->feeCategory?->name]);
-            }
+            return redirect()->route('admin.fee-discounts.index')
+                ->with('success', __('Sent for approval: :what. The bill changes when an administrator approves.', ['what' => $asked->inWords()]));
+        }
 
-            return $given;
-        });
+        try {
+            $given = $discounts->give($validated);
+        } catch (RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
-        return redirect()->route('admin.fee-discounts.index')
-            ->with('success', __('Discount applied successfully.').($given ? ' '.implode(', ', $given).'.' : ''));
+        return redirect()->route('admin.fee-discounts.index')->with('success', $this->said($given));
+    }
+
+    /** @param  list<string>  $given */
+    private function said(array $given): string
+    {
+        return __('Discount applied successfully.').($given ? ' '.implode(', ', $given).'.' : '');
+    }
+
+    public function approve(FeeDiscountRequest $discountRequest, FeeDiscounts $discounts)
+    {
+        try {
+            return back()->with('success', $this->said($discounts->approve($discountRequest)));
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function reject(Request $request, FeeDiscountRequest $discountRequest, FeeDiscounts $discounts)
+    {
+        $data = $request->validate(['rejection_reason' => ['required', 'string', 'min:5', 'max:500']]);
+
+        try {
+            $discounts->reject($discountRequest, $data['rejection_reason']);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', __('The discount was refused. The person who asked sees your reason.'));
+    }
+
+    public function withdraw(FeeDiscountRequest $discountRequest, FeeDiscounts $discounts)
+    {
+        try {
+            $discounts->withdraw($discountRequest);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', __('The request was taken back.'));
     }
 
     public function destroy(FeeDiscount $feeDiscount)

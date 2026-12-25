@@ -650,6 +650,9 @@ Route::middleware('auth')->group(function () {
         Route::get('fee-discounts/create', [FeeDiscountController::class, 'create'])->name('fee-discounts.create');
         Route::post('fee-discounts', [FeeDiscountController::class, 'store'])->name('fee-discounts.store');
         Route::delete('fee-discounts/{feeDiscount}', [FeeDiscountController::class, 'destroy'])->name('fee-discounts.destroy');
+        Route::post('fee-discount-requests/{discountRequest}/approve', [FeeDiscountController::class, 'approve'])->name('fee-discounts.requests.approve');
+        Route::post('fee-discount-requests/{discountRequest}/reject', [FeeDiscountController::class, 'reject'])->name('fee-discounts.requests.reject');
+        Route::delete('fee-discount-requests/{discountRequest}', [FeeDiscountController::class, 'withdraw'])->name('fee-discounts.requests.withdraw');
 
         // Collect Fees
         Route::get('collect-fees', [FeeCollectionController::class, 'index'])->name('collect-fees.index');

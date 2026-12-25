@@ -10,7 +10,8 @@ class RolesAndPermissionsSeeder extends Seeder
 {
     /**
      * What the accountant prepares but the admin authorises (paxhitestbed
-     * parity); kept in step with migrations 2026_11_25_400000 and 2026_12_24_200000.
+     * parity); kept in step with migrations 2026_11_25_400000,
+     * 2026_12_24_200000 and 2026_12_25_100000.
      */
     public const SECOND_PAIR_OF_EYES = [
         'payroll.approve',
@@ -20,6 +21,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'fiscal-year.close', 'fiscal-year.delete',
         'tax-remittance.void',
         'student-credit.approve-refund',
+        'fee-discount.approve', 'fee-discount.delete',
     ];
 
     public function run(): void
@@ -59,7 +61,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'Payment Plan' => ['view', 'create', 'cancel'],
             'Quick Assign Fee' => ['view', 'assign'],
             'Assignment History' => ['view', 'edit', 'transfer', 'delete'],
-            'Fee Discount' => ['view', 'create', 'edit', 'delete'],
+            'Fee Discount' => ['view', 'create', 'edit', 'delete', 'approve'],
             'Fee Fine' => ['view', 'create', 'edit', 'delete'],
             'Student Credit' => ['view', 'apply', 'request-refund', 'approve-refund', 'process-refund'],
             'Fee Report' => ['view', 'export'],
