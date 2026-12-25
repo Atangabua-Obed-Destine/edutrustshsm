@@ -136,9 +136,21 @@ Until a mail server is set, emails only go to a log file. Add the school's `MAIL
 
 ### EdutrustPay
 
-Under **System Settings → EdutrustPay Reporting**, paste the console address, institution reference, key id and secret that the body gives you, then press **Test connection** and **Send reports now**.
+Under **System Settings → EdutrustPay Reporting**, paste the console address, institution reference, key id and secret that the body gives you, then press **Test connection** and **Send reports now**. The test says which school the key belongs to, when the console tells it.
 
-The page should say the scheduler is **Running**. Each night the school then sends the last three complete months and the current month up to that day. The current month is marked provisional until it ends, then sent again as final.
+`php artisan edutrustpay:doctor` checks all of it from the command line: the key, the connection, the scheduler, and each part of the report for last month (or `edutrustpay:doctor 2026-09`). It sends no report.
+
+**What is sent.** Three documents for each month: the monthly report, the daybook with the names on its lines, and the budget sheet. The page lists the parts of the monthly report and says of each one that is not sent why not:
+
+- Fees billed, collected and owed, pupils and staff go from the start.
+- Income, spending, cash, staff pay and suppliers' debts come from the school's own books, and go by themselves from the first posted entry of the month. There is nothing to switch on. A school that keeps no books here sends none, and the console says so.
+- What pupils owed is what they owed at the end of that month, not today. A fee with no due date is aged from the day it was billed.
+
+**When.** The page should say **Running**. Each night the school looks at this month, this school year, the one before it and every month it ever sent, and sends only what is new or has changed. The current month is marked provisional until it ends. A month of a school that keeps books is final once its month is closed in the accounts; without books, ten days after it ends.
+
+**When something goes wrong.** Under each branch, **Preparing the reports** says how the last run went and why it failed. A job that failed, or was missed because the computer was off, is tried again during the day by the hourly delivery, and the console is told. A month whose records were removed from this system is left on the console as it was sent. If they were removed on purpose, run that job for the month with `--allow-empty`, for example `php artisan edutrustpay:daybook 2025-09 --allow-empty`.
+
+After an update of EduTrust, always run `php artisan migrate`: without the new tables, nothing is sent.
 
 ### A school reached through a tunnel
 
