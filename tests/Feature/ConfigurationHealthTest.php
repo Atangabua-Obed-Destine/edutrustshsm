@@ -358,4 +358,26 @@ class ConfigurationHealthTest extends TestCase
         $before === null ? unlink($pulse) : file_put_contents($pulse, $before);
         $this->get(route('admin.configuration-health.index'))->assertOk()->assertSee(route('admin.school-standard.index'), false);
     }
+
+    public function test_staff_paid_only_from_the_hourly_rate_card_count_for_the_missing_taxes_warning(): void
+    {
+        $this->configure();
+        \App\Models\ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '571', 'account_name' => 'Cash', 'class_number' => 5, 'account_type' => 'asset', 'normal_balance' => 'debit', 'account_category' => 'detail', 'is_active' => true]);
+        $warned = fn () => str_contains($this->titles($this->report()['warnings']), 'No taxes on salaries');
+        $this->assertFalse($warned(), 'nobody is paid yet');
+
+        // Paid by the hour, with no rate on the staff record: the rate card gives it.
+        $teacher = User::create(['first_name' => 'Zeno', 'last_name' => 'Hours', 'email' => 'zeno@example.test', 'password' => 'password',
+            'role' => 'teacher', 'is_active' => true, 'salary_type' => 2, 'basic_salary' => 0]);
+        \App\Models\HourlyRate::create(['user_id' => $teacher->id, 'rate' => 3000, 'status' => true]);
+        $this->assertTrue($warned());
+
+        // The school leaves staff paid by the hour untaxed: they are then no reason to warn.
+        setting(['payroll.tax_hourly_staff' => false]);
+        \App\Models\Setting::forget();
+        \App\Models\Setting::forget($this->branch->id);
+        $this->assertFalse($warned());
+        User::where('role', 'super_admin')->update(['basic_salary' => 200000]);
+        $this->assertTrue($warned(), 'a monthly salary still is');
+    }
 }

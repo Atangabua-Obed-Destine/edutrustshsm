@@ -25,6 +25,10 @@
                 <p class="font-semibold text-amber-700 mt-2">{{ __('Skipped') }}:</p>
                 <ul class="list-disc list-inside text-amber-800">@foreach(session('payroll_bulk_result')['skipped'] as $line)<li>{{ $line }}</li>@endforeach</ul>
             @endif
+            @if(session('payroll_bulk_result')['notes'] ?? [])
+                <p class="font-semibold text-amber-700 mt-2">{{ __('Made, but check') }}:</p>
+                <ul class="list-disc list-inside text-amber-800">@foreach(session('payroll_bulk_result')['notes'] as $line)<li>{{ $line }}</li>@endforeach</ul>
+            @endif
         </div>
     @endif
 
@@ -103,7 +107,7 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3"><input type="checkbox" name="users[]" value="{{ $s->id }}" class="pick"></td>
                     <td class="px-4 py-3 text-sm font-mono text-gray-700">{{ $s->staff_id }}</td>
-                    <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $s->full_name }}</td>
+                    <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $s->full_name }}@unless($s->is_active)<span class="block text-xs font-normal text-amber-700">{{ $s->ending_date ? __('Left on :date', ['date' => format_date($s->ending_date)]) : __('Inactive') }}</span>@endunless</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->department?->name ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->designation?->title ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->salary_type == 2 ? __('Hourly') : __('Fixed') }}@if($payrolls->get($s->id)?->hours_worked)<span class="block text-xs text-gray-400">{{ \App\Models\HourlyRate::plain($payrolls->get($s->id)->hours_worked) }} h</span>@endif</td>

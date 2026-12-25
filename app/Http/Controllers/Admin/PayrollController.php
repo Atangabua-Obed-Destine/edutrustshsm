@@ -61,16 +61,19 @@ class PayrollController extends Controller implements HasMiddleware
         $year = (int) $request->input('year', now()->year);
         $salaryMonth = sprintf('%04d-%02d', $year, $month);
 
+        $payrolls = Payroll::where('salary_month', $salaryMonth)->get()->keyBy('user_id');
+        $existing = $payrolls->map->id;
+
         $staff = User::staff()
             ->when($request->salary_type, fn ($q, $v) => $q->where('salary_type', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->designation_id, fn ($q, $v) => $q->where('designation_id', $v))
             // Staff paid by the hour may have no rate of their own: the rate card gives it.
             ->where(fn ($q) => $q->whereNotNull('basic_salary')->orWhere('salary_type', 2))
+            // Someone who has left is listed for the months up to the one they
+            // left in, and wherever a payslip of theirs is there to be seen.
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereDate('ending_date', '>=', $salaryMonth.'-01')->orWhereIn('id', $payrolls->keys()))
             ->orderBy('staff_id')->get();
-
-        $payrolls = Payroll::where('salary_month', $salaryMonth)->get()->keyBy('user_id');
-        $existing = $payrolls->map->id;
 
         return view('admin.hr.payroll.index', [
             'staff' => $staff,
@@ -101,14 +104,22 @@ class PayrollController extends Controller implements HasMiddleware
         }
 
         $existing = Payroll::with('details')->where('user_id', $staff->id)->where('salary_month', $salaryMonth)->first();
+        // A paid payslip is history: the screen shows what was paid, not what
+        // today's rates would give. An unpaid one is worked out again, and the
+        // screen says so when that is no longer what was saved.
+        $paid = (bool) $existing?->isPaid();
+        $typed = ! $paid && old('salary_month') === $salaryMonth;
 
         $starting = $this->writer->startingLines($staff, $salaryMonth, $existing);
         // What was typed before a save that was refused comes back as typed.
-        if (old('salary_month') === $salaryMonth) {
+        if ($typed) {
             $starting = ['allowances' => array_values((array) old('allowances', [])), 'deductions' => array_values((array) old('deductions', [])), 'bonus' => (float) old('bonus', 0)];
         }
-        $typedHours = old('salary_month') === $salaryMonth && old('hours_posted') ? array_values((array) old('hours', [])) : null;
+        $typedHours = $typed && old('hours_posted') ? array_values((array) old('hours', [])) : null;
         $preview = $this->calculator->calculate($staff, $salaryMonth, $starting['allowances'], $starting['deductions'], $starting['bonus'], $existing?->id, $typedHours);
+        if ($paid) {
+            $preview = $this->storedFigures($existing) + $preview;
+        }
 
         return view('admin.hr.payroll.generate', [
             'staff' => $staff,
@@ -117,6 +128,8 @@ class PayrollController extends Controller implements HasMiddleware
             'salaryMonth' => $salaryMonth,
             'payDate' => $payDate,
             'existing' => $existing,
+            'paid' => $paid,
+            'savedDiffers' => $existing && ! $paid && $this->savedDiffers($existing),
             'starting' => $starting,
             'startingRows' => array_merge(
                 array_map(fn ($l) => ['title' => $l['title'] ?? '', 'amount' => (float) ($l['amount'] ?? 0), 'allow' => true, 'loan' => null], $starting['allowances']),
@@ -228,6 +241,64 @@ class PayrollController extends Controller implements HasMiddleware
     }
 
     /**
+     * Whether a saved, unpaid payslip is no longer what the screen works out:
+     * a rate, the staff record or a tax changed after it was saved. Approve and
+     * Pay act on the saved figures, so whoever approves is told first. Only the
+     * payslip's own lines count: a loan instalment left off this month, or of a
+     * loan given since, is proposed on the screen but changes nothing saved.
+     */
+    private function savedDiffers(Payroll $payroll): bool
+    {
+        if (! $payroll->user) {
+            return false;
+        }
+        $lines = $this->writer->startingLines($payroll->user, $payroll->salary_month, $payroll);
+        $own = $payroll->details->pluck('staff_loan_id')->filter()->all();
+        $deductions = array_values(array_filter($lines['deductions'], fn ($d) => empty($d['staff_loan_id']) || in_array($d['staff_loan_id'], $own)));
+        $now = $this->calculator->calculate($payroll->user, $payroll->salary_month, $lines['allowances'], $deductions, $lines['bonus'], $payroll->id);
+        foreach (['total_earning', 'tax', 'net_salary'] as $field) {
+            // The page rounds to the franc; anything beyond that is another figure.
+            if (abs((float) $now[$field] - (float) $payroll->{$field}) > 2) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The figures a paid payslip was paid with, in the shape the screen reads
+     * (PayrollCalculator's): its own hours, rates and tax lines.
+     *
+     * @return array<string, mixed>
+     */
+    private function storedFigures(Payroll $payroll): array
+    {
+        $figures = [];
+        foreach (['total_earning', 'total_allowance', 'bonus', 'total_deduction', 'gross_salary', 'tax', 'employer_tax', 'net_salary', 'total_cost'] as $field) {
+            $figures[$field] = round((float) $payroll->{$field}, 2);
+        }
+        $taxable = round((float) ($payroll->taxable_salary ?? $payroll->gross_salary), 2);
+
+        return $figures + [
+            'salary_type' => (int) ($payroll->salary_type ?? 1),
+            'taxable_salary' => $taxable,
+            'hourly_untaxed' => (int) $payroll->salary_type === 2 && $taxable <= 0 && $figures['tax'] <= 0,
+            'paid_days' => $payroll->paid_days,
+            'period_days' => $payroll->period_days,
+            'hours_worked' => $payroll->hours_worked,
+            'hours_amount' => round((float) $payroll->hourLines->sum('amount'), 2),
+            'hour_lines' => $payroll->hourLines->values()->map(fn ($l, $i) => [
+                'row' => $i, 'amount' => $l->amount, 'card_rate' => $l->rate,
+                'rate_label' => __(\App\Models\PayrollHourLine::SOURCES[$l->rate_source] ?? 'Rate card'),
+            ])->all(),
+            'tax_lines' => $payroll->taxLines->map(fn ($l) => ['title' => $l->label, 'employee' => (float) $l->employee_amount, 'employer' => (float) $l->employer_amount])->all(),
+            'problems' => [],
+            'notes' => [],
+        ];
+    }
+
+    /**
      * What the hours section offers: what hours can be for, the subjects (the
      * ones this person teaches first), and the classes each subject is taught in.
      */
@@ -250,7 +321,7 @@ class PayrollController extends Controller implements HasMiddleware
     }
 
     /** A second person confirms the figures before the salary can be paid (when the school asks for it). */
-    public function approve(Payroll $payroll)
+    public function approve(Request $request, Payroll $payroll)
     {
         if ($payroll->isPaid()) {
             return back()->with('error', __('This payroll has already been paid.'));
@@ -258,6 +329,11 @@ class PayrollController extends Controller implements HasMiddleware
         // Approval is the second pair of eyes: never one's own payslip.
         if ($payroll->user_id === auth()->id()) {
             return back()->with('error', __('You cannot approve your own payslip. Someone else must.'));
+        }
+        // A rise meant for later months does not make last month's payslip
+        // wrong: seen on its own screen, it may be approved as it was saved.
+        if (! $request->boolean('as_saved') && $this->savedDiffers($payroll)) {
+            return back()->with('error', __('Not approved: a rate or the staff record has changed since this payslip was saved with a net of :net. Open the payslip and check the figures, then save it again or approve it as it was saved.', ['net' => format_amount($payroll->net_salary)]));
         }
         $payroll->update(['approved_by' => auth()->id(), 'approved_at' => now()]);
         AuditLog::log('approved', Payroll::class, $payroll->id, null, null);
@@ -383,18 +459,23 @@ class PayrollController extends Controller implements HasMiddleware
         $month = $validated['salary_month'];
         $done = [];
         $skipped = [];
+        $notes = [];
         foreach (User::staff()->whereIn('id', $validated['users'])->orderBy('staff_id')->get() as $staff) {
             $label = $staff->full_name.($staff->staff_id ? ' ('.$staff->staff_id.')' : '');
             $payroll = Payroll::where('user_id', $staff->id)->where('salary_month', $month)->first();
             try {
                 match ($validated['action']) {
-                    'generate' => $payroll
-                        ? throw new RuntimeException($payroll->isPaid() ? __('already paid') : __('already generated'))
-                        : $this->writer->save($staff, $month, $this->writer->startingLines($staff, $month)),
+                    'generate' => match (true) {
+                        (bool) $payroll => throw new RuntimeException($payroll->isPaid() ? __('already paid') : __('already generated')),
+                        // Hours in the register that a salary would leave unpaid are for a person to decide.
+                        ($left = $this->calculator->registerHoursASalaryLeavesOut($staff, $month)) !== null => throw new RuntimeException($left.' '.__('Make this payslip from its own screen.')),
+                        default => $this->writer->save($staff, $month, $this->writer->startingLines($staff, $month)),
+                    },
                     'approve' => match (true) {
                         ! $payroll => throw new RuntimeException(__('not generated')),
                         $payroll->isPaid() => throw new RuntimeException(__('already paid')),
                         $payroll->user_id === $user->id => throw new RuntimeException(__('your own payslip: someone else must approve it')),
+                        $this->savedDiffers($payroll) => throw new RuntimeException(__('a rate or the staff record has changed since it was saved: open it, then save it again or approve it as it was saved')),
                         default => $payroll->update(['approved_by' => $user->id, 'approved_at' => now()]),
                     },
                     'pay' => $payroll
@@ -409,6 +490,10 @@ class PayrollController extends Controller implements HasMiddleware
                         : throw new RuntimeException(__('not generated')),
                 };
                 $done[] = $label;
+                // What the single screen would have shown in amber (too many hours, hours from the register).
+                foreach ($validated['action'] === 'generate' ? $this->writer->notes : [] as $note) {
+                    $notes[] = $label.': '.$note;
+                }
                 if ($validated['action'] === 'pay' && setting('payroll.email_payslip_on_pay', false)) {
                     $sent = $this->mailer->send($payroll->fresh());
                     if ($sent !== true) {
@@ -422,7 +507,7 @@ class PayrollController extends Controller implements HasMiddleware
 
         AuditLog::log('bulk_'.$validated['action'], Payroll::class, null, null, ['month' => $month, 'done' => count($done), 'skipped' => count($skipped)]);
 
-        return back()->with('payroll_bulk_result', ['action' => $validated['action'], 'done' => $done, 'skipped' => $skipped])
+        return back()->with('payroll_bulk_result', ['action' => $validated['action'], 'done' => $done, 'skipped' => $skipped, 'notes' => $notes])
             ->with('success', trans_choice(':count payslip done.|:count payslips done.', count($done), ['count' => count($done)]));
     }
 

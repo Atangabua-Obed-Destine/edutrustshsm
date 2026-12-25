@@ -87,7 +87,7 @@
                 </dl>
 
                 <div class="mt-4 border-t pt-3">
-                    <p class="text-xs font-semibold text-gray-500 mb-2">{{ __('Tax breakdown (current config)') }}</p>
+                    <p class="text-xs font-semibold text-gray-500 mb-2">{{ $paid ? __('Tax breakdown') : __('Tax breakdown (current config)') }}</p>
                     <div id="tax-lines">
                     @foreach($taxBreakdown['lines'] as $l)
                     <div class="flex justify-between text-xs py-0.5"><span class="text-gray-600">{{ $l['title'] }}</span><span>{{ format_amount($l['employee']) }} / {{ format_amount($l['employer']) }}</span></div>
@@ -99,7 +99,12 @@
                 <ul id="calc-problems" class="mt-3 text-sm text-red-700 space-y-1 {{ $preview['problems'] === [] ? 'hidden' : '' }}">@foreach($preview['problems'] as $line)<li>{{ $line }}</li>@endforeach</ul>
                 <ul id="calc-notes" class="mt-3 text-sm text-amber-700 space-y-1 {{ $preview['notes'] === [] ? 'hidden' : '' }}">@foreach($preview['notes'] as $line)<li>{{ $line }}</li>@endforeach</ul>
 
-                <button type="submit" id="payslip-save" class="mt-4 w-full bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Save Payroll') }}</button>
+                {{-- A paid payslip is history: no Save, and the figures are the ones it was paid with. --}}
+                @if($paid)
+                    <p class="mt-4 text-sm text-gray-600" id="paid-figures">{{ __('This payslip is paid: these are the figures it was paid with. Un-pay it first if it needs correcting.') }}</p>
+                @else
+                    <button type="submit" id="payslip-save" class="mt-4 w-full bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Save Payroll') }}</button>
+                @endif
             </div>
         </div>
     </form>
@@ -112,6 +117,13 @@
             <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs {{ $existing->status ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">{{ $existing->status ? __('Paid') : __('Unpaid') }}</span>
             <a href="{{ route('admin.payroll.payslip', $existing) }}" target="_blank" class="text-sm text-blue-600 hover:underline ml-2">{{ __('Print payslip') }}</a>
         </div>
+        {{-- Approve and Pay act on the payslip as it was saved, which the figures above may no longer be. --}}
+        @if(! $existing->status)
+            <p class="mb-3 text-sm {{ $savedDiffers ? 'text-amber-700 font-medium' : 'text-gray-600' }}" id="saved-figures">
+                {{ __('The saved payslip is of :net :currency net.', ['net' => format_amount($existing->net_salary), 'currency' => $currency]) }}
+                @if($savedDiffers){{ __('The figures above are today\'s and are not the same: a rate or the staff record has changed since it was saved. Save the payslip again to use them, or keep the saved one if it is right for this month.') }}@endif
+            </p>
+        @endif
         @if(! $existing->status && $requireApproval)
             <div class="mb-3 text-sm {{ $existing->isApproved() ? 'text-indigo-700' : 'text-amber-700' }}">
                 @if($existing->isApproved())
@@ -119,7 +131,7 @@
                 @else
                     {{ __('This payslip must be approved before it can be paid.') }}
                     @can('payroll.approve')
-                        <form method="POST" action="{{ route('admin.payroll.approve', $existing) }}" class="inline">@csrf<button class="ml-2 bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded text-sm">{{ __('Approve') }}</button></form>
+                        <form method="POST" action="{{ route('admin.payroll.approve', $existing) }}" class="inline">@csrf @if($savedDiffers)<input type="hidden" name="as_saved" value="1">@endif<button class="ml-2 bg-indigo-500 hover:bg-indigo-600 text-white px-3 py-1 rounded text-sm">{{ $savedDiffers ? __('Approve it as saved (:net)', ['net' => format_amount($existing->net_salary)]) : __('Approve') }}</button></form>
                     @endcan
                 @endif
             </div>
@@ -232,10 +244,12 @@
         document.getElementById('hours-total').textContent = plain(c.hours_worked) + ' h';
         document.getElementById('hours-amount').textContent = money(c.hours_amount);
         list('calc-problems', c.problems); list('calc-notes', c.notes);
+        if (!saveButton) return;   // a paid payslip
         saveButton.disabled = c.problems.length > 0;
         saveButton.style.opacity = saveButton.disabled ? .5 : 1;
     }
     function changed() {
+        if (!saveButton) return;   // a paid payslip keeps the figures it was paid with
         const mine = ++asked;   // an answer still on its way is out of date
         // Until the new figures are in, the page shows none that could be compared.
         document.querySelectorAll('[data-shown]').forEach(i => { i.value = ''; });

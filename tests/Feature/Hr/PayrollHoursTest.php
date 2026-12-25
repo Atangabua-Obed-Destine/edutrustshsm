@@ -17,6 +17,7 @@ use App\Models\PayrollHourLine;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Models\StaffHourlyAttendance;
+use App\Models\StaffLoan;
 use App\Models\Subject;
 use App\Models\TaxSetting;
 use App\Models\TimetableEntry;
@@ -74,8 +75,8 @@ class PayrollHoursTest extends TestCase
         $this->maths = Subject::create($b + ['name' => 'Mathematics', 'code' => 'MAT', 'is_active' => true]);
         $this->physics = Subject::create($b + ['name' => 'Physics', 'code' => 'PHY', 'is_active' => true]);
         DB::table('form_subject')->insert([
-            ['form_id' => $this->form1->id, 'subject_id' => $this->maths->id, 'coefficient' => 5, 'type' => 'compulsory'],
-            ['form_id' => $this->lower6->id, 'subject_id' => $this->physics->id, 'coefficient' => 5, 'type' => 'compulsory'],
+            ['form_id' => $this->form1->id, 'subject_id' => $this->maths->id, 'coefficient' => 5, 'type' => 'core'],
+            ['form_id' => $this->lower6->id, 'subject_id' => $this->physics->id, 'coefficient' => 5, 'type' => 'core'],
         ]);
 
         // Income tax 10%, so the expected figures are easy to work out by hand.
@@ -224,7 +225,46 @@ class PayrollHoursTest extends TestCase
         $this->assertSame([0, 1, 2], array_column($c['hour_lines'], 'row'));
         $this->assertEquals(6300, $c['tax']);
         $this->assertSame([], $c['problems']);
-        $this->assertStringContainsString('the rate typed (200) differs', implode(' ', $c['notes']));
+        $this->assertSame([], $c['notes'], 'her rate per hour is no rate per script, so the 200 typed differs from nothing');
+    }
+
+    public function test_scripts_marked_are_not_paid_at_a_rate_per_hour(): void
+    {
+        $marking = fn (array $over = []) => $this->line($over + ['activity' => 'marking', 'quantity' => '200', 'subject_id' => '', 'form_id' => '']);
+
+        // Nothing on the card for marking: her 2,500 an hour is not a price per script, so one must be typed.
+        $this->assertStringContainsString('Hours line 1: no rate applies to it', implode(' ', $this->preview($this->hilda, [$marking()])['problems']));
+
+        $this->rate(['activity' => 'marking', 'rate' => 100]);
+        $this->rate(['form_id' => $this->form1->id, 'rate' => 3000]);   // Form 1, whatever the hours are for
+        $c = $this->preview($this->hilda, [$marking()]);
+        $this->assertEquals([100, 'card', 20000], [$c['hour_lines'][0]['rate'], $c['hour_lines'][0]['rate_source'], $c['total_earning']], '200 scripts at 100, not at 2,500');
+        $this->assertSame([], $c['problems']);
+        $this->assertEquals(20000, $this->preview($this->zeno, [$marking(['subject_id' => $this->maths->id, 'form_id' => $this->form1->id])])['total_earning'], 'the rate of the class is a rate per hour');
+
+        // Her own rate for marking beats the school's. Hours keep the order they had.
+        $this->rate(['user_id' => $this->hilda->id, 'activity' => 'marking', 'rate' => 150]);
+        $this->assertSame(150.0, $this->resolved($this->hilda, null, 'marking')['rate']);
+        $this->assertSame(100.0, $this->resolved($this->zeno, null, 'marking')['rate']);
+        $this->assertNull($this->resolved($this->zeno, $this->form1, 'other')['rate'], 'another duty counted in units has no rate on the card');
+        $this->assertSame([2500.0, 'staff'], [$this->resolved($this->hilda, $this->form1)['rate'], $this->resolved($this->hilda, $this->form1)['source']]);
+        $this->assertSame(3000.0, $this->resolved($this->zeno, $this->form1, 'invigilation')['rate']);
+    }
+
+    public function test_a_number_is_read_the_way_it_was_typed(): void
+    {
+        $read = fn (string $text, bool $money = false) => HourlyRate::typed($text, money: $money);
+        $this->assertSame([0.5, 0.25, 1.5, 2500.0], [$read('0,500'), $read('0,250'), $read('1,5'), $read('2,500')]);
+        $this->assertSame([2500.0, 2500.0, 2500.0, 12500.5, 2500.0],
+            [$read('2.500,00', true), $read('2,500.00', true), $read('2 500,00', true), $read('12.500,50', true), $read('2.500', true)]);
+
+        // On the payslip: half an hour at her 2,500, and two hours at a rate typed the French way.
+        $c = $this->preview($this->hilda, [
+            $this->line(['quantity' => '0,500']),
+            $this->line(['subject_id' => $this->physics->id, 'form_id' => $this->lower6->id, 'quantity' => '2', 'rate' => '3.000,00']),
+        ]);
+        $this->assertSame([], $c['problems']);
+        $this->assertEquals([2.5, 1250 + 6000], [$c['hours_worked'], $c['total_earning']]);
     }
 
     public function test_a_wrong_line_is_refused_by_its_number(): void
@@ -288,6 +328,199 @@ class PayrollHoursTest extends TestCase
         $this->assertSame(0, Payroll::count());
         $c = $this->preview($this->hilda, [$this->line()]);
         $this->save($this->hilda, [$this->line()], ['shown' => array_intersect_key($c, $shown['shown'])])->assertSessionHas('success');
+    }
+
+    // ── What is saved, what is shown, what is approved and paid ────
+
+    /** A figure of the payslip screen, by the id of its element. */
+    private function figure(string $html, string $id): int
+    {
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
+
+        return (int) preg_replace('/\D/', '', $dom->getElementById($id)?->textContent ?? '');
+    }
+
+    public function test_approve_and_pay_act_on_the_pay_the_screen_shows(): void
+    {
+        $this->settings(['payroll.require_approval' => true]);
+        $card = $this->rate(['form_id' => $this->form1->id, 'rate' => 25000]);   // a slip of the hand: 2,500 was meant
+        $this->save($this->zeno, [$this->line()])->assertSessionHas('success');
+        $p = Payroll::firstOrFail();
+        $this->assertEquals(225000, $p->net_salary);
+        $page = fn () => $this->get(route('admin.payroll.generate', ['staff' => $this->zeno, 'month' => 11, 'year' => 2026]))->assertOk();
+        $saved = 'The saved payslip is of '.format_amount(225000).' FCFA net.';
+
+        // Nothing has changed since: the saved net is said, and it can be approved.
+        $page()->assertSee($saved)->assertDontSee('are not the same')->assertSee(route('admin.payroll.approve', $p), false);
+
+        // The card is corrected. The screen works the pay out again, and says the saved payslip is another.
+        $card->update(['rate' => 2500]);
+        $html = $page()->assertSee($saved)->assertSee('are not the same')->assertSee('Approve it as saved ('.format_amount(225000).')')->getContent();
+        $this->assertSame(22500, $this->figure($html, 'c-net'));
+
+        $this->post(route('admin.payroll.approve', $p))->assertSessionHas('error', fn ($m) => str_contains($m, 'Not approved') && str_contains($m, format_amount(225000)));
+        $this->post(route('admin.payroll.bulk'), ['action' => 'approve', 'salary_month' => '2026-11', 'users' => [$this->zeno->id]])
+            ->assertSessionHas('payroll_bulk_result', fn ($r) => $r['done'] === [] && str_contains($r['skipped'][0], 'has changed since it was saved'));
+        $this->assertFalse($p->fresh()->isApproved(), 'nobody approves 225,000 on a screen that shows 22,500');
+
+        // Saved again, the payslip is the one on the screen: approved, then paid.
+        $this->save($this->zeno, [$this->line()])->assertSessionHas('success');
+        $page()->assertSee('The saved payslip is of '.format_amount(22500).' FCFA net.')->assertDontSee('are not the same');
+        $this->post(route('admin.payroll.approve', $p))->assertSessionHas('success');
+        $this->books();
+        $this->post(route('admin.payroll.pay', $p), ['reviewed' => 1, 'payment_method' => 'Bank', 'payment_account_id' => PaymentAccount::first()->id, 'pay_date' => '2026-11-30'])->assertSessionHas('success');
+        $this->assertEquals(1000000 - 22500, PaymentAccount::first()->current_balance);
+
+        // Paid, it is history: a rate changed later does not show on it, and there is nothing to save.
+        $card->update(['rate' => 4000]);
+        $html = $page()->assertSee('This payslip is paid')->assertDontSee('id="payslip-save"', false)->assertDontSee('The saved payslip is of')->getContent();
+        $this->assertSame([25000, 2500, 22500], [$this->figure($html, 'c-earning'), $this->figure($html, 'c-emptax'), $this->figure($html, 'c-net')]);
+    }
+
+    public function test_a_salary_changed_after_the_payslip_was_saved_shows_beside_the_saved_net(): void
+    {
+        $this->save($this->fabian, [])->assertSessionHas('success');
+        $this->fabian->update(['basic_salary' => 100000]);
+
+        $html = $this->get(route('admin.payroll.generate', ['staff' => $this->fabian, 'month' => 11, 'year' => 2026]))->assertOk()
+            ->assertSee('The saved payslip is of '.format_amount(180000).' FCFA net.')->assertSee('Save the payslip again to use them, or keep the saved one')->getContent();
+        $this->assertSame(90000, $this->figure($html, 'c-net'));
+    }
+
+    public function test_a_rise_for_later_months_does_not_stop_last_months_payslip(): void
+    {
+        $this->settings(['payroll.require_approval' => true]);
+        $this->save($this->fabian, [])->assertSessionHas('success');
+        $p = Payroll::firstOrFail();
+        $this->fabian->update(['basic_salary' => 250000]);
+
+        // Approved from the list or by an old page: refused, and said. Seen on its own screen: approved as saved.
+        $this->post(route('admin.payroll.approve', $p))->assertSessionHas('error', fn ($m) => str_contains($m, 'or approve it as it was saved'));
+        $this->get(route('admin.payroll.generate', ['staff' => $this->fabian, 'month' => 11, 'year' => 2026]))->assertOk()->assertSee('name="as_saved" value="1"', false);
+        $this->post(route('admin.payroll.approve', $p), ['as_saved' => 1])->assertSessionHas('success');
+        $this->assertTrue($p->fresh()->isApproved());
+        $this->assertEquals(180000, $p->fresh()->net_salary);
+    }
+
+    public function test_a_payslip_saved_without_this_months_loan_instalment_can_be_approved(): void
+    {
+        $this->settings(['payroll.require_approval' => true]);
+        $loan = fn () => StaffLoan::create(['branch_id' => $this->branch->id, 'user_id' => $this->fabian->id, 'kind' => 'loan', 'title' => 'School fees', 'amount' => 30000, 'instalment' => 10000, 'start_month' => '2026-11-01', 'given_on' => '2026-10-12', 'status' => StaffLoan::STATUS_ACTIVE]);
+        $loan();
+        $this->save($this->fabian, [], ['deductions' => []])->assertSessionHas('success');
+        $p = Payroll::firstOrFail();
+        $this->assertEquals(180000, $p->net_salary);
+        $loan();   // another, given after the payslip was saved
+
+        $this->get(route('admin.payroll.generate', ['staff' => $this->fabian, 'month' => 11, 'year' => 2026]))->assertOk()->assertDontSee('are not the same');
+        $this->post(route('admin.payroll.bulk'), ['action' => 'approve', 'salary_month' => '2026-11', 'users' => [$this->fabian->id]])
+            ->assertSessionHas('payroll_bulk_result', fn ($r) => count($r['done']) === 1 && $r['skipped'] === []);
+        $this->assertTrue($p->fresh()->isApproved());
+    }
+
+    public function test_someone_moved_from_hourly_pay_to_a_salary_is_not_paid_both_for_one_month(): void
+    {
+        $this->rate(['form_id' => $this->form1->id, 'rate' => 3000]);
+        $this->save($this->zeno, [$this->line(['quantity' => '40'])])->assertSessionHas('success');
+        $this->zeno->update(['salary_type' => 1, 'basic_salary' => 150000]);
+        $slip = fn () => Payroll::firstOrFail()->only(['total_earning', 'salary_type']);
+
+        // The payslip made by the hour is opened again: the salary on top of the 40 hours is refused, in words.
+        $this->get(route('admin.payroll.generate', ['staff' => $this->zeno, 'month' => 11, 'year' => 2026]))->assertOk()
+            ->assertSee('This payslip was made when Zeno Hours was paid by the hour.');
+        $this->save($this->zeno, [$this->line(['quantity' => '40'])], ['allowances' => [['title' => 'Transport', 'amount' => 5000]]])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Put the salary type back to Hourly'));
+        $this->assertEquals(['total_earning' => 120000, 'salary_type' => 2], $slip());
+
+        // Back to Hourly it is corrected as an hourly payslip; or, on a salary, the hours are taken off.
+        $this->zeno->update(['salary_type' => 2, 'basic_salary' => 0]);
+        $this->save($this->zeno, [$this->line(['quantity' => '42'])])->assertSessionHas('success');
+        $this->assertEquals(['total_earning' => 126000, 'salary_type' => 2], $slip());
+        $this->zeno->update(['salary_type' => 1, 'basic_salary' => 150000]);
+        $this->save($this->zeno, [])->assertSessionHas('success');
+        $this->assertEquals(['total_earning' => 150000, 'salary_type' => 1], $slip());
+    }
+
+    public function test_hours_in_the_register_are_not_dropped_when_someone_moves_to_a_salary(): void
+    {
+        $this->rate(['form_id' => $this->form1->id, 'rate' => 3000]);
+        foreach (range(1, 20) as $day) {
+            StaffHourlyAttendance::create(['user_id' => $this->zeno->id, 'subject_id' => $this->maths->id, 'class_section_id' => $this->class1->id,
+                'date' => sprintf('2026-11-%02d', $day), 'start_time' => '08:00', 'end_time' => '10:00', 'status' => 'present']);
+        }
+        $this->zeno->update(['salary_type' => 1, 'basic_salary' => 150000]);
+        $said = 'The register of lessons has 40 hours in November 2026, and the monthly salary does not pay them.';
+
+        // A bulk run leaves him to a person, and does the others.
+        $this->post(route('admin.payroll.bulk'), ['action' => 'generate', 'salary_month' => '2026-11', 'users' => [$this->zeno->id, $this->fabian->id]])
+            ->assertSessionHas('payroll_bulk_result', fn ($r) => count($r['done']) === 1 && str_contains($r['done'][0], 'Fabian')
+                && count($r['skipped']) === 1 && str_contains($r['skipped'][0], 'Zeno') && str_contains($r['skipped'][0], $said) && str_contains($r['skipped'][0], 'from its own screen'));
+        $this->assertSame([$this->fabian->id], Payroll::pluck('user_id')->all());
+
+        // His own screen says the same, and the person decides: here, the hours on top of the salary.
+        $this->get(route('admin.payroll.generate', ['staff' => $this->zeno, 'month' => 11, 'year' => 2026]))->assertOk()->assertSee($said);
+        $this->assertStringContainsString($said, implode(' ', $this->preview($this->zeno, [], ['allowances' => [['title' => 'Transport', 'amount' => 5000]]])['notes']), 'still said while other lines are typed');
+        $this->save($this->zeno, [$this->line(['quantity' => '40'])])->assertSessionHas('success');
+        $this->assertEquals(150000 + 120000, Payroll::where('user_id', $this->zeno->id)->value('total_earning'));
+    }
+
+    public function test_someone_who_has_left_is_not_listed_or_paid_for_the_months_after(): void
+    {
+        $this->fabian->update(['ending_date' => '2026-10-31', 'is_active' => false]);
+        $list = fn (int $month) => $this->get(route('admin.payroll.index', ['month' => $month, 'year' => 2026]))->assertOk();
+        $generate = fn (string $month, User $who) => $this->post(route('admin.payroll.bulk'), ['action' => 'generate', 'salary_month' => $month, 'users' => [$who->id]]);
+
+        $list(11)->assertSee('Hilda Hours')->assertDontSee('Fabian Hours');
+        $list(10)->assertSee('Fabian Hours')->assertSee('Left on 31/10/2026');
+
+        // Ticked all the same (an old page, a link): no payslip, and why. Nor one of 0 for 0 days.
+        $generate('2026-11', $this->fabian)->assertSessionHas('payroll_bulk_result', fn ($r) => $r['done'] === []
+            && str_contains($r['skipped'][0], 'Fabian Hours left on 31/10/2026. No payslip is made for November 2026.'));
+        $this->settings(['payroll.prorate_partial_months' => true]);
+        $generate('2026-11', $this->fabian)->assertSessionHas('payroll_bulk_result', fn ($r) => $r['done'] === []);
+        $this->save($this->fabian, [])->assertSessionHas('error', fn ($m) => str_contains($m, 'left on 31/10/2026'));
+        $this->assertSame(0, Payroll::count());
+
+        // The month they left in is still paid.
+        $generate('2026-10', $this->fabian)->assertSessionHas('payroll_bulk_result', fn ($r) => count($r['done']) === 1);
+        $this->assertEquals(200000, Payroll::firstOrFail()->total_earning);
+
+        // Switched off with no leaving date, or not yet arrived: no payslip either.
+        $this->hilda->update(['is_active' => false]);
+        $this->save($this->hilda, [$this->line()])->assertSessionHas('error', fn ($m) => str_contains($m, 'Hilda Hours is no longer active and has no leaving date'));
+        $this->rate(['form_id' => $this->form1->id, 'rate' => 3000]);
+        $this->zeno->update(['joining_date' => '2026-12-07']);
+        $this->save($this->zeno, [$this->line()])->assertSessionHas('error', fn ($m) => str_contains($m, 'Zeno Hours joined on 07/12/2026'));
+        $this->assertSame(1, Payroll::count());
+
+        // A payslip made before the leaving date was entered stays on the list, marked, and can still be corrected.
+        $this->zeno->update(['joining_date' => null]);
+        $this->save($this->zeno, [$this->line()])->assertSessionHas('success');
+        $this->zeno->update(['is_active' => false, 'ending_date' => '2026-10-15']);
+        $list(11)->assertSee('Zeno Hours')->assertSee('Left on 15/10/2026')->assertDontSee('Hilda Hours');
+        $this->save($this->zeno, [$this->line(['quantity' => '8'])])->assertSessionHas('success');
+        $this->assertEquals(8, Payroll::where('user_id', $this->zeno->id)->value('hours_worked'));
+    }
+
+    public function test_a_bulk_run_says_what_to_check_on_the_payslips_it_made(): void
+    {
+        foreach (range(1, 25) as $day) {
+            StaffHourlyAttendance::create(['user_id' => $this->hilda->id, 'subject_id' => $this->maths->id, 'class_section_id' => $this->class1->id,
+                'date' => sprintf('2026-11-%02d', $day), 'start_time' => '08:00', 'end_time' => '14:00', 'status' => 'present']);
+        }
+        $generate = fn (User $who) => $this->from(route('admin.payroll.index', ['month' => 11, 'year' => 2026]))
+            ->post(route('admin.payroll.bulk'), ['action' => 'generate', 'salary_month' => '2026-11', 'users' => [$who->id]]);
+
+        // A salary with nothing to check: nothing is said.
+        $generate($this->fabian)->assertSessionHas('payroll_bulk_result', fn ($r) => count($r['done']) === 1 && $r['notes'] === []);
+
+        // 150 hours from the register: made, and the warnings of the single screen are on the page that follows.
+        $this->followingRedirects();
+        $generate($this->hilda)->assertOk()->assertSee('Made, but check')
+            ->assertSee('Hilda Hours (HILD): 150 hours is more than the 120 a month set in the payroll settings. Check the claim form.')
+            ->assertSee('Hilda Hours (HILD): The hours were taken from the register of lessons.');
+        $this->assertEquals(150, Payroll::where('user_id', $this->hilda->id)->value('hours_worked'));
     }
 
     public function test_what_was_typed_comes_back_when_a_save_is_refused(): void

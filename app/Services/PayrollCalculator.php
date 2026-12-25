@@ -48,9 +48,10 @@ class PayrollCalculator
         $basic = round((float) $staff->basic_salary, 2);
         $hourly = (int) ($staff->salary_type ?? 1) === 2;
 
+        $existing = $existingPayrollId ? Payroll::find($existingPayrollId) : null;
         $withoutTimes = 0;
         if ($hourLines === null) {
-            $hourLines = $this->hours->saved($existingPayrollId ? Payroll::find($existingPayrollId) : null);
+            $hourLines = $this->hours->saved($existing);
             if ($hourLines === [] && $hourly) {
                 [$hourLines, $withoutTimes] = $this->hours->fromRegister($staff, $month);
                 if ($hourLines !== []) {
@@ -59,6 +60,16 @@ class PayrollCalculator
             }
         }
         $hours = $this->hours->price($staff, $start, $hourLines, $problems, $notes);
+        // On a salary, lessons in the register are paid only if someone puts
+        // them on the payslip: said for as long as it has no hours.
+        if ($hours['lines'] === [] && ! $hours['invalid'] && ($left = $this->registerHoursASalaryLeavesOut($staff, $month))) {
+            $notes[] = $left;
+        }
+        // Someone moved from hourly pay to a salary after this payslip was
+        // made: the salary and the hours would both be paid.
+        if (! $hourly && $hours['lines'] !== [] && (int) $existing?->salary_type === 2) {
+            $problems[] = __('This payslip was made when :name was paid by the hour. Put the salary type back to Hourly to correct it, or remove the hours to pay the monthly salary.', ['name' => $staff->full_name]);
+        }
         $hoursAmount = round(array_sum(array_column($hours['lines'], 'amount')), 2);
         if ($withoutTimes > 0) {
             $notes[] = trans_choice(':count lesson has no start or end time, so it is not counted in the hours.|:count lessons have no start or end time, so they are not counted in the hours.', $withoutTimes, ['count' => $withoutTimes]);
@@ -137,6 +148,24 @@ class PayrollCalculator
             'problems' => array_values(array_unique($problems)),
             'notes' => $notes,
         ];
+    }
+
+    /**
+     * Lessons in the register for a month that a monthly salary will not pay:
+     * the person was paid by the hour when they were given. Said in words, so
+     * a bulk run can leave the payslip to its own screen; null when there are
+     * none, or for staff paid by the hour (their hours are the payslip).
+     */
+    public function registerHoursASalaryLeavesOut(User $staff, string $month): ?string
+    {
+        if ((int) ($staff->salary_type ?? 1) === 2) {
+            return null;
+        }
+        $hours = round(array_sum(array_column($this->hours->fromRegister($staff, $month)[0], 'quantity')), 2);
+
+        return $hours > 0 ? __('The register of lessons has :hours hours in :month, and the monthly salary does not pay them. If they are owed, add them to the payslip as extra hours, or put the salary type back to Hourly.', [
+            'hours' => \App\Models\HourlyRate::plain($hours), 'month' => Carbon::parse($month.'-01')->translatedFormat('F Y'),
+        ]) : null;
     }
 
     /**

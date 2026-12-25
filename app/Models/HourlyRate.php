@@ -65,14 +65,22 @@ class HourlyRate extends Model
     /**
      * A number as it is typed here: "2,500" and "2 500" are two thousand five
      * hundred, "1,5" and "1.5" are one and a half. An amount of money may also
-     * be written "2.500"; nobody is paid two francs fifty an hour. Null when
-     * nothing was typed, false when it is not a number.
+     * be written "2.500"; nobody is paid two francs fifty an hour. With both
+     * marks ("2.500,00", "2,500.00") the last one is the decimal mark, and
+     * "0,5" can only be a half. Null when nothing was typed, false when it is
+     * not a number.
      */
     public static function typed(mixed $raw, bool $money = false): float|false|null
     {
         $raw = str_replace([' ', "\u{00A0}", "\u{202F}"], '', trim((string) $raw));
         if ($raw === '') {
             return null;
+        }
+        if (str_contains($raw, '.') && str_contains($raw, ',')) {
+            $decimal = strrpos($raw, '.') > strrpos($raw, ',') ? '.' : ',';
+            $raw = str_replace(',', '.', str_replace($decimal === '.' ? ',' : '.', '', $raw));
+        } elseif (preg_match('/^-?0,\d+$/', $raw)) {
+            $raw = str_replace(',', '.', $raw);
         }
         if ($money && preg_match('/^\d{1,3}(\.\d{3})+$/', $raw)) {
             $raw = str_replace('.', '', $raw);

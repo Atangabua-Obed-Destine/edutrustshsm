@@ -365,7 +365,12 @@ class ConfigurationHealthService
         }
 
         // Salaries with no tax at all are nearly always a set-up not finished.
-        if (\App\Models\User::where('is_active', true)->where('basic_salary', '>', 0)->exists()
+        // Staff paid by the hour may have no rate of their own (the rate card
+        // gives it); they count unless the school leaves them untaxed.
+        $taxHourly = (bool) setting('payroll.tax_hourly_staff', true);
+        if (\App\Models\User::where('is_active', true)->where(fn ($q) => $taxHourly
+            ? $q->where('basic_salary', '>', 0)->orWhere('salary_type', 2)
+            : $q->where('basic_salary', '>', 0)->where(fn ($s) => $s->whereNull('salary_type')->orWhere('salary_type', '!=', 2)))->exists()
             && ! \App\Models\TaxSetting::where('status', true)->exists()) {
             $this->warn('Accounting', __('No taxes on salaries'), __('Staff have a salary and no tax or CNPS contribution is set, so payslips hold nothing back. Enter the rates of this year\'s finance law.'), 'admin.tax-settings.index', __('Set the Taxes'));
         }

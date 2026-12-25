@@ -21,6 +21,10 @@ use Illuminate\Support\Collection;
  * salary is a monthly amount, never an hourly rate, so for salaried staff
  * step 2 is skipped.
  *
+ * What is not counted in hours (scripts marked, other duties) is never paid
+ * at a rate per hour: only a rate the card gives for that very activity
+ * applies, the person's own first. Without one, the rate is typed on the line.
+ *
  * Only rates in force for the month count: no start date, or a start date on
  * or before the month's last day. Between two rates with the same conditions
  * the later start date wins.
@@ -45,6 +49,13 @@ class HourlyRateResolver
             'activity' => $activity,
         ];
         $inForce = $this->inForce($month);
+
+        if (HourlyRate::unitOf($activity) !== 'hour') {
+            $forIt = $inForce->where('activity', $activity);
+            $rate = $this->best($forIt->where('user_id', $staff->id), $line) ?? $this->best($forIt->whereNull('user_id'), $line);
+
+            return $rate ? $this->fromCard($rate) : ['rate' => null, 'source' => null, 'rule' => null, 'label' => __('No rate found')];
+        }
 
         if ($own = $this->best($inForce->where('user_id', $staff->id), $line)) {
             return $this->fromCard($own);

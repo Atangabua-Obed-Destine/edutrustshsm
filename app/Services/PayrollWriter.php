@@ -7,6 +7,7 @@ use App\Models\PayrollDetail;
 use App\Models\PayrollTaxLine;
 use App\Models\StaffLoan;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -20,6 +21,9 @@ use RuntimeException;
  */
 class PayrollWriter
 {
+    /** What the payslip saved last should be checked for (PayrollCalculator's notes): a bulk run shows them. */
+    public array $notes = [];
+
     public function __construct(private PayrollCalculator $calculator)
     {
     }
@@ -28,14 +32,22 @@ class PayrollWriter
      * @param  array{allowances?: array, deductions?: array, bonus?: mixed, hours?: ?array, claim_reference?: ?string}  $input
      *         Without `hours`: those the payslip has, or the register's.
      *
-     * @throws RuntimeException when the payslip is paid or cannot be computed
+     * @throws RuntimeException when the payslip is paid or cannot be computed,
+     *         or a new one is asked for a month the person was not on the staff
      */
     public function save(User $staff, string $month, array $input): Payroll
     {
+        $this->notes = [];
+
         return DB::transaction(function () use ($staff, $month, $input) {
             $existing = Payroll::where('user_id', $staff->id)->where('salary_month', $month)->lockForUpdate()->first();
             if ($existing?->isPaid()) {
                 throw new RuntimeException(__('This payslip has already been paid. Un-pay it first if it needs correcting.'));
+            }
+            // A payslip already made can still be corrected; a new one is not
+            // made for a month the person was not on the staff.
+            if (! $existing) {
+                $this->refuseIfNotOnTheStaff($staff, $month);
             }
 
             $calc = $this->calculator->calculate(
@@ -46,6 +58,7 @@ class PayrollWriter
             if ($calc['problems'] !== []) {
                 throw new RuntimeException(implode(' ', $calc['problems']));
             }
+            $this->notes = $calc['notes'];
 
             $payroll = Payroll::updateOrCreate(
                 ['user_id' => $staff->id, 'salary_month' => $month],
@@ -106,6 +119,23 @@ class PayrollWriter
 
             return $payroll->fresh(['details', 'taxLines', 'hourLines']);
         });
+    }
+
+    /** @throws RuntimeException */
+    private function refuseIfNotOnTheStaff(User $staff, string $month): void
+    {
+        $first = Carbon::parse($month.'-01')->startOfMonth();
+        $words = ['name' => $staff->full_name, 'month' => $first->translatedFormat('F Y')];
+
+        if ($staff->ending_date && $staff->ending_date->lt($first)) {
+            throw new RuntimeException(__(':name left on :date. No payslip is made for :month.', $words + ['date' => format_date($staff->ending_date)]));
+        }
+        if ($staff->joining_date && $staff->joining_date->gt($first->copy()->endOfMonth())) {
+            throw new RuntimeException(__(':name joined on :date. No payslip is made for :month.', $words + ['date' => format_date($staff->joining_date)]));
+        }
+        if (! $staff->is_active && ! $staff->ending_date) {
+            throw new RuntimeException(__(':name is no longer active and has no leaving date. Enter the date they left on the staff record, or make them active again.', $words));
+        }
     }
 
     /**
