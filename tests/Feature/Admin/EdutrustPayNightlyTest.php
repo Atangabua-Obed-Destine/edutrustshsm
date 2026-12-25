@@ -118,6 +118,21 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame(2, $this->sent('report')['2026-12'], 'once');
     }
 
+    public function test_a_debt_sent_for_a_month_before_the_first_bill_is_put_right(): void
+    {
+        // The old version sent today's debt for every month, also for August.
+        $this->playSeptember();
+        EdutrustPayOutbox::create(['branch_id' => $this->branch->id, 'kind' => 'report', 'period' => '2026-08', 'sequence' => 1, 'status' => 'delivered', 'delivered_at' => now(), 'payload_hash' => 'x',
+            'payload' => json_encode(['period' => '2026-08', 'status' => 'final', 'capabilities' => ['receivables'],
+                'financial' => ['receivables' => ['total' => '140000.00', 'ageing' => ['0_30' => '140000.00', '31_60' => '0.00', '61_90' => '0.00', '90_plus' => '0.00']]]])]);
+
+        $this->night('2026-10-20');
+
+        $this->assertSame(2, $this->sent('report')['2026-08']);
+        $this->assertStringNotContainsString('receivables', EdutrustPayOutbox::where('kind', 'report')->where('period', '2026-08')->where('sequence', 2)->sole()->payload);
+        $this->assertTrue($this->run_('report')->ok);
+    }
+
     public function test_a_month_whose_records_are_gone_is_not_replaced_by_an_empty_one(): void
     {
         $this->playSeptember();

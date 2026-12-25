@@ -85,7 +85,12 @@ final class RecordsBehind
             return true;
         }
 
-        if ($lost(Capability::ENROLMENT, Capability::RECEIVABLES, Capability::FEES)
+        // Billed by that month end, as every version of this system has counted
+        // it. What was owed used to be today's debt, also in a month before the
+        // first bill: leaving that out is putting it right, not losing it.
+        $billed = max(self::amount($sent['operational']['expected_fees'] ?? 0), self::amount($sent['operational']['fees']['expected'] ?? 0));
+
+        if ($billed > 0 && $lost(Capability::ENROLMENT, Capability::RECEIVABLES, Capability::FEES)
             && ! self::ofBranch('student_fees', $branchId)->whereDate('created_at', '<=', $day)->exists()) {
             return true;
         }
