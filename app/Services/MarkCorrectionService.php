@@ -58,6 +58,10 @@ class MarkCorrectionService
             throw new RuntimeException(__('The mark must be between 0 and :max, or the pupil marked absent.', ['max' => rtrim(rtrim(number_format($max, 2, '.', ''), '0'), '.')]));
         }
 
+        if (! $absent && ! \App\Support\MarkStep::fits((float) $score)) {
+            throw new RuntimeException(\App\Support\MarkStep::refusal(rtrim(rtrim(number_format((float) $score, 2, '.', ''), '0'), '.')));
+        }
+
         $enrollment = StudentEnrollment::whereKey($enrollmentId)
             ->where('class_section_id', $submission->class_section_id)
             ->when($submission->academic_session_id, fn ($q) => $q->where('academic_session_id', $submission->academic_session_id))

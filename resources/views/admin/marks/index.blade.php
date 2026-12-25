@@ -353,7 +353,7 @@
                                        name="marks[{{ $enrollment->id }}][score]"
                                        id="score-{{ $enrollment->id }}"
                                        value="{{ $score }}"
-                                       min="0" max="{{ $maxMark }}" step="any" inputmode="decimal"
+                                       min="0" max="{{ $maxMark }}" step="{{ \App\Support\MarkStep::attribute($score) }}" inputmode="decimal"
                                        class="w-24 px-2 py-1.5 border border-gray-300 rounded text-center text-sm focus:ring-2 focus:ring-blue-500 outline-none score-input"
                                        data-row="{{ $enrollment->id }}"
                                        placeholder="0 - {{ number_format($maxMark, 0) }}"
@@ -455,7 +455,7 @@
                 <p class="text-sm text-gray-700 mt-3">{{ __('On the sheet now') }}: <strong id="correctNow"></strong></p>
                 <div class="mt-3 flex items-center gap-4">
                     <label class="text-sm font-medium text-gray-700">{{ __('New mark') }}
-                        <input type="number" name="score" id="correctScore" min="0" max="{{ $maxMark }}" step="any" class="ml-2 w-24 px-2 py-1 border border-gray-300 rounded text-center">
+                        <input type="number" name="score" id="correctScore" min="0" max="{{ $maxMark }}" step="{{ \App\Support\MarkStep::attribute() }}" class="ml-2 w-24 px-2 py-1 border border-gray-300 rounded text-center">
                     </label>
                     <label class="text-sm text-gray-700 flex items-center gap-1.5">
                         <input type="checkbox" name="is_absent" value="1" id="correctAbsent"> {{ __('Absent') }}

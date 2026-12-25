@@ -638,4 +638,87 @@ class ResultsControlTest extends TestCase
         $this->assertSame(0, $this->cardOf($this->ann)->subjectResults()->where('subject_id', $this->maths->id)->count());
         $this->assertSame(1, $this->cardOf($this->ben)->subjectResults()->where('subject_id', $this->maths->id)->count());
     }
+
+    // ── How finely marks are entered: each school decides (24 December 2026)
+
+    private function sheet(array $scores): array
+    {
+        return ['class_section_id' => $this->section->id, 'subject_id' => $this->maths->id, 'sequence_id' => $this->sequence->id,
+            'marks' => collect($scores)->map(fn ($score, $id) => ['enrollment_id' => $id, 'score' => $score])->all()];
+    }
+
+    private function scoreOf(StudentEnrollment $enrollment): ?string
+    {
+        $score = Mark::where('student_enrollment_id', $enrollment->id)->where('subject_id', $this->maths->id)->value('score');
+
+        return $score === null ? null : rtrim(rtrim((string) $score, '0'), '.');
+    }
+
+    private function marksPage()
+    {
+        return $this->get(route('admin.marks.index', ['academic_session_id' => $this->year->id, 'form_id' => $this->section->form_id, 'class_section_id' => $this->section->id, 'subject_id' => $this->maths->id, 'term_id' => $this->term->id, 'sequence_id' => $this->sequence->id]));
+    }
+
+    public function test_a_school_that_has_not_chosen_takes_any_mark_with_two_decimals(): void
+    {
+        $this->assertSame('0.01', \App\Support\MarkStep::current());
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.37, $this->ben->id => 9.5]))->assertSessionHas('success', 'Marks saved successfully.');
+        $this->assertSame(['12.37', '9.5'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
+        $this->marksPage()->assertOk()->assertSee('step="any"', false);
+        $this->get(route('admin.settings.index'))->assertOk()->assertSee('How marks are entered')->assertSee('Halves');
+    }
+
+    public function test_a_mark_that_does_not_fit_the_schools_choice_is_named_and_the_others_are_saved(): void
+    {
+        $this->put(route('admin.settings.group.update', 'marks'), ['marks_step' => '7'])->assertSessionHasErrors('marks_step');
+        $this->put(route('admin.settings.group.update', 'marks'), ['marks_step' => '0.5'])->assertSessionHas('success');
+        \App\Models\Setting::forget();
+        \App\Models\Setting::forget($this->branch->id);
+
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.3, $this->ben->id => 9.5]))
+            ->assertSessionHas('error', fn ($said) => str_contains($said, 'Ann TEST 12.3') && str_contains($said, 'Halves (12, 12.5, 13)') && ! str_contains($said, 'Ben'))
+            ->assertSessionHas('success', 'The other marks are saved.');
+        $this->assertSame([null, '9.5'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
+
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.5, $this->ben->id => 9.5]))->assertSessionHas('success', 'Marks saved successfully.');
+        $this->assertSame('12.5', $this->scoreOf($this->ann));
+        $this->marksPage()->assertOk()->assertSee('step="0.5"', false)->assertDontSee('step="any"', false);
+
+        foreach (['1' => [[12, 0, 20], [12.5, 0.25]], '0.25' => [[12.25, 12.75, 13], [12.3, 12.1]], '0.01' => [[12.37, 0.01], [12.375]]] as $step => [$taken, $refused]) {
+            foreach ($taken as $mark) {
+                $this->assertTrue(\App\Support\MarkStep::fits($mark, (string) $step), $mark.' with a step of '.$step);
+            }
+            foreach ($refused as $mark) {
+                $this->assertFalse(\App\Support\MarkStep::fits($mark, (string) $step), $mark.' with a step of '.$step);
+            }
+        }
+    }
+
+    public function test_a_mark_saved_before_the_choice_stays_and_does_not_block_the_sheet(): void
+    {
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.37, $this->ben->id => 9]))->assertSessionHas('success');
+        \App\Models\Setting::put(\App\Support\MarkStep::SETTING, '1', 'marks', 'string');
+
+        // Ann's box keeps its old mark and lets the form through; Ben's is changed.
+        $this->marksPage()->assertOk()->assertSee('value="12.37"', false)->assertSee('step="any"', false)->assertSee('step="1"', false);
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.37, $this->ben->id => 10]))->assertSessionHas('success', 'Marks saved successfully.');
+        $this->assertSame(['12.37', '10'], [$this->scoreOf($this->ann), $this->scoreOf($this->ben)]);
+
+        // Touched, it has to fit.
+        $this->post(route('admin.marks.save'), $this->sheet([$this->ann->id => 12.5, $this->ben->id => 10]))->assertSessionHas('error');
+        $this->assertSame('12.37', $this->scoreOf($this->ann));
+    }
+
+    public function test_a_correction_after_approval_follows_the_same_choice(): void
+    {
+        \App\Models\Setting::put(\App\Support\MarkStep::SETTING, '0.25', 'marks', 'string');
+        $submission = $this->approvedSheet();
+
+        $this->post(route('admin.marks.correct', $submission), ['enrollment_id' => $this->ann->id, 'score' => 12.3, 'reason' => 'Script re-marked properly'])
+            ->assertSessionHas('error', fn ($said) => str_contains($said, '12.3') && str_contains($said, 'Quarters'));
+        $this->assertSame([0, '8'], [MarkCorrection::count(), $this->scoreOf($this->ann)]);
+
+        $this->post(route('admin.marks.correct', $submission), ['enrollment_id' => $this->ann->id, 'score' => 12.25, 'reason' => 'Script re-marked properly'])->assertSessionHas('success');
+        $this->assertSame('12.25', $this->scoreOf($this->ann));
+    }
 }

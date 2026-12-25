@@ -391,12 +391,14 @@ class MarksController extends Controller implements HasMiddleware
             ->mapWithKeys(fn ($e) => [$e->id => $e->student?->full_name ?? '#'.$e->id]);
         $conflicts = [];
         $blankOverSaved = [];
+        $unfit = [];
 
-        DB::transaction(function () use ($validated, $gradeScales, $request, $fmt, $resolve, $asked, $names, $rows, $sessionId, &$conflicts, &$blankOverSaved) {
+        DB::transaction(function () use ($validated, $gradeScales, $request, $fmt, $resolve, $asked, $names, $rows, $sessionId, &$conflicts, &$blankOverSaved, &$unfit) {
             // Run again on a deadlock (two first saves of one sheet at once):
             // start each attempt clean.
             $conflicts = [];
             $blankOverSaved = [];
+            $unfit = [];
             $saved = Mark::with('enteredBy')->whereIn('student_enrollment_id', collect($validated['marks'])->pluck('enrollment_id'))
                 ->where('subject_id', $validated['subject_id'])->where('sequence_id', $validated['sequence_id'])
                 ->lockForUpdate()->get()->keyBy('student_enrollment_id');
@@ -413,6 +415,14 @@ class MarksController extends Controller implements HasMiddleware
                 $was = array_key_exists('was', $markData) ? (string) ($markData['was'] ?? '') : $savedValue;
 
                 if ($mine === $savedValue) {
+                    continue;
+                }
+                // The school's own rule on halves and quarters: a mark that
+                // breaks it is named and not written. One saved before the
+                // rule, and not touched now, never comes this far.
+                if ($score !== null && ! \App\Support\MarkStep::fits($score)) {
+                    $unfit[$eid] = ($names[$eid] ?? '?').' '.$mine;
+
                     continue;
                 }
                 $choice = $resolve[$eid] ?? null;
@@ -519,18 +529,23 @@ class MarksController extends Controller implements HasMiddleware
             }
         }, 3);
 
+        $refused = $unfit === [] ? null : \App\Support\MarkStep::refusal(implode(', ', $unfit));
+
         if ($conflicts !== []) {
             // Keep what was typed on screen, and the original opening time,
             // so a second Save cannot overwrite without the question answered.
             return back()->withInput()
-                ->with('mark_conflicts', $conflicts)
+                ->with('mark_conflicts', $conflicts)->with('error', $refused)
                 ->with('warning', trans_choice(
                     'The other marks are saved. :count mark was changed by a colleague after you opened the sheet: choose which to keep, then save again.|The other marks are saved. :count marks were changed by a colleague after you opened the sheet: choose which to keep for each, then save again.',
                     count($conflicts), ['count' => count($conflicts)]
                 ));
         }
 
-        $response = redirect()->back()->with('success', __('Marks saved successfully.'));
+        $response = redirect()->back()->with('success', $refused ? __('The other marks are saved.') : __('Marks saved successfully.'));
+        if ($refused) {
+            $response->with('error', $refused);
+        }
         if ($blankOverSaved !== []) {
             $response->with('warning', __('A blank box does not erase a saved mark: :list kept their marks. To erase them, tick "Erase saved marks left blank" and save again.', ['list' => implode(', ', $blankOverSaved)]));
         }

@@ -113,6 +113,11 @@ class SettingsController extends Controller implements HasMiddleware
                 'fields' => [\App\Support\ResultsWhenOwing::SETTING => 'string'],
                 'rules' => ['results_when_owing' => ['required', 'in:show,hold']],
             ],
+            // Whole marks, halves, quarters or any two decimals.
+            'marks' => [
+                'fields' => [\App\Support\MarkStep::SETTING => 'string'],
+                'rules' => ['marks_step' => ['required', \Illuminate\Validation\Rule::in(array_map('strval', array_keys(\App\Support\MarkStep::STEPS)))]],
+            ],
             // The bilingual Cameroon state block printed above the letterhead
             // on every document (agreed with paxhitestbed: settings, never
             // markup typed into a view).
