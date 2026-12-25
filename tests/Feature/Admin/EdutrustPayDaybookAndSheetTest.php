@@ -2,17 +2,20 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Branch;
 use App\Models\Budget;
 use App\Models\BudgetAllocation;
 use App\Models\BudgetLine;
 use App\Models\DefaultAccountMapping;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
+use App\Models\StudentCredit;
 use App\Models\SupplierPayment;
 use App\Models\TaxRemittance;
 use App\Services\EdutrustPay\BudgetSheetExporter;
 use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\LedgerSummaryService;
+use App\Services\StudentCreditRefundService;
 use EdutrustPay\Contract\BudgetSheet;
 use EdutrustPay\Contract\Daybook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -200,6 +203,64 @@ class EdutrustPayDaybookAndSheetTest extends TestCase
         // A line taken off the sheet since does not take its money with it.
         $lines['Tuition received']->update(['status' => false]);
         $this->assertSame(['25300.00', '170300.00'], $this->figures($this->sheet('2026-11'), 'Not on a budget line', 'income'));
+    }
+
+    public function test_the_sheet_leads_to_the_money_that_moved_in_the_daybook(): void
+    {
+        $this->sheetLines();
+        $this->playSeptember();
+        $this->playOctober();
+        $this->playNovember();
+
+        // Given back to Anne's family, once somebody pays too much again; and October's cheque and tax voided.
+        $this->on('2026-11-21');
+        $this->receipt($this->anne, 'Exam fee', 50000, 'cash');
+        $refunds = app(StudentCreditRefundService::class);
+        $refunds->process($refunds->approve($refunds->request(StudentCredit::where('balance', '>', 0)->sole(), 12000, 'The family asked for it')), 'cash', paymentAccountId: $this->till->id);
+        $this->void();
+        // A bill of December, not paid yet, for the building: on the capital part of the sheet.
+        $this->on('2026-12-03');
+        $roof = BudgetLine::create(['branch_id' => $this->branch->id, 'code' => 'C.1', 'name' => 'Building', 'section' => 'capital', 'is_header' => false, 'sort_order' => 9, 'status' => true]);
+        DefaultAccountMapping::where('mapping_type', 'expense')->where('category_id', $this->cat['Repairs']->id)->update(['budget_line_id' => $roof->id]);
+
+        $names = ['neither' => 'Loans, capital, transfers and refunds (money in has a minus)', 'paid' => 'Salaries, taxes and supplier bills: paid in cash, less the cost counted above'];
+        $other = fn (string $period) => collect($this->sheet($period)['lines'])->where('section', 'other')->mapWithKeys(fn ($l) => [$l['name'] => [$l['month'], $l['to_date'], $l['budget']]])->all();
+
+        // The owner's 1,000,000 came in.
+        $this->assertSame([$names['neither'] => ['-1000000.00', '-1000000.00', '0.00']], $other('2026-09'));
+        /*
+         * October: 50,000 advanced to Sam. Paid 151,600 to him, 20,000 to the tax
+         * office and 50,000 to the supplier: 221,600. The sheet counts 188,400 for
+         * the salary and 120,000 for the roof.
+         */
+        $this->assertSame([$names['neither'] => ['50000.00', '-950000.00', '0.00'], $names['paid'] => ['-86800.00', '-86800.00', '0.00']], $other('2026-10'));
+        // November: 100,000 borrowed, 12,000 given back; the cheque and the tax came back.
+        $this->assertSame([$names['neither'] => ['-88000.00', '-1038000.00', '0.00'], $names['paid'] => ['-70000.00', '-156800.00', '0.00']], $other('2026-11'));
+
+        $soFar = 0.0;
+        foreach (['2026-09', '2026-10', '2026-11', '2026-12'] as $period) {
+            $moved = $this->net($this->daybook($period));
+            $soFar += $moved;
+            $t = $this->sheet($period)['totals'];
+            $adds = fn (string $column) => (float) $t['income'][$column] - (float) $t['expenditure'][$column] - (float) ($t['capital'][$column] ?? 0) - (float) $t['other'][$column];
+            $this->assertEquals([$moved, $soFar], [$adds('month'), $adds('to_date')], $period);
+        }
+        $this->assertSame('120000.00', $this->sheet('2026-12')['totals']['capital']['to_date']);
+    }
+
+    public function test_a_sheet_says_what_it_cannot_explain(): void
+    {
+        $this->sheetLines();
+        $this->playSeptember();
+
+        // Money of a branch since closed: on the sheet here, which adds up everything, and not in this branch's daybook.
+        $closed = Branch::create(['code' => 'OLD', 'name' => 'OLD CAMPUS', 'is_active' => false]);
+        DB::table('expenses')->update(['branch_id' => $closed->id]);
+
+        $sheet = $this->sheet('2026-09');
+        $this->assertSame(['-25000.00', '-25000.00'], $this->figures($sheet, 'The accounts hold it in another month, or for another amount', 'other'));
+        $t = $sheet['totals'];
+        $this->assertEquals($this->net($this->daybook('2026-09')), (float) $t['income']['month'] - (float) $t['expenditure']['month'] - (float) $t['other']['month']);
     }
 
     public function test_a_sheet_whose_lines_hold_everything_has_no_such_line(): void

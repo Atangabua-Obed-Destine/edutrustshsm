@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\EdutrustPayOutbox;
 use App\Services\EdutrustPay\BudgetSheetExporter;
+use App\Services\EdutrustPay\OutboxService;
 use EdutrustPay\Contract\BudgetSheet;
 
 /**
@@ -23,6 +24,16 @@ class EdutrustPayBudgetSheet extends EdutrustPayMonths
 
     protected $description = 'Queue each branch\'s budget sheet at the end of each month for the EdutrustPay console.';
 
+    /** One for the whole run: the daybook of a month is read once, however many sheets add it up. */
+    private ?BudgetSheetExporter $exporter = null;
+
+    public function handle(OutboxService $outbox): int
+    {
+        $this->exporter = null;
+
+        return parent::handle($outbox);
+    }
+
     protected function kind(): string
     {
         return 'budget_sheet';
@@ -30,7 +41,7 @@ class EdutrustPayBudgetSheet extends EdutrustPayMonths
 
     protected function document(int $branchId, string $period): ?array
     {
-        return app(BudgetSheetExporter::class)->document($branchId, $period);
+        return ($this->exporter ??= app(BudgetSheetExporter::class))->document($branchId, $period);
     }
 
     protected function changed(EdutrustPayOutbox $sent, array $document): bool

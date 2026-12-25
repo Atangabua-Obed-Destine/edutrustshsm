@@ -62,12 +62,46 @@ class DaybookExporter
         return Daybook::build($settings['institution_ref'], $period, $sequence, gmdate('Y-m-d\TH:i:s\Z'), 'XAF', $lines);
     }
 
+    /**
+     * The same lines between two dates as the budget sheet takes them: money in
+     * less money out, in cents.
+     *
+     *   as_counted  fees, income and spending, which the sheet has on the same day
+     *   later       salaries, tax and suppliers, whose cost it has on another day
+     *   neither     what is no income and no spending, and what was given back
+     *
+     * @return array{as_counted: int, later: int, neither: int}
+     */
+    public function moved(int $branchId, string $from, string $to): array
+    {
+        [$rows, $byHand] = $this->rows($branchId, $from, $to);
+        $moved = ['as_counted' => 0, 'later' => 0, 'neither' => 0];
+
+        foreach ($rows as $row) {
+            $kind = $row['source'] === 'account' ? $byHand[$row['source_id']]['kind'] : self::KINDS[$row['source']];
+            $as = match (true) {
+                in_array($row['source'], ['payroll', 'remittance', 'supplier'], true) => 'later',
+                in_array($kind, ['other', 'refund'], true) => 'neither',
+                default => 'as_counted',
+            };
+            $moved[$as] += FeesAtMonthEnd::cents($row['amount']) * ($row['direction'] === Daybook::IN ? 1 : -1);
+        }
+
+        return $moved;
+    }
+
+    /** @return array{Collection<int, array<string, mixed>>, array<int, array{kind: string, heading: string}>} the branch's rows, and what was put in or taken out by hand */
+    private function rows(int $branchId, string $from, string $to): array
+    {
+        $rows = $this->forBranch($this->daybook->rows($from, $to)->concat($this->voidedLater($from, $to)), $branchId);
+
+        return [$rows, AccountMoney::read($rows->where('source', 'account')->pluck('source_id'))];
+    }
+
     /** @return list<array<string, mixed>> */
     private function lines(Carbon $month, int $branchId): array
     {
-        [$from, $to] = [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()];
-        $rows = $this->forBranch($this->daybook->rows($from, $to)->concat($this->voidedLater($from, $to)), $branchId);
-        $byHand = AccountMoney::read($rows->where('source', 'account')->pluck('source_id'));
+        [$rows, $byHand] = $this->rows($branchId, $month->toDateString(), $month->copy()->endOfMonth()->toDateString());
 
         return $rows->map(function (array $row) use ($byHand) {
             $is = $row['source'] === 'account' ? $byHand[$row['source_id']] : ['kind' => self::KINDS[$row['source']], 'heading' => (string) $row['heading']];
