@@ -582,39 +582,118 @@ class EdutrustPayNightlyTest extends TestCase
         $this->artisan('edutrustpay:doctor September')->assertFailed();
     }
 
-    public function test_reports_started_by_tasks_of_their_own_count_as_automatic_sending(): void
+    /** Without the marks this computer has left itself; they are put back afterwards. */
+    private function withNoMarks(callable $check): void
     {
         $files = [SchedulerPulse::path(), SchedulerPulse::tasksPath()];
         $before = array_map(fn ($f) => is_file($f) ? file_get_contents($f) : null, $files);
         array_map(fn ($f) => @unlink($f), $files);
-        $this->travelBack();
 
         try {
-            $this->assertSame('never', SchedulerPulse::reporting()['state']);
-
-            // Pressing "Send reports now" is not automatic.
-            SchedulerPulse::commandStarting('edutrustpay:flush', fromAWebPage: true);
-            $this->assertSame('never', SchedulerPulse::reporting()['state']);
-
-            SchedulerPulse::commandStarting('edutrustpay:flush', fromAWebPage: false);
-            $this->assertSame(['running', 'tasks'], [SchedulerPulse::reporting()['state'], SchedulerPulse::reporting()['by']]);
-            $this->assertSame('never', SchedulerPulse::state(), 'backups still wait for the scheduler');
-            $this->actingAs($this->admin->fresh())->get(route('admin.edutrustpay.index'))->assertOk()
-                ->assertSee('each reporting job from its own task on this computer')->assertDontSee('Not set up on this computer');
-
-            file_put_contents(SchedulerPulse::tasksPath(), (string) (time() - 3 * 3600));
-            $this->assertSame('stopped', SchedulerPulse::reporting()['state']);
-
-            // The scheduler starts the same commands: they are its own, and stop with it.
-            SchedulerPulse::commandStarting('schedule:run', fromAWebPage: false);
-            SchedulerPulse::commandStarting('edutrustpay:flush', fromAWebPage: false);
-            $this->assertSame(['running', 'scheduler'], [SchedulerPulse::reporting()['state'], SchedulerPulse::reporting()['by']]);
-            file_put_contents(SchedulerPulse::path(), (string) (time() - 3600));
-            $this->assertSame('stopped', SchedulerPulse::reporting()['state']);
+            $check();
         } finally {
             foreach ($files as $i => $file) {
                 $before[$i] === null ? @unlink($file) : file_put_contents($file, $before[$i]);
             }
         }
+    }
+
+    /** What the page and the doctor say of it. */
+    private function assertSending(string $state, string $by, string $onThePage, string $fromTheDoctor): void
+    {
+        $sending = SchedulerPulse::reporting();
+        $this->assertSame([$state, $by], [$sending['state'], $sending['by']]);
+
+        $page = $this->get(route('admin.edutrustpay.index'))->assertOk()->assertSee($onThePage);
+        $state === 'running' ? $page->assertDontSee('How to start the scheduler') : $page->assertSee('How to start the scheduler');
+
+        \Illuminate\Support\Facades\Artisan::call('edutrustpay:doctor --offline');
+        $said = \Illuminate\Support\Facades\Artisan::output();
+        $this->assertStringContainsString($fromTheDoctor, $said);
+        $state === 'running' ? $this->assertStringContainsString('All good.', $said) : $this->assertStringNotContainsString('All good.', $said);
+    }
+
+    public function test_reports_started_by_tasks_of_their_own_count_as_automatic_sending(): void
+    {
+        $this->on('2026-10-20');
+        $starts = fn (string $command, bool $fromAWebPage = false) => SchedulerPulse::commandStarting($command, $fromAWebPage);
+
+        $this->withNoMarks(function () use ($starts) {
+            $this->assertSending('never', 'scheduler', 'Not set up on this computer', 'nothing on this computer starts the reports');
+
+            // Pressing "Send reports now" is not automatic, however regularly it is done.
+            $starts('edutrustpay:flush', true);
+            $this->travel(60)->minutes();
+            $starts('edutrustpay:flush', true);
+            $this->assertSame('never', SchedulerPulse::reporting()['state']);
+
+            // Nor are the jobs that a technician starts by hand, as the README says.
+            foreach (['report', 'daybook', 'budget-sheet', 'heartbeat', 'flush'] as $job) {
+                $starts("edutrustpay:$job");
+                $this->travel(1)->minutes();
+            }
+            $this->assertSending('once', 'tasks', 'Not known yet', 'started 1 minute ago, perhaps by hand');
+            $this->travel(20)->minutes();
+            $starts('edutrustpay:flush');
+            $this->assertSame('once', SchedulerPulse::reporting()['state'], 'twice, and not an hour apart');
+
+            // The hourly delivery comes again an hour later: something starts it.
+            $this->travel(60)->minutes();
+            $starts('edutrustpay:flush');
+            $this->assertSending('running', 'tasks', 'each reporting job from its own task on this computer', 'each reporting job is started by its own task');
+            $this->assertSame('never', SchedulerPulse::state(), 'backups still wait for the scheduler');
+
+            $this->travel(3)->hours();
+            $this->assertSending('stopped', 'tasks', 'Stopped', 'it stopped: last seen 3 hours ago');
+
+            // The computer was off for the night. There is no hour to wait for each morning.
+            $this->travel(12)->hours();
+            $starts('edutrustpay:flush');
+            $this->assertSame('running', SchedulerPulse::reporting()['state']);
+
+            // The task was removed; weeks later somebody sends by hand.
+            $this->travel(20)->days();
+            $starts('edutrustpay:flush');
+            $this->assertSame('once', SchedulerPulse::reporting()['state']);
+        });
+    }
+
+    public function test_the_scheduler_counts_as_running_once_it_has_come_twice(): void
+    {
+        $this->on('2026-10-20');
+        $starts = fn (string $command) => SchedulerPulse::commandStarting($command, fromAWebPage: false);
+
+        $this->withNoMarks(function () use ($starts) {
+            $starts('schedule:run');
+            $starts('edutrustpay:flush');
+            $this->assertSending('once', 'scheduler', 'Not known yet', 'perhaps by hand');
+            $this->assertSame('running', SchedulerPulse::state(), 'the jobs of the day are looked at as before');
+
+            $this->travel(1)->minutes();
+            $starts('schedule:run');
+            // The scheduler starts the same commands: they are its own, and stop with it.
+            $starts('edutrustpay:flush');
+            $this->assertSending('running', 'scheduler', 'Running', 'running, last seen');
+
+            $this->travel(1)->hours();
+            $this->assertSending('stopped', 'scheduler', 'Stopped', 'it stopped: last seen 1 hour ago');
+
+            // It stopped, and sending by hand does not make it run.
+            $starts('edutrustpay:flush');
+            $this->assertSending('stopped', 'scheduler', 'Stopped', 'it stopped: last seen 1 hour ago');
+
+            // Switched on in the morning.
+            $this->travel(14)->hours();
+            $starts('schedule:run');
+            $this->assertSame('running', SchedulerPulse::reporting()['state']);
+        });
+
+        // As the version before this one left it: a time, and nothing else.
+        $this->withNoMarks(function () use ($starts) {
+            file_put_contents(SchedulerPulse::path(), (string) now()->subMinute()->timestamp);
+            $this->assertSame('running', SchedulerPulse::state());
+            $starts('schedule:run');
+            $this->assertSame('running', SchedulerPulse::reporting()['state']);
+        });
     }
 }

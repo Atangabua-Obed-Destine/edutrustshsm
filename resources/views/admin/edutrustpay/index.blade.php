@@ -58,6 +58,11 @@
         @elseif ($scheduler['state'] === 'stopped')
             <span class="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800">{{ __('Stopped') }}</span>
             <span class="text-xs text-gray-500">{{ __('last ran :when. Nothing goes out on its own until it runs again.', ['when' => $scheduler['seen']->diffForHumans()]) }}</span>
+        @elseif ($scheduler['state'] === 'once')
+            <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">{{ __('Not known yet') }}</span>
+            <span class="text-xs text-gray-500">{{ $scheduler['by'] === 'tasks'
+                ? __('A delivery was started :when, perhaps by hand. If this computer starts it by itself every hour, this page says “Running” after the next one.', ['when' => $scheduler['seen']->diffForHumans()])
+                : __('The scheduler was started :when, perhaps by hand. If this computer starts it by itself every minute, this page says “Running” a minute later.', ['when' => $scheduler['seen']->diffForHumans()]) }}</span>
         @else
             <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">{{ __('Not set up on this computer') }}</span>
             <span class="text-xs text-gray-500">{{ __('Reports only go out when someone presses “Send reports now”.') }}</span>
@@ -65,7 +70,7 @@
     </div>
 
     @if ($scheduler['state'] !== 'running')
-        <details class="mt-3 text-sm" @if ($scheduler['state'] === 'never') open @endif>
+        <details class="mt-3 text-sm" @if ($scheduler['state'] !== 'stopped') open @endif>
             <summary class="cursor-pointer font-medium text-gray-800">{{ __('How to start the scheduler on this computer (once)') }}</summary>
             <div class="mt-2 text-xs text-gray-600">
                 @if ($schedulerSetup['windows'])
@@ -74,7 +79,7 @@
                     <p>{{ __('Add this as a cron job that runs every minute. On your own server: run “sudo crontab -u www-data -e”, paste the whole line at the bottom and save. On shared hosting (Hostinger, cPanel): open Cron Jobs in the hosting panel, choose every minute, and paste the command, which is everything after the five stars.') }}</p>
                 @endif
                 <pre class="mt-1 select-all whitespace-pre-wrap rounded border border-gray-200 bg-gray-50 p-2 font-mono text-xs text-gray-800">{{ $schedulerSetup['command'] }}</pre>
-                <p class="mt-1">{{ __('It starts the scheduler every minute, and the scheduler decides what is due: reports at 03:00, delivery every hour, a check-in at 05:30. Come back here a minute later: this page should say “Running”.') }}</p>
+                <p class="mt-1">{{ __('It starts the scheduler every minute, and the scheduler decides what is due: reports at 03:00, delivery every hour, a check-in at 05:30. Come back here a few minutes later: this page should say “Running”.') }}</p>
             </div>
         </details>
     @endif

@@ -47,6 +47,8 @@ class EdutrustPayDoctor extends Command
 
     public function handle(SettingsResolver $resolver, OutboxService $outbox): int
     {
+        // The same command object may run twice in one process.
+        $this->problems = 0;
         $period = $this->argument('period') ?: Carbon::now()->startOfMonth()->subMonth()->format('Y-m');
 
         if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
@@ -148,8 +150,13 @@ class EdutrustPayDoctor extends Command
             return;
         }
 
-        $this->bad('Scheduler', ($sending['state'] === 'never' ? 'nothing on this computer starts the reports. ' : 'it stopped: last seen '.$sending['seen']->diffForHumans().'. ')
-            .'Reports only go when someone presses "Send reports now". To start it once and for all:');
+        [$what, $after] = $sending['by'] === 'tasks' ? ['the hourly delivery', 'an hour'] : ['the scheduler', 'a minute'];
+
+        $this->bad('Scheduler', match ($sending['state']) {
+            'once' => "not known yet: $what was started ".$sending['seen']->diffForHumans().", perhaps by hand. If this computer starts it by itself, check again in $after. If not, reports only go when someone sends them. ",
+            'stopped' => 'it stopped: last seen '.$sending['seen']->diffForHumans().'. Reports only go when someone presses "Send reports now". ',
+            default => 'nothing on this computer starts the reports. Reports only go when someone presses "Send reports now". ',
+        }.'To start it once and for all:');
         $this->note(SchedulerPulse::setup()['command']);
     }
 
