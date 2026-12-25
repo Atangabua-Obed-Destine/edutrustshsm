@@ -70,7 +70,7 @@ class EdutrustPayDaybook extends Command
                         continue;
                     }
                 } catch (\Throwable $e) {
-                    $this->error("  {$branch->name} $period could not be built: ".$e->getMessage());
+                    $this->error("  {$branch->name} $period could not be built: ".\App\Support\Refusal::says($e));
                     $failed++;
 
                     continue;

@@ -240,7 +240,7 @@ class PastYearRecorder
                 $problem = match (true) {
                     ! $student => __('no pupil has matricule ":value"', ['value' => $r['matricule']]),
                     ! $enrollment => __(':name has no class recorded for :year: place the pupil first', ['name' => $student->full_name, 'year' => $year->name]),
-                    ! $amount || $amount < 1 => __('amount ":value" is not a number of francs', ['value' => $r['amount'] ?? '']),
+                    ! $amount || $amount < 1 || $amount > 100000000 => __('amount ":value" is not a number of francs', ['value' => $r['amount'] ?? '']),
                     ! $category => __('no fee category is called ":value"', ['value' => $label]),
                     default => null,
                 };

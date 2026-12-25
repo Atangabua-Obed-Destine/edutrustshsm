@@ -27,7 +27,7 @@ class PaymentReference
         $label = '/^(?:(?:TRANSACTION|TXN|TRX|REFERENCE|R[EÉ]F[EÉ]RENCE|R[EÉ]F|ID|NO?)(?:[^\p{L}\p{N}]+|(?=\d)))+/u';
         $key = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', (string) preg_replace($label, '', $text));
 
-        return $key === '' ? null : $key;
+        return $key === '' ? null : mb_substr($key, 0, 120);
     }
 
     public static function isOne(?string $reference): bool

@@ -96,7 +96,7 @@ class GceCandidateController extends Controller implements HasMiddleware
                     : null
             );
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.gce.candidates.index', $session)
@@ -127,7 +127,7 @@ class GceCandidateController extends Controller implements HasMiddleware
         try {
             $this->registration->updateSubjects($candidate, $validated['gce_subject_ids']);
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.gce.candidates.index', $candidate->gce_registration_session_id)
@@ -143,7 +143,7 @@ class GceCandidateController extends Controller implements HasMiddleware
         try {
             $this->registration->setStatus($candidate, $validated['status']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Entry is now :status.', ['status' => __(ucfirst($validated['status']))]));

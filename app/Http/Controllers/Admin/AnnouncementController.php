@@ -161,7 +161,7 @@ class AnnouncementController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'category_id' => ['required', 'exists:announcement_categories,id'],
             'title' => ['required', 'string', 'max:200'],
-            'body' => ['required', 'string'],
+            'body' => ['required', 'string', 'max:20000'],
             'scope' => ['required', 'in:'.implode(',', Announcement::scopes())],
             'audience' => ['required', 'in:'.implode(',', Announcement::audiences())],
             'target_form_id' => ['nullable', 'required_if:scope,form_specific', 'exists:forms,id'],

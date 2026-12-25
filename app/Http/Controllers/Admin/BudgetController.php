@@ -278,7 +278,7 @@ class BudgetController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'new_amount' => ['required', 'numeric', 'min:0'],
             'reason' => ['required', 'string', 'max:500'],
-            'justification' => ['nullable', 'string'],
+            'justification' => ['nullable', 'string', 'max:5000'],
         ]);
 
         $new = $validated['new_amount'];
@@ -331,8 +331,8 @@ class BudgetController extends Controller implements HasMiddleware
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'total_amount' => ['required', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string'],
-            'note' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'note' => ['nullable', 'string', 'max:5000'],
         ]);
     }
 }

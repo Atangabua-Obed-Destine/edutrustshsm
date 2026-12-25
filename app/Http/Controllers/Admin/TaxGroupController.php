@@ -53,16 +53,18 @@ class TaxGroupController extends Controller implements HasMiddleware
 
     private function validateGroup(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'title' => ['required', 'string', 'max:191'],
             'code' => ['nullable', 'string', 'max:50'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'is_progressive' => ['required', 'boolean'],
             'effective_from' => ['nullable', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
-            'display_order' => ['nullable', 'integer', 'min:0'],
+            'display_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             // Who the group's taxes are owed to, unless a bracket names its own.
             'liability_account_id' => ['sometimes', 'nullable', \App\Models\ChartOfAccount::postableRule()->where('class_number', 4)],
-        ]) + ['status' => true];
+        ]);
+
+        return ['display_order' => (int) ($data['display_order'] ?? 0), 'status' => true] + $data;
     }
 }

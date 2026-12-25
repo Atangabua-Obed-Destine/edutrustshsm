@@ -76,6 +76,26 @@ class SchoolCsv
         return array_combine($headers, $values);
     }
 
+    /**
+     * A box holding whole lines of the file: one quotation mark too many, and
+     * the pupils that follow are read as its text. An address typed on two
+     * lines in one cell is only an address on two lines.
+     *
+     * @param  list<string>  $headers
+     */
+    public static function swallowed(string $value, array $headers): bool
+    {
+        $marks = max(2, min(4, count($headers) - 1));
+
+        return preg_match('/[\r\n][^\r\n]*(?:[,;\t][^\r\n]*){'.$marks.'}/', $value) === 1;
+    }
+
+    /** Two lines in one cell, written on one. */
+    public static function oneLine(string $value): string
+    {
+        return trim((string) preg_replace('/\s*[\r\n]+\s*/', ' ', $value));
+    }
+
     /** 15/05/2018, 15-05-2018, 15.05.2018, 15/05/18 or 2018-05-15. Day first: this is Cameroon. */
     public static function date(string $value): ?Carbon
     {

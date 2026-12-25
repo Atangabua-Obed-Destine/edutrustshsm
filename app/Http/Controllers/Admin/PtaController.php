@@ -111,7 +111,7 @@ class PtaController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'title'                   => ['required', 'string', 'max:200'],
-            'body'                    => ['required', 'string'],
+            'body'                    => ['required', 'string', 'max:20000'],
             'scope'                   => ['required', 'in:all,form_specific,class_specific'],
             'target_form_id'          => ['nullable', 'exists:forms,id'],
             'target_class_section_id' => ['nullable', 'exists:class_sections,id'],
@@ -166,7 +166,7 @@ class PtaController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'title'        => ['required', 'string', 'max:200'],
-            'agenda'       => ['nullable', 'string'],
+            'agenda'       => ['nullable', 'string', 'max:20000'],
             'venue'        => ['nullable', 'string', 'max:200'],
             'meeting_date' => ['required', 'date'],
         ]);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Guardian;
 use App\Models\ParentPaymentSubmission;
 use App\Models\Student;
@@ -107,6 +108,9 @@ class GuardianMergeService
 
                 $submissions += ParentPaymentSubmission::where('guardian_id', $other->id)
                     ->update(['guardian_id' => $keeper->id]);
+
+                // What they did in the portal stays under their name, not "System".
+                AuditLog::where('guardian_id', $other->id)->update(['guardian_id' => $keeper->id]);
 
                 if (DB::getSchemaBuilder()->hasTable('pta_levy_payments')) {
                     DB::table('pta_levy_payments')

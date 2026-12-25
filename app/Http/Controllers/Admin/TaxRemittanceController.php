@@ -79,7 +79,7 @@ class TaxRemittanceController extends Controller implements HasMiddleware
         } catch (RuntimeException $e) {
             // Expected refusals — a month already paid, more than is owed, a
             // source that is not cash — name their reason, so it is shown.
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.tax-remittances.index')
@@ -97,7 +97,7 @@ class TaxRemittanceController extends Controller implements HasMiddleware
         try {
             $this->remittances->void($remittance, $validated['void_reason']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('The payment was voided and reversed in the ledger.'));

@@ -88,6 +88,8 @@ class JournalEntryController extends Controller implements HasMiddleware
             'lines.*.account_id' => ['required', ChartOfAccount::postableRule()],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
+            // Without its rule, what was typed beside a line was thrown away.
+            'lines.*.description' => ['nullable', 'string', 'max:255'],
         ]);
 
         // Each line must be debit XOR credit; debits must equal credits.
@@ -160,7 +162,7 @@ class JournalEntryController extends Controller implements HasMiddleware
             AuditLog::log('posted', JournalEntry::class, $journal_entry->id, null, null);
             return back()->with('success', __('Journal entry posted.'));
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
     }
 
@@ -171,7 +173,7 @@ class JournalEntryController extends Controller implements HasMiddleware
             AuditLog::log('unposted', JournalEntry::class, $journal_entry->id, null, null);
             return back()->with('success', __('Journal entry un-posted.'));
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
     }
 

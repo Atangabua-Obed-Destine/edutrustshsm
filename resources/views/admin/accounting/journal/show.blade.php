@@ -64,7 +64,7 @@
             </div>
             <div class="md:col-span-2">
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Reason') }}</label>
-                <input type="text" name="reason" maxlength="500" value="{{ old('reason') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                <input type="text" name="reason" maxlength="200" value="{{ old('reason') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
             </div>
             <button type="button" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium"
                 data-review-url="{{ route('admin.journal-entries.preview-reverse', $entry) }}"

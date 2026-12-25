@@ -161,7 +161,7 @@ class PaymentController extends Controller implements HasMiddleware
         try {
             $reversal->reverse($payment, $validated['reason']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.payments.show', $payment)

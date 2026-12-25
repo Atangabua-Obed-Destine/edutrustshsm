@@ -158,8 +158,7 @@ class PeriodControls
             // A person chose this date, so a closed month refuses it rather
             // than moving it.
             $reversal = $this->postReversal($entry, $date,
-                __('Reversal of :number', ['number' => $entry->entry_number]).': '.$entry->description.($reason ? ' ('.trim($reason).')' : ''),
-                $userId, moveFromClosed: false);
+                $this->reversalWords($entry, $reason), $userId, moveFromClosed: false);
             // Typed by a person, so it stays a person's entry.
             $reversal->forceFill(['is_system_generated' => false, 'reference_type' => 'journal_entry_reversal', 'reference_id' => $entry->id])->save();
 

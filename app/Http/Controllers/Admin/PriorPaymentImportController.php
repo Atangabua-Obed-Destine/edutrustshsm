@@ -137,6 +137,12 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
                     $problems[] = __('date ":value" is not a past date (use DD/MM/YYYY)', ['value' => $get('date')]);
                 }
 
+                foreach (['payer_name' => 255, 'old_receipt' => 100] as $box => $most) {
+                    if (mb_strlen($get($box)) > $most || SchoolCsv::swallowed($get($box), $headers)) {
+                        $problems[] = __(':column is too long, or a quotation mark too many has taken the next lines with it', ['column' => str_replace('_', ' ', $box)]);
+                    }
+                }
+
                 $name = $student ? $student->full_name : $matricule;
 
                 if (! $problems && $enrollment) {
@@ -195,7 +201,7 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
             DB::rollBack();
             report($e);
 
-            return back()->with('error', __('Nothing was imported: line :line could not be saved (:reason).', ['line' => $lineNum ?? '?', 'reason' => $e->getMessage()]));
+            return back()->with('error', __('Nothing was imported: line :line could not be saved (:reason).', ['line' => $lineNum ?? '?', 'reason' => \App\Support\Refusal::says($e)]));
         }
 
         $message = trans_choice('{0} No payments were recorded.|{1} 1 payment of :total recorded.|[2,*] :count payments totalling :total recorded.', $recorded, ['count' => $recorded, 'total' => number_format($total)]);

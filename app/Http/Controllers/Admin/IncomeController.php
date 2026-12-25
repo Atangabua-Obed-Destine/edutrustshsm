@@ -199,7 +199,7 @@ class IncomeController extends Controller implements HasMiddleware
             'payment_method'     => ['nullable', 'string', 'max:191'],
             // One recorded without an account before now stays as it is: it is on the Unlinked screen.
             'payment_account_id' => $income && ! $income->payment_account_id ? ['nullable', 'exists:payment_accounts,id'] : \App\Services\PaymentRecorder::accountRules(),
-            'note'               => ['nullable', 'string'],
+            'note'               => ['nullable', 'string', 'max:5000'],
             'attach'             => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,csv,zip', 'max:20480'],
         ], ['payment_account_id.required' => __('Choose the cash box or bank account the money went into.')]);
 

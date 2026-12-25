@@ -289,7 +289,7 @@ class PastYearTest extends TestCase
         // Books: the arrear was last year's revenue, now a receivable.
         $fy = FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'is_active' => true, 'is_closed' => false]);
         AccountingPeriod::create(['branch_id' => $this->branch->id, 'fiscal_year_id' => $fy->id, 'name' => 'October 2026', 'period_number' => 10, 'start_date' => '2026-10-01', 'end_date' => '2026-10-31', 'is_closed' => false]);
-        $acc = fn ($code, $class, $normal) => ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => $code, 'account_name' => $code, 'class_number' => $class, 'account_type' => 'detail', 'normal_balance' => $normal, 'is_active' => true]);
+        $acc = fn ($code, $class, $normal) => ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => $code, 'account_name' => $code, 'class_number' => $class, 'account_type' => [1 => 'equity', 2 => 'asset', 3 => 'asset', 4 => 'liability', 5 => 'asset', 6 => 'expense', 7 => 'revenue', 8 => 'other'][(int) $class], 'normal_balance' => $normal, 'is_active' => true]);
         [$cash, $revenue, $receivable] = [$acc('571', 5, 'debit'), $acc('7061', 7, 'credit'), $acc('4111', 4, 'debit')];
         DefaultAccountMapping::create(['branch_id' => $this->branch->id, 'mapping_type' => 'fee_payment', 'category_id' => $tuition->id, 'debit_account_id' => $cash->id, 'credit_account_id' => $revenue->id, 'status' => 'active']);
         DefaultAccountMapping::create(['branch_id' => $this->branch->id, 'mapping_type' => 'arrears_collected', 'category_id' => null, 'debit_account_id' => $cash->id, 'credit_account_id' => $receivable->id, 'status' => 'active']);
@@ -319,5 +319,16 @@ class PastYearTest extends TestCase
             $this->assertSame(25000.0, (float) StudentFee::where('fee_category_id', $tuition->id)->sole()->balance, "sent $time time(s)");
         }
         $this->assertStringContainsString('25,000', implode("\n", session('upload_errors')));
+    }
+
+
+    public function test_an_average_typed_without_its_comma_is_named_and_nothing_is_recorded(): void
+    {
+        $year = $this->lastYear();
+        $this->placeBoth($year);
+
+        $this->sheet($year, 1, "matricule,average,rank,ENG,MATH\nTS250001,1250,1,12,13\nTS250002,9.50,2,9,10\n")->assertSessionHas('upload_errors');
+        $this->assertStringContainsString('too large a figure in average', implode("\n", session('upload_errors')));
+        $this->assertSame(0, TermResult::count());
     }
 }

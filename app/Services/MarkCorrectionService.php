@@ -121,12 +121,12 @@ class MarkCorrectionService
                 'from_status' => $submission->status,
                 'to_status' => $submission->status,
                 'user_id' => auth()->id(),
-                'note' => __('Mark corrected for :name: :old → :new. :reason', [
+                'note' => mb_substr(__('Mark corrected for :name: :old → :new. :reason', [
                     'name' => $enrollment->student?->full_name ?? '#'.$enrollment->id,
                     'old' => MarkCorrection::describe($oldScore, $oldAbsent),
                     'new' => MarkCorrection::describe($score, $absent),
                     'reason' => trim($reason),
-                ]),
+                ]), 0, 500),
                 'created_at' => now(),
             ]);
 

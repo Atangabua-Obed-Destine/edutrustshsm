@@ -115,7 +115,7 @@
                         <form method="POST" action="{{ route('admin.depreciation.reverse', $row) }}" class="inline-flex items-center gap-1"
                               data-review="{{ __('I have checked the depreciation to be reversed.') }}">
                             @csrf
-                            <input type="text" name="reason" required minlength="5" maxlength="255" placeholder="{{ __('Why reverse it?') }}"
+                            <input type="text" name="reason" required minlength="5" maxlength="200" placeholder="{{ __('Why reverse it?') }}"
                                    class="w-36 px-2 py-1 border border-gray-300 rounded text-xs">
                             <button type="submit" class="text-red-600 hover:underline text-xs">{{ __('Reverse') }}</button>
                         </form>

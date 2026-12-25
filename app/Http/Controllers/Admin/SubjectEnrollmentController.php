@@ -114,7 +114,7 @@ class SubjectEnrollmentController extends Controller implements HasMiddleware
         try {
             $pupils = ChangedCoefficients::applyFrom($form, $term);
         } catch (\RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', trans_choice(':count pupil now has the coefficients of the class, from :term on. Generate the report cards again.|:count pupils now have the coefficients of the class, from :term on. Generate the report cards again.', $pupils, ['count' => $pupils, 'term' => $term->name]));

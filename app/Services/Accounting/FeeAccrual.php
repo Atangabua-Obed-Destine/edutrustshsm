@@ -290,7 +290,7 @@ class FeeAccrual
             try {
                 $result[DB::transaction(fn () => $this->sync($id, $userId))]++;
             } catch (\Throwable $e) {
-                $result['problems'][] = $e->getMessage();
+                $result['problems'][] = \App\Support\Refusal::says($e);
             }
         }
 
@@ -371,7 +371,7 @@ class FeeAccrual
                 $result['reposted']++;
                 $result['amount'] = round($result['amount'] + (float) $mapping->amount, 2);
             } catch (\Throwable $e) {
-                $result['problems'][] = __('Receipt line #:id could not be reposted: :reason', ['id' => $mapping->transaction_id, 'reason' => $e->getMessage()]);
+                $result['problems'][] = __('Receipt line #:id could not be reposted: :reason', ['id' => $mapping->transaction_id, 'reason' => \App\Support\Refusal::says($e)]);
             }
         }
 

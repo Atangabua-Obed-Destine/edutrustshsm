@@ -242,10 +242,12 @@ class PaymentReversalService
         foreach (StudentCredit::where('payment_id', $payment->id)->get() as $credit) {
             $this->mapper->reverse('student_credit', $credit->id);
 
+            // What was there first is what is cut: the note must say it was cancelled.
+            $said = mb_substr(__('Cancelled: receipt :r reversed (:reason)', ['r' => $payment->receipt_number, 'reason' => $reason]), 0, 255);
+            $room = 255 - mb_strlen($said) - 3;
             $credit->update([
                 'balance' => 0,
-                'note' => trim(($credit->note ? $credit->note.' — ' : '')
-                    .__('Cancelled: receipt :r reversed (:reason)', ['r' => $payment->receipt_number, 'reason' => $reason])),
+                'note' => ($credit->note && $room > 0 ? mb_substr($credit->note, 0, $room).' — ' : '').$said,
             ]);
         }
     }

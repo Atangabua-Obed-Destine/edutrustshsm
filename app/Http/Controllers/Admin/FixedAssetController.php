@@ -103,16 +103,16 @@ class FixedAssetController extends Controller implements HasMiddleware
             'location' => ['nullable', 'string', 'max:150'],
         ]);
 
-        $asset = FixedAsset::create($validated + [
-            'salvage_value' => $validated['salvage_value'] ?? 0,
+        $asset = FixedAsset::create([
+            'salvage_value' => $validated['salvage_value'] ?? 0,   // an emptied box is nothing
             'status' => 'active',
             'created_by' => auth()->id(),
-        ]);
+        ] + $validated);
 
         try {
             $depreciation->generateSchedule($asset);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Asset registered and its depreciation schedule generated.'));
@@ -131,7 +131,7 @@ class FixedAssetController extends Controller implements HasMiddleware
         try {
             $count = $depreciation->generateSchedule($fixedAsset);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', trans_choice(
@@ -146,7 +146,7 @@ class FixedAssetController extends Controller implements HasMiddleware
         try {
             $entry = $depreciation->post($schedule);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Depreciation posted. Entry :n.', ['n' => $entry->entry_number]));
@@ -163,13 +163,13 @@ class FixedAssetController extends Controller implements HasMiddleware
     public function reversePeriod(Request $request, DepreciationSchedule $schedule, DepreciationService $depreciation)
     {
         $validated = $request->validate([
-            'reason' => ['required', 'string', 'min:5', 'max:255'],
+            'reason' => ['required', 'string', 'min:5', 'max:200'],
         ]);
 
         try {
             $reversal = $depreciation->reverse($schedule, $validated['reason']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Depreciation reversed. Entry :n. The period can be posted again.', ['n' => $reversal->entry_number]));
@@ -216,7 +216,7 @@ class FixedAssetController extends Controller implements HasMiddleware
                 isset($validated['payment_account_id']) ? (int) $validated['payment_account_id'] : null,
             );
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Asset disposed. Entry :n.', ['n' => $entry->entry_number]));
@@ -306,7 +306,7 @@ class FixedAssetController extends Controller implements HasMiddleware
                 }
             });
         } catch (\RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.fixed-assets.schedule', $fixedAsset)->with('success', $changed === []

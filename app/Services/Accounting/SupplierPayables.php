@@ -606,7 +606,9 @@ class SupplierPayables
                 ]);
             }
 
-            $numbers = collect(array_keys($allocations))->map(fn ($id) => $open[$id]->number)->implode(', ');
+            // The bills are all kept with the payment; the entry names the first few.
+            $paid = collect(array_keys($allocations))->map(fn ($id) => $open[$id]->number);
+            $numbers = $paid->take(5)->implode(', ').($paid->count() > 5 ? ' +'.($paid->count() - 5) : '');
             $description = __('Supplier payment').' '.$payment->number.' - '.$supplier->name.' ('.$numbers.')';
 
             $entry = $this->postEntry($date, $description, 'supplier_payment', $payment->id, [

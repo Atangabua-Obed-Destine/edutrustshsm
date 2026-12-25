@@ -142,7 +142,7 @@ class PromotionController extends Controller implements HasMiddleware
                     ->where('type', \App\Models\IssuedDocument::LEAVING_CERTIFICATE)->orderBy('id')->pluck('serial')->implode(', ')
                 : '';
         } catch (\RuntimeException $e) {
-            return back()->with('error', __('Not undone: :why', ['why' => $e->getMessage()]));
+            return back()->with('error', __('Not undone: :why', ['why' => \App\Support\Refusal::says($e)]));
         }
 
         $back = back()->with('success', __(':name is back to awaiting a decision in :year.', [

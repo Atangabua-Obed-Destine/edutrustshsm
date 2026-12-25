@@ -97,7 +97,7 @@ class TaxSettingController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'user_id' => ['required', 'exists:users,id'],
-            'custom_percentage' => ['nullable', 'numeric', 'min:0'],
+            'custom_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'custom_fixed_amount' => ['nullable', 'numeric', 'min:0'],
             'reason' => ['nullable', 'string', 'max:191'],
             'expires_at' => ['nullable', 'date'],
@@ -122,14 +122,14 @@ class TaxSettingController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'tax_title' => ['required', 'string', 'max:191'],
             'tax_group_id' => ['nullable', 'exists:tax_groups,id'],
-            'bracket_order' => ['nullable', 'integer', 'min:0'],
+            'bracket_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'min_amount' => ['required', 'numeric', 'min:0'],
             'max_amount' => ['required', 'numeric', 'min:0'],
             'max_no_taxable_amount' => ['nullable', 'numeric', 'min:0'],
             'tax_type' => ['required', 'in:1,2'],
-            'percentage' => ['nullable', 'numeric', 'min:0'],
+            'percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'fixed_amount' => ['nullable', 'numeric', 'min:0'],
-            'employer_percentage' => ['nullable', 'numeric', 'min:0'],
+            'employer_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'employer_fixed_amount' => ['nullable', 'numeric', 'min:0'],
             'paid_by' => ['required', 'in:employee,employer,both'],
             'is_shared' => ['nullable', 'boolean'],
@@ -141,6 +141,13 @@ class TaxSettingController extends Controller implements HasMiddleware
             // Who this tax is owed to (State 447, CNPS 431...).
             'liability_account_id' => ['sometimes', 'nullable', \App\Models\ChartOfAccount::postableRule()->where('class_number', 4)],
         ]);
+
+        // A box that was emptied is a nought, not a missing figure.
+        foreach (['bracket_order', 'max_no_taxable_amount', 'percentage', 'fixed_amount', 'employer_percentage', 'employer_fixed_amount'] as $figure) {
+            if (array_key_exists($figure, $validated)) {
+                $validated[$figure] ??= 0;
+            }
+        }
 
         $validated['is_shared'] = $request->boolean('is_shared');
         $validated['is_dependent'] = $request->boolean('is_dependent');

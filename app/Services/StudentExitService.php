@@ -185,7 +185,7 @@ class StudentExitService
                     $this->nextYear['done'][] = $line.': '.number_format($net, 0, '.', ' ')
                         .($paid > 0 ? ' ('.__(':amount already paid went to what was owed, or is held as credit', ['amount' => number_format($paid, 0, '.', ' ')]).')' : '');
                 } catch (\RuntimeException $e) {
-                    $this->nextYear['left'][] = $line.': '.$e->getMessage();
+                    $this->nextYear['left'][] = $line.': '.\App\Support\Refusal::says($e);
                 }
             }
             $place->update(['status' => 'withdrawn', 'bill_review' => null]);

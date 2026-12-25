@@ -136,7 +136,7 @@ class EdutrustPayController extends Controller
                 $output = Artisan::output();
             } catch (\Throwable $e) {
                 $code = 1;
-                $output = $e->getMessage();
+                $output = \App\Support\Refusal::says($e);
             }
 
             $results[] = [

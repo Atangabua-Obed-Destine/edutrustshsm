@@ -75,6 +75,7 @@ class AttendanceController extends Controller implements HasMiddleware
             'attendance' => 'required|array',
             'attendance.*.status' => 'required|in:present,absent,late,excused',
             'attendance.*.reason' => 'nullable|string|max:255',
+            'attendance.*.check_in_time' => 'nullable|date_format:H:i,H:i:s',
         ]);
 
         abort_unless(app(\App\Services\TeachingScope::class)->canUseSection(auth()->user(), (int) $request->input('class_section_id')), 403);

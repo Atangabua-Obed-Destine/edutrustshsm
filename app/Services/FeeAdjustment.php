@@ -321,7 +321,7 @@ class FeeAdjustment
                         'used_amount' => 0,
                         'balance' => $take,
                         'source' => 'transfer',
-                        'note' => __('Moved from :fee: :reason', ['fee' => $source->feeCategory?->name, 'reason' => $reason]),
+                        'note' => mb_substr(__('Moved from :fee: :reason', ['fee' => $source->feeCategory?->name, 'reason' => $reason]), 0, 255),
                         'created_by' => auth()->id(),
                     ]);
                 }

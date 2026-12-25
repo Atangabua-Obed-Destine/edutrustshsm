@@ -284,7 +284,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
         try {
             $workflow->apply($submission, 'published');
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __(':subject marks published successfully.', [
@@ -306,7 +306,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
         try {
             $workflow->apply($submission, 'unpublished');
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         // Say what follows (round 4, A2): the cards are out of date, and if the
@@ -350,7 +350,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
         try {
             $result = $workflow->applyMany($submissions, $validated['transition_to'], $validated['notes'] ?? null);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         $message = trans_choice(

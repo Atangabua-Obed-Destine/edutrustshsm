@@ -93,7 +93,8 @@ class AuditLog extends Model
             'old_values' => $old,
             'new_values' => $new,
             'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
+            // The browsers inside some phone apps name themselves at length.
+            'user_agent' => mb_substr(mb_scrub((string) request()->userAgent(), 'UTF-8'), 0, 255) ?: null,
             'created_at' => now(),
         ] + ($who instanceof Guardian ? ['guardian_id' => $who->getKey()] : []));
     }

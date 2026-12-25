@@ -90,7 +90,7 @@ class BillReviewController extends Controller implements HasMiddleware
         try {
             $bills->decide($enrollment, $data['choice'] ?? [], (int) $data['from_term'], $data['reason']);
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.student-fees', $enrollment->student_id)->with('success', __('The bill is reviewed. The reason is kept with each fee that changed.'));

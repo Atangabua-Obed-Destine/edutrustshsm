@@ -64,7 +64,7 @@ class PaymentAccountTransferController extends Controller implements HasMiddlewa
             'to_account_id'   => ['required', 'exists:payment_accounts,id', 'different:from_account_id'],
             'amount'          => ['required', 'numeric', 'min:0.01'],
             'transfer_date'   => ['required', 'date', 'before_or_equal:today'],
-            'note'            => ['nullable', 'string'],
+            'note'            => ['nullable', 'string', 'max:5000'],
             'attach'          => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:20480'],
         ]);
 
@@ -117,7 +117,7 @@ class PaymentAccountTransferController extends Controller implements HasMiddlewa
 
             });
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.payment-account-transfer.index')

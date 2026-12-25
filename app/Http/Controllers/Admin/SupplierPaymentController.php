@@ -99,7 +99,7 @@ class SupplierPaymentController extends Controller implements HasMiddleware
         try {
             $payment = $this->payables->pay($this->payload($data), auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.supplier-payments.show', $payment)
@@ -132,7 +132,7 @@ class SupplierPaymentController extends Controller implements HasMiddleware
         try {
             $payment = $this->payables->voidPayment($payment, auth()->id(), trim($data['reason']));
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.supplier-payments.show', $payment)

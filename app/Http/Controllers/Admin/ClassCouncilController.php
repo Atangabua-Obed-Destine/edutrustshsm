@@ -140,8 +140,8 @@ class ClassCouncilController extends Controller implements HasMiddleware
             'venue' => ['nullable', 'string', 'max:150'],
             'chaired_by' => ['nullable', 'exists:users,id'],
             'secretary_id' => ['nullable', 'exists:users,id'],
-            'deliberations' => ['nullable', 'string'],
-            'action_items' => ['nullable', 'string'],
+            'deliberations' => ['nullable', 'string', 'max:20000'],
+            'action_items' => ['nullable', 'string', 'max:20000'],
         ]));
 
         return back()->with('success', __('Council details saved.'));

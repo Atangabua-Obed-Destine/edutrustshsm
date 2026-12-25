@@ -45,21 +45,26 @@ class BranchController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:191'],
-            'code' => ['required', 'string', 'max:20', 'unique:branches,code'],
+            'code' => ['required', 'string', 'max:10', 'unique:branches,code'],
         ]);
 
-        $branch = Branch::create([
-            'name' => $validated['name'],
-            'code' => strtoupper($validated['code']),
-            'slug' => Str::slug($validated['name']),
-            'is_active' => true,
-        ]);
+        // All of it or none: a branch without its settings opens on nothing.
+        $branch = \Illuminate\Support\Facades\DB::transaction(function () use ($validated) {
+            $branch = Branch::create([
+                'name' => $validated['name'],
+                'code' => strtoupper($validated['code']),
+                'slug' => Str::slug($validated['name']),
+                'is_active' => true,
+            ]);
 
-        // Seed the branch's own settings (and, in later phases, its reference data).
-        $this->provisioning->provision($branch);
+            // Seed the branch's own settings (and, in later phases, its reference data).
+            $this->provisioning->provision($branch);
 
-        // The creator (and every super_admin) can already reach it; attach creator explicitly.
-        $branch->users()->syncWithoutDetaching([auth()->id()]);
+            // The creator (and every super_admin) can already reach it; attach creator explicitly.
+            $branch->users()->syncWithoutDetaching([auth()->id()]);
+
+            return $branch;
+        });
 
 
         return redirect()->route('admin.branches.index')

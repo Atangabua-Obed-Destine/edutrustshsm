@@ -184,7 +184,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
             } catch (\PDOException $e) {
                 throw $e;   // a fault of the database is not a refusal: its SQL is never put on the screen
             } catch (RuntimeException $e) {
-                return back()->withInput()->with('error', $e->getMessage());
+                return back()->withInput()->with('error', \App\Support\Refusal::says($e));
             }
 
             return redirect()->route('admin.fee-discounts.index')
@@ -197,7 +197,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
         } catch (\PDOException $e) {
             throw $e;
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.fee-discounts.index')->with('success', $this->said($given));
@@ -216,7 +216,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
         } catch (\PDOException $e) {
             throw $e;
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
     }
 
@@ -229,7 +229,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
         } catch (\PDOException $e) {
             throw $e;
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('The discount was refused. The person who asked sees your reason.'));
@@ -242,7 +242,7 @@ class FeeDiscountController extends Controller implements HasMiddleware
         } catch (\PDOException $e) {
             throw $e;
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('The request was taken back.'));

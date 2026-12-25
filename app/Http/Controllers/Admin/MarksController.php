@@ -578,7 +578,7 @@ class MarksController extends Controller implements HasMiddleware
         try {
             $workflow->apply($submission, 'submitted');
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Marks submitted for approval.'));
@@ -596,7 +596,7 @@ class MarksController extends Controller implements HasMiddleware
         try {
             $workflow->apply($submission, 'approved');
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Marks approved successfully.'));
@@ -612,7 +612,7 @@ class MarksController extends Controller implements HasMiddleware
         try {
             $workflow->apply($submission, 'returned', $validated['admin_comment']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Marks returned to teacher.'));
@@ -641,7 +641,7 @@ class MarksController extends Controller implements HasMiddleware
                 $validated['reason']
             );
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         $change = [

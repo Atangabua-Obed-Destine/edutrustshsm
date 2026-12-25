@@ -43,7 +43,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <label class="block text-sm">
                 <span class="text-gray-700 font-medium">{{ __('Name') }}</span>
-                <input type="text" name="name" required maxlength="20" placeholder="2025/2026" value="{{ old('name') }}" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg">
+                <input type="text" name="name" required maxlength="50" placeholder="2025/2026" value="{{ old('name') }}" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg">
             </label>
             <label class="block text-sm">
                 <span class="text-gray-700 font-medium">{{ __('Start Date') }}</span>

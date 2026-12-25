@@ -30,7 +30,7 @@
                     @csrf
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Period Number') }}</label>
-                        <input type="number" name="period_number" min="1" value="{{ old('period_number', $slots->count() + 1) }}"
+                        <input type="number" name="period_number" min="1" max="255" value="{{ old('period_number', $slots->count() + 1) }}"
                                class="w-full rounded-lg border border-gray-300 shadow-sm focus:ring-2 focus:ring-slate-500 focus:border-slate-500 px-3 py-2" required>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
@@ -122,7 +122,7 @@
                             <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
                                 <div>
                                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Period #') }}</label>
-                                    <input type="number" name="period_number" value="{{ $slot->period_number }}" min="1"
+                                    <input type="number" name="period_number" value="{{ $slot->period_number }}" min="1" max="255"
                                            class="w-full text-sm rounded-md border border-gray-300 focus:ring-1 focus:ring-slate-500 px-3 py-2" required>
                                 </div>
                                 <div>

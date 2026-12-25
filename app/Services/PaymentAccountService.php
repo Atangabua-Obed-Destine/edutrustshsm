@@ -119,7 +119,7 @@ class PaymentAccountService
             'transaction_type'   => $type,
             'amount'             => $amount,
             'transaction_date'   => $date,
-            'title'              => $meta['title'] ?? null,
+            'title'              => isset($meta['title']) ? mb_substr((string) $meta['title'], 0, 255) : null,
             'description'        => $meta['description'] ?? null,
             'reference_type'     => $meta['reference_type'] ?? null,
             'reference_id'       => $meta['reference_id'] ?? null,

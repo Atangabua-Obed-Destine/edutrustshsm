@@ -159,7 +159,7 @@ class SchoolBackup
         try {
             $made = $this->alone(fn () => $this->write());
         } catch (\Throwable $e) {
-            $said = $e instanceof BackupFailed ? $e->getMessage() : __('The backup stopped: :reason', ['reason' => Str::limit($e->getMessage(), 200)]);
+            $said = $e instanceof BackupFailed ? $e->getMessage() : __('The backup stopped: :reason', ['reason' => Str::limit(\App\Support\Refusal::says($e), 200)]);
             $this->remember(['error' => $said]);
             throw $e instanceof BackupFailed ? $e : new BackupFailed($said, 0, $e);
         }

@@ -48,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontReportDuplicates();
         // An address or a record that is not there is met before the language
         // is set: its page spoke English to a school working in French.
         $exceptions->render(function (\Throwable $e, \Illuminate\Http\Request $request) {
@@ -71,4 +72,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return back()->withInput()->with('error', $e->getMessage());
         });
         $exceptions->dontReport(\App\Exceptions\ClosedPeriodException::class);
+        // A value the database cannot keep: the form comes back as it was
+        // typed, naming the box. It is still written to the log.
+        $exceptions->render(fn (\PDOException $e, \Illuminate\Http\Request $request) => \App\Support\Refusal::respond($e, $request));
     })->create();

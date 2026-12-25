@@ -215,7 +215,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
         try {
             $template = $this->recurring->resume($recurringEntry, $validated['next_run_date'] ?? null);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Recurring entry resumed. Next run: :date.', [
@@ -237,7 +237,7 @@ class RecurringEntryController extends Controller implements HasMiddleware
         try {
             $entry = $this->recurring->generate($recurringEntry->load('lines'));
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         if (! $entry) {

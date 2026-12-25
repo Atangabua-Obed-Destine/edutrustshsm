@@ -189,7 +189,7 @@ class PayrollAccountingService
             'journal_type' => 'general',
             'reference_type' => 'payroll',
             'reference_id' => $payroll->id,
-            'description' => $prefix . 'Payroll ' . $payroll->salary_month . ' - ' . ($payroll->user?->full_name ?? ''),
+            'description' => mb_substr($prefix.'Payroll '.$payroll->salary_month.' - '.($payroll->user?->full_name ?? ''), 0, 255),
             'is_system_generated' => true,
             'reversed_entry_id' => $reversedEntryId,
         ]);
@@ -204,7 +204,7 @@ class PayrollAccountingService
                 'line_number' => $n++,
                 'debit' => $line['debit'],
                 'credit' => $line['credit'],
-                'description' => $line['desc'] ?? null,
+                'description' => isset($line['desc']) ? mb_substr($line['desc'], 0, 255) : null,
             ]);
         }
 

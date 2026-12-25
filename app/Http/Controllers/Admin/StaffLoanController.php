@@ -62,7 +62,7 @@ class StaffLoanController extends Controller implements HasMiddleware
             'title' => ['nullable', 'string', 'max:150'],
             'amount' => ['required', 'numeric', 'min:1'],
             'instalment' => ['required', 'numeric', 'min:1', 'lte:amount'],
-            'start_month' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'start_month' => ['required', 'date_format:Y-m'],
             'given_on' => ['required', 'date', 'before_or_equal:today'],
             'payment_account_id' => \App\Services\PaymentRecorder::accountRules(),
             'note' => ['nullable', 'string', 'max:500'],
@@ -72,7 +72,7 @@ class StaffLoanController extends Controller implements HasMiddleware
         try {
             $loan = $service->give(User::findOrFail($validated['user_id']), $validated);
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('created', StaffLoan::class, $loan->id, null, $loan->toArray());
@@ -87,7 +87,7 @@ class StaffLoanController extends Controller implements HasMiddleware
         try {
             $service->cancel($staffLoan);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('cancelled', StaffLoan::class, $staffLoan->id, null, null);

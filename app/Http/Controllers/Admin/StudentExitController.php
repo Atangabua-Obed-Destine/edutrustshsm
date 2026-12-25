@@ -211,7 +211,7 @@ class StudentExitController extends Controller implements HasMiddleware
         try {
             $place = $this->exits->readmit($student, $class, $data['residence_type'], $needsStream ? (int) $data['stream_id'] : null);
         } catch (\RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         $owes = (float) $place->fees()->sum('balance');

@@ -110,7 +110,7 @@ class ExpenseController extends Controller implements HasMiddleware
             // its bank charges through the same recorder.
             $this->recorder->recordExpense($data, auth()->id(), $request->file('attach'));
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.account.expense.index')
@@ -183,7 +183,7 @@ class ExpenseController extends Controller implements HasMiddleware
                 $this->recompute($oldBudgetId, $oldAllocationId);
             });
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
 
@@ -228,7 +228,7 @@ class ExpenseController extends Controller implements HasMiddleware
             'budget_line_id'     => ['nullable', 'exists:budget_lines,id'],
             'budget_id'          => ['nullable', 'exists:budgets,id'],
             'budget_allocation_id' => ['nullable', 'exists:budget_allocations,id'],
-            'note'               => ['nullable', 'string'],
+            'note'               => ['nullable', 'string', 'max:5000'],
             'attach'             => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,csv,zip', 'max:20480'],
             'salary_expense_checked' => ['nullable', 'boolean'],
         ], ['payment_account_id.required' => __('Choose the cash box or bank account it was paid from.')]);

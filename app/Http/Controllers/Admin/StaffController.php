@@ -344,6 +344,7 @@ class StaffController extends Controller implements HasMiddleware
 
     private function validateStaff(Request $request, ?int $id = null, ?User $onFile = null): array
     {
+        $request->validate(['bank_accounts' => ['nullable', 'array'], 'bank_accounts.*' => ['array'], 'bank_accounts.*.*' => ['nullable', 'string', 'max:255']]);
         $data = $request->validate([
             'staff_id' => ['nullable', 'string', 'max:50', 'unique:users,staff_id' . ($id ? ',' . $id : '')],
             'first_name' => ['required', 'string', 'max:191'],
@@ -351,7 +352,7 @@ class StaffController extends Controller implements HasMiddleware
             'other_names' => ['nullable', 'string', 'max:191'],
             'father_name' => ['nullable', 'string', 'max:191'],
             'mother_name' => ['nullable', 'string', 'max:191'],
-            'email' => ['required', 'email', 'unique:users,email' . ($id ? ',' . $id : '')],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email' . ($id ? ',' . $id : '')],
             'phone' => ['nullable', 'string', 'max:50', new \App\Rules\PhoneNumber($onFile?->phone)],
             'emergency_phone' => ['nullable', 'string', 'max:50', new \App\Rules\PhoneNumber($onFile?->emergency_phone)],
             'gender' => ['nullable', 'in:male,female'],

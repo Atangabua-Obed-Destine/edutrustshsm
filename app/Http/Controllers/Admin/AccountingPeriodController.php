@@ -67,7 +67,7 @@ class AccountingPeriodController extends Controller implements HasMiddleware
         try {
             $this->controls->closeMonth($period, auth()->id(), $data['note'] ?? null);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __(':month is closed.', ['month' => $period->label]));
@@ -86,7 +86,7 @@ class AccountingPeriodController extends Controller implements HasMiddleware
         try {
             $this->controls->reopenMonth($period, auth()->id(), $data['reason']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __(':month is open again.', ['month' => $period->label]));
@@ -102,12 +102,12 @@ class AccountingPeriodController extends Controller implements HasMiddleware
     public function reverse(Request $request, JournalEntry $journal_entry)
     {
         $this->requireReview($request);
-        $data = $request->validate(['date' => 'required|date', 'reason' => 'nullable|string|max:500']);
+        $data = $request->validate(['date' => 'required|date', 'reason' => 'nullable|string|max:200']);
 
         try {
             $reversal = $this->controls->reverseEntry($journal_entry, $data['date'], auth()->id(), $data['reason'] ?? null);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.journal-entries.show', $reversal)

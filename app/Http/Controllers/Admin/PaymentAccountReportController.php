@@ -242,7 +242,7 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
                 ]);
             });
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Transaction linked to account successfully.'));

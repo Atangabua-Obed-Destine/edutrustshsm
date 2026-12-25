@@ -47,6 +47,11 @@ class FiscalYearController extends Controller implements HasMiddleware
             'end_date' => ['required', 'date', 'after:start_date'],
         ]);
 
+        // 2062 typed for 2026 made hundreds of months before anything stopped it.
+        if (\Illuminate\Support\Carbon::parse($validated['end_date'])->gt(\Illuminate\Support\Carbon::parse($validated['start_date'])->addMonths(24))) {
+            return back()->withInput()->with('error', __('A fiscal year is at most 24 months long. Check the two dates.'));
+        }
+
         // Years must not overlap: every date belongs to exactly one exercice,
         // or postings and the health checks cannot tell which year it is.
         $clash = FiscalYear::overlapping($validated['start_date'], $validated['end_date'])->first();
@@ -106,7 +111,7 @@ class FiscalYearController extends Controller implements HasMiddleware
         try {
             $entry = $allocation->allocate($fiscalYear, $validated['date'], (float) ($validated['to_reserves'] ?? 0), $validated['reserve_account_id'] ?? null);
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('result_allocated', FiscalYear::class, $fiscalYear->id, null, ['entry' => $entry->entry_number]);
@@ -119,7 +124,7 @@ class FiscalYearController extends Controller implements HasMiddleware
         try {
             $mirror = $allocation->undo($fiscalYear);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('result_allocation_undone', FiscalYear::class, $fiscalYear->id, null, ['entry' => $mirror->entry_number]);
@@ -194,7 +199,7 @@ class FiscalYearController extends Controller implements HasMiddleware
                 return $entry;
             });
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('closed', FiscalYear::class, $fiscalYear->id, null, [
@@ -227,7 +232,7 @@ class FiscalYearController extends Controller implements HasMiddleware
                     ]);
             });
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('reopened', FiscalYear::class, $fiscalYear->id, null, null);

@@ -114,7 +114,7 @@ class StudentCreditController extends Controller implements HasMiddleware
                 isset($validated['amount']) ? (float) $validated['amount'] : null
             );
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Credit applied. Receipt: :r', ['r' => $payment->receipt_number]));
@@ -146,7 +146,7 @@ class StudentCreditController extends Controller implements HasMiddleware
         try {
             $refunds->request($credit, (float) $validated['amount'], $validated['reason']);
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.student-credits.show', $credit)
@@ -158,7 +158,7 @@ class StudentCreditController extends Controller implements HasMiddleware
         try {
             $refunds->approve($refund);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.student-credits.show', $refund->student_credit_id)
@@ -174,7 +174,7 @@ class StudentCreditController extends Controller implements HasMiddleware
         try {
             $refunds->reject($refund, $validated['rejection_reason']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.student-credits.show', $refund->student_credit_id)
@@ -199,7 +199,7 @@ class StudentCreditController extends Controller implements HasMiddleware
                 $validated['note'] ?? null,
             );
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         $redirect = redirect()->route('admin.student-credits.show', $refund->student_credit_id)

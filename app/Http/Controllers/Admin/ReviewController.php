@@ -200,7 +200,7 @@ class ReviewController extends Controller
             }
         } catch (\Throwable $e) {
             report($e);
-            $p['problems'][] = $e->getMessage() ?: __('The check could not be run.');
+            $p['problems'][] = \App\Support\Refusal::says($e) ?: __('The check could not be run.');
         } finally {
             while (DB::transactionLevel() > $level) {
                 DB::rollBack();

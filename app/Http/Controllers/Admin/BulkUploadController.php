@@ -188,6 +188,16 @@ class BulkUploadController extends Controller implements HasMiddleware
                     $problems[] = __('matricule ":value" is longer than 20 characters', ['value' => $matricule]);
                 }
 
+                // One quotation mark too many and the lines that follow are read
+                // as one box: it says so, instead of losing those pupils.
+                foreach (['first_name', 'last_name', 'other_names', 'place_of_birth', 'nationality', 'religion', 'home_address', 'previous_school', 'previous_class', 'father_name', 'mother_name', 'guardian_name', 'emergency_contact_name'] as $box) {
+                    if (mb_strlen($get($box)) > ($box === 'home_address' ? 500 : 200) || SchoolCsv::swallowed($get($box), $headers)) {
+                        $problems[] = __(':column is too long, or a quotation mark too many has taken the next lines with it', ['column' => str_replace('_', ' ', $box)]);
+                    }
+                }
+
+                $get = fn (string $key) => SchoolCsv::oneLine($data[$key] ?? '');
+
                 if ($problems) {
                     $errors[] = __('Line :line (:name): :problems', ['line' => $lineNum, 'name' => $name ?: '—', 'problems' => implode('; ', $problems)]);
                     continue;
@@ -218,7 +228,7 @@ class BulkUploadController extends Controller implements HasMiddleware
                     'guardian_phone' => $get('guardian_phone') ?: null,
                     // The parent's name when the sheet gives one; otherwise say so,
                     // rather than putting the child's own name where a parent's goes.
-                    'emergency_contact_name' => $contactName ?: __('Parent of :name', ['name' => $name]),
+                    'emergency_contact_name' => $contactName ?: mb_substr(__('Parent of :name', ['name' => $name]), 0, 255),
                     'emergency_contact_phone' => $contactPhone,
                 ]);
 
@@ -267,7 +277,7 @@ class BulkUploadController extends Controller implements HasMiddleware
             DB::rollBack();
             report($e);
 
-            return back()->with('error', __('Nothing was imported: line :line could not be saved (:reason).', ['line' => $lineNum ?? '?', 'reason' => $e->getMessage()]));
+            return back()->with('error', __('Nothing was imported: line :line could not be saved (:reason).', ['line' => $lineNum ?? '?', 'reason' => \App\Support\Refusal::says($e)]));
         }
 
         $message = trans_choice('{0} No new pupils were added to :class.|{1} 1 pupil added to :class.|[2,*] :count pupils added to :class.', $imported, ['count' => $imported, 'class' => $classSection->name]);

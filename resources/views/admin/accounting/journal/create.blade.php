@@ -22,7 +22,7 @@
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Description') }}</label>
-                <input type="text" name="description" value="{{ old('description') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none">
+                <input type="text" name="description" maxlength="255" value="{{ old('description') }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none">
             </div>
         </div>
 
@@ -68,21 +68,22 @@
 <script>
     const accounts = @json($accounts->map(fn($a) => ['id' => $a->id, 'label' => $a->account_code.' — '.$a->account_name]));
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+    const typed = Object.values(@json(old('lines', [])) || {});
     const body = document.getElementById('lines-body');
     let idx = 0;
 
-    function accountOptions() {
-        return '<option value="">{{ __('Select account') }}</option>' + accounts.map(a => `<option value="${a.id}">${esc(a.label)}</option>`).join('');
+    function accountOptions(selected) {
+        return '<option value="">{{ __('Select account') }}</option>' + accounts.map(a => `<option value="${a.id}" ${String(a.id) === String(selected) ? 'selected' : ''}>${esc(a.label)}</option>`).join('');
     }
-    function addLine() {
+    function addLine(line = {}) {
         const i = idx++;
         const tr = document.createElement('tr');
         tr.className = 'border-b border-gray-100';
         tr.innerHTML = `
-            <td class="px-3 py-2"><select name="lines[${i}][account_id]" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm">${accountOptions()}</select></td>
-            <td class="px-3 py-2"><input type="text" name="lines[${i}][description]" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
-            <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][debit]" class="debit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
-            <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][credit]" class="credit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+            <td class="px-3 py-2"><select name="lines[${i}][account_id]" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm">${accountOptions(line.account_id)}</select></td>
+            <td class="px-3 py-2"><input type="text" name="lines[${i}][description]" maxlength="255" value="${esc(line.description)}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+            <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][debit]" value="${esc(line.debit)}" class="debit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+            <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][credit]" value="${esc(line.credit)}" class="credit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
             <td class="px-3 py-2 text-center"><button type="button" class="remove text-red-500 hover:text-red-700">&times;</button></td>`;
         body.appendChild(tr);
         tr.querySelectorAll('.debit,.credit').forEach(el => el.addEventListener('input', recalc));
@@ -101,8 +102,10 @@
         flag.textContent = balanced ? '{{ __('Balanced') }}' : '{{ __('Not balanced') }}';
         flag.className = 'text-sm font-medium ' + (balanced ? 'text-green-600' : 'text-red-600');
     }
-    document.getElementById('add-line').addEventListener('click', addLine);
-    addLine(); addLine(); // start with two lines
+    document.getElementById('add-line').addEventListener('click', () => addLine());
+    // What was typed before a refusal, or two empty lines.
+    (typed.length ? typed : [{}, {}]).forEach((line) => addLine(line || {}));
+    recalc();
 </script>
 @endpush
 @endsection

@@ -31,7 +31,7 @@ class BranchProvisioningService
             'branch_id' => $branch->id,
             'school_name' => $branch->name,
             'school_short_name' => $branch->code,
-            'school_code' => $branch->code,
+            'school_code' => mb_substr($branch->code, 0, 10),
             'currency' => 'XAF',
             'student_id_prefix' => $branch->code,
             'receipt_prefix' => 'RCP',

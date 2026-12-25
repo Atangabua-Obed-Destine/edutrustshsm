@@ -197,7 +197,7 @@ class FeeAssignmentHistoryController extends Controller implements HasMiddleware
         try {
             $adjust->remove($studentFee, $data['reason']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.assignment-history.index', array_filter(['session_id' => $sessionId]))
@@ -209,7 +209,7 @@ class FeeAssignmentHistoryController extends Controller implements HasMiddleware
         try {
             $change();
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', $done);

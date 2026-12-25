@@ -116,7 +116,7 @@ class BudgetAllocationController extends Controller implements HasMiddleware
             'title' => ['required', 'string', 'max:191'],
             'allocated_amount' => ['required', 'numeric', 'min:0.01'],
             'period' => ['required', 'in:yearly,q1,q2,q3,q4,semester1,semester2'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:5000'],
         ]);
     }
 }

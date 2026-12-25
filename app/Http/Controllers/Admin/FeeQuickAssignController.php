@@ -69,7 +69,7 @@ class FeeQuickAssignController extends Controller implements HasMiddleware
                     $adjust->correctDueDate($existing, $validated['due_date'], ($validated['notes'] ?? null) ?: __('Changed on Quick Assign'));
                 }
             } catch (\RuntimeException $e) {
-                return back()->withInput()->with('error', $e->getMessage());
+                return back()->withInput()->with('error', \App\Support\Refusal::says($e));
             }
 
             return redirect()->route('admin.quick-assign.create')

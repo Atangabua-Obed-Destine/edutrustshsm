@@ -119,7 +119,7 @@ class EventController extends Controller implements HasMiddleware
         return $request->validate([
             'category_id' => ['nullable', 'exists:announcement_categories,id'],
             'title' => ['required', 'string', 'max:200'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:20000'],
             'starts_on' => ['required', 'date'],
             'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
             // Blank times mean all day, which is most of what a school runs.

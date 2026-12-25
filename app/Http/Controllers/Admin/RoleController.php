@@ -36,7 +36,7 @@ class RoleController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'display_name' => ['required', 'string', 'max:150'],
+            'display_name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:500'],
             'permissions' => ['array'],
             'permissions.*' => ['integer', 'exists:permissions,id'],
@@ -85,7 +85,7 @@ class RoleController extends Controller implements HasMiddleware
     public function update(Request $request, Role $role)
     {
         $validated = $request->validate([
-            'display_name' => ['required', 'string', 'max:150'],
+            'display_name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:500'],
             'permissions' => ['array'],
             'permissions.*' => ['integer', 'exists:permissions,id'],

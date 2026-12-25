@@ -96,7 +96,7 @@ class SupplierBillController extends Controller implements HasMiddleware
         try {
             $bill = $this->payables->saveDraft($data, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return $this->afterSave($request, $bill, __('Draft bill :number saved. It posts nothing until it is approved.', ['number' => $bill->number]));
@@ -142,7 +142,7 @@ class SupplierBillController extends Controller implements HasMiddleware
         try {
             $bill = $this->payables->saveDraft($data, auth()->id(), $bill);
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return $this->afterSave($request, $bill, __('Draft bill :number saved.', ['number' => $bill->number]));
@@ -153,7 +153,7 @@ class SupplierBillController extends Controller implements HasMiddleware
         try {
             $this->payables->deleteDraft($bill);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.supplier-bills.index')->with('success', __('Draft bill :number deleted.', ['number' => $bill->number]));
@@ -171,7 +171,7 @@ class SupplierBillController extends Controller implements HasMiddleware
         try {
             $bill = $this->payables->approve($bill, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.supplier-bills.show', $bill)
@@ -191,7 +191,7 @@ class SupplierBillController extends Controller implements HasMiddleware
         try {
             $bill = $this->payables->voidBill($bill, auth()->id(), trim($data['reason']));
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.supplier-bills.show', $bill)

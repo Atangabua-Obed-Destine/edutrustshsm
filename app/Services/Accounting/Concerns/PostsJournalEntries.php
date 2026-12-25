@@ -12,6 +12,16 @@ use App\Models\JournalEntry;
  */
 trait PostsJournalEntries
 {
+    /** What a reversal says: its number, the old description cut to leave room, and the whole of the reason. */
+    protected function reversalWords(JournalEntry $entry, ?string $reason): string
+    {
+        $head = __('Reversal of :number', ['number' => $entry->entry_number]).': ';
+        $why = trim((string) $reason) !== '' ? ' ('.trim((string) $reason).')' : '';
+
+        // 50: "(month closed: filed on ...)" may still follow.
+        return $head.mb_substr((string) $entry->description, 0, max(0, 205 - mb_strlen($head.$why))).$why;
+    }
+
     /**
      * Create and post an entry. $lines: [[account_id, debit, credit, description?], ...]
      *
@@ -21,12 +31,13 @@ trait PostsJournalEntries
     protected function postEntry(string $date, string $description, ?string $referenceType, ?int $referenceId,
         array $lines, ?int $userId = null, bool $moveFromClosed = true, ?int $reversedEntryId = null): JournalEntry
     {
+        $filed = '';
         if ($moveFromClosed) {
             [$date, $moved] = JournalEntry::fileDate($date);
-            if ($moved) {
-                $description .= ' '.__('(month closed: filed on :date)', ['date' => format_date($date)]);
-            }
+            $filed = $moved ? ' '.__('(month closed: filed on :date)', ['date' => format_date($date)]) : '';
         }
+        // The column holds 255 characters; a long reason stays whole on its own record.
+        $description = mb_substr($description, 0, 255 - mb_strlen($filed)).$filed;
 
         $entry = JournalEntry::create([
             'entry_number' => JournalEntry::generateEntryNumber($date),
@@ -53,7 +64,7 @@ trait PostsJournalEntries
                 'line_number' => $n++,
                 'debit' => round((float) $debit, 2),
                 'credit' => round((float) $credit, 2),
-                'description' => $line[3] ?? $description,
+                'description' => mb_substr((string) ($line[3] ?? $description), 0, 255),
             ]);
         }
 

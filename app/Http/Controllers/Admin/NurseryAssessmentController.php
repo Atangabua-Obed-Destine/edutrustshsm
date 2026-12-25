@@ -116,7 +116,7 @@ class NurseryAssessmentController extends Controller implements HasMiddleware
                 $request->user()?->id,
             );
         } catch (\RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         $message = trans_choice('{0} Sheet saved.|{1} Sheet saved. :count competence rated.|[2,*] Sheet saved. :count competences rated.', $count, ['count' => $count]);

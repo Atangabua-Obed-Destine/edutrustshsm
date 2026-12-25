@@ -120,4 +120,13 @@ class PriorPaymentImportTest extends TestCase
         $this->upload("matricule,amount,date,old_receipt\nTS260001,20000,08/09/2026,\nTS260001,20000,08/09/2026,0458\n");
         $this->assertSame(2, Payment::count());
     }
+
+
+    public function test_a_quotation_mark_too_many_is_named_instead_of_losing_the_file(): void
+    {
+        $this->upload("matricule,amount,date,payer_name\nTS260001,20000,08/09/2026,Mr Ngwa\nTS260001,10000,09/09/2026,\"Mr Ngwa\nTS260001,5000,10/09/2026,Mrs Ngwa\n")->assertSessionHas('success');
+
+        $this->assertSame([20000.0], Payment::pluck('amount')->map(fn ($a) => (float) $a)->all());
+        $this->assertStringContainsString('payer name is too long, or a quotation mark too many has taken the next lines with it', implode("\n", session('upload_errors')));
+    }
 }

@@ -89,7 +89,7 @@
                     </td>
                     <td class="px-5 py-3">
                         @if($room->type)
-                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">{{ say_code($room->type) }}</span>
+                        <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">{{ __($kinds[$room->type] ?? 'Other') }}</span>
                         @else
                         <span class="text-gray-300">—</span>
                         @endif
@@ -166,14 +166,7 @@
                             class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
                             style="appearance: auto; -webkit-appearance: menulist;">
                         <option value="">{{ __('— Select Type —') }}</option>
-                        <option value="Classroom" {{ old('type') === 'Classroom' ? 'selected' : '' }}>{{ __('Classroom') }}</option>
-                        <option value="Laboratory" {{ old('type') === 'Laboratory' ? 'selected' : '' }}>{{ __('Laboratory') }}</option>
-                        <option value="Computer Lab" {{ old('type') === 'Computer Lab' ? 'selected' : '' }}>{{ __('Computer Lab') }}</option>
-                        <option value="Library" {{ old('type') === 'Library' ? 'selected' : '' }}>{{ __('Library') }}</option>
-                        <option value="Workshop" {{ old('type') === 'Workshop' ? 'selected' : '' }}>{{ __('Workshop') }}</option>
-                        <option value="Hall" {{ old('type') === 'Hall' ? 'selected' : '' }}>{{ __('Hall') }}</option>
-                        <option value="Office" {{ old('type') === 'Office' ? 'selected' : '' }}>{{ __('Office') }}</option>
-                        <option value="Other" {{ old('type') === 'Other' ? 'selected' : '' }}>{{ __('Other') }}</option>
+                        @foreach($kinds as $kind => $name)<option value="{{ $kind }}" @selected(old('type') === $kind)>{{ __($name) }}</option>@endforeach
                     </select>
                 </div>
                 <div class="flex justify-end gap-3 pt-2">
@@ -221,14 +214,7 @@
                             class="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
                             style="appearance: auto; -webkit-appearance: menulist;">
                         <option value="">{{ __('— Select Type —') }}</option>
-                        <option value="Classroom">{{ __('Classroom') }}</option>
-                        <option value="Laboratory">{{ __('Laboratory') }}</option>
-                        <option value="Computer Lab">{{ __('Computer Lab') }}</option>
-                        <option value="Library">{{ __('Library') }}</option>
-                        <option value="Workshop">{{ __('Workshop') }}</option>
-                        <option value="Hall">{{ __('Hall') }}</option>
-                        <option value="Office">{{ __('Office') }}</option>
-                        <option value="Other">{{ __('Other') }}</option>
+                        @foreach($kinds as $kind => $name)<option value="{{ $kind }}">{{ __($name) }}</option>@endforeach
                     </select>
                 </div>
                 <div>

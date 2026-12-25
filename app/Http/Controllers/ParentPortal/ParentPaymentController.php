@@ -94,7 +94,7 @@ class ParentPaymentController extends Controller
         $validated = $request->validate([
             'student_id'      => ['required', 'integer'],
             'fee_id'          => ['nullable', 'integer'],
-            'amount'          => ['required', 'numeric', 'min:1'],
+            'amount'          => ['required', 'numeric', 'min:1', 'max:100000000'],
             'payment_method'  => ['required', 'in:bank_transfer,mtn_momo,orange_money,cash'],
             'bank_name'       => ['nullable', 'string', 'max:120'],
             'transaction_ref' => ['nullable', 'string', 'max:120'],

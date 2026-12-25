@@ -197,6 +197,17 @@ class RecordedResults
                 continue;
             }
 
+            // 1250 for 12.50, or a column that slipped: named, not written as an average.
+            $odd = array_filter(['average' => $outOf, 'annual_average' => $outOf, 'rank' => 999, 'annual_rank' => 999, 'days_absent' => 366],
+                fn ($most, $key) => ($v = $this->number($r[$key] ?? '')) !== null && $v > $most, ARRAY_FILTER_USE_BOTH);
+            if ($odd) {
+                $errors[] = __('Line :line (:name): too large a figure in :list', [
+                    'line' => $line, 'name' => $enrollment->student->full_name, 'list' => implode(', ', array_map(fn ($k) => str_replace('_', ' ', $k), array_keys($odd))),
+                ]);
+
+                continue;
+            }
+
             $given = fn ($key) => ($v = $this->number($r[$key] ?? '')) !== null ? round($v * $factor, 2) : null;
             $parsed[$enrollment->id] = [
                 'enrollment' => $enrollment,

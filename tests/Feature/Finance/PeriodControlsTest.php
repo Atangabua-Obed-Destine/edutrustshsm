@@ -298,4 +298,18 @@ class PeriodControlsTest extends TestCase
         $response->assertSessionHas('error', fn ($m) => str_contains($m, 'closed'));
         $this->assertSame(0, Income::count(), 'nothing half-saved');
     }
+
+
+    public function test_a_long_description_leaves_room_for_the_whole_reason(): void
+    {
+        $accrual = $this->manual('661', '408', 120000, $this->date(1, 31));
+        \Illuminate\Support\Facades\DB::table('journal_entries')->where('id', $accrual->id)->update(['description' => str_repeat('Electricity of the boarding house. ', 7)]);
+        $reason = str_repeat('The bill was for the other school. ', 5).'End.';
+
+        $this->post(route('admin.journal-entries.reverse', $accrual), ['date' => $this->date(2, 1), 'reason' => $reason, 'reviewed' => 1])->assertSessionHasNoErrors();
+        $said = JournalEntry::where('reversed_entry_id', $accrual->id)->sole()->description;
+        $this->assertStringContainsString($accrual->entry_number, $said);
+        $this->assertStringEndsWith('('.$reason.')', $said);
+        $this->assertLessThanOrEqual(255, mb_strlen($said));
+    }
 }

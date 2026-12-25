@@ -152,4 +152,20 @@ class BulkUploadTest extends TestCase
         $this->assertSame(['Bih'], Student::pluck('first_name')->all(), json_encode(session('upload_errors')));
     }
 
+
+    public function test_a_quotation_mark_too_many_is_named_and_the_other_pupils_come_in(): void
+    {
+        $this->upload("matricule,last_name,first_name,date_of_birth,gender,place_of_birth,father_phone\nOLD-1,TABI,Che,15/05/2018,M,Bamenda,677333444\n"
+            ."OLD-2,NGWA,Bih,16/05/2018,F,\"Bamenda,677333445\nOLD-3,FRU,Ada,17/05/2018,F,Buea,677333446\n")->assertSessionHas('success');
+
+        $this->assertSame(['OLD-1'], Student::pluck('student_id')->all());
+        $this->assertStringContainsString('place of birth is too long, or a quotation mark too many has taken the next lines with it', implode("\n", session('upload_errors')));
+    }
+
+
+    public function test_an_address_typed_on_two_lines_in_one_cell_is_an_address(): void
+    {
+        $this->upload("matricule,last_name,first_name,date_of_birth,gender,home_address,father_phone\nOLD-1,TABI,Che,15/05/2018,M,\"Mile 4, Nkwen,\nBehind the market\",677333444\n")->assertSessionHas('success');
+        $this->assertSame('Mile 4, Nkwen, Behind the market', Student::where('student_id', 'OLD-1')->sole()->home_address);
+    }
 }

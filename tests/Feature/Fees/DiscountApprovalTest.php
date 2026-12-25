@@ -72,7 +72,8 @@ class DiscountApprovalTest extends TestCase
 
     private function user(string $name, string $role): User
     {
-        $user = User::create(['first_name' => ucfirst($name), 'last_name' => 'Person', 'email' => $name.'@example.test', 'password' => 'password', 'role' => $role, 'is_active' => true]);
+        $user = User::create(['first_name' => ucfirst($name), 'last_name' => 'Person', 'email' => $name.'@example.test', 'password' => 'password', 'role' => User::primaryRoleFor([$role]), 'is_active' => true]);
+        $user->roles()->syncWithoutDetaching(Role::where('name', $role)->pluck('id'));
         $user->branches()->attach($this->branch->id, ['is_default' => true]);
 
         return $user;
@@ -353,7 +354,9 @@ class DiscountApprovalTest extends TestCase
         config(['app.debug' => false]);   // as on a school's computer
 
         // It was flashed in red with its SQL, as if the administrator had been refused.
-        $this->actingAs($this->head)->post(route('admin.fee-discounts.requests.approve', $request))->assertStatus(500)->assertSessionMissing('error')->assertDontSee('SQLSTATE');
+        $this->actingAs($this->head)->post(route('admin.fee-discounts.requests.approve', $request))->assertRedirect();
+        $this->assertStringStartsWith('Not saved: ', session('error'));
+        $this->assertStringNotContainsString('SQLSTATE', session('error'));
         $this->assertSame(['requested', 0, 120000.0], [$request->fresh()->status, FeeDiscount::count(), $this->owed()]);
     }
 

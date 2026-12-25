@@ -96,7 +96,7 @@ class FeeFineController extends Controller implements HasMiddleware
             'end_day' => ['nullable', 'integer', 'min:1', 'max:3650', 'gte:start_day'],
             'type' => ['required', 'in:fixed,percentage'],
             'amount' => ['required', 'numeric', 'min:0', $request->input('type') === 'percentage' ? 'max:100' : 'max:99999999'],
-            'is_active' => ['nullable', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
             'fee_categories' => ['nullable', 'array'],
             'fee_categories.*' => ['integer', 'exists:fee_categories,id'],
         ]);

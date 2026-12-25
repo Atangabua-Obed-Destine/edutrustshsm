@@ -170,10 +170,10 @@ class PayrollController extends Controller implements HasMiddleware
             'salary_month' => ['required', 'string', 'regex:/^\d{4}-\d{2}$/'],
             'bonus' => ['nullable', 'numeric', 'min:0'],
             'allowances' => ['nullable', 'array'],
-            'allowances.*.title' => ['required_with:allowances', 'string'],
+            'allowances.*.title' => ['required_with:allowances', 'string', 'max:255'],
             'allowances.*.amount' => ['required_with:allowances', 'numeric', 'min:0'],
             'deductions' => ['nullable', 'array'],
-            'deductions.*.title' => ['nullable', 'string'],
+            'deductions.*.title' => ['nullable', 'string', 'max:255'],
             'deductions.*.amount' => ['required_with:deductions', 'numeric', 'min:0'],
             'deductions.*.staff_loan_id' => ['nullable', 'integer'],
             // The hours are checked line by line by PayrollHours, which says which line is wrong.
@@ -201,7 +201,7 @@ class PayrollController extends Controller implements HasMiddleware
                 return $payroll;
             });
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('generated', Payroll::class, $payroll->id, null, $payroll->toArray());
@@ -355,7 +355,7 @@ class PayrollController extends Controller implements HasMiddleware
         try {
             $payroll = $this->payOne($payroll, $validated);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         $message = __('Payroll paid and posted to the ledger.');
@@ -501,7 +501,7 @@ class PayrollController extends Controller implements HasMiddleware
                     }
                 }
             } catch (RuntimeException $e) {
-                $skipped[] = $label.': '.$e->getMessage();
+                $skipped[] = $label.': '.\App\Support\Refusal::says($e);
             }
         }
 
@@ -560,7 +560,7 @@ class PayrollController extends Controller implements HasMiddleware
                 $payroll->update(['status' => Payroll::STATUS_UNPAID, 'pay_date' => null]);
             });
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('unpaid', Payroll::class, $payroll->id, null, null);

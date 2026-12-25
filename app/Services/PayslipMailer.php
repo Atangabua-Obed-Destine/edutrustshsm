@@ -39,7 +39,7 @@ class PayslipMailer
         } catch (Throwable $e) {
             Log::warning('Payslip email failed', ['payroll' => $payroll->id, 'error' => $e->getMessage()]);
 
-            return __('The payslip for :name could not be emailed: :error', ['name' => $payroll->user?->full_name, 'error' => $e->getMessage()]);
+            return __('The payslip for :name could not be emailed: :error', ['name' => $payroll->user?->full_name, 'error' => \App\Support\Refusal::says($e)]);
         }
 
         $payroll->update(['payslip_emailed_at' => now()]);

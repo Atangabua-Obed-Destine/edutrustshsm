@@ -86,6 +86,12 @@ class BudgetSheetController extends Controller implements HasMiddleware
             return back()->withInput()->with('error', __('A sheet already covers part of that period. One sheet per period, or the same money is budgeted twice.'));
         }
 
+        // Two sheets may start in one year: January to August, then the school year.
+        $code = $year = 'IES-'.Carbon::parse($data['start_date'])->format('Y');
+        for ($n = 2; Budget::withoutGlobalScopes()->where('budget_code', $code)->exists(); $n++) {
+            $code = $year.'-'.$n;
+        }
+
         $budget = Budget::create([
             'title' => $data['title'],
             'type' => 'annual',
@@ -96,7 +102,7 @@ class BudgetSheetController extends Controller implements HasMiddleware
             'total_amount' => 0,
             'status' => 'draft',
             'fiscal_year' => $this->label($data['start_date'], $data['end_date']),
-            'budget_code' => 'IES-'.Carbon::parse($data['start_date'])->format('Y'),
+            'budget_code' => $code,
             'created_by' => $request->user()?->id,
         ]);
 
@@ -211,8 +217,8 @@ class BudgetSheetController extends Controller implements HasMiddleware
 
         $data = $request->validate([
             'budget_line_id' => ['required', 'exists:budget_lines,id'],
-            'student_count' => ['required', 'integer', 'min:0'],
-            'rate' => ['required', 'numeric', 'min:0'],
+            'student_count' => ['required', 'integer', 'min:0', 'max:100000'],
+            'rate' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 

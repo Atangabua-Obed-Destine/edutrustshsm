@@ -188,8 +188,7 @@ class DepreciationService
             $reversal = $this->postReversal(
                 $original,
                 $original->entry_date->toDateString(),
-                __('Reversal of :number', ['number' => $original->entry_number]).': '.$original->description
-                    .($reason ? ' ('.trim($reason).')' : ''),
+                $this->reversalWords($original, $reason),
                 $userId ?? auth()->id(),
             );
 
@@ -224,7 +223,7 @@ class DepreciationService
                 $this->post($schedule);
                 $posted++;
             } catch (RuntimeException $e) {
-                $errors[] = ($schedule->asset?->name ?? '#'.$schedule->id).': '.$e->getMessage();
+                $errors[] = ($schedule->asset?->name ?? '#'.$schedule->id).': '.\App\Support\Refusal::says($e);
             }
         }
 

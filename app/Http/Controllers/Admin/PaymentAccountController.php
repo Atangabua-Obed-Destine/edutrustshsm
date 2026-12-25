@@ -72,7 +72,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'account_type_id' => ['required', 'exists:payment_account_types,id'],
             'chart_of_account_id' => $this->ledgerRule(),
             'opening_balance' => ['required', 'numeric', 'min:0'],
-            'description'     => ['nullable', 'string'],
+            'description'     => ['nullable', 'string', 'max:5000'],
             'status'          => ['required', 'boolean'],
         ]);
         $this->checkLedger($validated);
@@ -118,7 +118,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'account_number'  => ['nullable', 'string', 'max:191'],
             'account_type_id' => ['required', 'exists:payment_account_types,id'],
             'chart_of_account_id' => $this->ledgerRule(),
-            'description'     => ['nullable', 'string'],
+            'description'     => ['nullable', 'string', 'max:5000'],
             'status'          => ['required', 'boolean'],
         ]);
         $validated['chart_of_account_id'] ??= null;
@@ -283,7 +283,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
                 $this->post($line, $payment_account, false);
             });
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.payment-account.account-book', $payment_account)
@@ -363,7 +363,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'transaction_date'  => ['required', 'date', 'before_or_equal:today'],
             'title'             => ['nullable', 'string', 'max:191'],
             // "Something else" has to say what; a correction, why.
-            'description'       => [Rule::requiredIf(MoneyReason::needsExplaining($request->input('reason'))), 'nullable', 'string'],
+            'description'       => [Rule::requiredIf(MoneyReason::needsExplaining($request->input('reason'))), 'nullable', 'string', 'max:5000'],
             'payment_method'    => ['nullable', 'string', 'max:191'],
             'payment_reference' => ['nullable', 'string', 'max:191'],
             'attach'            => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:20480'],

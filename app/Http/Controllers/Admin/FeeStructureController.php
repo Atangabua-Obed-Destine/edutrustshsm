@@ -259,7 +259,7 @@ class FeeStructureController extends Controller implements HasMiddleware
                 $adjust->reprice($fee, (float) $structure->amount, __('the price of the class changed'));
                 $changed++;
             } catch (\RuntimeException $e) {
-                $left[] = $fee->enrollment->student->full_name.' ('.$e->getMessage().')';
+                $left[] = $fee->enrollment->student->full_name.' ('.\App\Support\Refusal::says($e).')';
             }
         }
 

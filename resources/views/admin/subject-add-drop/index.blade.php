@@ -370,7 +370,7 @@ async function searchStudent() {
         document.getElementById('loading_spinner').classList.add('hidden');
 
         if (!res.ok) {
-            showError(data.error || @json(__('Failed to load student data.')));
+            showError(data.error || data.message || @json(__('Failed to load student data.')));
             return;
         }
 
@@ -524,7 +524,7 @@ async function addSubject(subjectId, subjectName) {
         const data = await res.json();
 
         if (!res.ok) {
-            showError(data.error || @json(__('Failed to add subject.')));
+            showError(data.error || data.message || @json(__('Failed to add subject.')));
             return;
         }
 
@@ -555,7 +555,7 @@ async function dropSubject(subjectId, subjectName) {
         const data = await res.json();
 
         if (!res.ok) {
-            showError(data.error || @json(__('Failed to drop subject.')));
+            showError(data.error || data.message || @json(__('Failed to drop subject.')));
             return;
         }
 

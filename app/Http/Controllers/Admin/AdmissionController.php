@@ -262,9 +262,10 @@ class AdmissionController extends Controller implements HasMiddleware
             ]));
         }
 
+        $typed = $request->validate(['admin_notes' => ['nullable', 'string', 'max:2000']]);
         $application->update([
             'status'      => 'accepted',
-            'admin_notes' => $request->input('admin_notes', $application->admin_notes),
+            'admin_notes' => array_key_exists('admin_notes', $typed) ? $typed['admin_notes'] : $application->admin_notes,
             'reviewed_by' => auth()->id(),
             'reviewed_at' => now(),
         ]);

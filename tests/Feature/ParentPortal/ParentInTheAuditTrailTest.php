@@ -91,4 +91,15 @@ class ParentInTheAuditTrailTest extends TestCase
         $this->place->student->update(['last_name' => 'Ngwa']);
         $this->assertSame([$this->admin->id, null, 'Ada Admin'], (fn ($l) => [$l->user_id, $l->guardian_id, $l->who])(AuditLog::where('model_type', Student::class)->latest('id')->first()));
     }
+
+
+    public function test_two_records_of_one_parent_made_one_keep_the_name_on_the_trail(): void
+    {
+        $this->sendsAReceipt($twice = $this->parentNumber(4321))->assertSessionHasNoErrors();
+        $keeper = Guardian::create(['branch_id' => $this->branch->id, 'guardian_name' => 'Grace Pupil', 'guardian_phone' => '677000111', 'emergency_contact_name' => 'Grace Pupil', 'emergency_contact_phone' => '677000111']);
+        app(\App\Services\GuardianMergeService::class)->merge($keeper, [$twice->id]);
+
+        $line = AuditLog::where('model_type', ParentPaymentSubmission::class)->sole();
+        $this->assertSame([null, $keeper->id, 'Grace Pupil (parent)'], [Guardian::find(4321), (int) $line->guardian_id, $line->who]);
+    }
 }

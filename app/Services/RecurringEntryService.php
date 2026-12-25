@@ -37,7 +37,7 @@ class RecurringEntryService
                 $entry = $this->generate($template, $asOf);
                 $entry ? $generated++ : $skipped++;
             } catch (RuntimeException $e) {
-                $errors[] = $template->title.': '.$e->getMessage();
+                $errors[] = $template->title.': '.\App\Support\Refusal::says($e);
             }
         }
 
@@ -207,7 +207,7 @@ class RecurringEntryService
     {
         return DB::transaction(function () use ($template) {
             $copy = $template->replicate(['last_run_date', 'runs_generated']);
-            $copy->title = __(':title (copy)', ['title' => $template->title]);
+            $copy->title = __(':title (copy)', ['title' => mb_substr($template->title, 0, 135)]);
             $copy->next_run_date = $template->start_date;
             $copy->runs_generated = 0;
             $copy->is_active = false;

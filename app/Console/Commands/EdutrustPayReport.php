@@ -73,7 +73,7 @@ class EdutrustPayReport extends Command
                         $payload = $builder->build((int) $branch->id, $period, $latest->sequence + 1, $this->option('status') ?: null);
                     }
                 } catch (\Throwable $e) {
-                    $this->error("  {$branch->name} $period — ".$e->getMessage());
+                    $this->error("  {$branch->name} $period — ".\App\Support\Refusal::says($e));
                     $failed++;
 
                     continue;

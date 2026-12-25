@@ -97,7 +97,7 @@ class BankReconciliationController extends Controller implements HasMiddleware
         try {
             $rec = $this->service->create($data, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('created', BankReconciliation::class, $rec->id, null, $rec->toArray());
@@ -142,7 +142,7 @@ class BankReconciliationController extends Controller implements HasMiddleware
                 'notes' => $data['notes'] ?? null,
             ]);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.bank-reconciliations.show', $bankReconciliation)->with('success', __('Ticks saved.'));
@@ -163,7 +163,7 @@ class BankReconciliationController extends Controller implements HasMiddleware
         try {
             $item = $this->service->addAdjustment($bankReconciliation, $data, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('created', BankReconciliation::class, $bankReconciliation->id, null, ['adjustment' => $item->toArray()]);
@@ -186,7 +186,7 @@ class BankReconciliationController extends Controller implements HasMiddleware
         try {
             $rec = $this->service->complete($bankReconciliation, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('completed', BankReconciliation::class, $rec->id, null, $rec->only(['book_balance', 'difference', 'completed_at']));
@@ -199,7 +199,7 @@ class BankReconciliationController extends Controller implements HasMiddleware
         try {
             $this->service->delete($bankReconciliation);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         AuditLog::log('deleted', BankReconciliation::class, $bankReconciliation->id, $bankReconciliation->toArray(), null);

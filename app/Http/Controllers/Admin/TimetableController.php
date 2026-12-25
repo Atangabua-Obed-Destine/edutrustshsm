@@ -52,7 +52,7 @@ class TimetableController extends Controller implements HasMiddleware
     public function storeSlot(Request $request)
     {
         $request->validate([
-            'period_number' => 'required|integer|min:1|unique:timetable_slots,period_number',
+            'period_number' => 'required|integer|min:1|max:255|unique:timetable_slots,period_number',
             'start_time' => 'required|date_format:H:i',
             'end_time' => 'required|date_format:H:i|after:start_time',
             'type' => 'required|in:teaching,break,lunch',
@@ -67,7 +67,7 @@ class TimetableController extends Controller implements HasMiddleware
     public function updateSlot(Request $request, TimetableSlot $slot)
     {
         $request->validate([
-            'period_number' => 'required|integer|min:1|unique:timetable_slots,period_number,' . $slot->id,
+            'period_number' => 'required|integer|min:1|max:255|unique:timetable_slots,period_number,' . $slot->id,
             'start_time' => 'required|date_format:H:i',
             'end_time' => 'required|date_format:H:i|after:start_time',
             'type' => 'required|in:teaching,break,lunch',

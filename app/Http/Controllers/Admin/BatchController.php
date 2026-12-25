@@ -27,12 +27,18 @@ class BatchController extends Controller implements HasMiddleware
         return view('admin.batches.create');
     }
 
+    /** A matricule is the school's code, the intake's and a number, in 30 characters. */
+    private function roomForCode(): int
+    {
+        return min(20, 25 - mb_strlen(\App\Models\SchoolSetting::current()?->school_code ?? 'SCH'));
+    }
+
     public function store(Request $request)
     {
         $request->merge(['name' => StockName::keep($request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:batches,name'],
-            'shortcode' => ['required', 'string', 'max:20', 'unique:batches,shortcode'],
+            'shortcode' => ['required', 'string', 'max:'.$this->roomForCode(), 'unique:batches,shortcode'],
             'description' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -52,7 +58,8 @@ class BatchController extends Controller implements HasMiddleware
         $request->merge(['name' => StockName::keep($request->input('name'))]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:batches,name,' . $batch->id],
-            'shortcode' => ['required', 'string', 'max:20', 'unique:batches,shortcode,' . $batch->id],
+            // One already in use stays, whatever its length.
+            'shortcode' => ['required', 'string', 'max:'.max($this->roomForCode(), mb_strlen((string) $batch->shortcode)), 'unique:batches,shortcode,' . $batch->id],
             'description' => ['nullable', 'string', 'max:500'],
         ]);
 

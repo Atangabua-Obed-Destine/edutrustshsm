@@ -54,7 +54,7 @@ class PastYearController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:20'],
+            'name' => ['required', 'string', 'max:50'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date'],
         ]);
@@ -62,7 +62,7 @@ class PastYearController extends Controller implements HasMiddleware
         try {
             $year = $this->years->createYear($data['name'], $data['start_date'], $data['end_date']);
         } catch (RuntimeException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
 
         return redirect()->route('admin.past-years.show', $year)->with('success', __('Year :name recorded. Now say where each pupil was.', ['name' => $year->name]));
@@ -132,7 +132,7 @@ class PastYearController extends Controller implements HasMiddleware
                 $this->years->place($year, $row['student'], $sectionId ? (int) $sectionId : null, $row['residence']);
                 $done++;
             } catch (RuntimeException $e) {
-                $refused[] = $e->getMessage();
+                $refused[] = \App\Support\Refusal::says($e);
             }
         }
 
@@ -174,7 +174,7 @@ class PastYearController extends Controller implements HasMiddleware
         try {
             $outcome = $this->results->import($this->results->sheet($year, $section, $term), $request->file('csv_file')->getRealPath(), (float) $data['out_of']);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         $back = back()->with('upload_errors', $outcome['errors'])->with('upload_warnings', $outcome['warnings']);
@@ -210,7 +210,7 @@ class PastYearController extends Controller implements HasMiddleware
         try {
             $this->results->verify($this->results->sheet($year, $section, $term));
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('success', __('Verified and locked. These results now show in each pupil\'s history and to their parents.'));
@@ -241,7 +241,7 @@ class PastYearController extends Controller implements HasMiddleware
         try {
             $outcome = $this->years->importArrears($year, $request->file('csv_file')->getRealPath());
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', \App\Support\Refusal::says($e));
         }
 
         return back()->with('upload_errors', $outcome['errors'])

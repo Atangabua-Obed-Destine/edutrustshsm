@@ -29,7 +29,12 @@ class LeaveTypeController extends Controller implements HasMiddleware
     {
         $validated = $this->validated($request);
 
-        LeaveType::create($validated + ['slug' => Str::slug($validated['title'])]);
+        // "Sick leave (paid)" and "Sick leave paid" are two titles and one slug.
+        $slug = $first = Str::limit(Str::slug($validated['title']), 90, '') ?: 'leave';
+        for ($n = 2; LeaveType::where('slug', $slug)->exists(); $n++) {
+            $slug = $first.'-'.$n;
+        }
+        LeaveType::create($validated + ['slug' => $slug]);
 
         return back()->with('success', __('Leave type created.'));
     }
@@ -64,8 +69,8 @@ class LeaveTypeController extends Controller implements HasMiddleware
             ],
             // Null or 0 means uncapped.
             'annual_limit' => ['nullable', 'integer', 'min:0', 'max:365'],
-            'is_paid' => ['nullable', 'boolean'],
-            'is_active' => ['nullable', 'boolean'],
+            'is_paid' => ['sometimes', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
         ]);
     }
 }

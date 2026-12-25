@@ -121,7 +121,7 @@
         tr.className = 'border-b border-gray-100';
         tr.innerHTML = `
             <td class="px-3 py-2"><select name="lines[${i}][account_id]" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm">${accountOptions(line.account_id)}</select></td>
-            <td class="px-3 py-2"><input type="text" name="lines[${i}][description]" value="${escapeHtml(line.description)}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+            <td class="px-3 py-2"><input type="text" name="lines[${i}][description]" maxlength="255" value="${escapeHtml(line.description)}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
             <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][debit]" value="${escapeHtml(line.debit)}" class="debit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
             <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][credit]" value="${escapeHtml(line.credit)}" class="credit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
             <td class="px-3 py-2 text-center"><button type="button" class="remove text-red-500 hover:text-red-700">&times;</button></td>`;

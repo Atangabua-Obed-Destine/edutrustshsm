@@ -48,7 +48,7 @@ trait Previews
             $p['entries'] = [];
         } catch (\Throwable $e) {
             $p['ok'] = false;
-            $p['problems'][] = $e->getMessage();
+            $p['problems'][] = \App\Support\Refusal::says($e);
             $p['entries'] = [];
         } finally {
             DB::rollBack();
