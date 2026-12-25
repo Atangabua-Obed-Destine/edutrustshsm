@@ -39,10 +39,13 @@ final class ConsoleAnswer
             && ($this->said !== null || $this->status === 413);
     }
 
-    /** Whether the next document would fare the same: no network, not the console, or one minute's worth sent. */
+    /**
+     * Whether the next document would fare the same: no network, not the
+     * console, one minute's worth sent, or the school switched off.
+     */
     public function holdsTheRest(): bool
     {
-        return $this->status === null || $this->status < 400 || $this->status === 429;
+        return $this->status === null || $this->status < 400 || $this->status === 429 || $this->switchedOff();
     }
 
     /**

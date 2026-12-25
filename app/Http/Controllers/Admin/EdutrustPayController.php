@@ -207,6 +207,12 @@ class EdutrustPayController extends Controller
                 : __('Not tried yet.');
         }
 
+        $answer = new ConsoleAnswer((int) $item->last_status_code, (string) $item->last_response);
+
+        if ($answer->switchedOff()) {
+            return $answer->whyNothingIsTaken();
+        }
+
         // The console's own words: its message, else its list of errors,
         // else just the error code.
         $decoded = json_decode((string) $item->last_response, true);
@@ -234,7 +240,7 @@ class EdutrustPayController extends Controller
             return __('Too much was sent to the console in one minute. The rest stays here and goes with the next deliveries, so nothing is lost.');
         }
 
-        if ((new ConsoleAnswer((int) $item->last_status_code, (string) $item->last_response))->isSomethingElse()) {
+        if ($answer->isSomethingElse()) {
             return ConsoleAnswer::notTheConsole().' '.__('It stays here and is tried again, so nothing is lost.');
         }
 

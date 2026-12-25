@@ -388,6 +388,47 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertSame(['2026-07' => 1, '2026-08' => 1, '2026-09' => 1, '2026-10' => 1], $this->sent('report'));
     }
 
+    public function test_what_a_school_switched_off_on_the_console_has_to_send_goes_when_it_is_switched_on(): void
+    {
+        $this->playSeptember();
+        $other = Branch::create(['code' => 'OTHER', 'name' => 'OTHER CAMPUS', 'is_active' => true]);
+        EdutrustPaySetting::create(['branch_id' => $other->id, 'enabled' => true, 'endpoint' => 'https://console.example.test', 'institution_ref' => '22222222-2222-4222-8222-222222222222',
+            'key_id' => 'etp_other', 'secret_ciphertext' => 'another-secret-of-sufficient-length']);
+        $off = fn ($request) => $request->header('X-Edutrust-Key-Id') !== ['etp_other'];
+        $tries = fn () => Http::recorded($off)->count();
+
+        // The newest console, then an older one, which uses the number of a wrong key.
+        foreach ([403, 401] as $status) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake(fn ($request) => $off($request)
+                ? Http::response(['error' => 'institution_inactive', 'message' => 'This school is switched off on the console.'], $status)
+                : Http::response(['status' => 'accepted'], 202));
+
+            $this->night('2026-10-20');
+            $this->assertSame(1, $tries(), 'the rest would be answered the same');
+            for ($hour = 0; $hour < 15; $hour++) {
+                $this->travel(60)->minutes();
+                $this->artisan('edutrustpay:flush');
+            }
+
+            $mine = EdutrustPayOutbox::where('branch_id', $this->branch->id)->get();
+            $this->assertSame(['pending'], $mine->pluck('status')->unique()->values()->all());
+            $this->assertSame(0, (int) $mine->max('attempts'), 'however long it lasts, it is not given up');
+        }
+
+        $this->assertSame(['delivered'], EdutrustPayOutbox::where('branch_id', $other->id)->distinct()->pluck('status')->all(), 'the other campus goes on');
+        $this->get(route('admin.edutrustpay.index'))->assertOk()
+            ->assertSee('This school is switched off on the console. What this school has to send stays here and goes by itself once it is switched on')
+            ->assertDontSee('The key id or secret is wrong');
+
+        // Switched on: the next hourly delivery is enough.
+        $this->answer();
+        $this->travel(60)->minutes();
+        $this->artisan('edutrustpay:flush');
+        $this->assertSame(['delivered'], EdutrustPayOutbox::distinct()->pluck('status')->all());
+        $this->assertSame(1, (int) EdutrustPayOutbox::max('sequence'));
+    }
+
     public function test_a_check_in_counts_as_received_only_in_the_consoles_words(): void
     {
         $this->answer(['status' => 'accepted'], 202);

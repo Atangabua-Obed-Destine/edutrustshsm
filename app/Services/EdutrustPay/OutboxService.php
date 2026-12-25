@@ -273,6 +273,22 @@ class OutboxService
         }
 
         /*
+         * Switched off on the console, for as long as the body wants. The month
+         * itself is good: it waits, without counting the tries, and the next
+         * delivery asks again.
+         */
+        if ($answer->switchedOff()) {
+            $item->forceFill([
+                'attempts' => $item->attempts - 1,
+                'next_attempt_at' => null,
+                'last_status_code' => $status,
+                'last_response' => mb_substr($body, 0, 2000),
+            ])->save();
+
+            return 'deferred';
+        }
+
+        /*
          * 4xx means this payload will never be accepted, however many times it
          * is sent: a bad signature, an unsupported contract version, a sequence
          * conflict. Retrying is pointless and would bury the real problem under
