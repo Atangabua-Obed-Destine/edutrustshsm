@@ -25,9 +25,10 @@ use EdutrustPay\Contract\Money;
  * this system records which payment paid which fee and when, so the month-end
  * position is exact, and a payment still awaiting verification is a claim,
  * not money. Both come from FeesAtMonthEnd, which the amounts owed and the
- * amounts collected so far are read from too, so the parts of a report agree:
- * they differ from this one only by the fees of earlier years. Owed and
- * overpaid are worked out fee by fee, so one pupil paying too much never hides
+ * rate of collection are read from too, so the parts of a report agree: they
+ * differ from this one only by the fees of earlier years. The amount collected
+ * so far is more than this by the money set against no fee. Owed and overpaid
+ * are worked out fee by fee, so one pupil paying too much never hides
  * another's debt.
  *
  * Amounts are worked in cents (integers) and only turned into Money at the

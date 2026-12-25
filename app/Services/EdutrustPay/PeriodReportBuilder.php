@@ -31,10 +31,13 @@ class PeriodReportBuilder
      * owed at a past month end, for one), so that each month already sent is
      * compared in full once more. See RefilingRule.
      *
-     * 2: what is owed is what was owed at month end, not today; collected is
-     *    what was set against fees; the parts from the books.
+     * 2: what is owed is what was owed at month end, not today; the parts from
+     *    the books.
+     * 3: a fee is billed from its first receipt on when it was typed later;
+     *    collected is all the money received for fees and kept, and the rate
+     *    is the part of the bills that was paid.
      */
-    public const RULES = 2;
+    public const RULES = 3;
 
     /** Days after a month ends during which its figures are still expected to move. */
     public const GRACE_DAYS = 10;
@@ -139,7 +142,7 @@ class PeriodReportBuilder
                 ? self::without(__('No bank or mobile money statement of :month was checked against the books (Accounting, Bank reconciliation).', $named))
                 : self::with(fn (PayloadBuilder $b) => $b->bankRecon($check['statement'], $check['books'], $check['reference'])),
 
-            Capability::ENROLMENT => $this->enrolment(new FeeSummaryService($branchId, $period)),
+            Capability::ENROLMENT => $this->enrolment(new FeeSummaryService($branchId, $period), $named),
 
             Capability::RECEIVABLES => $this->receivables(new FeesAtMonthEnd($branchId, $end)),
 
@@ -246,14 +249,11 @@ class PeriodReportBuilder
             return null;
         }
 
-        $billed = DB::table('student_fees as sf')
-            ->join('student_enrollments as e', 'e.id', '=', 'sf.student_enrollment_id')
+        $billed = (new FeesAtMonthEnd($branchId, $asOf))->billed()
             ->join('class_sections as cs', 'cs.id', '=', 'e.class_section_id')
             ->join('forms as f', 'f.id', '=', 'cs.form_id')
             ->join('fee_categories as c', 'c.id', '=', 'sf.fee_category_id')
-            ->where('sf.branch_id', $branchId)
             ->where('e.academic_session_id', $session->id)
-            ->whereDate('sf.created_at', '<=', $asOf)
             ->selectRaw('f.name as level, c.name as category, sf.original_amount as amount, COUNT(DISTINCT e.student_id) as students')
             ->groupBy('f.name', 'c.name', 'sf.original_amount')
             ->get();
@@ -285,8 +285,14 @@ class PeriodReportBuilder
     }
 
     /** @return array{add: ?Closure, why: ?string} */
-    private function enrolment(FeeSummaryService $fees): array
+    private function enrolment(FeeSummaryService $fees, array $named): array
     {
+        // With nothing billed there is no rate to state, and "0 billed" beside
+        // money that came in would be untrue: the bills were not typed yet.
+        if (($rate = $fees->collectionRate()) === null) {
+            return self::without(__('No fee had been billed by the end of :month. What was received by then is in the daybook.', $named));
+        }
+
         $cashShare = $fees->cashShare();
 
         /*
@@ -299,17 +305,7 @@ class PeriodReportBuilder
             return self::without(__('No fee has been received here yet. What was billed is in the fee position for the year.'));
         }
 
-        return self::with(function (PayloadBuilder $b) use ($fees, $cashShare) {
-            $totals = $fees->fees()->totals();
-
-            $b->enrolment(
-                $fees->enrolment(),
-                $totals['expected'],
-                $totals['collected'],
-                $fees->collectionRate($totals['expected'], $totals['collected']),
-                $cashShare
-            );
-        });
+        return self::with(fn (PayloadBuilder $b) => $b->enrolment($fees->enrolment(), $fees->expectedFees(), $fees->collected(), $rate, $cashShare));
     }
 
     /**

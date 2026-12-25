@@ -253,11 +253,11 @@ trait SchoolWithBooks
             'discount_amount' => 0, 'waiver_amount' => 0, 'net_amount' => $amount, 'paid_amount' => 0, 'balance' => $amount, 'status' => 'unpaid', 'due_date' => $due]);
     }
 
-    protected function receipt(StudentEnrollment $pupil, string $fee, float $amount, string $method): void
+    protected function receipt(StudentEnrollment $pupil, string $fee, float $amount, string $method, ?string $day = null): void
     {
         $this->postJson(route('admin.collect-fees.store-payment'), [
             'student_fee_id' => StudentFee::where('student_enrollment_id', $pupil->id)->where('fee_category_id', $this->cat[$fee]->id)->value('id'),
-            'amount' => $amount, 'payment_method' => $method, 'payment_date' => today()->toDateString(), 'transaction_ref' => $method === 'cash' ? null : 'TX-'.today()->format('md'),
+            'amount' => $amount, 'payment_method' => $method, 'payment_date' => $day ?? today()->toDateString(), 'transaction_ref' => $method === 'cash' ? null : 'TX-'.today()->format('md'),
             'payment_account_id' => ($method === 'cash' ? $this->till : $this->bank)->id, 'accept_credit' => 1,
         ])->assertOk();
     }

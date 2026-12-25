@@ -50,7 +50,7 @@ class FeeSummaryService
         return (new PeopleSummaryService($this->branchId, substr($this->start, 0, 7)))->studentCount();
     }
 
-    /** Fees as they stood at month end: billed, set against them, still owed. */
+    /** Fees as they stood at month end: billed, set against them, still owed, received. */
     public function fees(): FeesAtMonthEnd
     {
         return new FeesAtMonthEnd($this->branchId, $this->end);
@@ -68,21 +68,20 @@ class FeeSummaryService
     }
 
     /**
-     * What has been set against those fees, cumulatively to the end of the month.
+     * All money received for fees and kept, up to the end of the month.
      *
      * Cumulative rather than in-month so that it is comparable with
      * expected_fees above; a single month's receipts against a whole year's
      * billing would look like a catastrophic collection failure every month.
      *
-     * What was set against fees, not every receipt added up. Money paid over
-     * what was owed is held as the pupil's credit and pays another fee later;
-     * adding up receipts counted it on arrival and again when the credit was
-     * used, and a school could show more collected than billed. Counted this
-     * way it agrees with the fee position for the year.
+     * Money held as a pupil's credit is in it from the day it came, and not
+     * again when the credit pays a fee. So it can be more than what was paid of
+     * the fees billed: the console takes the one from the other, and shows what
+     * was received and is set against no fee. See FeesAtMonthEnd::received().
      */
     public function collected(): Money
     {
-        return $this->fees()->totals()['collected'];
+        return $this->fees()->received();
     }
 
     /**
@@ -92,6 +91,9 @@ class FeeSummaryService
      * nothing new, and one from before the switch was received in the old
      * system, by whatever means (Payment::NON_CASH_METHODS). Neither is cash,
      * and neither is anything else, so both are left out of the two sides.
+     *
+     * What was refunded is not taken off here: it was received, and this is about
+     * how it came in.
      *
      * Measured over the SAME WINDOW as collected() — cumulative to the end of
      * the month. A month with no receipts has no cash share of its own, and the
@@ -104,8 +106,9 @@ class FeeSummaryService
     public function cashShare(): ?string
     {
         $received = DB::table('payments as p')
+            ->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
             ->joinSub(FeeReceipts::moved(null, $this->end), 'm', 'm.id', '=', 'p.id')
-            ->where('p.branch_id', $this->branchId)
+            ->whereRaw('COALESCE(p.branch_id, e.branch_id) = ?', [$this->branchId])
             ->selectRaw("COALESCE(SUM(p.amount * m.sign), 0) as total, COALESCE(SUM(CASE WHEN p.payment_method = 'cash' THEN p.amount * m.sign ELSE 0 END), 0) as cash")
             ->first();
 
@@ -116,15 +119,18 @@ class FeeSummaryService
         return number_format(max(0, min(1, (float) $received->cash / (float) $received->total)), 4, '.', '');
     }
 
-    public function collectionRate(Money $expected, Money $collected): string
+    /**
+     * The part of what was billed that has been paid: what was billed less what
+     * is owed, over what was billed. Money paid ahead does not raise it.
+     *
+     * Returns null when nothing was billed: there is no part of nothing.
+     */
+    public function collectionRate(): ?string
     {
-        $expectedFloat = (float) $expected->value();
+        $fees = $this->fees()->totals();
+        $expected = (float) $fees['expected']->value();
 
-        if ($expectedFloat <= 0) {
-            return '0';
-        }
-
-        return number_format(min(1, (float) $collected->value() / $expectedFloat), 4, '.', '');
+        return $expected > 0 ? number_format((float) $fees['settled']->value() / $expected, 4, '.', '') : null;
     }
 
     public function endDate(): string

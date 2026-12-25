@@ -2765,6 +2765,7 @@
     "No fee categories found. Create your first one.": "Aucune catégorie de frais trouvée. Créez la première.",
     "no fee category is called \":value\"": "aucune catégorie de frais ne s'appelle « :value »",
     "No fee data available.": "Aucune donnée de frais disponible.",
+    "No fee had been billed by the end of :month. What was received by then is in the daybook.": "Aucuns frais n’avaient encore été facturés à la fin de :month. Ce qui était déjà encaissé est dans le journal.",
     "No fee has been billed here yet.": "Aucuns frais n’ont encore été facturés ici.",
     "No fee has been received here yet. What was billed is in the fee position for the year.": "Aucuns frais n’ont encore été encaissés ici. Ce qui a été facturé figure dans la situation des frais de l’année.",
     "No fee records found for the selected filters.": "Aucun enregistrement de frais trouvé pour les filtres sélectionnés.",

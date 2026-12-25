@@ -4,11 +4,16 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Branch;
 use App\Models\JournalEntry;
+use App\Models\StudentCredit;
+use App\Models\StudentFee;
 use App\Services\Accounting\FinancialStatements;
 use App\Services\CashFlowStatementService;
 use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\LedgerSummaryService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
+use App\Services\EdutrustPay\RecordsBehind;
+use App\Services\PaymentRecorder;
+use App\Services\StudentCreditRefundService;
 use App\Services\YearEndClosingService;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Capability;
@@ -151,13 +156,113 @@ class EdutrustPayBooksTest extends TestCase
 
             // One school year: what is owed is what the fee position says is owed.
             $fees = $m['operational']['fees'];
-            $this->assertSame([$fees['expected'], $fees['collected'], $fees['owed']],
-                [$m['operational']['expected_fees'], $m['operational']['collected'], $m['financial']['receivables']['total']], $period.': fees');
+            $this->assertSame([$fees['expected'], $fees['owed']], [$m['operational']['expected_fees'], $m['financial']['receivables']['total']], $period.': fees');
+            $this->assertEquals((float) $m['operational']['collection_rate'], round(((float) $fees['expected'] - (float) $fees['owed']) / (float) $fees['expected'], 4), $period.': the rate');
 
             // Every franc that moved is in the daybook, so its difference is the change in cash.
             $book = app(DaybookExporter::class)->document($this->branch->id, $period);
             $this->assertEquals((float) $cash['movement'], (float) $book['money_in'] - (float) $book['money_out'], $period.': the daybook');
         }
+    }
+
+    public function test_collected_is_all_the_money_received_and_kept_and_the_rate_only_what_paid_the_bills(): void
+    {
+        $this->playSeptember();
+        // Boris had paid 20,000 in the system before this one.
+        app(PaymentRecorder::class)->record(['student_enrollment_id' => $this->boris->id, 'amount' => 20000, 'payment_method' => 'prior_system', 'payment_date' => '2026-09-08']);
+
+        // Anne owes 40,000 and pays 70,000: 30,000 is held for her.
+        $this->on('2026-10-05');
+        $this->receipt($this->anne, 'Tuition', 70000, 'bank_transfer');
+
+        /*
+         * 200,000 billed. Received 60,000 + 20,000 + 70,000 = 150,000, of which
+         * 120,000 paid the bills: 6 francs in 10. Of the 130,000 that came in
+         * here, 60,000 was cash.
+         */
+        $october = $this->report('2026-10');
+        $this->assertSame(['200000.00', '150000.00', '0.6000', '0.4615'], $this->fees($october));
+        $this->assertSame('30000.00', $this->onNoFee($october));
+
+        // 10,000 is given back to her family, and the rest pays part of the exam fee.
+        $this->on('2026-11-12');
+        $refunds = app(StudentCreditRefundService::class);
+        $refund = $refunds->approve($refunds->request(StudentCredit::sole(), 10000, 'The family asked for it'));
+        $refunds->process($refund, 'cash', paymentAccountId: $this->till->id);
+        $this->assertSame(['200000.00', '140000.00', '0.6000', '0.4615'], $this->fees($this->report('2026-11')));
+        $this->assertSame('20000.00', $this->onNoFee($this->report('2026-11')));
+
+        $exam = $this->bill($this->anne, 'Exam fee', 50000, '2026-11-20');
+        $this->done($this->post(route('admin.student-credits.apply'), ['student_enrollment_id' => $this->anne->id, 'student_fee_id' => $exam->id, 'reviewed' => 1]));
+
+        // Using it is not receiving it again: 140,000 of 250,000.
+        $november = $this->report('2026-11');
+        $this->assertSame(['250000.00', '140000.00', '0.5600', '0.4615'], $this->fees($november));
+        $this->assertSame('0.00', $this->onNoFee($november));
+
+        // October is as it was, before the refund.
+        $this->assertSame(['200000.00', '150000.00', '0.6000', '0.4615'], $this->fees($this->report('2026-10')));
+
+        // 10,000 off a bill already paid: too much was paid, and it pays nobody else's.
+        $tuition = StudentFee::where('student_enrollment_id', $this->anne->id)->where('fee_category_id', $this->cat['Tuition']->id)->sole();
+        $tuition->update(['discount_amount' => 10000, 'net_amount' => 90000]);
+        $november = $this->report('2026-11');
+        $this->assertSame(['240000.00', '140000.00', '0.5417', '0.4615'], $this->fees($november), '130,000 of 240,000');
+        $this->assertSame('10000.00', $this->onNoFee($november));
+        $this->assertSame('10000.00', $november['operational']['fees']['overpaid']);
+    }
+
+    /** Collected, less the part of the bills that was paid: what the console shows as set against no fee. */
+    private function onNoFee(array $m): string
+    {
+        $year = $m['operational']['fees'];
+        $this->assertEquals((float) $year['expected'] - (float) $year['collected'], (float) $year['owed'] - (float) $year['overpaid']);
+
+        return number_format((float) $m['operational']['collected'] - ((float) $m['operational']['expected_fees'] - (float) $m['financial']['receivables']['total']), 2, '.', '');
+    }
+
+    public function test_a_bill_typed_after_its_first_receipt_counts_from_the_receipt(): void
+    {
+        // Money taken in October. The bills are typed in November.
+        $this->on('2026-11-05');
+        $this->bill($this->anne, 'Tuition', 100000, null);
+        $this->bill($this->boris, 'Tuition', 100000, null);
+        $this->receipt($this->anne, 'Tuition', 40000, 'cash', '2026-10-20');
+
+        $this->on('2026-12-20');
+        $october = $this->report('2026-10');
+        $this->assertSame(['100000.00', '40000.00', '0.4000', '1.0000'], $this->fees($october));
+        $this->assertSame(['ageing' => ['0_30' => '60000.00', '31_60' => '0.00', '61_90' => '0.00', '90_plus' => '0.00'], 'total' => '60000.00'], $october['financial']['receivables']);
+        $this->assertSame([['amount' => '100000.00', 'category' => 'Tuition', 'level' => 'Form 1', 'students' => 1]], $october['operational']['fees_charged']['rows']);
+        $this->assertSame(['100000.00', '40000.00'], [$october['operational']['fees']['expected'], $october['operational']['fees']['collected']]);
+
+        // Hers has no day: it is 41 days old at the end of November, his 25.
+        $this->assertSame(['0_30' => '100000.00', '31_60' => '60000.00', '61_90' => '0.00', '90_plus' => '0.00'], $this->report('2026-11')['financial']['receivables']['ageing']);
+
+        // The year is sent from the month of that receipt on, books or none.
+        JournalEntry::query()->delete();
+        $this->assertSame('2026-10', RecordsBehind::firstMonth($this->branch->id, 'report'));
+    }
+
+    public function test_money_received_before_anything_was_billed_is_not_sent_as_nothing_collected(): void
+    {
+        // Paid in August for the year that begins in September.
+        $this->on('2026-08-25');
+        $this->bill($this->anne, 'Tuition', 100000, null);
+        $this->receipt($this->anne, 'Tuition', 40000, 'cash');
+
+        $this->on('2026-11-20');
+        $august = $this->report('2026-08');
+        $this->assertNotContains('enrolment', $august['capabilities']);
+        $this->assertArrayNotHasKey('collected', $august['operational'] ?? []);
+        $this->assertSame('No fee had been billed by the end of August 2026. What was received by then is in the daybook.', $this->why(Capability::ENROLMENT, '2026-08'));
+        $this->assertSame('40000.00', app(DaybookExporter::class)->document($this->branch->id, '2026-08')['money_in']);
+
+        $this->assertSame(['100000.00', '40000.00', '0.4000', '1.0000'], $this->fees($this->report('2026-09')));
+
+        // Every bill waived in full: nothing was asked, so no part of it was paid.
+        StudentFee::query()->update(['waiver_amount' => 100000, 'net_amount' => 0]);
+        $this->assertNotContains('enrolment', $this->report('2026-09')['capabilities']);
     }
 
     public function test_what_happens_after_a_month_is_closed_does_not_change_it(): void

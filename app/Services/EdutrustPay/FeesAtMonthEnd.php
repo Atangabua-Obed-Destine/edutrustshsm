@@ -12,21 +12,27 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * One branch's fees as they stood at the end of a month: what had been billed
- * by then, what had been set against it by then, and what was left to pay.
+ * by then, what had been set against it by then, what was left to pay, and all
+ * the money received.
  *
  * Every fee figure sent to the console is taken from here, so billed,
  * collected, owed and the fee position for the year cannot disagree.
  *
- * BILLED BY THEN: the fee was written by month end, for a school year that had
- * begun by then. Next year's fees, billed when a pupil is promoted in June, are
- * no debt yet, as every screen here has it. The amount is the fee's net amount:
- * less its discount and waiver, plus any fine.
+ * BILLED BY THEN: the fee was typed, or a first receipt was set against it, by
+ * month end, for a school year that had begun by then. A school often takes the
+ * money first and types its bills later: the pupil owed the fee all the same.
+ * Next year's fees, billed when a pupil is promoted in June, are no debt yet, as
+ * every screen here has it. The amount is the fee's net amount: less its
+ * discount and waiver, plus any fine.
  *
  * PAID BY THEN: what verified receipts dated by month end were set against the
  * fee. A receipt taken back after its month was closed counts until the day it
  * was taken back, as the ledger and the cash book have it (FeeReceipts). Money
  * held as a pupil's credit is not set against a fee until it is used, so no
  * franc is ever counted twice.
+ *
+ * RECEIVED BY THEN: every franc that came in for fees and was kept, set against
+ * a fee or not. See received().
  *
  * The balance on the fee itself is today's, and was sent for months long past:
  * a debt paid in November had disappeared from September.
@@ -40,13 +46,13 @@ class FeesAtMonthEnd
     {
     }
 
-    /** What had been set against each fee by month end: student_fee_id, paid. */
+    /** What had been set against each fee by month end, and since when: student_fee_id, paid, first_on. */
     public function paid(): Builder
     {
         return DB::table('payment_allocations as pa')
             ->joinSub(FeeReceipts::moved(null, $this->end, cashOnly: false), 'm', 'm.id', '=', 'pa.payment_id')
             ->groupBy('pa.student_fee_id')
-            ->selectRaw('pa.student_fee_id, SUM(pa.amount * m.sign) as paid');
+            ->selectRaw('pa.student_fee_id, SUM(pa.amount * m.sign) as paid, MIN(m.moved_on) as first_on');
     }
 
     /** The fees billed by month end, joined to their enrolment (e) and to what was paid (paid). */
@@ -57,20 +63,56 @@ class FeesAtMonthEnd
             ->leftJoin('academic_sessions as y', 'y.id', '=', 'e.academic_session_id')
             ->leftJoinSub($this->paid(), 'paid', 'paid.student_fee_id', '=', 'sf.id')
             ->where('sf.branch_id', $this->branchId)
-            ->whereDate('sf.created_at', '<=', $this->end)
+            ->where(fn ($q) => $q->whereDate('sf.created_at', '<=', $this->end)->orWhereNotNull('paid.first_on'))
             ->where(fn ($q) => $q->whereNull('y.start_date')->orWhereDate('y.start_date', '<=', $this->end));
     }
 
-    /** @return array{fees: int, expected: Money, collected: Money} */
+    /**
+     * What was billed, and how much of it was paid: what is not owed any more.
+     * Money over what a fee asks for pays none of the others.
+     *
+     * @return array{fees: int, expected: Money, settled: Money}
+     */
     public function totals(): array
     {
-        $row = $this->billed()->selectRaw('COUNT(*) as fees, COALESCE(SUM(sf.net_amount), 0) as expected, COALESCE(SUM(paid.paid), 0) as collected')->first();
+        $row = $this->billed()->selectRaw('COUNT(*) as fees, COALESCE(SUM(sf.net_amount), 0) as expected, '
+            .'COALESCE(SUM(CASE WHEN COALESCE(paid.paid, 0) <= 0 THEN 0 WHEN paid.paid < sf.net_amount THEN paid.paid ELSE sf.net_amount END), 0) as settled')->first();
 
         return [
             'fees' => (int) $row->fees,
             'expected' => self::money(self::cents($row->expected)),
-            'collected' => self::money(max(0, self::cents($row->collected))),
+            'settled' => self::money(self::cents($row->settled)),
         ];
+    }
+
+    /**
+     * All the money received for fees and kept, up to month end: money set
+     * against fees, money held as credit or paid ahead, and money paid before
+     * the school began to use this system. Using a credit is not receiving money
+     * again. A refund takes the money off on the day of the refund.
+     *
+     * A receipt belongs to its own branch, or to its pupil's where it names
+     * none, as a refund does.
+     */
+    public function received(): Money
+    {
+        $receipts = DB::table('payments as p')
+            ->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
+            ->joinSub(FeeReceipts::moved(null, $this->end, cashOnly: false), 'm', 'm.id', '=', 'p.id')
+            ->where('p.payment_method', '!=', 'student_credit')
+            ->whereRaw('COALESCE(p.branch_id, e.branch_id) = ?', [$this->branchId])
+            ->selectRaw('COALESCE(SUM(p.amount * m.sign), 0) as total')
+            ->value('total');
+
+        $refunds = DB::table('student_credit_refunds as r')
+            ->join('student_credits as c', 'c.id', '=', 'r.student_credit_id')
+            ->join('student_enrollments as e', 'e.id', '=', 'c.student_enrollment_id')
+            ->where('r.status', 'processed')
+            ->whereDate('r.processed_at', '<=', $this->end)
+            ->where('e.branch_id', $this->branchId)
+            ->sum('r.amount');
+
+        return self::money(max(0, self::cents($receipts) - self::cents($refunds)));
     }
 
     /**
@@ -78,8 +120,9 @@ class FeesAtMonthEnd
      *
      * Each part of a fee is aged from its own day, as on the school's ageing
      * page. The one difference: a fee with no day at all is aged from the day it
-     * was billed. The school's page keeps it as not yet late, for want of a day;
-     * sent to the body, that made a debt of two years look like a new one.
+     * was billed, or first paid on where it was typed later. The school's page
+     * keeps it as not yet late, for want of a day; sent to the body, that made a
+     * debt of two years look like a new one.
      *
      * @return array{total: Money, ageing: array{0_30: Money, 31_60: Money, 61_90: Money, 90_plus: Money}}
      */
@@ -88,7 +131,7 @@ class FeesAtMonthEnd
         $fees = $this->billed()
             ->whereRaw('sf.net_amount > COALESCE(paid.paid, 0)')
             ->orderBy('sf.id')
-            ->get(['sf.id', 'sf.net_amount', 'sf.fine_amount', 'sf.balance', 'sf.due_date', 'sf.instalments', 'sf.created_at', 'paid.paid']);
+            ->get(['sf.id', 'sf.net_amount', 'sf.fine_amount', 'sf.balance', 'sf.due_date', 'sf.instalments', 'sf.created_at', 'paid.paid', 'paid.first_on']);
 
         $plans = $this->plans();
         $asOf = Carbon::parse($this->end);
@@ -118,7 +161,7 @@ class FeesAtMonthEnd
         $net = self::cents($fee->net_amount);
         $paid = min($net, max(0, self::cents($fee->paid ?? 0)));
         $left = $net - $paid;
-        $own = $fee->due_date ?: $fee->created_at;
+        $own = $fee->due_date ?: min(array_filter([substr((string) $fee->created_at, 0, 10), substr((string) $fee->first_on, 0, 10)]));
         $parts = [];
 
         if ($plan) {

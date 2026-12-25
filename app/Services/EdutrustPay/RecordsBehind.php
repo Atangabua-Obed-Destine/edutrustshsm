@@ -109,6 +109,7 @@ final class RecordsBehind
         $billed = max(self::amount($sent['operational']['expected_fees'] ?? 0), self::amount($sent['operational']['fees']['expected'] ?? 0));
 
         if ($billed > 0 && $lost(Capability::ENROLMENT, Capability::RECEIVABLES, Capability::FEES)
+            && ! (new FeesAtMonthEnd($branchId, $day))->billed()->exists()
             && ! self::ofBranch('student_fees', $branchId)->whereDate('created_at', '<=', $day)->exists()) {
             return true;
         }
@@ -163,13 +164,16 @@ final class RecordsBehind
 
     /**
      * The month of the first record a kind of document is made of, so that
-     * months before the school began here are not sent empty.
+     * months before the school began here are not sent empty. Money paid in the
+     * system before this one is no beginning here.
      */
     public static function firstMonth(int $branchId, string $kind): ?string
     {
         $dates = $kind === 'report'
             ? [
                 self::ofBranch('student_fees', $branchId)->min('created_at'),
+                self::ofBranch('payments', $branchId)->where('payment_method', '!=', 'prior_system')
+                    ->where(fn (Builder $q) => $q->where('verification_status', 'verified')->orWhereNotNull('taken_back_on'))->min('payment_date'),
                 self::ofBranch('journal_entries', $branchId)->where('is_posted', true)->whereNull('deleted_at')->min('entry_date'),
             ]
             : collect(self::MONEY_DATES)->map(fn (string $column, string $table) => self::ofBranch($table, $branchId)->min($column))->all();

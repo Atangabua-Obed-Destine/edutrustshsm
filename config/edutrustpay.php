@@ -85,8 +85,9 @@ return [
     |                cost, and tax and social insurance not yet paid over.
     |   payables     Suppliers' bills, or else the suppliers' accounts (40).
     |   bank_recon   Only for a month whose bank statement was checked.
-    |   enrolment    Fees billed, collected and the share of cash, once a fee
-    |                has been received.
+    |   enrolment    Fees billed, all the money received for fees, the part of
+    |                the bills paid and the share of cash, once a fee has been
+    |                billed and money received.
     |   receivables  What pupils owed at month end, once a fee has been billed.
     |   fees         The same for the school year, form by form.
     |   fees_charged Fee structures and bills, per form, no student named.

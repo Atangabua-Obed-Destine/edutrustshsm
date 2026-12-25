@@ -144,7 +144,15 @@ Under **System Settings → EdutrustPay Reporting**, paste the console address, 
 
 - Fees billed, collected and owed, pupils and staff go from the start.
 - Income, spending, cash, staff pay and suppliers' debts come from the school's own books, and go by themselves from the first posted entry of the month. There is nothing to switch on. A school that keeps no books here sends none, and the console says so.
-- What pupils owed is what they owed at the end of that month, not today. A fee with no due date is aged from the day it was billed.
+- What pupils owed is what they owed at the end of that month, not today. A fee counts as billed from the day it was typed, or from its first receipt when it was typed later. A fee with no due date is aged from that day.
+
+**What the fee figures mean.**
+
+- `collected`: all money received for fees and kept, up to the end of the month: money set against fees, money held as credit or paid ahead, and money paid before the school began to use the system (it was received). Using a credit is not receiving money again. A refund takes the money off on the day of the refund.
+- `collection_rate`: the part of what was billed that has been paid: (expected less owed) divided by expected, between 0 and 1. Money paid ahead does not raise it.
+- `cash_share`: of the money received with a known way of paying, the part in notes and coins; credit used and money from before the system are not in it.
+- So collected less (expected less owed) is what was received and is set against no fee; the console shows exactly that. In the fee position of the year (`operational.fees`), expected less collected stays equal to owed less overpaid.
+- When nothing was billed by the end of the month, these figures are left out and the page says why. They are never sent as zeros.
 
 **When.** The page should say **Running**. Each night the school looks at this month, this school year, the one before it and every month it ever sent, and sends only what is new or has changed. The current month is marked provisional until it ends. A month of a school that keeps books is final once its month is closed in the accounts; without books, ten days after it ends.
 
