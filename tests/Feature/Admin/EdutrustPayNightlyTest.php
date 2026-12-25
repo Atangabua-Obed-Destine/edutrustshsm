@@ -207,7 +207,7 @@ class EdutrustPayNightlyTest extends TestCase
 
         $this->artisan('edutrustpay:heartbeat')->assertSuccessful();
         $note = json_decode(EdutrustPayOutbox::where('kind', 'heartbeat')->sole()->payload, true)['note'];
-        $this->assertSame('Alive. Budget sheet not prepared since 5 November: the database did not answer.', $note);
+        $this->assertSame('Alive. Budget sheet not prepared since 5 November: the database did not answer, or refused.', $note);
 
         // Twenty minutes later is too soon; an hour later it is tried, and works.
         $this->travel(20)->minutes();

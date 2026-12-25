@@ -223,7 +223,7 @@ final class RunLog
             match ($run->problem) {
                 'several_branches' => 'this system has several branches and their money cannot be told apart',
                 'data_gone' => 'the records are no longer in the system, so what was sent before stands',
-                'database' => 'the database did not answer',
+                'database' => 'the database did not answer, or refused',
                 'invalid' => 'it did not pass the checks made before sending',
                 'unfinished' => 'the job started and did not finish',
                 default => 'an error in the school’s system',
