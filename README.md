@@ -34,6 +34,8 @@ It is tested on PHP 8.2 with MariaDB 10.4, and on PHP 8.4 with MariaDB 11.4.
 
 ## 2. Windows: run the installer
 
+> **Not yet proven on a real computer (25 December 2026).** The installer was tested with `-Trial` only: its Windows services, firewall rule and scheduler have not run on a real machine. Try it first on a spare computer without XAMPP, and not yet at a school that depends on it.
+
 You need Windows 10 or 11 (64-bit), 4 GB of memory or more, 5 GB of free disk, and an administrator account.
 
 1. In the school's router, reserve a fixed address for this computer, for example `192.168.1.10`. Otherwise the address of EduTrust changes one day and nobody can open it.
