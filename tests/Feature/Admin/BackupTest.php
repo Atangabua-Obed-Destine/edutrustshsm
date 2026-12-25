@@ -7,11 +7,17 @@ use App\Models\Branch;
 use App\Models\SchoolSetting;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Accounting\LedgerHealth;
 use App\Services\Backup\DatabaseDump;
 use App\Services\Backup\SchoolBackup;
 use App\Services\ConfigurationHealthService;
+use App\Services\EdutrustPay\SchedulerPulse;
+use App\Support\DatabaseDown;
+use App\Support\FileSize;
+use App\Support\WindowsInstaller;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeDump;
 use Tests\TestCase;
@@ -295,5 +301,149 @@ class BackupTest extends TestCase
             ->expectsOutputToContain('Nothing was changed.')
             ->assertFailed();
         $this->assertSame(1, User::count());
+    }
+
+    public function test_a_folder_in_somebodys_own_windows_folder_is_explained(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('Only Windows has these folders.');
+        }
+        $folder = 'C:\Users\Nobody at all\My Drive\EduTrust';
+        $says = function () use (&$folder) {
+            $this->put(route('admin.backups.update'), ['copy_to' => $folder, 'hour' => 16])->assertSessionHasErrors('copy_to');
+
+            return session('errors')->first('copy_to');
+        };
+
+        // Started by the person who is signed in, as XAMPP is: a slip of the pen.
+        $this->assertStringContainsString('Plug the disk in', $says());
+
+        // A service: Windows shows it nothing in there. The account is called
+        // SERVICE LOCAL on a French Windows, so its folder is what tells.
+        $profile = getenv('USERPROFILE');
+        try {
+            putenv('USERPROFILE=C:\WINDOWS\ServiceProfiles\LocalService');
+            $this->assertStringContainsString('C:\EduTrust Google Drive', $says());
+
+            // Neither does it see a drive letter of the person signed in.
+            $folder = 'Q:\My Drive\EduTrust';
+            $this->assertStringContainsString('only there for the person signed in', $says());
+        } finally {
+            putenv('USERPROFILE='.$profile);
+        }
+    }
+
+    public function test_a_computer_set_up_by_the_installer_is_told_to_run_it_again(): void
+    {
+        $this->assertStringContainsString('schtasks', SchedulerPulse::setup()['command']);
+        $this->get(route('admin.backups.index'))->assertOk()->assertSee('php artisan edutrust:restore');
+        $this->installerMadeThis();
+
+        $command = SchedulerPulse::setup()['command'];
+        $this->assertStringContainsString('install\windows\Install-EduTrust.ps1', $command);
+        $this->assertStringContainsString('-Folder "'.$this->root.'"', $command);
+        $this->assertFileExists(base_path('install/windows/Install-EduTrust.ps1'));
+
+        // PHP is not on the path there: every command is typed another way.
+        $this->assertSame($this->root.'\edutrust', WindowsInstaller::artisan());
+        $this->get(route('admin.backups.index'))->assertOk()
+            ->assertSee($this->root.'\edutrust edutrust:restore')->assertDontSee('php artisan')->assertSee($command);
+        $this->get(route('admin.edutrustpay.index'))->assertOk()->assertSee($command);
+        $this->artisan('edutrust:restore', ['file' => 'nowhere.zip'])->assertFailed();
+        $advice = collect(app(LedgerHealth::class)->checks())->pluck('advice')->implode(' ');
+        $this->assertStringContainsString($this->root.'\edutrust accounting:refile', $advice);
+        $this->assertStringNotContainsString('php artisan', $advice);
+    }
+
+    public function test_a_trial_is_not_given_a_line_that_cannot_work(): void
+    {
+        $this->installerMadeThis(['trial' => true]);
+
+        // It has no scheduler to start, and the line for one was refused.
+        $this->assertTrue(SchedulerPulse::setup()['trial']);
+        foreach (['admin.backups.index', 'admin.edutrustpay.index'] as $page) {
+            $this->get(route($page))->assertOk()->assertSee('This is a trial of EduTrust')->assertDontSee('Install-EduTrust.ps1');
+        }
+        $this->assertStringEndsWith(' -Trial', WindowsInstaller::command());
+    }
+
+    public function test_the_database_page_names_the_program_that_is_there(): void
+    {
+        $page = fn () => DatabaseDown::respond(request())->getContent();
+        $this->assertStringContainsString('XAMPP Control Panel', $page());
+
+        // XAMPP started there would take the port of the school's own database.
+        $this->installerMadeThis();
+        $this->assertStringNotContainsString('XAMPP Control Panel', $page());
+        $this->assertStringContainsString('Restart the school', $page());
+        $this->assertStringContainsString('EduTrustDatabase', $page());
+    }
+
+    public function test_a_backup_cannot_order_the_database_program_about(): void
+    {
+        // It obeys lines of its own in the file: "\! format" ran as administrator.
+        Process::fake();
+        File::put($this->root.'/database.sql', 'SELECT 1;');
+        $this->dumpInto()->load($this->root.'/database.sql', 'x');
+
+        Process::assertRan(fn ($process) => in_array('--loose-sandbox', $process->command, true));
+    }
+
+    public function test_a_backup_of_a_newer_mariadb_can_be_read_by_an_older_program(): void
+    {
+        // MariaDB 11.4 writes a first line that the program of an older XAMPP stops at.
+        $read = [];
+        Process::fake(function ($process) use (&$read) {
+            $read[] = stream_get_contents($process->input);
+
+            return Process::result();
+        });
+        $dump = $this->dumpInto();
+        File::put($this->root.'/database.sql', "/*M!999999\\- enable the sandbox mode */ \nCREATE TABLE a (b int);\n");
+        $dump->load($this->root.'/database.sql', 'x');
+        File::put($this->root.'/database.sql', "-- MariaDB dump 10.19\nCREATE TABLE a (b int);\n");
+        $dump->load($this->root.'/database.sql', 'x');
+
+        $this->assertSame(["CREATE TABLE a (b int);\n", "-- MariaDB dump 10.19\nCREATE TABLE a (b int);\n"], $read);
+    }
+
+    private function dumpInto(): DatabaseDump
+    {
+        return new class extends DatabaseDump
+        {
+            protected function connection(): array
+            {
+                return ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => 1, 'database' => 'x', 'username' => 'u', 'password' => 'p'];
+            }
+        };
+    }
+
+    private function installerMadeThis(array $note = []): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('The installer is for Windows.');
+        }
+        File::ensureDirectoryExists($this->root.'/config');
+        File::put($this->root.'/config/install.json', json_encode((object) $note));
+        config(['backup.mysql_bin' => str_replace('\\', '/', $this->root).'/programs/mysql/bin']);
+    }
+
+    public function test_sizes_are_written_without_the_intl_extension(): void
+    {
+        // XAMPP leaves intl off: a backup was made, then reported as failed.
+        $this->assertSame('0 B', FileSize::of(0));
+        $this->assertSame('1,023 B', FileSize::of(1023));
+        $this->assertSame('1.0 KB', FileSize::of(1024));
+        $this->assertSame('1.0 MB', FileSize::of(1024 * 1024 - 1));
+        $this->assertSame('27.4 MB', FileSize::of(28_731_000));
+        $this->app->setLocale('fr');
+        $this->assertSame('1,4 Go', FileSize::of(1.4 * 1024 ** 3));
+
+        // Laravel's own class refuses to work without it, so nothing uses it.
+        $users = collect([...File::allFiles(app_path()), ...File::allFiles(resource_path('views'))])
+            ->reject(fn ($file) => $file->getFilename() === 'FileSize.php')
+            ->filter(fn ($file) => preg_match('/Illuminate\\\\Support\\\\Number\b|NumberFormatter|IntlDateFormatter|\bCollator\b/', $file->getContents()))
+            ->map(fn ($file) => $file->getRelativePathname())->values()->all();
+        $this->assertSame([], $users);
     }
 }

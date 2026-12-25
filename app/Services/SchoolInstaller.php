@@ -8,7 +8,9 @@ use App\Models\SchoolSetting;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -38,6 +40,34 @@ class SchoolInstaller
 
             return false;
         }
+    }
+
+    /**
+     * An installation of ours that broke off while its tables were made, on a
+     * power cut for example. MySQL cannot take back half a migration: the table
+     * it was making is there, but not written down, and every later run stopped
+     * at "table already exists". With no account in it, nobody has worked in it.
+     */
+    public function brokeOff(): bool
+    {
+        if (! Schema::hasTable('migrations') || $this->isInstalled()) {
+            return false;
+        }
+        // Accounts can be lost by accident; a school that has pupils is no new one.
+        if (Schema::hasTable('students') && DB::table('students')->exists()) {
+            return false;
+        }
+
+        $ours = array_map(fn (string $file) => basename($file, '.php'), File::glob(database_path('migrations/*.php')));
+        $done = DB::table('migrations')->pluck('migration')->all();
+        if ($done === []) {
+            // Cut in the very first one. Tables of another program are left alone.
+            $tables = array_column(Schema::getTables(Schema::getCurrentSchemaListing()), 'name');
+
+            return in_array('migrations', $tables, true) && array_diff($tables, ['migrations', 'users', 'password_reset_tokens', 'sessions', 'sqlite_sequence']) === [];
+        }
+
+        return array_diff($done, $ours) === [] && array_diff($ours, $done) !== [];
     }
 
     public function issueToken(): string

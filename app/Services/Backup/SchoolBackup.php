@@ -88,7 +88,11 @@ class SchoolBackup
             return __('Write the whole address of the folder, for example :example.', ['example' => 'E:\EduTrust backups']);
         }
         if (! is_dir($folder)) {
-            return __('This folder was not found on the server computer. Plug the disk in, or make the folder first.');
+            return match (true) {
+                $this->asService() && self::isPersonal($folder) => self::outOfSight(),
+                $this->asService() => __('EduTrust does not find this folder. Plug the disk in, or make the folder first. A drive letter of Google Drive or of another computer is only there for the person signed in to Windows: choose a folder on a disk of this computer.'),
+                default => __('This folder was not found on the server computer. Plug the disk in, or make the folder first.'),
+            };
         }
         foreach (array_filter([base_path(), request()->server('DOCUMENT_ROOT')]) as $served) {
             if ($this->isInside($folder, $served)) {
@@ -96,10 +100,26 @@ class SchoolBackup
             }
         }
         if (preg_match('#^[A-Za-z]:#', $folder) && self::isGoogleDrive(substr($folder, 0, 2).'/')) {
-            return __('This is the drive letter of Google Drive, which only the person signed in to Windows can see; the daily backup cannot. In the settings of Google Drive choose “Mirror files”, then give the address of that folder, for example :example.', ['example' => 'C:\Users\…\My Drive\EduTrust']);
+            return $this->asService() ? self::outOfSight() : __('This is the drive letter of Google Drive, which only the person signed in to Windows can see; the daily backup cannot. In the settings of Google Drive choose “Mirror files”, then give the address of that folder, for example :example.', ['example' => 'C:\Users\…\My Drive\EduTrust']);
         }
 
         return $this->canWrite($folder) ? null : __('EduTrust may not write in this folder.');
+    }
+
+    /** Inside somebody's own Windows folder: C:\Users\Ada\My Drive. */
+    private static function isPersonal(string $folder): bool
+    {
+        return preg_match('#^[A-Za-z]:[\\\\/]Users[\\\\/]#i', $folder) === 1;
+    }
+
+    /**
+     * A web server that Windows starts by itself has an account of its own,
+     * and Windows shows it nothing of the folders of the people who sign in,
+     * whatever rights it is given on the one folder inside.
+     */
+    private static function outOfSight(): string
+    {
+        return __('EduTrust does not see this folder: Windows closes the folder of each person (:people) to the server. Make one straight on the disk, for example :example, and in the settings of Google Drive choose “Add folder” to send it to the internet. Close it first to the other people who sign in to this computer: the guide of EduTrust says how, under Backups.', ['people' => 'C:\Users', 'example' => 'C:\EduTrust Google Drive']);
     }
 
     /** Whether a drive is the one Google Drive makes up for the person signed in. */
@@ -360,9 +380,13 @@ class SchoolBackup
             'It holds everything the school has recorded: pupils, marks, fees, accounts, staff and their documents.',
             'Whoever has this file can read all of it. Keep it locked away.',
             '',
-            'To put it back on a computer where EduTrust is installed, open a command window in the EduTrust folder and type:',
+            'To put it back on a computer where EduTrust is installed, open a command window in its folder and type:',
             '',
             '    php artisan edutrust:restore "the address of this file"',
+            '',
+            'On a Windows server made with the installer of EduTrust, open PowerShell as administrator and type instead:',
+            '',
+            '    C:\EduTrust\edutrust edutrust:restore "the address of this file"',
             '',
             'The .env file of the server is NOT in here. Keep a copy of it somewhere else: without its APP_KEY,',
             'the saved e-mail and EdutrustPay passwords cannot be read and have to be typed again.',
@@ -388,9 +412,9 @@ class SchoolBackup
 
         $error = $room = null;
         if (! is_dir($to)) {
-            $error = $this->asService()
+            $error = $this->asService() && self::isPersonal($to) ? self::outOfSight() : ($this->asService()
                 ? __('The daily run did not find the second folder: :folder. Is the disk plugged in? A drive letter of Google Drive or of another computer is only there for the person signed in to Windows: choose a folder on a disk of this computer.', ['folder' => $to])
-                : __('The second folder was not found: :folder. Is the disk plugged in?', ['folder' => $to]);
+                : __('The second folder was not found: :folder. Is the disk plugged in?', ['folder' => $to]));
         } else {
             // First the room, then what is to go into it.
             $this->prune($to);
@@ -441,10 +465,15 @@ class SchoolBackup
         return @filesize($a) === @filesize($b) && @hash_file('xxh3', $a) === @hash_file('xxh3', $b);
     }
 
-    /** The scheduler of Windows runs as the computer itself, not as a person. */
+    /**
+     * The scheduler of Windows, and the web server where it is a service, run
+     * as the computer itself and not as a person. The name of that account
+     * changes with the language of Windows; the place of its folder does not.
+     */
     private function asService(): bool
     {
-        return PHP_OS_FAMILY === 'Windows' && str_ends_with((string) getenv('USERNAME'), '$');
+        return PHP_OS_FAMILY === 'Windows' && (str_ends_with((string) getenv('USERNAME'), '$')
+            || preg_match('#[\\\\/](ServiceProfiles|systemprofile)([\\\\/]|$)#i', (string) getenv('USERPROFILE')) === 1);
     }
 
     /** Whether the newest backup is still to be copied to the second folder. */

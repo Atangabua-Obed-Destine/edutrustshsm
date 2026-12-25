@@ -76,7 +76,12 @@ class InstallSchool extends Command
         $this->writeEnvironment($url, $database);
 
         $this->newLine();
-        $this->components->task('Creating the tables', fn () => $this->callSilent('migrate', ['--force' => true]) === 0);
+        $again = $installer->brokeOff();
+        $this->components->task($again ? 'Creating the tables again: the last time broke off half way' : 'Creating the tables', function () use ($again) {
+            $again && Schema::dropAllTables();
+
+            return $this->callSilent('migrate', ['--force' => true]) === 0;
+        });
         $this->components->task('Adding classes, subjects, grades and the chart of accounts', fn () => $this->seed());
         $this->components->task('Linking uploaded files', fn () => $this->linkStorage());
         $this->components->task('Building the screens', fn () => $this->buildAssets());
@@ -145,11 +150,14 @@ class InstallSchool extends Command
         return rtrim(str_contains($url, '://') ? $url : 'http://'.$url, '/');
     }
 
-    /** XAMPP and plain Apache serve a cloned folder at <server>/<folder>/public. */
+    /**
+     * XAMPP and plain Apache serve a cloned folder at <server>/<folder>/public.
+     * On Linux /var/www is not served itself: the guide leads to public from there.
+     */
     private function guessUrl(): string
     {
         $ip = gethostbyname(gethostname());
-        $inWebRoot = in_array(basename(dirname(base_path())), ['htdocs', 'www', 'html'], true);
+        $inWebRoot = in_array(basename(dirname(base_path())), PHP_OS_FAMILY === 'Windows' ? ['htdocs', 'www', 'html'] : ['htdocs', 'html'], true);
 
         return 'http://'.$ip.($inWebRoot ? '/'.basename(base_path()).'/public' : '');
     }

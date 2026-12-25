@@ -59,6 +59,9 @@
     <div class="bg-white rounded-xl border border-amber-200 p-5">
         <h2 class="font-semibold text-gray-800">{{ __('Backups are not made on their own yet') }}</h2>
         <p class="text-sm text-gray-600 mt-1">{{ __('The scheduler, which does the daily work of EduTrust, is not running on this computer. Until it does, press “Back up now” every day.') }}</p>
+        @if ($schedulerSetup['trial'] ?? false)
+        <p class="text-sm text-gray-600 mt-3">{{ __('This is a trial of EduTrust: it has no scheduler, and nothing starts it. On a school\'s server the installer sets it up.') }}</p>
+        @else
         <p class="text-sm text-gray-600 mt-3">
             @if ($schedulerSetup['windows'])
                 {{ __('To start it, once: open “Command Prompt” as Administrator (right-click, Run as administrator), paste this line and press Enter:') }}
@@ -67,6 +70,7 @@
             @endif
         </p>
         <pre class="mt-2 select-all whitespace-pre-wrap break-all rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">{{ $schedulerSetup['command'] }}</pre>
+        @endif
     </div>
     @endif
 
@@ -78,9 +82,9 @@
             @foreach ($room as $where => $r)
                 <p class="text-xs text-gray-500 mt-0.5">
                     <span class="font-medium text-gray-700">{{ $where === 'here' ? __('On this computer') : __('Second folder') }}:</span>
-                    {{ __(':count backups take :size. :free is free, room for :more more.', [
-                        'count' => $r['count'], 'size' => \Illuminate\Support\Number::fileSize($r['size'], 1),
-                        'free' => \Illuminate\Support\Number::fileSize($r['free'], 1),
+                    {{ __($r['count'] === 1 ? 'One backup takes :size. :free is free, room for :more more.' : ':count backups take :size. :free is free, room for :more more.', [
+                        'count' => $r['count'], 'size' => \App\Support\FileSize::of($r['size']),
+                        'free' => \App\Support\FileSize::of($r['free']),
                         'more' => $r['more'] > 999 ? __('over 1 000') : $r['more'],
                     ]) }}
                 </p>
@@ -115,7 +119,7 @@
                                 @endif
                             @endif
                         </td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap text-gray-600">{{ \Illuminate\Support\Number::fileSize($b['size'], 1) }}</td>
+                        <td class="px-5 py-3 text-right whitespace-nowrap text-gray-600">{{ \App\Support\FileSize::of($b['size']) }}</td>
                         <td class="px-5 py-3 text-gray-600">{{ $b['copied'] ? __('Copied') : __('Not copied') }}</td>
                         <td class="px-5 py-3">
                             <div class="flex items-center justify-end gap-4">
@@ -141,7 +145,7 @@
         <div class="px-5 py-4 border-t border-gray-200 text-xs text-gray-500 space-y-1">
             <p>{{ __('“Try it” reads the backup into a database made for the purpose, counts what came back and removes that database. Nothing of the school changes. It is also done on its own once a month.') }}</p>
             <p>{{ __('Whoever has a backup can read everything in it. Keep the disk locked away. Each download is written in the audit log.') }}</p>
-            <p>{{ __('To put a backup back on this or another computer, type in the EduTrust folder:') }} <span class="font-mono text-gray-700">php artisan edutrust:restore</span></p>
+            <p>{{ \App\Support\WindowsInstaller::folder() ? __('To put a backup back on this or another computer, type in PowerShell, opened as administrator:') : __('To put a backup back on this or another computer, type in the EduTrust folder:') }} <span class="font-mono text-gray-700">{{ \App\Support\WindowsInstaller::say('php artisan edutrust:restore') }} "…"</span></p>
             <p>{{ __('The .env file of this computer is not in the backups. Keep a copy of it apart.') }}</p>
         </div>
     </div>

@@ -2,6 +2,7 @@
 
 namespace App\Services\EdutrustPay;
 
+use App\Support\WindowsInstaller;
 use Carbon\Carbon;
 
 /**
@@ -62,13 +63,20 @@ class SchedulerPulse
     /**
      * How to start the scheduler on this computer, with its real paths.
      *
-     * @return array{windows: bool, command: string}
+     * @return array{windows: bool, command: string, trial?: bool}
      */
     public static function setup(): array
     {
         $windows = PHP_OS_FAMILY === 'Windows';
         $php = self::phpPath($windows);
         $base = base_path();
+
+        // Set up by install/windows: it has a task of its own, under an account
+        // that may do little. Running the installer again puts that one right.
+        // A trial never has one, so there is no command that would start it.
+        if (WindowsInstaller::folder() !== null) {
+            return ['windows' => true, 'command' => WindowsInstaller::command(), 'trial' => WindowsInstaller::isTrial()];
+        }
 
         return [
             'windows' => $windows,

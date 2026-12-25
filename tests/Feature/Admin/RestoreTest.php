@@ -322,6 +322,69 @@ class RestoreTest extends TestCase
         $this->artisan('edutrust:backup')->assertSuccessful()->run();
     }
 
+    public function test_half_a_database_is_not_opened_because_somebody_said_no(): void
+    {
+        $made = $this->backUp();
+        $this->cutOff($made['path']);
+
+        $this->restore($made['path'])
+            ->expectsQuestion('Type replace to go on without it', 'no')
+            ->expectsOutputToContain('Nothing was changed.')->assertFailed()->run();
+        $this->assertTrue($this->app->isDownForMaintenance());
+    }
+
+    public function test_an_update_is_taken_back_with_nobody_to_answer_and_leaves_the_school_closed(): void
+    {
+        // Update-EduTrust.ps1 -Undo: it opens the school itself, when the
+        // screens of the version before are there again.
+        $undo = ['--replace' => true, '--half-update' => true, '--no-interaction' => true];
+        $made = $this->backUp();
+        $this->artisan('down')->run();
+
+        // Half an update took a table away, or the disk is full: no copy of that.
+        $this->dump->broken = ['payments'];
+        $this->restore($made['path'], $undo)->expectsOutputToContain('could not be backed up')
+            ->doesntExpectOutputToContain('has to be recorded again')->assertSuccessful()->run();
+        $this->assertCount(1, $this->dump->replaced);
+        $this->assertTrue($this->app->isDownForMaintenance());
+        $this->assertSame($made['name'], AuditLog::where('action', 'backup_restored')->sole()->new_values['file']);
+
+        // The power went in the middle of it: the second time it goes through.
+        $this->dump->broken = $this->dump->replaced = [];
+        $this->cutOff($made['path'], $undo);
+        $this->restore($made['path'], $undo)->assertSuccessful()->run();
+        $this->assertCount(1, $this->dump->replaced);
+        $this->assertTrue($this->app->isDownForMaintenance());
+        $this->assertFalse($this->backups()->remembered()['restore_unfinished']);
+    }
+
+    public function test_an_update_is_taken_back_although_its_change_to_the_database_never_works(): void
+    {
+        // Brought by hand, or a second try: the code of before is the code of
+        // now, and bringing the backup up to date would fail like the update.
+        $made = $this->backUp();
+        $this->artisan('down')->run();
+        File::makeDirectory($this->root.'/stops');
+        File::put($this->root.'/stops/2099_01_01_000000_stops.php', '<?php return new class extends \Illuminate\Database\Migrations\Migration { public function up(): void { throw new \RuntimeException("two pupils with one number"); } };');
+        $this->app->make('migrator')->path($this->root.'/stops');
+
+        $this->restore($made['path'], ['--replace' => true, '--half-update' => true, '--no-interaction' => true])->assertSuccessful()->run();
+        $this->assertFalse($this->backups()->remembered()['restore_unfinished']);
+        $this->assertTrue($this->app->isDownForMaintenance());
+        // Put back by hand it has to follow the code, and says when it cannot.
+        $this->restore($made['path'])->expectsOutputToContain('two pupils with one number')->assertFailed()->run();
+    }
+
+    /** As a power cut leaves it: the database emptied, and nothing to say so but the note. */
+    private function cutOff(string $file, array $options = ['--replace' => true, '--last-receipt' => '']): void
+    {
+        $this->dump->whileReplacing = fn () => throw new BackupFailed('the power went');
+        $this->restore($file, $options)->expectsOutputToContain('stays closed')->assertFailed()->run();
+        $this->dump->whileReplacing = null;
+        $this->assertTrue($this->backups()->remembered()['restore_unfinished']);
+        $this->assertTrue($this->app->isDownForMaintenance());
+    }
+
     public function test_a_database_that_lost_a_table_is_not_saved_as_the_backup_of_the_day(): void
     {
         $this->backUp();

@@ -7537,5 +7537,11 @@
     "Void reason": "Motif de l'annulation",
     "Waiver amount": "Montant de la dispense",
     "Withdrawal date": "Date du départ",
-    "Withdrawal reason": "Motif du départ"
+    "Withdrawal reason": "Motif du départ",
+    "One backup takes :size. :free is free, room for :more more.": "Une sauvegarde occupe :size. Il reste :free, de quoi en garder encore :more.",
+    "EduTrust does not see this folder: Windows closes the folder of each person (:people) to the server. Make one straight on the disk, for example :example, and in the settings of Google Drive choose “Add folder” to send it to the internet. Close it first to the other people who sign in to this computer: the guide of EduTrust says how, under Backups.": "EduTrust ne voit pas ce dossier : Windows ferme au serveur le dossier de chaque personne (:people). Créez-en un directement sur le disque, par exemple :example, puis, dans les paramètres de Google Drive, choisissez « Ajouter un dossier » pour l'envoyer sur Internet. Fermez-le d'abord aux autres personnes qui se connectent à cet ordinateur : le guide d'EduTrust explique comment, sous « Backups ».",
+    "EduTrust does not find this folder. Plug the disk in, or make the folder first. A drive letter of Google Drive or of another computer is only there for the person signed in to Windows: choose a folder on a disk of this computer.": "EduTrust ne trouve pas ce dossier. Branchez le disque, ou créez d'abord le dossier. La lettre de lecteur de Google Drive ou d'un autre ordinateur n'existe que pour la personne connectée à Windows : choisissez un dossier sur un disque de cet ordinateur.",
+    "This is a trial of EduTrust: it has no scheduler, and nothing starts it. On a school's server the installer sets it up.": "Ceci est un essai d'EduTrust : il n'a pas de planificateur, et rien ne le lance. Sur le serveur d'une école, l'installateur le met en place.",
+    "Setting it up needs the private link the installer gives. On the server, open PowerShell as administrator and run it again:": "L'installation nécessite le lien privé fourni par l'installateur. Sur le serveur, ouvrez PowerShell en tant qu'administrateur et relancez-le :",
+    "To put a backup back on this or another computer, type in PowerShell, opened as administrator:": "Pour remettre une sauvegarde sur cet ordinateur ou un autre, tapez dans PowerShell, ouvert en tant qu'administrateur :"
 }

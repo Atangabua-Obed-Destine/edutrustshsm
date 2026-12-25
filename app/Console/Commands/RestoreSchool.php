@@ -9,6 +9,7 @@ use App\Services\Backup\CannotTry;
 use App\Services\Backup\DatabaseDump;
 use App\Services\Backup\SchoolBackup;
 use App\Services\PaymentRecorder;
+use App\Support\WindowsInstaller;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
@@ -30,7 +31,8 @@ class RestoreSchool extends Command
     protected $signature = 'edutrust:restore
         {file : The backup, a .zip made by EduTrust}
         {--replace : Do not ask before replacing what the database holds}
-        {--last-receipt= : Number of the last receipt given out, from the receipt book}';
+        {--last-receipt= : Number of the last receipt given out, from the receipt book}
+        {--half-update : What is there is half an update, and nobody worked in it: replace it also when it cannot be copied, and leave EduTrust closed}';
 
     protected $description = 'Put a backup back in the place of what this computer holds';
 
@@ -69,7 +71,7 @@ class RestoreSchool extends Command
         $work = storage_path('app/tmp/restore-'.bin2hex(random_bytes(4)));
         File::ensureDirectoryExists($work, 0750);
         // Closed by somebody's own hand, it is not for this command to open.
-        $byHand = $this->laravel->isDownForMaintenance() && ! ($this->backup->remembered()['restore_unfinished'] ?? false);
+        $byHand = $this->option('half-update') || $this->laravel->isDownForMaintenance() && ! ($this->backup->remembered()['restore_unfinished'] ?? false);
         $closed = false;
         $safety = null;
 
@@ -106,15 +108,20 @@ class RestoreSchool extends Command
         } finally {
             if ($this->half) {
                 $this->warn('EduTrust stays closed: its database is not whole, and nobody should work in it.');
-                $this->line('Put a backup back, this one or another, and it opens again: php artisan edutrust:restore "the address of the file"');
-            } elseif ($closed && ! $byHand) {
+                $this->line(WindowsInstaller::say('Put a backup back, this one or another, and it opens again: php artisan edutrust:restore "the address of the file"'));
+            } elseif ($closed && ! $byHand && ! ($this->backup->remembered()['restore_unfinished'] ?? false)) {
                 Artisan::call('up', ['--no-interaction' => true]);
             }
             File::deleteDirectory($work);
         }
 
         $this->info('The backup is back in place.');
-        $byHand && $this->line('EduTrust was closed before this began and still is. To open it: php artisan up');
+        if ($this->option('half-update')) {
+            $this->noteInTrail($about);
+
+            return self::SUCCESS;
+        }
+        $byHand && $this->line(WindowsInstaller::say('EduTrust was closed before this began and still is. To open it: php artisan up'));
         $this->afterwards($about);
 
         return self::SUCCESS;
@@ -179,6 +186,9 @@ class RestoreSchool extends Command
         } catch (BackupFailed $e) {
             $this->warn('What is there now could not be backed up. '.$e->getMessage());
         }
+        if ($this->option('half-update')) {
+            return true;
+        }
 
         $this->line('Copying what can still be read, table by table...');
         $kept = $this->backup->rescue();
@@ -215,8 +225,9 @@ class RestoreSchool extends Command
 
         $this->database->replaceWith($sql);
         $trial === null || $this->backup->sameAsTrial($trial, $this->database->rows());
-        // A backup made before an update has to follow it.
-        if (Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]) !== 0) {
+        // A backup made before an update has to follow it. The one of half an
+        // update belongs to the very code that is back by now.
+        if (! $this->option('half-update') && Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]) !== 0) {
             throw new BackupFailed('The database could not be brought up to date: '.trim(Artisan::output()));
         }
 
@@ -253,10 +264,15 @@ class RestoreSchool extends Command
         return self::FAILURE;
     }
 
+    private function noteInTrail(array $about): void
+    {
+        rescue(fn () => AuditLog::log('backup_restored', null, null, null, ['file' => basename((string) $this->argument('file')), 'made_at' => $about['made_at']]));
+    }
+
     /** What the office has to do by hand once the backup is back. */
     private function afterwards(array $about): void
     {
-        rescue(fn () => AuditLog::log('backup_restored', null, null, null, ['file' => basename((string) $this->argument('file')), 'made_at' => $about['made_at']]));
+        $this->noteInTrail($about);
 
         $receipts = app(PaymentRecorder::class);
         $last = $receipts->lastReceiptNumber();

@@ -51,6 +51,46 @@ class FreshInstallTest extends TestCase
         $this->assertSame(1, DB::table('branch_user')->count());
     }
 
+    public function test_an_installation_cut_off_while_its_tables_were_made_starts_over(): void
+    {
+        $installer = app(SchoolInstaller::class);
+        $this->assertFalse($installer->brokeOff(), 'nothing is missing');
+
+        // The current went: the last table is there, but not written down.
+        $last = DB::table('migrations')->orderByDesc('id')->first();
+        DB::table('migrations')->where('id', $last->id)->delete();
+        $this->assertTrue($installer->brokeOff());
+
+        // Another program's database is never emptied.
+        DB::table('migrations')->insert(['migration' => '2020_01_01_000000_make_a_shop', 'batch' => 1]);
+        $this->assertFalse($installer->brokeOff());
+        DB::table('migrations')->where('migration', '2020_01_01_000000_make_a_shop')->delete();
+
+        // Cut before the first line was written: only that one's tables may be there.
+        DB::table('migrations')->delete();
+        $this->assertFalse($installer->brokeOff());
+
+        // A school that works is not a new one, whatever its list says.
+        DB::table('migrations')->insert(['migration' => '0001_01_01_000000_create_users_table', 'batch' => 1]);
+        $this->assertTrue($installer->brokeOff());
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->firstAccount();
+        $this->assertFalse($installer->brokeOff());
+    }
+
+    public function test_a_school_that_lost_its_accounts_keeps_its_pupils(): void
+    {
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->firstAccount();
+        $branch = Branch::sole();
+        $batch = \App\Models\Batch::create(['branch_id' => $branch->id, 'name' => '2099', 'shortcode' => '99', 'is_active' => true]);
+        \App\Models\Student::create(['branch_id' => $branch->id, 'student_id' => 'TC0001', 'batch_id' => $batch->id, 'first_name' => 'Bih', 'last_name' => 'Ngwa', 'date_of_birth' => '2017-04-11', 'gender' => 'female', 'status' => 'active', 'admission_date' => '2026-09-05']);
+        \Illuminate\Support\Facades\Schema::withoutForeignKeyConstraints(fn () => DB::table('users')->delete());
+        DB::table('migrations')->where('id', DB::table('migrations')->max('id'))->delete();
+
+        $this->assertFalse(app(SchoolInstaller::class)->brokeOff());
+    }
+
     private function firstAccount(): User
     {
         $school = ['school_name' => 'Trial College', 'school_code' => 'TC', 'school_level_mode' => 'both'];

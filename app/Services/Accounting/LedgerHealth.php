@@ -2,6 +2,7 @@
 
 namespace App\Services\Accounting;
 
+use App\Support\WindowsInstaller;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -84,7 +85,7 @@ class LedgerHealth
             'label' => $label,
             'severity' => $severity,
             'count' => $rows->count(),
-            'advice' => $advice,
+            'advice' => WindowsInstaller::say($advice),
             'rows' => $rows->take(self::SAMPLE)->values(),
         ];
     }

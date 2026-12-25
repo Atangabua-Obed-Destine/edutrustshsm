@@ -68,6 +68,9 @@
         <details class="mt-3 text-sm" @if ($scheduler === 'never') open @endif>
             <summary class="cursor-pointer font-medium text-gray-800">{{ __('How to start the scheduler on this computer (once)') }}</summary>
             <div class="mt-2 text-xs text-gray-600">
+                @if ($schedulerSetup['trial'] ?? false)
+                    <p>{{ __('This is a trial of EduTrust: it has no scheduler, and nothing starts it. On a school\'s server the installer sets it up.') }}</p>
+                @else
                 @if ($schedulerSetup['windows'])
                     <p>{{ __('Open “Command Prompt” as Administrator (right-click, Run as administrator), paste this line and press Enter:') }}</p>
                 @else
@@ -75,6 +78,7 @@
                 @endif
                 <pre class="mt-1 select-all whitespace-pre-wrap rounded border border-gray-200 bg-gray-50 p-2 font-mono text-xs text-gray-800">{{ $schedulerSetup['command'] }}</pre>
                 <p class="mt-1">{{ __('It starts the scheduler every minute, and the scheduler decides what is due: reports at 03:00, delivery every hour, a check-in at 05:30. Come back here a minute later: this page should say “Running”.') }}</p>
+                @endif
             </div>
         </details>
     @endif
