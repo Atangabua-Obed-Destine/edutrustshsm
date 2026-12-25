@@ -35,7 +35,7 @@ class PayrollController extends Controller implements HasMiddleware
     {
         return [
             static::can('payroll.view', ['index']),
-            static::can('payroll.generate', ['generate', 'store']),
+            static::can('payroll.generate', ['generate', 'preview', 'store']),
             static::can('payroll.approve', ['approve']),
             static::can('payroll.pay', ['pay', 'bankFile', 'email']),
             static::can('payroll.unpay', ['unpay']),
@@ -65,7 +65,8 @@ class PayrollController extends Controller implements HasMiddleware
             ->when($request->salary_type, fn ($q, $v) => $q->where('salary_type', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->designation_id, fn ($q, $v) => $q->where('designation_id', $v))
-            ->whereNotNull('basic_salary')
+            // Staff paid by the hour may have no rate of their own: the rate card gives it.
+            ->where(fn ($q) => $q->whereNotNull('basic_salary')->orWhere('salary_type', 2))
             ->orderBy('staff_id')->get();
 
         $payrolls = Payroll::where('salary_month', $salaryMonth)->get()->keyBy('user_id');
@@ -102,7 +103,12 @@ class PayrollController extends Controller implements HasMiddleware
         $existing = Payroll::with('details')->where('user_id', $staff->id)->where('salary_month', $salaryMonth)->first();
 
         $starting = $this->writer->startingLines($staff, $salaryMonth, $existing);
-        $preview = $this->calculator->calculate($staff, $salaryMonth, $starting['allowances'], $starting['deductions'], $starting['bonus'], $existing?->id);
+        // What was typed before a save that was refused comes back as typed.
+        if (old('salary_month') === $salaryMonth) {
+            $starting = ['allowances' => array_values((array) old('allowances', [])), 'deductions' => array_values((array) old('deductions', [])), 'bonus' => (float) old('bonus', 0)];
+        }
+        $typedHours = old('salary_month') === $salaryMonth && old('hours_posted') ? array_values((array) old('hours', [])) : null;
+        $preview = $this->calculator->calculate($staff, $salaryMonth, $starting['allowances'], $starting['deductions'], $starting['bonus'], $existing?->id, $typedHours);
 
         return view('admin.hr.payroll.generate', [
             'staff' => $staff,
@@ -113,17 +119,36 @@ class PayrollController extends Controller implements HasMiddleware
             'existing' => $existing,
             'starting' => $starting,
             'startingRows' => array_merge(
-                array_map(fn ($l) => ['title' => $l['title'], 'amount' => (float) $l['amount'], 'allow' => true, 'loan' => null], $starting['allowances']),
-                array_map(fn ($l) => ['title' => $l['title'], 'amount' => (float) $l['amount'], 'allow' => false, 'loan' => $l['staff_loan_id'] ?? null], $starting['deductions']),
+                array_map(fn ($l) => ['title' => $l['title'] ?? '', 'amount' => (float) ($l['amount'] ?? 0), 'allow' => true, 'loan' => null], $starting['allowances']),
+                array_map(fn ($l) => ['title' => $l['title'] ?? '', 'amount' => (float) ($l['amount'] ?? 0), 'allow' => false, 'loan' => $l['staff_loan_id'] ?? null], $starting['deductions']),
             ),
             'preview' => $preview,
+            'hourRows' => $this->hourRows($typedHours, $preview, (int) $staff->salary_type === 2),
+            'claimReference' => old('claim_reference', $existing?->claim_reference),
             'taxBreakdown' => ['employee_tax' => $preview['tax'], 'employer_tax' => $preview['employer_tax'], 'lines' => $preview['tax_lines']],
             'allowanceTypes' => AllowanceType::where('status', true)->orderBy('title')->get(),
             'deductionTypes' => DeductionType::where('status', true)->orderBy('title')->get(),
             'paymentAccounts' => $this->paymentAccounts(),
             'requireApproval' => (bool) setting('payroll.require_approval', false),
             'salaryExpenses' => app(\App\Services\SalaryOverlap::class)->salaryExpensesNear($salaryMonth),
-        ]);
+        ] + $this->hourOptions($staff, $preview['hour_rows']));
+    }
+
+    /**
+     * The figures of a payslip as its lines are being typed. The screen asks
+     * here instead of working the tax out in the browser, so there is one
+     * tax engine and the page cannot show a figure that saving would refuse.
+     */
+    public function preview(Request $request, User $staff)
+    {
+        $data = $request->validate(['salary_month' => ['required', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/']]);
+        $rows = fn (string $name) => array_values(array_filter((array) $request->input($name, []), 'is_array'));
+
+        return response()->json($this->calculator->calculate(
+            $staff, $data['salary_month'], $rows('allowances'), $rows('deductions'), (float) $request->input('bonus', 0),
+            Payroll::where('user_id', $staff->id)->where('salary_month', $data['salary_month'])->value('id'),
+            $request->has('hours_posted') ? array_filter((array) $request->input('hours', []), 'is_array') : null,
+        ));
     }
 
     public function store(Request $request, User $staff)
@@ -138,11 +163,30 @@ class PayrollController extends Controller implements HasMiddleware
             'deductions.*.title' => ['nullable', 'string'],
             'deductions.*.amount' => ['required_with:deductions', 'numeric', 'min:0'],
             'deductions.*.staff_loan_id' => ['nullable', 'integer'],
+            // The hours are checked line by line by PayrollHours, which says which line is wrong.
+            'hours' => ['nullable', 'array'],
+            'hours.*' => ['array'],
+            'claim_reference' => ['nullable', 'string', 'max:100'],
+            'shown' => ['nullable', 'array'],
+            'shown.*' => ['nullable', 'numeric'],
         ]);
+        $input = \Illuminate\Support\Arr::except($validated, ['shown', 'hours', 'claim_reference']);
+        // A form without the hours section leaves the hours as they are.
+        if ($request->has('hours_posted')) {
+            $input['hours'] = $validated['hours'] ?? [];
+            $input['claim_reference'] = $validated['claim_reference'] ?? null;
+        }
 
-        // Every figure is computed here, never taken from the page.
+        // Every figure is computed here, never taken from the page. What the
+        // page showed is only compared: a page left open while a rate or the
+        // staff record changed is refused, not quietly saved with another pay.
         try {
-            $payroll = $this->writer->save($staff, $validated['salary_month'], $validated);
+            $payroll = DB::transaction(function () use ($staff, $validated, $input) {
+                $payroll = $this->writer->save($staff, $validated['salary_month'], $input);
+                $this->refuseIfTheScreenSaidOtherwise($payroll, $validated['shown'] ?? []);
+
+                return $payroll;
+            });
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
@@ -151,6 +195,58 @@ class PayrollController extends Controller implements HasMiddleware
 
         return redirect()->route('admin.payroll.generate', ['staff' => $staff->id, 'month' => (int) substr($validated['salary_month'], 5), 'year' => (int) substr($validated['salary_month'], 0, 4)])
             ->with('success', __('Payroll saved.'));
+    }
+
+    /** @throws RuntimeException */
+    private function refuseIfTheScreenSaidOtherwise(Payroll $payroll, array $shown): void
+    {
+        $labels = ['total_earning' => __('Earning'), 'gross_salary' => __('Gross Salary'), 'tax' => __('Employee Tax'), 'net_salary' => __('Net Salary')];
+        $differ = [];
+        foreach ($labels as $field => $label) {
+            // The page rounds to the franc; anything beyond that is another figure.
+            if (isset($shown[$field]) && abs((float) $shown[$field] - (float) $payroll->{$field}) > 2) {
+                $differ[] = __(':label: the page showed :shown, the correct figure is :right', [
+                    'label' => $label, 'shown' => format_amount($shown[$field]), 'right' => format_amount($payroll->{$field}),
+                ]);
+            }
+        }
+        if ($differ !== []) {
+            throw new RuntimeException(__('Not saved: a rate or the staff record changed while this page was open. Check the figures below and save again.').' '.implode('; ', $differ).'.');
+        }
+    }
+
+    /**
+     * The hour rows the screen opens with: as typed when a save was refused,
+     * else as they came in; a blank one for staff paid by the hour with none yet.
+     */
+    private function hourRows(?array $typed, array $preview, bool $hourly): array
+    {
+        $plain = fn ($v) => $v === null || $v === '' ? '' : \App\Models\HourlyRate::plain($v);
+        $rows = $typed ?? array_map(fn ($r) => ['quantity' => $plain($r['quantity']), 'rate' => $plain($r['rate'])] + $r, $preview['hour_rows']);
+
+        return $rows === [] && $hourly ? [['activity' => 'lesson']] : array_values($rows);
+    }
+
+    /**
+     * What the hours section offers: what hours can be for, the subjects (the
+     * ones this person teaches first), and the classes each subject is taught in.
+     */
+    private function hourOptions(User $staff, array $rows): array
+    {
+        $own = \App\Models\TimetableEntry::where('teacher_id', $staff->id)->distinct()->pluck('subject_id')
+            ->merge(\App\Models\TeacherSubjectAssignment::where('user_id', $staff->id)->distinct()->pluck('subject_id'))->unique();
+        $subjects = \App\Models\Subject::where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_filter(array_column($rows, 'subject_id'))))
+            ->orderBy('name')->get(['id', 'name', 'code']);
+        [$theirs, $others] = $subjects->partition(fn ($s) => $own->contains($s->id));
+
+        return [
+            'hourActivities' => \App\Models\HourlyRate::ACTIVITIES,
+            'hourSubjects' => ['own' => $theirs->values(), 'other' => $others->values()],
+            'hourForms' => \App\Models\Form::where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_filter(array_column($rows, 'form_id'))))
+                ->ordered()->get(['id', 'name']),
+            'hourSubjectForms' => DB::table('form_subject')->get(['form_id', 'subject_id'])->groupBy('subject_id')
+                ->map(fn ($rows) => $rows->pluck('form_id')->unique()->values()),
+        ];
     }
 
     /** A second person confirms the figures before the salary can be paid (when the school asks for it). */
@@ -393,7 +489,7 @@ class PayrollController extends Controller implements HasMiddleware
         $year = (int) $request->input('year', now()->year);
         $salaryMonth = sprintf('%04d-%02d', $year, $month);
 
-        $payrolls = Payroll::with('user')
+        $payrolls = Payroll::with(['user', 'hourLines'])
             ->where('salary_month', $salaryMonth)
             ->when($request->department_id, fn ($q, $v) => $q->whereHas('user', fn ($u) => $u->where('department_id', $v)))
             ->when($request->salary_type, fn ($q, $v) => $q->where('salary_type', $v))
@@ -442,7 +538,7 @@ class PayrollController extends Controller implements HasMiddleware
         // Accept any collection: a single payslip arrives as a plain one, and
         // only an Eloquent collection can eager-load its relations.
         $payrolls = new \Illuminate\Database\Eloquent\Collection($payrolls->all());
-        $payrolls->load(['user.department', 'user.designation', 'details', 'bankAccount']);
+        $payrolls->load(['user.department', 'user.designation', 'details', 'bankAccount', 'hourLines.subject', 'hourLines.form']);
 
         $payrolls->load('taxLines');
 
@@ -454,6 +550,12 @@ class PayrollController extends Controller implements HasMiddleware
                     'taxLines' => $payroll->taxLines->map(fn ($l) => ['title' => $l->label, 'employee' => (float) $l->employee_amount, 'employer' => (float) $l->employer_amount])->all(),
                     'itemised' => true,
                 ];
+            }
+
+            // Nothing was withheld: staff paid by the hour whom the school leaves
+            // untaxed. No recomputing, and no note that the rules have changed.
+            if ($payroll->taxable_salary !== null && (float) $payroll->taxable_salary <= 0 && (float) $payroll->tax + (float) $payroll->employer_tax <= 0) {
+                return (object) ['payroll' => $payroll, 'taxLines' => [], 'itemised' => true];
             }
 
             $asOf = Carbon::parse($payroll->salary_month.'-01')->endOfMonth()->toDateString();

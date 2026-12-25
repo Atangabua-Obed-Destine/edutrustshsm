@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AllowanceType;
 use App\Models\DeductionType;
+use App\Models\Payroll;
 use App\Models\StaffLoan;
 use App\Models\User;
 use Carbon\Carbon;
@@ -15,7 +16,9 @@ use Carbon\Carbon;
  * 2026-11-23; their gotcha: never trust figures computed in the browser).
  *
  *   earning         basic salary, prorated for a part month when the school
- *                   turns that on (joined or left during the month)
+ *                   turns that on (joined or left during the month), plus any
+ *                   extra hours taught. Staff paid by the hour earn their
+ *                   hours alone, each line at its rate (PayrollHours)
  *   taxable salary  earning + TAXABLE allowances + bonus. No deduction lowers
  *                   it: a loan repayment or union due is paid out of taxed pay.
  *   gross           earning + allowances + bonus - deductions
@@ -24,33 +27,59 @@ use Carbon\Carbon;
  */
 class PayrollCalculator
 {
-    public function __construct(private TaxCalculationService $tax)
+    public function __construct(private TaxCalculationService $tax, private PayrollHours $hours)
     {
     }
 
     /**
      * @param  array<int, array{title?: string, amount?: mixed}>  $allowances
      * @param  array<int, array{title?: string, amount?: mixed, staff_loan_id?: mixed}>  $deductions
+     * @param  array<int|string, array<string, mixed>>|null  $hourLines  as typed on the screen. Null (a bulk
+     *         run): the hours the payslip already has, or else those of the register of lessons.
      * @return array<string, mixed>
      */
-    public function calculate(User $staff, string $month, array $allowances = [], array $deductions = [], float $bonus = 0.0, ?int $existingPayrollId = null): array
+    public function calculate(User $staff, string $month, array $allowances = [], array $deductions = [], float $bonus = 0.0, ?int $existingPayrollId = null, ?array $hourLines = null): array
     {
         $problems = [];
+        $notes = [];
         $start = Carbon::parse($month.'-01')->startOfMonth();
         $payDate = $start->copy()->endOfMonth()->toDateString();
 
         $basic = round((float) $staff->basic_salary, 2);
-        // Hours cannot be entered on a payslip yet, so an hourly rate would be
-        // paid as if it were the month's salary (paxhitestbed round 4, point 6).
-        if ((int) ($staff->salary_type ?? 1) === 2) {
-            $problems[] = __(':name is paid by the hour, and hours cannot be entered on a payslip yet. Pay them as a fixed salary (Staff list: salary type Fixed, with the agreed monthly amount) or record the payment as an expense.', ['name' => $staff->full_name]);
+        $hourly = (int) ($staff->salary_type ?? 1) === 2;
+
+        $withoutTimes = 0;
+        if ($hourLines === null) {
+            $hourLines = $this->hours->saved($existingPayrollId ? Payroll::find($existingPayrollId) : null);
+            if ($hourLines === [] && $hourly) {
+                [$hourLines, $withoutTimes] = $this->hours->fromRegister($staff, $month);
+                if ($hourLines !== []) {
+                    $notes[] = __('The hours were taken from the register of lessons. Check them against the signed claim form.');
+                }
+            }
         }
-        if ($basic <= 0) {
-            $problems[] = __(':name has no basic salary on their staff record.', ['name' => $staff->full_name]);
+        $hours = $this->hours->price($staff, $start, $hourLines, $problems, $notes);
+        $hoursAmount = round(array_sum(array_column($hours['lines'], 'amount')), 2);
+        if ($withoutTimes > 0) {
+            $notes[] = trans_choice(':count lesson has no start or end time, so it is not counted in the hours.|:count lessons have no start or end time, so they are not counted in the hours.', $withoutTimes, ['count' => $withoutTimes]);
         }
 
+        // The hourly rate itself was once put down as the month's pay (2,500
+        // for the month): staff paid by the hour earn their hours and nothing
+        // else, and without hours there is no payslip.
         [$paidDays, $periodDays] = $this->proration($staff, $start);
-        $earning = $periodDays ? round($basic * $paidDays / $periodDays, 2) : $basic;
+        $baseEarning = match (true) {
+            $hourly => 0.0,
+            (bool) $periodDays => round($basic * $paidDays / $periodDays, 2),
+            default => $basic,
+        };
+        if ($hourly && $hours['lines'] === [] && ! $hours['invalid']) {
+            $problems[] = __('No hours have been entered for :month. Add the hours from the signed claim form.', ['month' => $start->translatedFormat('F Y')]);
+        }
+        if (! $hourly && $basic <= 0) {
+            $problems[] = __(':name has no basic salary on their staff record.', ['name' => $staff->full_name]);
+        }
+        $earning = round($baseEarning + $hoursAmount, 2);
 
         $allowanceLines = $this->allowanceLines($allowances);
         $deductionLines = $this->deductionLines($staff, $deductions, $existingPayrollId, $problems);
@@ -60,8 +89,11 @@ class PayrollCalculator
         $totalDeduction = round(array_sum(array_column($deductionLines, 'amount')), 2);
         $bonus = round(max(0.0, $bonus), 2);
 
-        $taxableSalary = round($earning + $taxableAllowance + $bonus, 2);
-        $breakdown = $this->tax->calculate($taxableSalary, $payDate, $staff);
+        // The school can leave staff paid by the hour untaxed altogether. Then
+        // none of the pay is taxable, and that is what the payslip keeps.
+        $untaxed = $hourly && ! setting('payroll.tax_hourly_staff', true);
+        $taxableSalary = $untaxed ? 0.0 : round($earning + $taxableAllowance + $bonus, 2);
+        $breakdown = $untaxed ? ['lines' => []] : $this->tax->calculate($taxableSalary, $payDate, $staff);
         $taxLines = array_values(array_filter(array_map(fn ($l) => array_merge($l, [
             'employee' => round((float) $l['employee'], 2),
             'employer' => round((float) $l['employer'], 2),
@@ -76,7 +108,15 @@ class PayrollCalculator
         }
 
         return [
+            'salary_type' => $hourly ? 2 : 1,
             'basic_salary' => $basic,
+            'base_earning' => $baseEarning,
+            // The lines as they came in, even one that could not be priced.
+            'hour_rows' => $hourLines,
+            'hour_lines' => $hours['lines'],
+            'hours_worked' => $hourly || $hours['lines'] !== [] ? $hours['hours'] : null,
+            'hours_amount' => $hoursAmount,
+            'hourly_untaxed' => $untaxed,
             'total_earning' => $earning,
             'paid_days' => $paidDays,
             'period_days' => $periodDays,
@@ -94,7 +134,8 @@ class PayrollCalculator
             'allowances' => $allowanceLines,
             'deductions' => $deductionLines,
             'tax_lines' => $taxLines,
-            'problems' => $problems,
+            'problems' => array_values(array_unique($problems)),
+            'notes' => $notes,
         ];
     }
 

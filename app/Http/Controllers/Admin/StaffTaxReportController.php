@@ -83,7 +83,10 @@ class StaffTaxReportController extends Controller implements HasMiddleware
     /** @return array{rows: \Illuminate\Support\Collection, totals: array<string, float>, distribution: \Illuminate\Support\Collection} */
     private function report(string $date): array
     {
+        // Staff paid by the hour are left out: their pay changes with their
+        // hours, and tax worked out on the rate of one hour means nothing.
         $rows = User::staff()->whereNotNull('basic_salary')->where('basic_salary', '>', 0)
+            ->where(fn ($q) => $q->where('salary_type', '!=', 2)->orWhereNull('salary_type'))
             ->orderBy('staff_id')->get()
             ->map(function ($staff) use ($date) {
                 $gross = (float) $staff->basic_salary;

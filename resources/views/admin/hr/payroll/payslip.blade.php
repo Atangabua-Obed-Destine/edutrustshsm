@@ -62,7 +62,15 @@
         </thead>
         <tbody>
             <tr class="section"><td colspan="2">{{ __('Earnings') }}</td></tr>
-            <tr><td>{{ __('Basic salary') }}</td><td class="num">{{ $money($p->basic_salary) }}</td></tr>
+            @if($p->hourLines->isEmpty() || $p->salary_type !== 2)
+            <tr><td>{{ __('Basic salary') }}@if($p->period_days) ({{ __(':paid of :all days', ['paid' => (float) $p->paid_days, 'all' => (float) $p->period_days]) }})@endif</td><td class="num">{{ $money($p->baseEarning()) }}</td></tr>
+            @endif
+            @foreach($p->hourLines as $h)
+            <tr><td>{{ $h->label() }} ({{ $h->quantityLabel() }})</td><td class="num">{{ $money($h->amount) }}</td></tr>
+            @endforeach
+            @if($p->hourLines->isNotEmpty() && $p->claim_reference)
+            <tr><td colspan="2" style="color: #6b7280;">{{ __('Claim form: :reference', ['reference' => $p->claim_reference]) }}</td></tr>
+            @endif
             @foreach($p->details->where('status', 1) as $d)
             <tr><td>{{ $d->title }}</td><td class="num">{{ $money($d->amount) }}</td></tr>
             @endforeach
@@ -82,7 +90,7 @@
                 @endif
                 @endforeach
             @endif
-            <tr><td>{{ __('Total withheld') }}</td><td class="num">−{{ $money($p->tax) }}</td></tr>
+            <tr><td>{{ __('Total withheld') }}</td><td class="num">{{ (float) $p->tax > 0 ? '−' : '' }}{{ $money($p->tax) }}</td></tr>
         </tbody>
         <tfoot>
             <tr class="net"><td>{{ __('Net pay') }}</td><td class="num">{{ $money($p->net_salary) }} {{ $currency }}</td></tr>

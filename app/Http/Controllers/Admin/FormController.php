@@ -110,6 +110,11 @@ class FormController extends Controller implements HasMiddleware
             return back()->with('error', __('This class still has sections, subjects or fee structures under it, so it cannot be deleted. Deactivate it, or remove those first.'));
         }
 
+        // The hourly rate of this class, and the hours paid for it.
+        if (\App\Models\HourlyRate::where('form_id', $form->id)->exists() || \App\Models\PayrollHourLine::where('form_id', $form->id)->exists()) {
+            return back()->with('error', __('The hourly rate card or a payslip names this class, so it cannot be deleted. Deactivate it instead.'));
+        }
+
         $form->delete();
 
         return redirect()->route('admin.forms.index')

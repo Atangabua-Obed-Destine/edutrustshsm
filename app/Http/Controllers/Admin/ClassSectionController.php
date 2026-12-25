@@ -117,6 +117,10 @@ class ClassSectionController extends Controller implements HasMiddleware
             return back()->with('error', __('This section has had pupils enrolled, so it cannot be deleted: their fees, receipts and marks hang off it. Deactivate it instead.'));
         }
 
+        if (\App\Models\StaffHourlyAttendance::where('class_section_id', $classSection->id)->exists()) {
+            return back()->with('error', __('Lessons given in this class are in the register of staff paid by the hour, so it cannot be deleted. Deactivate it instead.'));
+        }
+
         $classSection->delete();
 
         return redirect()->route('admin.class-sections.index')

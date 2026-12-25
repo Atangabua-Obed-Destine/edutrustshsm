@@ -75,7 +75,7 @@ class StaffController extends Controller implements HasMiddleware
             'designation' => ['label' => __('Designation'), 'sort' => fn ($q, $dir) => $q->orderBy($designation(), $dir),
                 'value' => fn ($s) => $s->designation?->title],
             'salary_type' => ['label' => __('Salary Type'), 'sort' => 'users.salary_type',
-                'value' => fn ($s) => $s->salary_type == 1 ? __('Fixed') : __('Hourly')],
+                'value' => fn ($s) => $s->salary_type == 2 ? __('Hourly') : __('Fixed')],
             'basic_salary' => ['label' => __('Basic Salary'), 'sort' => 'users.basic_salary', 'money' => true, 'value' => fn ($s) => $s->basic_salary],
             'status' => ['label' => __('Status'), 'sort' => 'users.is_active', 'value' => fn ($s) => $s->is_active ? __('Active') : __('Inactive')],
         ], default: 'staff_id');
@@ -213,6 +213,8 @@ class StaffController extends Controller implements HasMiddleware
             'staff loans or advances' => ['staff_loans', 'user_id'],
             'leave' => ['leaves', 'user_id'],
             'attendance' => ['staff_attendances', 'user_id'],
+            'lessons in the register' => ['staff_hourly_attendances', 'user_id'],
+            'an hourly rate' => ['hourly_rates', 'user_id'],
             'documents' => ['staff_documents', 'user_id'],
             'notes' => ['staff_notes', 'user_id'],
             // These cascade too: a teacher deleted in September, before any

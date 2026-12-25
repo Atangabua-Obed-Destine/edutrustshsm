@@ -923,6 +923,14 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::post('staff-attendance', [StaffAttendanceController::class, 'store'])->name('staff-attendance.store');
     Route::get('staff-attendance/report', [StaffAttendanceController::class, 'report'])->name('staff-attendance.report');
 
+    // Lessons given by staff paid by the hour (fills in the hours of their payslip)
+    Route::controller(\App\Http\Controllers\Admin\StaffHourlyAttendanceController::class)->prefix('hourly-attendance')->name('hourly-attendance.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('report', 'report')->name('report');
+        Route::get('report/{staff}', 'details')->name('details');
+    });
+
     // Staff leave
     Route::get('leaves', [LeaveController::class, 'index'])->name('leaves.index');
     Route::post('leaves', [LeaveController::class, 'store'])->name('leaves.store');
@@ -1036,6 +1044,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('payroll/{payroll}/payslip', [PayrollController::class, 'payslip'])->name('payroll.payslip');
     Route::get('payroll/generate/{staff}', [PayrollController::class, 'generate'])->name('payroll.generate');
     Route::post('payroll/generate/{staff}', [PayrollController::class, 'store'])->name('payroll.store');
+    Route::post('payroll/preview/{staff}', [PayrollController::class, 'preview'])->name('payroll.preview');
     Route::post('payroll/{payroll}/pay', [PayrollController::class, 'pay'])->name('payroll.pay');
     Route::post('payroll/{payroll}/unpay', [PayrollController::class, 'unpay'])->name('payroll.unpay');
     Route::post('payroll/{payroll}/approve', [PayrollController::class, 'approve'])->name('payroll.approve');
@@ -1044,6 +1053,10 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('payroll/bank-file', [PayrollController::class, 'bankFile'])->name('payroll.bank-file');
     Route::get('payroll/settings', [\App\Http\Controllers\Admin\PayrollSettingController::class, 'index'])->name('payroll-settings.index');
     Route::put('payroll/settings', [\App\Http\Controllers\Admin\PayrollSettingController::class, 'update'])->name('payroll-settings.update');
+    // Staff paid by the hour: the rate card, and the hours paid
+    Route::get('payroll/hours', [\App\Http\Controllers\Admin\PayrollHoursReportController::class, 'index'])->name('payroll-hours.index');
+    Route::resource('hourly-rates', \App\Http\Controllers\Admin\HourlyRateController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['hourly-rates' => 'hourly_rate']);
+    Route::post('hourly-rates/{hourly_rate}/toggle', [\App\Http\Controllers\Admin\HourlyRateController::class, 'toggle'])->name('hourly-rates.toggle');
     Route::get('staff-loans', [\App\Http\Controllers\Admin\StaffLoanController::class, 'index'])->name('staff-loans.index');
     Route::post('staff-loans', [\App\Http\Controllers\Admin\StaffLoanController::class, 'store'])->name('staff-loans.store');
     Route::post('staff-loans/{staffLoan}/cancel', [\App\Http\Controllers\Admin\StaffLoanController::class, 'cancel'])->name('staff-loans.cancel');

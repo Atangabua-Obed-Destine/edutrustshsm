@@ -17,7 +17,7 @@ class Payroll extends Model
 
     protected $fillable = [
         'branch_id',
-        'user_id', 'basic_salary', 'salary_type', 'total_earning', 'total_allowance',
+        'user_id', 'basic_salary', 'salary_type', 'hours_worked', 'claim_reference', 'total_earning', 'total_allowance',
         'bonus', 'total_deduction', 'gross_salary', 'taxable_salary', 'tax', 'employer_tax',
         'net_salary', 'total_cost', 'salary_month', 'pay_date', 'payment_method',
         'payment_account_id', 'bank_account_id', 'status', 'note', 'created_by',
@@ -38,6 +38,8 @@ class Payroll extends Model
             'net_salary' => 'decimal:2',
             'total_cost' => 'decimal:2',
             'taxable_salary' => 'decimal:2',
+            'salary_type' => 'integer',
+            'hours_worked' => 'float',
             'paid_days' => 'decimal:2',
             'period_days' => 'decimal:2',
             'pay_date' => 'date',
@@ -64,6 +66,18 @@ class Payroll extends Model
     public function deductions()
     {
         return $this->details()->where('status', 0);
+    }
+
+    /** The hours it pays, in the order of the claim form. */
+    public function hourLines()
+    {
+        return $this->hasMany(PayrollHourLine::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /** What the salary itself comes to, without the hours paid beside it. */
+    public function baseEarning(): float
+    {
+        return round((float) ($this->total_earning ?: $this->basic_salary) - (float) $this->hourLines->sum('amount'), 2);
     }
 
     public function paymentAccount()

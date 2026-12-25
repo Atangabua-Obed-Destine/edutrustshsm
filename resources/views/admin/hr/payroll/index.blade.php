@@ -12,6 +12,8 @@
         <div class="flex flex-wrap gap-2 text-sm">
             @can('payroll.pay')<a href="{{ route('admin.payroll.bank-file', ['salary_month' => $salaryMonth]) }}" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg">{{ __('Bank transfer file') }}</a>@endcan
             @can('staff-loan.view')<a href="{{ route('admin.staff-loans.index') }}" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg">{{ __('Staff loans') }}</a>@endcan
+            @can('payroll.report')<a href="{{ route('admin.payroll-hours.index') }}" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg">{{ __('Hours paid') }}</a>@endcan
+            @can('payroll.settings')<a href="{{ route('admin.hourly-rates.index') }}" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg">{{ __('Hourly rate card') }}</a>@endcan
             @can('payroll.settings')<a href="{{ route('admin.payroll-settings.index') }}" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg">{{ __('Payroll settings') }}</a>@endcan
         </div>
     </div>
@@ -104,7 +106,7 @@
                     <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $s->full_name }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->department?->name ?? '—' }}</td>
                     <td class="px-4 py-3 text-sm text-gray-600">{{ $s->designation?->title ?? '—' }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-600">{{ $s->salary_type == 1 ? __('Fixed') : __('Hourly') }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">{{ $s->salary_type == 2 ? __('Hourly') : __('Fixed') }}@if($payrolls->get($s->id)?->hours_worked)<span class="block text-xs text-gray-400">{{ \App\Models\HourlyRate::plain($payrolls->get($s->id)->hours_worked) }} h</span>@endif</td>
                     <td class="px-4 py-3">
                         @if($payrolls->get($s->id)?->isPaid())<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-green-600 text-white">{{ __('Paid') }}</span>
                         @elseif($payrolls->get($s->id)?->isApproved())<span class="inline-flex px-2 py-0.5 rounded-full text-xs bg-indigo-100 text-indigo-700">{{ __('Approved') }}</span>

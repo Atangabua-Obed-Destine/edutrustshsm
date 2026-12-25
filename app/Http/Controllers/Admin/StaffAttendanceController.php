@@ -17,10 +17,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Daily staff attendance register.
  *
- * A record of presence, not a payroll input — see StaffAttendance. The hourly
- * / class-tied variant the reference system carries is deliberately not built:
- * it exists there for lecturers paid by contact hour, which does not apply to
- * salaried secondary-school staff.
+ * A record of presence, not a payroll input — see StaffAttendance. The lessons
+ * of staff paid by the hour, which are their pay, have a register of their own:
+ * StaffHourlyAttendanceController.
  */
 class StaffAttendanceController extends Controller implements HasMiddleware
 {

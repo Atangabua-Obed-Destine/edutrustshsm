@@ -33,8 +33,8 @@
         <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4 text-sm">
             <div><span class="text-gray-400">{{ __('Email') }}:</span> {{ $staff->email }}</div>
             <div><span class="text-gray-400">{{ __('Phone') }}:</span> {{ $staff->phone ?? '—' }}</div>
-            <div><span class="text-gray-400">{{ __('Salary Type') }}:</span> {{ $staff->salary_type == 1 ? __('Fixed') : __('Hourly') }}</div>
-            <div><span class="text-gray-400">{{ __('Basic Salary') }}:</span> {{ number_format($staff->basic_salary, 2) }}</div>
+            <div><span class="text-gray-400">{{ __('Salary Type') }}:</span> {{ $staff->salary_type == 2 ? __('Hourly') : __('Fixed') }}</div>
+            <div><span class="text-gray-400">{{ $staff->salary_type == 2 ? __('Hourly rate') : __('Basic Salary') }}:</span> {{ $staff->salary_type == 2 && (float) $staff->basic_salary <= 0 ? __('Rate card') : format_amount($staff->basic_salary) }}</div>
             <div><span class="text-gray-400">{{ __('Joining') }}:</span> {{ optional($staff->joining_date)->format('d/m/Y') ?? '—' }}</div>
             <div><span class="text-gray-400">{{ __('ID Validity') }}:</span> {{ $staff->id_card_validity }}</div>
         </div>

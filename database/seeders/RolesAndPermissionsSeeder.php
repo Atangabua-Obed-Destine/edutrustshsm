@@ -115,6 +115,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'Tax Setting' => ['view', 'create', 'edit', 'delete'],
             'Staff Leave' => ['view', 'create', 'approve', 'delete'],
             'Staff Attendance' => ['view', 'mark', 'report'],
+            // The lessons given by staff paid by the hour: these are their pay.
+            'Hourly Attendance' => ['view', 'mark', 'report'],
             'Leave Type' => ['view', 'create', 'edit', 'delete'],
             'Payroll' => ['view', 'generate', 'approve', 'pay', 'unpay', 'report', 'settings'],
             'Staff Loan' => ['view', 'create', 'cancel'],

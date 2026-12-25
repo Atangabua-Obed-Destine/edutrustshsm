@@ -15,19 +15,55 @@
                 <p class="text-sm text-gray-500">{{ collect([$staff->staff_id, $staff->designation?->title, $staff->department?->name])->filter()->join(' · ') }}</p>
             </div>
             <div class="text-right"><p class="text-xs uppercase tracking-wide text-gray-500">{{ __('Pay Period') }}</p><p class="font-semibold text-gray-900">{{ \Illuminate\Support\Carbon::parse($salaryMonth.'-01')->translatedFormat('F Y') }}</p></div>
-            <div class="text-right"><p class="text-xs uppercase tracking-wide text-gray-500">{{ __('Basic Salary') }}</p><p class="text-xl font-semibold text-gray-900 tabular-nums">{{ format_amount($staff->basic_salary) }} {{ $currency }}</p></div>
+            <div class="text-right"><p class="text-xs uppercase tracking-wide text-gray-500">{{ $preview['salary_type'] === 2 ? __('Hourly rate') : __('Basic Salary') }}</p><p class="text-xl font-semibold text-gray-900 tabular-nums">{{ $preview['salary_type'] === 2 && (float) $staff->basic_salary <= 0 ? __('Rate card') : format_amount($staff->basic_salary).' '.$currency }}</p></div>
         </div>
     </div>
 
-    <form method="POST" action="{{ route('admin.payroll.store', $staff) }}">
+    <form method="POST" action="{{ route('admin.payroll.store', $staff) }}" id="payslip-form" class="space-y-4">
         @csrf
         <input type="hidden" name="salary_month" value="{{ $salaryMonth }}">
+        <input type="hidden" name="hours_posted" value="1">
+        {{-- What the page shows, compared when it is saved: see PayrollController::store. --}}
+        @foreach(['total_earning', 'gross_salary', 'tax', 'net_salary'] as $field)<input type="hidden" name="shown[{{ $field }}]" value="{{ $preview[$field] }}" data-shown="{{ $field }}">@endforeach
+
+        {{-- Hours: the whole pay of staff paid by the hour, extra teaching for the others --}}
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5" id="hours-card">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+                <div>
+                    <h4 class="font-semibold text-gray-700">{{ $preview['salary_type'] === 2 ? __('Hours taught this month') : __('Extra teaching hours') }}</h4>
+                    <p class="text-xs text-gray-500">{{ $preview['salary_type'] === 2
+                        ? __('Enter the hours from the signed claim form, one line per subject and class. The pay is the hours times the rate of each line.')
+                        : __('Only for hours paid on top of the salary, such as extra teaching. Leave empty otherwise.') }}</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    @if($preview['salary_type'] === 2)@can('hourly-attendance.report')<a href="{{ route('admin.hourly-attendance.details', ['staff' => $staff->id, 'month' => $salaryMonth]) }}" target="_blank" class="border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-lg">{{ __('Register of lessons') }}</a>@endcan @endif
+                    @can('payroll.settings')<a href="{{ route('admin.hourly-rates.index') }}" target="_blank" class="border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-lg">{{ __('Hourly rate card') }}</a>@endcan
+                    <button type="button" id="add-hours" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg">+ {{ __('Add') }}</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto {{ $hourRows === [] ? 'hidden' : '' }}" id="hours-table">
+                <table class="w-full text-sm">
+                    <thead class="text-xs text-gray-500 uppercase">
+                        <tr><th class="px-2 py-2 text-left">{{ __('For') }}</th><th class="px-2 py-2 text-left">{{ __('Subject') }}</th><th class="px-2 py-2 text-left">{{ __('Class') }}</th>
+                            <th class="px-2 py-2 text-right">{{ __('Quantity') }}</th><th class="px-2 py-2 text-right">{{ __('Rate') }}</th><th class="px-2 py-2 text-right">{{ __('Amount') }}</th><th class="px-2 py-2 text-left">{{ __('Note') }}</th><th></th></tr>
+                    </thead>
+                    <tbody id="hour-rows">
+                        @foreach($hourRows as $i => $row)@include('admin.hr.payroll._hour-row')@endforeach
+                    </tbody>
+                    <tfoot class="border-t border-gray-200 font-semibold"><tr><td colspan="3" class="px-2 py-2 text-right">{{ __('Total') }}</td><td class="px-2 py-2 text-right tabular-nums whitespace-nowrap" id="hours-total"></td><td></td><td class="px-2 py-2 text-right tabular-nums whitespace-nowrap" id="hours-amount"></td><td colspan="2"></td></tr></tfoot>
+                </table>
+            </div>
+            <div class="mt-3"><label class="block text-xs text-gray-500 mb-1">{{ __('Claim form number or date') }}</label>
+                <input type="text" name="claim_reference" maxlength="100" value="{{ $claimReference }}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+            <template id="hour-template">@include('admin.hr.payroll._hour-row', ['i' => '__i__', 'row' => []])</template>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {{-- Allowances --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
                 <div class="flex items-center justify-between mb-3"><h4 class="font-semibold text-emerald-600">{{ __('Allowance') }}</h4><button type="button" onclick="addRow('allow')" class="bg-emerald-500 text-white px-3 py-1 rounded text-sm">+ {{ __('Add') }}</button></div>
                 <div id="allow-rows" class="space-y-2"></div>
-                <div class="mt-3"><label class="block text-xs text-gray-500 mb-1">{{ __('Bonus') }}</label><input type="number" step="0.01" name="bonus" id="bonus" value="{{ old('bonus', $starting['bonus'] ?? 0) }}" oninput="recalc()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                <div class="mt-3"><label class="block text-xs text-gray-500 mb-1">{{ __('Bonus') }}</label><input type="number" step="0.01" name="bonus" id="bonus" value="{{ old('bonus', $starting['bonus'] ?? 0) }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
             </div>
             {{-- Deductions --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
@@ -39,10 +75,10 @@
                 <h4 class="font-semibold text-gray-700 mb-3">{{ __('Calculate') }}</h4>
                 <dl class="space-y-1.5 text-sm">
                     <div class="flex justify-between"><dt class="text-gray-500">{{ __('Earning') }}</dt><dd id="c-earning">{{ format_amount($preview['total_earning']) }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Allowance') }}</dt><dd id="c-allow" class="text-emerald-600">0</dd></div>
-                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Deduction') }}</dt><dd id="c-deduct" class="text-red-600">0</dd></div>
+                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Allowance') }}</dt><dd id="c-allow" class="text-emerald-600">{{ format_amount($preview['total_allowance'] + $preview['bonus']) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-gray-500">{{ __('Deduction') }}</dt><dd id="c-deduct" class="text-red-600">{{ format_amount($preview['total_deduction']) }}</dd></div>
                     <div class="flex justify-between font-semibold border-t pt-1.5"><dt>{{ __('Gross Salary') }}</dt><dd id="c-gross">{{ format_amount($preview['gross_salary']) }}</dd></div>
-                    <div class="flex justify-between text-gray-500"><dt>{{ __('Taxable salary') }}</dt><dd>{{ format_amount($preview['taxable_salary']) }}</dd></div>
+                    <div class="flex justify-between text-gray-500"><dt>{{ __('Taxable salary') }}</dt><dd id="c-taxable">{{ format_amount($preview['taxable_salary']) }}</dd></div>
                     @if($preview['period_days'])<div class="flex justify-between text-gray-500"><dt>{{ __('Days paid') }}</dt><dd>{{ (float) $preview['paid_days'] }} / {{ (float) $preview['period_days'] }}</dd></div>@endif
                     <div class="flex justify-between"><dt class="text-gray-500">{{ __('Employee Tax') }}</dt><dd id="c-emptax" class="text-red-600">{{ format_amount($taxBreakdown['employee_tax']) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-gray-500">{{ __('Employer Tax') }}</dt><dd id="c-emprtax" class="text-amber-600">{{ format_amount($taxBreakdown['employer_tax']) }}</dd></div>
@@ -52,13 +88,18 @@
 
                 <div class="mt-4 border-t pt-3">
                     <p class="text-xs font-semibold text-gray-500 mb-2">{{ __('Tax breakdown (current config)') }}</p>
+                    <div id="tax-lines">
                     @foreach($taxBreakdown['lines'] as $l)
                     <div class="flex justify-between text-xs py-0.5"><span class="text-gray-600">{{ $l['title'] }}</span><span>{{ format_amount($l['employee']) }} / {{ format_amount($l['employer']) }}</span></div>
                     @endforeach
-                    <p class="text-[11px] text-gray-400 mt-1">{{ __('Tax is on earnings plus taxable allowances, before deductions. It is re-computed exactly on Save.') }}</p>
+                    </div>
+                    <p class="text-[11px] text-gray-400 mt-1">{{ $preview['hourly_untaxed'] ? __('The school does not tax staff paid by the hour (Payroll settings).') : __('Tax is on earnings plus taxable allowances, before deductions.') }}</p>
                 </div>
 
-                <button type="submit" class="mt-4 w-full bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Save Payroll') }}</button>
+                <ul id="calc-problems" class="mt-3 text-sm text-red-700 space-y-1 {{ $preview['problems'] === [] ? 'hidden' : '' }}">@foreach($preview['problems'] as $line)<li>{{ $line }}</li>@endforeach</ul>
+                <ul id="calc-notes" class="mt-3 text-sm text-amber-700 space-y-1 {{ $preview['notes'] === [] ? 'hidden' : '' }}">@foreach($preview['notes'] as $line)<li>{{ $line }}</li>@endforeach</ul>
+
+                <button type="submit" id="payslip-save" class="mt-4 w-full bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Save Payroll') }}</button>
             </div>
         </div>
     </form>
@@ -131,9 +172,6 @@
 
 @push('scripts')
 <script>
-    const basic = {{ (float) $staff->basic_salary }};
-    const empTax = {{ (float) $taxBreakdown['employee_tax'] }};
-    const emprTax = {{ (float) $taxBreakdown['employer_tax'] }};
     const allowTypes = @json($allowanceTypes->pluck('title'));
     const deductTypes = @json($deductionTypes->pluck('title'));
     let ai = 0, di = 0;
@@ -148,8 +186,8 @@
         row.className = 'grid grid-cols-12 gap-2 items-center';
         row.innerHTML = `
             <input list="${kind}-types" name="${name}[${i}][title]" placeholder="{{ __('Title') }}" class="col-span-6 px-2 py-1.5 border border-gray-300 rounded text-sm" required>
-            <input type="number" step="0.01" name="${name}[${i}][amount]" placeholder="0" oninput="recalc()" class="amt col-span-5 px-2 py-1.5 border border-gray-300 rounded text-sm text-right" required>
-            <button type="button" class="col-span-1 text-red-500" onclick="this.parentElement.remove(); recalc();">&times;</button>
+            <input type="number" step="0.01" name="${name}[${i}][amount]" placeholder="0" class="amt col-span-5 px-2 py-1.5 border border-gray-300 rounded text-sm text-right" required>
+            <button type="button" class="col-span-1 text-red-500" onclick="this.parentElement.remove(); changed();">&times;</button>
             ${loanId ? `<input type="hidden" name="${name}[${i}][staff_loan_id]" value="${loanId}">` : ''}`;
         wrap.appendChild(row);
         if (!document.getElementById(`${kind}-types`)) {
@@ -157,19 +195,83 @@
             dl.innerHTML = types.map(t => `<option value="${t}">`).join(''); document.body.appendChild(dl);
         }
     }
-    function sum(sel) { let t = 0; document.querySelectorAll(sel).forEach(e => t += parseFloat(e.value || 0)); return t; }
-    function recalc() {
-        const allow = sum('#allow-rows .amt');
-        const deduct = sum('#deduct-rows .amt');
-        const bonus = parseFloat(document.getElementById('bonus').value || 0);
-        const gross = basic + allow + bonus - deduct;
-        document.getElementById('c-allow').textContent = Math.round(allow).toLocaleString('fr-FR');
-        document.getElementById('c-deduct').textContent = Math.round(deduct).toLocaleString('fr-FR');
-        document.getElementById('c-gross').textContent = Math.round(gross).toLocaleString('fr-FR');
-        // Tax preview held at base figures; server re-computes on save.
-        document.getElementById('c-net').textContent = Math.round(gross - empTax).toLocaleString('fr-FR');
-        document.getElementById('c-cost').textContent = Math.round(gross + emprTax).toLocaleString('fr-FR');
+    // Every figure comes from the server as the lines are typed, so the page
+    // cannot show a pay that saving would then refuse (paxhitestbed's flow).
+    const form = document.getElementById('payslip-form');
+    const saveButton = document.getElementById('payslip-save');
+    const subjectForms = {{ \Illuminate\Support\Js::from($hourSubjectForms) }};
+    const money = v => Math.round(parseFloat(v) || 0).toLocaleString('fr-FR');
+    const plain = v => String(Math.round((parseFloat(v) || 0) * 100) / 100);
+    let asked = 0, timer = null;
+
+    function list(id, lines) {
+        const ul = document.getElementById(id);
+        ul.replaceChildren(...lines.map(text => Object.assign(document.createElement('li'), { textContent: text })));
+        ul.classList.toggle('hidden', lines.length === 0);
     }
+    function apply(c) {
+        const set = (id, v) => { document.getElementById(id).textContent = money(v); };
+        set('c-earning', c.total_earning); set('c-allow', c.total_allowance + c.bonus); set('c-deduct', c.total_deduction);
+        set('c-gross', c.gross_salary); set('c-taxable', c.taxable_salary); set('c-emptax', c.tax); set('c-emprtax', c.employer_tax);
+        set('c-net', c.net_salary); set('c-cost', c.total_cost);
+        document.querySelectorAll('[data-shown]').forEach(i => { i.value = c[i.dataset.shown]; });
+        document.getElementById('tax-lines').replaceChildren(...c.tax_lines.map(l => {
+            const row = document.createElement('div');
+            row.className = 'flex justify-between text-xs py-0.5';
+            row.append(Object.assign(document.createElement('span'), { className: 'text-gray-600', textContent: l.title }),
+                Object.assign(document.createElement('span'), { textContent: money(l.employee) + ' / ' + money(l.employer) }));
+            return row;
+        }));
+        const priced = Object.fromEntries(c.hour_lines.map(l => [String(l.row), l]));
+        document.querySelectorAll('#hour-rows .hour-row').forEach(r => {
+            const l = priced[r.dataset.row];
+            r.querySelector('.hour-amount').textContent = l ? money(l.amount) : '';
+            r.querySelector('.hour-source').textContent = l ? l.rate_label : '';
+            r.querySelector('.hour-rate').placeholder = l && l.card_rate !== null ? plain(l.card_rate) : {{ \Illuminate\Support\Js::from(__('auto')) }};
+        });
+        document.getElementById('hours-total').textContent = plain(c.hours_worked) + ' h';
+        document.getElementById('hours-amount').textContent = money(c.hours_amount);
+        list('calc-problems', c.problems); list('calc-notes', c.notes);
+        saveButton.disabled = c.problems.length > 0;
+        saveButton.style.opacity = saveButton.disabled ? .5 : 1;
+    }
+    function changed() {
+        const mine = ++asked;   // an answer still on its way is out of date
+        // Until the new figures are in, the page shows none that could be compared.
+        document.querySelectorAll('[data-shown]').forEach(i => { i.value = ''; });
+        saveButton.disabled = false; saveButton.style.opacity = 1;
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+            try {
+                const answer = await fetch({{ \Illuminate\Support\Js::from(route('admin.payroll.preview', $staff)) }}, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+                if (answer.ok && mine === asked) apply(await answer.json());
+            } catch (e) { /* no connection: saving still works the pay out */ }
+        }, 350);
+    }
+
+    const hourRows = document.getElementById('hour-rows');
+    let hi = hourRows.children.length;
+    function classesOf(row, choose) {
+        const taught = subjectForms[row.querySelector('.hour-subject').value];
+        const select = row.querySelector('.hour-form');
+        [...select.options].forEach(o => { o.hidden = !!taught && o.value !== '' && !o.selected && !taught.includes(Number(o.value)); });
+        if (choose && taught && taught.length === 1) select.value = taught[0];
+    }
+    document.getElementById('add-hours').addEventListener('click', () => {
+        const row = document.createElement('tbody');
+        row.innerHTML = document.getElementById('hour-template').innerHTML.replaceAll('__i__', hi++);
+        hourRows.appendChild(row.firstElementChild);
+        document.getElementById('hours-table').classList.remove('hidden');
+        hourRows.lastElementChild.querySelector('select').focus();
+    });
+    hourRows.addEventListener('click', e => {
+        if (e.target.closest('.hour-remove')) { e.target.closest('.hour-row').remove(); changed(); }
+    });
+    hourRows.addEventListener('change', e => {
+        if (e.target.matches('.hour-subject')) classesOf(e.target.closest('.hour-row'), true);
+    });
+    hourRows.querySelectorAll('.hour-row').forEach(r => classesOf(r, false));
+    form.addEventListener('input', changed);
 
     // Start from the lines worked out on the server: this payslip's own,
     // or last month's carried over, plus the loan instalments due.
@@ -183,7 +285,7 @@
             r.children[1].value = d.amount;
             if (d.loan) { r.children[0].readOnly = true; r.children[0].classList.add('bg-gray-50'); }
         });
-        recalc();
+        apply({{ \Illuminate\Support\Js::from($preview) }});
     })();
 </script>
 @endpush

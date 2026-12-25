@@ -11,8 +11,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Staff paid by the hour are refused until hours can be entered, rather than
- * paid their hourly rate as a month's salary (paxhitestbed round 4, point 6);
+ * Staff paid by the hour get no payslip while no hours are entered for the
+ * month, rather than their hourly rate as a month's salary (paxhitestbed
+ * round 4, point 6; the hours themselves are in PayrollHoursTest);
  * and CNPS is withheld when there is no income tax (paxhitestbed 3038642,
  * point 8: there, switching income tax off silently dropped CNPS too).
  */
@@ -45,7 +46,7 @@ class PayrollHourlyAndCnpsTest extends TestCase
         $hourly = $this->staff('PT01', 2, 2500); // 2,500 an hour
 
         $this->post(route('admin.payroll.store', $hourly), ['salary_month' => '2026-11'])
-            ->assertSessionHas('error', fn ($m) => str_contains($m, 'by the hour'));
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'No hours have been entered'));
         $this->assertSame(0, Payroll::count(), 'no payslip of 2,500 for the month');
     }
 
@@ -57,7 +58,7 @@ class PayrollHourlyAndCnpsTest extends TestCase
         $this->post(route('admin.payroll.bulk'), ['action' => 'generate', 'salary_month' => '2026-11', 'users' => [$monthly->id, $hourly->id]])
             ->assertSessionHas('payroll_bulk_result', function ($r) {
                 return count($r['done']) === 1 && str_contains($r['done'][0], 'FT01')
-                    && count($r['skipped']) === 1 && str_contains($r['skipped'][0], 'PT01') && str_contains($r['skipped'][0], 'by the hour');
+                    && count($r['skipped']) === 1 && str_contains($r['skipped'][0], 'PT01') && str_contains($r['skipped'][0], 'No hours have been entered');
             });
         $this->assertSame(1, Payroll::count());
         $this->assertSame($monthly->id, Payroll::first()->user_id);

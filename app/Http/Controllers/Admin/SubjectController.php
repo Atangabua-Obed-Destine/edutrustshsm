@@ -71,9 +71,16 @@ class SubjectController extends Controller implements HasMiddleware
         // Marks and results cascade off a subject.
         $inUse = \Illuminate\Support\Facades\DB::table('marks')->where('subject_id', $subject->id)->exists()
             || \Illuminate\Support\Facades\DB::table('student_subjects')->where('subject_id', $subject->id)->exists();
+        // A payslip says which subject its hours were for.
+        $paid = \Illuminate\Support\Facades\DB::table('payroll_hour_lines')->where('subject_id', $subject->id)->exists()
+            || \Illuminate\Support\Facades\DB::table('staff_hourly_attendances')->where('subject_id', $subject->id)->exists();
 
         if ($inUse) {
             return back()->with('error', __('Pupils have been registered or marked in this subject, so it cannot be deleted. Deactivate it instead.'));
+        }
+
+        if ($paid) {
+            return back()->with('error', __('Hours have been paid or marked for this subject, so it cannot be deleted. Deactivate it instead.'));
         }
 
         $subject->delete();

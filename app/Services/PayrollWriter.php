@@ -12,7 +12,8 @@ use RuntimeException;
 
 /**
  * Saves a payslip computed by PayrollCalculator: the payroll row, its
- * allowance and deduction lines, and its tax lines (who each tax is owed to).
+ * allowance and deduction lines, the hours it pays, and its tax lines (who
+ * each tax is owed to).
  *
  * Saving again replaces the lines and clears any approval: changed figures
  * have to be approved again. A paid payslip is never rewritten; un-pay first.
@@ -24,7 +25,8 @@ class PayrollWriter
     }
 
     /**
-     * @param  array{allowances?: array, deductions?: array, bonus?: mixed}  $input
+     * @param  array{allowances?: array, deductions?: array, bonus?: mixed, hours?: ?array, claim_reference?: ?string}  $input
+     *         Without `hours`: those the payslip has, or the register's.
      *
      * @throws RuntimeException when the payslip is paid or cannot be computed
      */
@@ -39,7 +41,7 @@ class PayrollWriter
             $calc = $this->calculator->calculate(
                 $staff, $month,
                 $input['allowances'] ?? [], $input['deductions'] ?? [],
-                (float) ($input['bonus'] ?? 0), $existing?->id
+                (float) ($input['bonus'] ?? 0), $existing?->id, $input['hours'] ?? null
             );
             if ($calc['problems'] !== []) {
                 throw new RuntimeException(implode(' ', $calc['problems']));
@@ -49,7 +51,11 @@ class PayrollWriter
                 ['user_id' => $staff->id, 'salary_month' => $month],
                 [
                     'basic_salary' => $calc['basic_salary'],
-                    'salary_type' => $staff->salary_type ?? 1,
+                    'salary_type' => $calc['salary_type'],
+                    'hours_worked' => $calc['hours_worked'],
+                    'claim_reference' => array_key_exists('claim_reference', $input)
+                        ? (trim((string) $input['claim_reference']) ?: null)
+                        : $existing?->claim_reference,
                     'total_earning' => $calc['total_earning'],
                     'total_allowance' => $calc['total_allowance'],
                     'bonus' => $calc['bonus'],
@@ -78,6 +84,11 @@ class PayrollWriter
                 $payroll->details()->create(['title' => $d['title'], 'amount' => $d['amount'], 'status' => PayrollDetail::TYPE_DEDUCTION] + $d);
             }
 
+            $payroll->hourLines()->delete();
+            foreach ($calc['hour_lines'] as $i => $line) {
+                $payroll->hourLines()->create(['sort' => $i] + $line);
+            }
+
             $payroll->taxLines()->delete();
             foreach ($calc['tax_lines'] as $line) {
                 PayrollTaxLine::create([
@@ -93,7 +104,7 @@ class PayrollWriter
                 ]);
             }
 
-            return $payroll->fresh(['details', 'taxLines']);
+            return $payroll->fresh(['details', 'taxLines', 'hourLines']);
         });
     }
 

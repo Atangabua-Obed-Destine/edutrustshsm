@@ -18,7 +18,7 @@
             @endcan
         </form>
     </div>
-    <p class="text-xs text-gray-400">{{ __('Recomputed under current tax rules — matches what the payslip would pay today.') }}</p>
+    <p class="text-xs text-gray-400">{{ __('Recomputed under current tax rules — matches what the payslip would pay today.') }} {{ __('Staff paid by the hour are not in this report: their pay changes with their hours.') }}</p>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div class="bg-white rounded-xl border border-gray-200 p-4"><p class="text-xs text-gray-500">{{ __('Total Gross') }}</p><p class="text-lg font-bold text-gray-800">{{ format_amount($totals['gross']) }}</p></div>

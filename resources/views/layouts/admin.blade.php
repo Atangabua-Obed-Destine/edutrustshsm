@@ -20,7 +20,7 @@
     <style>
         .sidebar-link.active, .sidebar-link:hover { background-color: rgba(255,255,255,0.1); }
         .sidebar-submenu { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
-        .sidebar-submenu.open { max-height: 500px; }
+        .sidebar-submenu.open { max-height: 1200px; }
         .sidebar-chevron { transition: transform 0.3s ease; }
         .sidebar-chevron.rotated { transform: rotate(90deg); }
         @media (min-width: 1024px) {
@@ -456,7 +456,7 @@
                         </span>
                         <svg id="hr-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="hr-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.staff.*', 'admin.payroll.*', 'admin.payroll-settings.*', 'admin.staff-loans.*', 'admin.designations.*', 'admin.work-shifts.*', 'admin.allowance-types.*', 'admin.deduction-types.*', 'admin.tax-groups.*', 'admin.tax-settings.*', 'admin.tax-report.*', 'admin.tax-remittances.*') ? 'open' : '' }}">
+                    <div id="hr-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.staff.*', 'admin.payroll.*', 'admin.payroll-settings.*', 'admin.payroll-hours.*', 'admin.hourly-rates.*', 'admin.hourly-attendance.*', 'admin.staff-loans.*', 'admin.designations.*', 'admin.work-shifts.*', 'admin.allowance-types.*', 'admin.deduction-types.*', 'admin.tax-groups.*', 'admin.tax-settings.*', 'admin.tax-report.*', 'admin.tax-remittances.*') ? 'open' : '' }}">
                         @can('staff.view')
                         <a href="{{ route('admin.staff.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff List') }}</a>
                         @endcan
@@ -470,7 +470,14 @@
                         @can('staff-attendance.view')
                         <a href="{{ route('admin.staff-attendance.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff-attendance.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff Attendance') }}</a>
                         @endcan
+                        @can('hourly-attendance.view')
+                        <a href="{{ route('admin.hourly-attendance.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.hourly-attendance.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Register of lessons') }}</a>
+                        @endcan
                         <a href="{{ route('admin.payroll.report') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.payroll.report') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Payroll Reports') }}</a>
+                        <a href="{{ route('admin.payroll-hours.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.payroll-hours.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Hours paid') }}</a>
+                        @can('payroll.settings')
+                        <a href="{{ route('admin.hourly-rates.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.hourly-rates.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Hourly rate card') }}</a>
+                        @endcan
                         @can('staff-loan.view')
                         <a href="{{ route('admin.staff-loans.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff-loans.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff loans') }}</a>
                         @endcan

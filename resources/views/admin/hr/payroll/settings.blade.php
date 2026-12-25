@@ -13,6 +13,7 @@
         @foreach([
             'require_approval' => [__('A payslip must be approved before it is paid'), __('A second person (with the Approve permission) confirms the figures. Saving a payslip again clears its approval.'), false],
             'carry_over_lines' => [__('Start each month from last month\'s allowances and deductions'), __('Loan instalments are always worked out fresh.'), true],
+            'tax_hourly_staff' => [__('Tax staff who are paid by the hour'), __('Unticked: nothing is withheld from them and the school pays no share for them. Salaried staff, with any extra hours they teach, are still taxed. Payslips already made do not change.'), true],
             'prorate_partial_months' => [__('Pay part of the month to staff who join or leave during it'), __('Uses the joining and leaving dates on the staff record.'), false],
             'email_payslip_on_pay' => [__('Email the payslip when the salary is paid'), __('Sent to the staff member\'s email address with the PDF attached. A failed email never undoes the payment.'), false],
             'staff_payslips_enabled' => [__('Staff can see their own payslips'), __('Adds "My payslips" for every member of staff: only their own, only once paid.'), false],
@@ -23,6 +24,11 @@
                 <span><span class="font-medium text-gray-800">{{ $label }}</span><span class="block text-xs text-gray-500">{{ $help }}</span></span>
             </label>
         @endforeach
+        <div>
+            <label class="block text-xs text-gray-500 mb-1">{{ __('Warn when a payslip has more hours than') }}</label>
+            <input type="number" min="0" max="744" name="hours_warning_threshold" value="{{ old('hours_warning_threshold', setting('payroll.hours_warning_threshold', 120)) }}" style="width: 8rem;" class="px-3 py-2 border border-gray-300 rounded-lg">
+            <p class="text-xs text-gray-500 mt-1">{{ __('For staff paid by the hour: a reminder to check the claim form. 0: no warning.') }} <a href="{{ route('admin.hourly-rates.index') }}" class="text-blue-600 hover:underline">{{ __('Hourly rate card') }}</a></p>
+        </div>
         <div>
             <label class="block text-xs text-gray-500 mb-1">{{ __('Part months are counted in') }}</label>
             <select name="proration_basis" style="appearance:auto;-webkit-appearance:menulist;" class="px-3 py-2 border border-gray-300 rounded-lg">

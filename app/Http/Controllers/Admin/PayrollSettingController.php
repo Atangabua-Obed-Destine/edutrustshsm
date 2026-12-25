@@ -36,6 +36,8 @@ class PayrollSettingController extends Controller implements HasMiddleware
             'require_approval' => ['nullable', 'boolean'],
             'carry_over_lines' => ['nullable', 'boolean'],
             'prorate_partial_months' => ['nullable', 'boolean'],
+            'tax_hourly_staff' => ['nullable', 'boolean'],
+            'hours_warning_threshold' => ['nullable', 'integer', 'min:0', 'max:744'],
             'proration_basis' => ['required', 'in:calendar_days,working_days'],
             'email_payslip_on_pay' => ['nullable', 'boolean'],
             'staff_payslips_enabled' => ['nullable', 'boolean'],
@@ -47,9 +49,15 @@ class PayrollSettingController extends Controller implements HasMiddleware
             'bank_file_decimals' => ['required', 'integer', 'min:0', 'max:2'],
         ]);
 
+        $wereTaxed = (bool) setting('payroll.tax_hourly_staff', true);
         $values = [];
         foreach (['require_approval', 'carry_over_lines', 'prorate_partial_months', 'email_payslip_on_pay', 'staff_payslips_enabled', 'bank_file_header'] as $flag) {
             $values['payroll.'.$flag] = (bool) ($validated[$flag] ?? false);
+        }
+        // Left out of an older form: as it was.
+        $values['payroll.tax_hourly_staff'] = $request->has('tax_hourly_staff') ? $request->boolean('tax_hourly_staff') : $wereTaxed;
+        if ($request->has('hours_warning_threshold')) {
+            $values['payroll.hours_warning_threshold'] = (int) ($validated['hours_warning_threshold'] ?? 0);
         }
         $values['payroll.proration_basis'] = $validated['proration_basis'];
         $values['payroll.bank_file_columns'] = array_values($validated['bank_file_columns']);
@@ -59,6 +67,12 @@ class PayrollSettingController extends Controller implements HasMiddleware
 
         setting($values);
 
-        return back()->with('success', __('Payroll settings saved.'));
+        // Payslips already made keep the tax they were saved with.
+        $unpaid = $values['payroll.tax_hourly_staff'] === $wereTaxed ? 0
+            : \App\Models\Payroll::where('salary_type', 2)->where('status', \App\Models\Payroll::STATUS_UNPAID)->count();
+
+        return back()->with('success', __('Payroll settings saved.').($unpaid === 0 ? '' : ' '.trans_choice(
+            ':count unpaid payslip of staff paid by the hour was made before this change and keeps its old tax: open it and save it again before paying it.|:count unpaid payslips of staff paid by the hour were made before this change and keep their old tax: open them and save them again before paying them.',
+            $unpaid, ['count' => $unpaid])));
     }
 }
