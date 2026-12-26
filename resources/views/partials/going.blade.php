@@ -19,7 +19,9 @@
     #busy-bar, html.framed #going > i { display: none !important; }
     /* The loading screen. Its start is written in CSS, so it comes even while the browser is busy. A page that is there within a blink never shows it. */
     .going__over { position: fixed; inset: 0; display: none; place-items: center; padding: 24px; box-sizing: border-box; background: rgba(238, 240, 243, .82); pointer-events: auto; cursor: progress; }
-    #going.is-over .going__over { display: grid; animation: going-in .12s .04s ease-out both; }
+    /* Over a tab it lies on the page itself, above the tabs' screens (15) and below the menus (45), which stay in use. */
+    .going__over.is-tab { z-index: 16; }
+    .going__over.is-up { display: grid; animation: going-in .12s .04s ease-out both; }
     .going__box { display: grid; justify-items: center; gap: 12px; box-sizing: border-box; width: 250px; max-width: 100%; padding: 22px 20px 20px; border-radius: 14px; background: #fff; color: #0f172a; border: 1px solid #d6dbe1; box-shadow: 0 24px 70px rgba(15, 23, 42, .25); font: 14.5px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; text-align: center; }
     .going__box p { margin: 0; }
     .going__box b { display: block; font-size: 16px; font-weight: 600; }
@@ -38,7 +40,7 @@
     [data-going] { cursor: progress; opacity: .7; transition: opacity .2s; }
     [data-going=ring]::after { content: ''; display: inline-block; box-sizing: border-box; width: 13px; height: 13px; margin-left: 7px; flex: none; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: going-turn .7s linear infinite; }
     @media (prefers-reduced-motion: reduce) { #going > i { animation-duration: .01s !important; animation-iteration-count: 1 !important; } .going__o::before, [data-going=ring]::after { animation-duration: 2.4s !important; } }
-    @media print { #going { display: none !important; } }
+    @media print { #going, .going__over { display: none !important; } }
 </style>
 <script>
     (function (w, d) {
@@ -71,9 +73,14 @@
         /** @param retry offers "Try again"; @param still nothing is on its way */
         function say(a, b, retry, still) {
             over.querySelector('b').textContent = a; over.querySelector('p > span').textContent = b;
-            again.hidden = !retry; again.onclick = retry || null; box.classList.toggle('is-still', !!still);
+            again.hidden = !retry; again.onclick = retry || null; over.classList.toggle('is-still', !!still);
         }
-        function end() { if (box.className === '') { return; } quiet(); box.className = 'is-end'; later(function () { box.className = ''; }, 500); }
+        function put(name) {
+            var on = / is-over$/.test(name), home = on && mode === 'tab' ? d.body : box;
+            if (over.parentNode !== home) { home.appendChild(over); }
+            over.classList.toggle('is-tab', home !== box); over.classList.toggle('is-up', on); box.className = name;
+        }
+        function end() { if (box.className === '') { return; } quiet(); put('is-end'); later(function () { put(''); }, 500); }
 
         // A file has come: the server leaves a cookie with it, since the page itself never hears of it.
         function forget() { d.cookie = CAME + '=; Max-Age=0; path=/'; }
@@ -82,7 +89,7 @@
         /** The loading screen. @param kind 'page' (this page is leaving) or 'tab' (a tab of the workspace); @param sends 'words', 'files' or nothing */
         function cover(kind, sends, file, retry) {
             mode = kind; since = Date.now(); forget();
-            place(); box.className = ''; box.getBoundingClientRect(); top(); box.className = 'is-go is-over';
+            place(); put(''); box.getBoundingClientRect(); top(); put('is-go is-over');
             if (sends === 'files') { say(T.files, T.files_more); } else if (file) { say(T.file, T.file_more); }
             function off() { if (navigator.onLine !== false || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname)) { return false; } say(T.off, T.off_more, retry, true); return true; }
             later(off, 300);
@@ -165,7 +172,7 @@
         d.addEventListener('keydown', esc);
 
         // Answers fetched without leaving the page: only after a press, never for what the page does by itself. The bar alone.
-        function line() { if (box.className === '' || box.className === 'is-end') { quiet(); top(); mode = 'line'; box.className = 'is-go'; } }
+        function line() { if (box.className === '' || box.className === 'is-end') { quiet(); top(); mode = 'line'; put('is-go'); } }
         function unline() { if (mode === 'line' && !asking && !(shell && shell.className === 'busy-on')) { end(); } }
         var real = w.fetch, shell = null;
         if (real) {
@@ -194,7 +201,7 @@
             if (need && mode !== 'tab') { var kind = sent; quiet();
                 if (f) { try { f.contentWindow.addEventListener('keydown', esc); } catch (e) { /* it is there after all */ } } // the keys go to the empty tab
                 cover('tab', kind, !kind && Date.now() - pressed < 1000 && isFile(led), f ? function () { var to = f.src; quiet(); skip = false; f.src = to; tabs(); } : null); }
-            else if (!need && mode === 'tab') { quiet(); if (loading) { mode = 'line'; box.className = 'is-go'; } else { box.className = 'is-go'; end(); } }
+            else if (!need && mode === 'tab') { quiet(); put('is-go'); if (loading) { mode = 'line'; } else { end(); } }
         }
         w.addEventListener('resize', place);
         d.addEventListener('DOMContentLoaded', function () {
@@ -205,7 +212,7 @@
             setTimeout(function () { if (box.className === 'is-here') { end(); } if (shell && shell.className === 'busy-on') { line(); } tabs(); }, 0);
         });
 
-        w.addEventListener('pageshow', function (e) { if (e.persisted) { box.className = 'is-go'; end(); } }); // back again with the back button
+        w.addEventListener('pageshow', function (e) { if (e.persisted) { put('is-go'); end(); } }); // back again with the back button
         top();
     })(window, document);
 </script>
