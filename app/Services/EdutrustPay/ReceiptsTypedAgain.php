@@ -210,15 +210,20 @@ final class ReceiptsTypedAgain
      *     only in place of such money, or a file of it would replace a receipt;
      *   - from that day on, for another pupil: the same amount, paid the same day;
      *   - or sooner, once the month of the old one was over: the same again.
+     *     Two alike typed on one day are two payments.
+     *
+     * Always typed after the old one: of two alike both taken back, each would
+     * else stand for the other, and the money would count for neither.
      */
     private static function typedAgain(object $old, string $backOn): Collection
     {
         $paidOn = substr((string) $old->payment_date, 0, 10);
         $before = $old->payment_method === 'prior_system' ? '=' : '!=';
+        $sooner = max(Carbon::parse($paidOn)->startOfMonth()->addMonth(), Carbon::parse($old->created_at ?? $paidOn)->startOfDay()->addDay());
         $same = fn ($q) => $q->where('p.amount', $old->amount)->whereDate('p.payment_date', $paidOn);
 
         return self::receipts()
-            ->where('p.id', '!=', $old->id)
+            ->where('p.id', '>', $old->id)
             ->where(fn ($q) => $q->where('p.verification_status', 'verified')->orWhereNotNull('p.taken_back_on'))
             ->whereDate('p.payment_date', '<', substr($backOn, 0, 7).'-01')
             ->whereRaw('COALESCE(p.branch_id, e.branch_id) = ?', [$old->branch])
@@ -226,15 +231,15 @@ final class ReceiptsTypedAgain
                 ->where(fn ($then) => $then->where('p.created_at', '>=', $backOn.' 00:00:00')
                     ->where(fn ($is) => $is->where(fn ($his) => $his->where('e.student_id', $old->student_id)->where('p.payment_method', $before, 'prior_system'))
                         ->orWhere($same)))
-                ->orWhere(fn ($sooner) => $sooner->where('e.student_id', $old->student_id)->where($same)
-                    ->where('p.created_at', '>=', Carbon::parse($paidOn)->startOfMonth()->addMonth()->toDateString().' 00:00:00')))
+                ->orWhere(fn ($again) => $again->where('e.student_id', $old->student_id)->where($same)
+                    ->where('p.created_at', '>=', $sooner->toDateTimeString())))
             ->get();
     }
 
     private static function receipts(): Builder
     {
         return DB::table('payments as p')->join('student_enrollments as e', 'e.id', '=', 'p.student_enrollment_id')
-            ->select('p.id', 'p.payment_date', 'p.taken_back_on', 'p.amount', 'p.payment_method', 'e.student_id')
+            ->select('p.id', 'p.payment_date', 'p.taken_back_on', 'p.amount', 'p.payment_method', 'p.created_at', 'e.student_id')
             ->selectRaw('COALESCE(p.branch_id, e.branch_id) as branch');
     }
 

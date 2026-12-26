@@ -404,6 +404,46 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         $this->assertSame($was, $this->collected());
     }
 
+    /** Boris's 20,000 of 28 October, brought to the office and typed on 3 November; October is closed after that. */
+    private function twentyThousandTypedLate(int $times = 1): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        $this->on('2026-11-03');
+        for ($i = 0; $i < $times; $i++) {
+            $this->receipt($this->boris, 'Tuition', 20000, 'cash', '2026-10-28');
+        }
+        $this->on('2026-12-03');
+        $this->closeMonthsUpTo('2026-11');
+        $this->on('2026-12-18');
+        $this->takeBack(20000, 'It came by bank');
+    }
+
+    public function test_the_same_money_typed_twice_and_taken_back_twice_counts_until_the_second_time(): void
+    {
+        $this->twentyThousandTypedLate();
+        $this->openAgain('2026-11', '2026-10');
+        $this->receipt($this->boris, 'Tuition', 20000, 'bank_transfer', '2026-10-28');
+        $this->closeMonthsUpTo('2026-11');
+        $once = ['2026-09' => [60000, 140000], '2026-10' => [165000, 85000], '2026-11' => [165000, 85000], '2026-12' => [165000, 85000]];
+        $this->assertSame($once, $this->monthEnds());
+
+        // The transfer came to nothing: taken off in January, and not before.
+        $this->on('2027-01-05');
+        $this->closeMonthsUpTo('2026-12');
+        $this->takeBack(20000, 'The bank sent it back');
+        $this->assertSame($once, $this->monthEnds());
+        $this->assertSame('0.4545', $this->report('2026-12')['operational']['cash_share'], '75,000 of 165,000');
+    }
+
+    public function test_two_payments_alike_typed_late_on_one_day_are_two(): void
+    {
+        $this->twentyThousandTypedLate(times: 2);
+
+        $this->assertSame(['2026-09' => 60000, '2026-10' => 185000, '2026-11' => 185000, '2026-12' => 165000], $this->collected());
+        $this->assertSame($this->ledger(), $this->collected());
+    }
+
     public function test_changed_and_changed_back_again(): void
     {
         $this->threeClosedMonths();
