@@ -3,11 +3,16 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\AccountingPeriod;
+use App\Models\Branch;
+use App\Models\Budget;
+use App\Models\BudgetLine;
 use App\Models\DefaultAccountMapping;
+use App\Models\EdutrustPaySetting;
 use App\Models\Payment;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Services\EdutrustPay\DaybookExporter;
+use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\PaymentRecorder;
 use EdutrustPay\Contract\Canonical;
@@ -522,6 +527,46 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         $this->receipt($this->anne, 'Exam fee', 20000, 'cash', '2026-11-28');
         $this->closeMonthsUpTo('2026-11');
         $this->assertSame(['2026-09' => [60000, 140000], '2026-10' => [145000, 105000], '2026-11' => [165000, 85000], '2026-12' => [165000, 115000]], $this->monthEnds());
+    }
+
+    public function test_a_job_looks_for_them_once_and_the_next_job_looks_again(): void
+    {
+        $this->threeClosedMonths();
+        Budget::create(['branch_id' => $this->branch->id, 'title' => '2026/2027', 'budget_code' => 'B-2026', 'type' => 'annual', 'fiscal_year' => '2026', 'is_institutional' => true,
+            'start_date' => '2026-09-01', 'end_date' => '2027-08-31', 'total_amount' => 0, 'status' => 'draft']);
+        BudgetLine::create(['branch_id' => $this->branch->id, 'code' => 'T.1', 'name' => 'Fees', 'section' => 'income', 'is_header' => false, 'sort_order' => 1, 'status' => true]);
+        $looked = 0;
+        DB::listen(function ($query) use (&$looked) {
+            $looked += (int) preg_match('/"p"\."taken_back_on" is not null order by/', $query->sql);
+        });
+        $run = function (string $job) use (&$looked): int {
+            $looked = 0;
+            $this->artisan("edutrustpay:$job --months=3 --to-date")->assertSuccessful();
+
+            return $looked;
+        };
+        $sent = fn (string $kind, string $period) => json_decode(app(OutboxService::class)->latest($this->branch->id, $kind, $period)->payload, true);
+
+        $this->takeBack(15000);
+        $this->assertSame([1, 1, 1], [$run('report'), $run('daybook'), $run('budget-sheet')]);
+        $this->assertSame('130000.00', $sent('report', '2026-12')['operational']['collected']);
+
+        // Typed again between two jobs of one process, as when the hourly delivery prepares them one after the other.
+        $this->openAgain('2026-11', '2026-10');
+        $this->receipt($this->boris, 'Tuition', 12000, 'cash', '2026-10-12');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(1, $run('report'));
+        $this->assertSame(['142000.00', '142000.00'], array_map(fn (string $p) => $sent('report', $p)['operational']['collected'], ['2026-10', '2026-12']));
+
+        // Each branch looks for itself.
+        $other = Branch::create(['code' => 'OTHER', 'name' => 'OTHER CAMPUS', 'is_active' => true]);
+        EdutrustPaySetting::create(['branch_id' => $other->id, 'enabled' => true, 'endpoint' => 'https://console.example.test', 'institution_ref' => '22222222-2222-4222-8222-222222222222',
+            'key_id' => 'etp_other', 'secret_ciphertext' => 'another-secret-of-sufficient-length']);
+        $this->assertSame(2, $run('report'));
+
+        // And nothing is kept once the job is over.
+        $this->takeBack(12000);
+        $this->assertSame(['2026-10' => 142000, '2026-11' => 142000, '2026-12' => 130000], array_slice($this->collected(), 1));
     }
 
     public function test_a_late_payment_of_his_own_does_not_take_a_much_larger_receipt_out_of_a_closed_month(): void

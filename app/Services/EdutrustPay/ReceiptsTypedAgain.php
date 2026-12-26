@@ -36,6 +36,26 @@ use Illuminate\Support\Facades\DB;
  */
 final class ReceiptsTypedAgain
 {
+    /** What changed() found, while one job keeps it; false where nobody does. */
+    private static Collection|false|null $kept = false;
+
+    /**
+     * From here to forget(), what was typed again is looked for once and not for
+     * every figure: with thirty receipts a report took a second instead of a
+     * tenth. For one job and one branch only: one process runs several, and a
+     * receipt may be corrected between two. What is corrected while a job runs
+     * goes the next night.
+     */
+    public static function keep(): void
+    {
+        self::$kept = null;
+    }
+
+    public static function forget(): void
+    {
+        self::$kept = false;
+    }
+
     /**
      * One row per movement, as FeeReceipts::moved() gives them: id (the
      * payment), moved_on, sign (1 in, -1 back).
@@ -81,14 +101,20 @@ final class ReceiptsTypedAgain
 
         $rows = $rows->reject(fn (array $row) => $row['source'] === 'payment' && $changed->has($row['source_id']));
 
+        // A month of the book is read once, however many of its receipts are moved.
+        $months = [];
+        $receiptsOf = function (string $month) use ($book, &$months): Collection {
+            return $months[$month] ??= $book->rows($month.'-01', Carbon::parse($month.'-01')->endOfMonth()->toDateString())->where('source', 'payment')->groupBy('source_id');
+        };
+
         foreach ($changed as $id => $receipt) {
             $days = $receipt->booked_on !== null ? [$receipt->booked_on, $receipt->back_on] : [$receipt->from, $receipt->until];
 
             // The row is read on the day the book here has it.
             foreach ([[$days[0], $receipt->paid_on, 1], [$days[1], $receipt->back_on, -1]] as [$day, $has, $sign]) {
                 if ($day !== null && $day >= $from && $day <= $to) {
-                    $rows = $rows->concat($book->rows($has, $has)
-                        ->filter(fn (array $row) => $row['source'] === 'payment' && $row['source_id'] === $id && $row['amount'] * $sign > 0)
+                    $rows = $rows->concat($receiptsOf(substr($has, 0, 7))->get($id, collect())
+                        ->filter(fn (array $row) => $row['amount'] * $sign > 0)
                         ->map(fn (array $row) => ['date' => $day] + $row));
                 }
             }
@@ -104,6 +130,10 @@ final class ReceiptsTypedAgain
      */
     private static function changed(): Collection
     {
+        if (self::$kept instanceof Collection) {
+            return self::$kept;
+        }
+
         $changed = collect();
         $day = fn ($date) => $date === null ? null : substr((string) $date, 0, 10);
         $keep = function (object $p) use ($changed, $day) {
@@ -149,11 +179,13 @@ final class ReceiptsTypedAgain
 
         // Counted and taken off within one month: a mistake put right, as in
         // a month that is open.
-        return $changed->each(function (object $r) {
+        $changed->each(function (object $r) {
             if ($r->until !== null && substr($r->until, 0, 7) <= substr($r->from, 0, 7)) {
                 $r->from = $r->until = null;
             }
         });
+
+        return self::$kept === false ? $changed : self::$kept = $changed;
     }
 
     /**

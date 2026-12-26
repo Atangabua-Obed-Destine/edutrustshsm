@@ -7,6 +7,7 @@ use App\Models\EdutrustPayOutbox;
 use App\Services\EdutrustPay\CannotSend;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
+use App\Services\EdutrustPay\ReceiptsTypedAgain;
 use App\Services\EdutrustPay\RecordsBehind;
 use App\Services\EdutrustPay\ReportingMonths;
 use App\Services\EdutrustPay\RunLog;
@@ -66,6 +67,7 @@ abstract class EdutrustPayMonths extends Command
             $run = $this->argument('period') || $this->option('dry-run') ? null : RunLog::start((int) $branch->id, $this->kind());
             $problems = [];
             $quiet = ['unchanged' => [], 'none' => []];
+            ReceiptsTypedAgain::keep();
 
             try {
                 foreach ($this->months((int) $branch->id) as $period) {
@@ -92,6 +94,8 @@ abstract class EdutrustPayMonths extends Command
             } catch (Throwable $e) {
                 $this->error("  {$branch->name}: ".Refusal::says($e));
                 $problems[] = ['period' => null, 'reason' => RunLog::reason($e), 'detail' => Refusal::says($e)];
+            } finally {
+                ReceiptsTypedAgain::forget();
             }
 
             if ($run) {
