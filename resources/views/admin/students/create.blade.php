@@ -381,7 +381,7 @@
                             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Email Address') }}</label>
                             <input type="email" name="email" value="{{ old('email') }}"
                                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                                   placeholder="student@example.com">
+                                   placeholder="name@example.com">
                             @error('email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -655,6 +655,7 @@
                             </div>
                         </div>
 
+                        @if($schoolLevel === 'secondary')
                         <!-- GCE O Level Certificate (Second Cycle only) -->
                         <div id="gce_cert_section" class="hidden flex items-center gap-4 p-3 bg-orange-50 rounded-lg border border-orange-200">
                             <div class="shrink-0 w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center">
@@ -671,6 +672,7 @@
                                 @error('gce_ol_certificate_file') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                         </div>
+                        @endif
                     </div>
                 </fieldset>
 
@@ -936,7 +938,7 @@ function updateDocumentSections(cycle) {
     // Neither certificate means anything for a nursery or primary pupil.
     if (cycle !== 'first_cycle' && cycle !== 'second_cycle') {
         primarySection.classList.add('hidden');
-        gceSection.classList.add('hidden');
+        gceSection?.classList.add('hidden');
         infoDiv.innerHTML = @json(__('No certificate is asked for at this level.'));
         infoDiv.className = 'bg-blue-50 border border-blue-100 rounded-lg px-4 py-2 text-xs text-blue-700';
         return;
@@ -944,12 +946,12 @@ function updateDocumentSections(cycle) {
 
     if (cycle === 'second_cycle') {
         primarySection.classList.add('hidden');
-        gceSection.classList.remove('hidden');
+        gceSection?.classList.remove('hidden');
         infoDiv.innerHTML = '<strong>' + @json(__('Second Cycle')) + ':</strong> ' + @json(__('the certificate of the last examination. If it is not out yet, leave it empty.'));
         infoDiv.className = 'bg-orange-50 border border-orange-200 rounded-lg px-4 py-2 text-xs text-orange-700';
     } else {
         primarySection.classList.remove('hidden');
-        gceSection.classList.add('hidden');
+        gceSection?.classList.add('hidden');
         infoDiv.innerHTML = '<strong>' + @json(__('First Cycle')) + ':</strong> ' + @json(__('the primary certificate, or a report card. If it is not out yet, leave it empty.'));
         infoDiv.className = 'bg-blue-50 border border-blue-100 rounded-lg px-4 py-2 text-xs text-blue-700';
     }

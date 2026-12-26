@@ -260,7 +260,9 @@ class ConfigurationHealthService
             $this->error('Students', __(':count enrollment(s) have no term', ['count' => $noTerm]), __('These students will not appear in marks entry or on any report card, because both look up students by term.'), 'admin.students.index', __('Review Students'));
         }
 
-        $noSubjects = (clone $active)->whereDoesntHave('studentSubjects')->count();
+        // The nursery is rated on learning areas, not registered for subjects.
+        $noSubjects = (clone $active)->whereDoesntHave('studentSubjects')
+            ->whereHas('classSection.form', fn ($q) => $q->where('level', '!=', 'nursery'))->count();
 
         if ($noSubjects > 0) {
             $this->error('Students', __(':count student(s) are registered for no subjects', ['count' => $noSubjects]), __('Report cards take the registered subject list as the subject universe, so these students will receive an empty report card.'), 'admin.subject-enrollments.index', __('Register Subjects'));

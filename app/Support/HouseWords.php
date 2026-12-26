@@ -2,8 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\SchoolSetting;
-
 /**
  * One word for one thing, on every English screen (round 4 review, section 5, 4).
  *
@@ -14,7 +12,9 @@ use App\Models\SchoolSetting;
  *
  * - the year is a school year, a year's admissions are an intake, a class
  *   (Form 1) has sections (Form 1 A);
- * - a nursery and primary school has pupils; every other school has students.
+ * - nursery and primary have pupils, secondary and high school have students;
+ *   a school that runs both says what the page is about (LevelContext::hasPupils);
+ * - the first is run by a head teacher, the second by a principal.
  *
  * Asked only for strings that lang/en.json and the level's own word list do
  * not settle (Lang::handleMissingKeysUsing). Words with two meanings, such as
@@ -31,9 +31,9 @@ class HouseWords
         'subject enrollment' => 'class subjects', 'sequence enrollment' => 'class sequences',
     ];
 
-    private const PUPIL = ['students' => 'pupils', 'student' => 'pupil'];
+    private const PUPIL = ['students' => 'pupils', 'student' => 'pupil', 'vice principal' => 'deputy head teacher', 'principal' => 'head teacher'];
 
-    private const STUDENT = ['pupils' => 'students', 'pupil' => 'student'];
+    private const STUDENT = ['pupils' => 'students', 'pupil' => 'student', 'deputy head teacher' => 'vice principal', 'head teacher' => 'principal'];
 
     /** @var array<string, array<string, string>> */
     private static array $said = [];
@@ -41,21 +41,32 @@ class HouseWords
     public static function say(string $text): string
     {
         // The usual string holds none of these words.
-        if (! preg_match('/student|pupil|academic|class section|batch|enrollment/i', $text)) {
+        if (! preg_match('/student|pupil|principal|head teacher|academic|class section|batch|enrollment/i', $text)) {
             return $text;
         }
 
-        $primary = self::primaryOnly();
+        $primary = self::ofPupils();
 
         return self::$said[$primary ? 'pupil' : 'student'][$text] ??= self::swap($text, self::WORDS + ($primary ? self::PUPIL : self::STUDENT));
     }
 
-    private static function primaryOnly(): bool
+    /**
+     * Take up the words of the level now worked in: the word list that lies on
+     * top of the usual one, in either language, comes on or goes off.
+     */
+    public static function tune(): void
+    {
+        $translator = app('translator');
+        $loader = $translator->getLoader();
+        if ($loader instanceof LevelFileLoader && $loader->overrideWith(self::ofPupils() ? lang_path('nursery-primary') : null)) {
+            $translator->setLoaded([]);
+        }
+    }
+
+    private static function ofPupils(): bool
     {
         try {
-            // Not LevelContext::options(): with no school yet it names the
-            // levels, in words, and would ask here again without end.
-            return SchoolSetting::current()?->activeSchoolLevels() === ['nursery_primary'];
+            return LevelContext::hasPupils();
         } catch (\Throwable) {
             return false; // No settings table yet (a fresh install).
         }
@@ -74,6 +85,11 @@ class HouseWords
             }
             // "New Class Section" is "New section"; "Edit Student" stays "Edit Pupil".
             $inside = isset(self::WORDS[strtolower($old)]) && preg_match('/[A-Za-z] $/', substr($text, 0, $at));
+
+            // A title keeps its capitals: "The Principal" is "The Head Teacher".
+            if (preg_match('/ [A-Z]/', $old) || $old === 'Principal') {
+                return isset(self::WORDS[strtolower($old)]) ? ($inside ? $new : ucfirst($new)) : ucwords($new);
+            }
 
             return ctype_upper($old[0]) && ! $inside ? ucfirst($new) : $new;
         }, $text, -1, $count, PREG_OFFSET_CAPTURE);

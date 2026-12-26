@@ -422,7 +422,11 @@ class StudentController extends Controller implements HasMiddleware
     {
         $student->load(['guardian', 'currentEnrollment']);
         $currentSession = AcademicSession::current();
-        $classSections = ClassSection::where('is_active', true)->whereHas('form', fn($q) => $q->forCurrentLevel())->with('form')->orderBy('name')->get();
+        // Their own class is always in the list: left out (a level the school
+        // no longer runs, a class retired), the page saved them into the first one.
+        $classSections = ClassSection::where(fn ($q) => $q->where('is_active', true)->whereHas('form', fn ($f) => $f->forCurrentLevel()))
+            ->orWhere('id', $student->currentEnrollment?->class_section_id)->with('form.streams')->orderBy('name')->get();
+        $streams = \App\Models\Stream::whereIn('id', $classSections->flatMap(fn ($c) => $c->streamChoices())->unique())->orderBy('name')->get();
 
         // The parent details below are the family's, shared by every child on it:
         // say so, so a correction meant for one child is not made to all (R6).
@@ -439,7 +443,7 @@ class StudentController extends Controller implements HasMiddleware
             __('Emergency contact phone') => $student->guardian?->emergency_contact_phone,
         ])->filter(fn ($v) => filled($v) && ! \App\Rules\PhoneNumber::check($v));
 
-        return view('admin.students.edit', compact('student', 'classSections', 'currentSession', 'sharedWith', 'oddPhones'));
+        return view('admin.students.edit', compact('student', 'classSections', 'streams', 'currentSession', 'sharedWith', 'oddPhones'));
     }
 
     public function update(Request $request, Student $student)
@@ -480,6 +484,7 @@ class StudentController extends Controller implements HasMiddleware
             'emergency_contact_relationship' => ['nullable', 'string', 'max:50'],
             // Enrollment
             'class_section_id' => ['nullable', 'exists:class_sections,id'],
+            'stream_id' => ['nullable', 'exists:streams,id'],
             'residence_type' => ['nullable', 'in:day,boarding,half_boarding'],
             // What was not at hand on the first day (round 4, P9).
             'blood_group' => ['nullable', 'string', 'max:5'],
@@ -504,6 +509,25 @@ class StudentController extends Controller implements HasMiddleware
             return back()->withInput()->withErrors(['class_section_id' => $closed]);
         }
 
+        // Moved into a class with several streams, the pupil needs one of
+        // them: their subjects and fees follow from it.
+        $streamId = $place?->stream_id;
+        if ($place && ($class = \App\Models\ClassSection::with('form.streams')->find($validated['class_section_id'] ?? $place->class_section_id))) {
+            $chosen = (int) ($validated['stream_id'] ?? 0) ?: null;
+            $fits = $class->streamFor($chosen, $place->stream_id);
+            if ((int) $class->id !== (int) $place->class_section_id) {
+                if ($fits === false) {
+                    return back()->withInput()->withErrors(['stream_id' => __('Please select a stream for this form.')]);
+                }
+                $streamId = $fits;
+            } elseif ($chosen && $chosen === $fits) {
+                $streamId = $fits;
+            }
+            if ($streamId !== $place->stream_id && ($closed = $place->closedReason())) {
+                return back()->withInput()->withErrors(['class_section_id' => $closed]);
+            }
+        }
+
         // Moving into a full class is refused; a pupil staying in an overfull
         // class can still be saved (round 4, H4).
         $currentClassId = $student->currentEnrollment?->class_section_id;
@@ -525,7 +549,7 @@ class StudentController extends Controller implements HasMiddleware
         $files = array_filter($student->only($off));
 
         $familyChanged = false;
-        DB::transaction(function () use ($validated, $student, $request, $off, &$familyChanged) {
+        DB::transaction(function () use ($validated, $student, $request, $off, $streamId, &$familyChanged) {
             // Update student
             $student->update([
                 'first_name' => $validated['first_name'],
@@ -573,14 +597,11 @@ class StudentController extends Controller implements HasMiddleware
             if ($validated['class_section_id'] ?? null) {
                 $enrollment = $student->currentEnrollment;
                 if ($enrollment) {
-                    // Do NOT derive stream_id from the section: class_sections has no
-                    // stream_id column, so this used to write null and silently wipe
-                    // the student's stream (breaking subject sync and fee resolution).
-                    // The edit form has no stream field, so preserve what's there.
                     $leaves = (int) $enrollment->class_section_id;
                     $moved = $leaves !== (int) $validated['class_section_id'];
                     $enrollment->update([
                         'class_section_id' => $validated['class_section_id'],
+                        'stream_id' => $streamId,
                         'residence_type' => $validated['residence_type'] ?? $enrollment->residence_type,
                     ]);
                     // Their subjects follow, and a bill that no longer fits

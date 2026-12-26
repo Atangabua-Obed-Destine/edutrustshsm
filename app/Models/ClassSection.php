@@ -35,6 +35,37 @@ class ClassSection extends Model
     public function stream() { return $this->belongsTo(Stream::class); }
 
     /**
+     * The streams a pupil put in this class chooses from: none when its form
+     * has no streams, or when the whole class is one stream.
+     *
+     * @return array<int, int> stream ids
+     */
+    public function streamChoices(): array
+    {
+        return $this->stream_id || ! $this->form?->has_streams
+            ? []
+            : $this->form->streams->where('is_active', true)->pluck('id')->all();
+    }
+
+    /**
+     * The stream a pupil has in this class: the one chosen, else the one they
+     * are in already when the class offers it. Null for a class without
+     * streams, false when one has to be chosen first: a pupil moved from Form
+     * 3 to Form 4 with no stream was registered for no subject at all.
+     */
+    public function streamFor(?int $chosen, ?int $now): int|false|null
+    {
+        if ($this->stream_id) {
+            return $this->stream_id;
+        }
+        if (($choices = $this->streamChoices()) === []) {
+            return null;
+        }
+
+        return collect([$chosen, $now])->first(fn ($id) => $id && in_array($id, $choices, true)) ?? false;
+    }
+
+    /**
      * The subjects taught in this class: the form's subjects, narrowed to the
      * class's stream when it has one.
      *

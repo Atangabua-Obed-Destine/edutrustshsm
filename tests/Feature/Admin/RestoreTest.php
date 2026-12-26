@@ -417,7 +417,7 @@ class RestoreTest extends TestCase
 
     public function test_the_tables_of_edutrust_are_known_from_its_updates(): void
     {
-        $there = collect(\Illuminate\Support\Facades\Schema::getTables())->pluck('name')->reject(fn ($t) => str_starts_with($t, 'sqlite_'));
+        $there = collect(\Illuminate\Support\Facades\Schema::getTables(\Illuminate\Support\Facades\Schema::getCurrentSchemaListing()))->pluck('name')->reject(fn ($t) => str_starts_with($t, 'sqlite_'));
         $this->assertSame([], $there->diff(SchoolBackup::ownTables())->values()->all());
     }
 

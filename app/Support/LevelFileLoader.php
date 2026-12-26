@@ -12,24 +12,23 @@ use Illuminate\Translation\FileLoader;
  */
 class LevelFileLoader extends FileLoader
 {
-    /** @var list<string> */
-    protected array $overridePaths = [];
+    private ?string $override = null;
 
-    public function addOverridePath(string $path): void
+    /** @return bool whether that changes anything already read */
+    public function overrideWith(?string $path): bool
     {
-        if (! in_array($path, $this->overridePaths, true)) {
-            $this->overridePaths[] = $path;
-        }
+        $changes = $this->override !== $path;
+        $this->override = $path;
+
+        return $changes;
     }
 
     protected function loadJsonPaths($locale)
     {
         $lines = parent::loadJsonPaths($locale);
 
-        foreach ($this->overridePaths as $path) {
-            if ($this->files->exists($full = "{$path}/{$locale}.json")) {
-                $lines = array_merge($lines, json_decode($this->files->get($full), true) ?: []);
-            }
+        if ($this->override && $this->files->exists($full = "{$this->override}/{$locale}.json")) {
+            $lines = array_merge($lines, json_decode($this->files->get($full), true) ?: []);
         }
 
         // The word lists keep to the same words as everything else.

@@ -5,6 +5,9 @@ namespace App\Console\Commands;
 use App\Mail\FeeReminder;
 use App\Models\Guardian;
 use App\Models\StudentFee;
+use App\Support\HouseWords;
+use App\Support\LevelContext;
+use App\Support\LevelOfRecord;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
@@ -106,6 +109,9 @@ class SendFeeReminders extends Command
 
             if (! $dryRun) {
                 try {
+                    // A pupil of the primary school, a student of the secondary.
+                    LevelContext::followRecord(LevelOfRecord::ofAll($guardianFees));
+                    HouseWords::tune();
                     Mail::to($guardian->primary_email)->send(FeeReminder::for($guardian, $lines));
                 } catch (\Throwable $e) {
                     // The next family is still written to; this one is

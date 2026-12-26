@@ -76,6 +76,7 @@ return [
     'Principal' => "Chef d'établissement",
     'Vice Principal' => 'Censeur',
     'Head Teacher' => 'Directeur / Directrice',
+    'Deputy Head Teacher' => 'Directeur adjoint / Directrice adjointe',
     'Discipline Master' => 'Surveillant général',
     'Bursar' => 'Économe',
     'Secretary' => 'Secrétaire',

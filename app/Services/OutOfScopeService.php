@@ -67,9 +67,21 @@ class OutOfScopeService
 
         return $this->summary = [
             'levels' => $levels,
-            'classes' => Form::active()->whereIn('school_level', $levels)->count(),
+            'classes' => $this->used($levels)->count(),
             'pupils' => $this->pupilQuery($levels)->count('students.id'),
         ];
+    }
+
+    /**
+     * The hidden classes the school has worked with. Every school is given the
+     * classes of all levels to start from; a new primary school was told that
+     * seven secondary classes it never had were still active.
+     *
+     * @param  array<int, string>  $levels
+     */
+    private function used(array $levels)
+    {
+        return Form::active()->whereIn('school_level', $levels)->whereHas('classSections');
     }
 
     /** Whether there is anything to tell the school about. */
@@ -108,7 +120,7 @@ class OutOfScopeService
             ->get()
             ->groupBy(fn (Student $s) => $s->currentEnrollment->classSection->form_id);
 
-        return Form::active()->whereIn('school_level', $levels)->ordered()->get()
+        return $this->used($levels)->ordered()->get()
             ->each(fn (Form $form) => $form->setRelation('hiddenPupils', $pupils->get($form->id, collect())));
     }
 
@@ -171,7 +183,7 @@ class OutOfScopeService
         $occupied = $this->pupilQuery($levels)->toBase()
             ->select('class_sections.form_id')->distinct()->pluck('form_id');
 
-        $retired = Form::active()->whereIn('school_level', $levels)
+        $retired = $this->used($levels)
             ->whereNotIn('id', $occupied)
             ->update(['is_active' => false]);
 

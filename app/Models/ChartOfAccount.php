@@ -33,6 +33,16 @@ class ChartOfAccount extends Model
         ];
     }
 
+    /**
+     * The chart comes with "Student Fees Receivable"; a nursery and primary
+     * school has pupils. In a school that runs both, the books are of the
+     * whole school and keep the name as it is.
+     */
+    public function getAccountNameAttribute(?string $value): ?string
+    {
+        return $value !== null && ! \App\Support\LevelContext::runsSecondary() ? \App\Support\HouseWords::say($value) : $value;
+    }
+
     public function parent()
     {
         return $this->belongsTo(ChartOfAccount::class, 'parent_id');

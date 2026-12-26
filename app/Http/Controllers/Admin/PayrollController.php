@@ -306,14 +306,15 @@ class PayrollController extends Controller implements HasMiddleware
     {
         $own = \App\Models\TimetableEntry::where('teacher_id', $staff->id)->distinct()->pluck('subject_id')
             ->merge(\App\Models\TeacherSubjectAssignment::where('user_id', $staff->id)->distinct()->pluck('subject_id'))->unique();
-        $subjects = \App\Models\Subject::where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_filter(array_column($rows, 'subject_id'))))
+        $subjects = \App\Models\Subject::where(fn ($q) => $q->where(fn ($s) => $s->where('is_active', true)->where(fn ($l) => $l->whereNull('school_level')->orWhereIn('school_level', \App\Support\LevelContext::options())))
+                ->orWhereIn('id', array_filter(array_column($rows, 'subject_id'))))
             ->orderBy('name')->get(['id', 'name', 'code']);
         [$theirs, $others] = $subjects->partition(fn ($s) => $own->contains($s->id));
 
         return [
             'hourActivities' => \App\Models\HourlyRate::ACTIVITIES,
             'hourSubjects' => ['own' => $theirs->values(), 'other' => $others->values()],
-            'hourForms' => \App\Models\Form::where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_filter(array_column($rows, 'form_id'))))
+            'hourForms' => \App\Models\Form::where(fn ($q) => $q->where(fn ($f) => $f->active()->forActiveSchoolLevels())->orWhereIn('id', array_filter(array_column($rows, 'form_id'))))
                 ->ordered()->get(['id', 'name']),
             'hourSubjectForms' => DB::table('form_subject')->get(['form_id', 'subject_id'])->groupBy('subject_id')
                 ->map(fn ($rows) => $rows->pluck('form_id')->unique()->values()),

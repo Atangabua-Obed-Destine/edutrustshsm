@@ -18,6 +18,10 @@
     $logoFile = $school?->logo ? public_path('storage/'.$school->logo) : null;
     $logoSrc = $logoFile && file_exists($logoFile) ? ($forPdf ? $logoFile : asset('storage/'.$school->logo)) : null;
     $stateBlock = (bool) setting('letterhead.state_block', false);
+    // A school that runs both levels answers to two ministries: a paper about
+    // a nursery or primary pupil carries the one for basic education.
+    $ofPrimary = \App\Support\LevelContext::ofPage() === 'nursery_primary';
+    $state = fn (string $line) => ($ofPrimary ? setting('letterhead.primary_'.$line) : null) ?: setting('letterhead.'.$line);
 @endphp
 
 @if($stateBlock)
@@ -27,16 +31,16 @@
             <div style="font-weight:bold;">RÉPUBLIQUE DU CAMEROUN</div>
             <div style="font-style:italic;">Paix – Travail – Patrie</div>
             <div>*****</div>
-            @if(setting('letterhead.ministry_fr'))<div style="font-weight:bold; text-transform:uppercase;">{{ setting('letterhead.ministry_fr') }}</div>@endif
-            @if(setting('letterhead.delegation_fr'))<div style="text-transform:uppercase;">{{ setting('letterhead.delegation_fr') }}</div>@endif
+            @if($state('ministry_fr'))<div style="font-weight:bold; text-transform:uppercase;">{{ $state('ministry_fr') }}</div>@endif
+            @if($state('delegation_fr'))<div style="text-transform:uppercase;">{{ $state('delegation_fr') }}</div>@endif
         </td>
         <td style="width:10%;"></td>
         <td style="width:45%; text-align:center; vertical-align:top;">
             <div style="font-weight:bold;">REPUBLIC OF CAMEROON</div>
             <div style="font-style:italic;">Peace – Work – Fatherland</div>
             <div>*****</div>
-            @if(setting('letterhead.ministry_en'))<div style="font-weight:bold; text-transform:uppercase;">{{ setting('letterhead.ministry_en') }}</div>@endif
-            @if(setting('letterhead.delegation_en'))<div style="text-transform:uppercase;">{{ setting('letterhead.delegation_en') }}</div>@endif
+            @if($state('ministry_en'))<div style="font-weight:bold; text-transform:uppercase;">{{ $state('ministry_en') }}</div>@endif
+            @if($state('delegation_en'))<div style="text-transform:uppercase;">{{ $state('delegation_en') }}</div>@endif
         </td>
     </tr>
 </table>

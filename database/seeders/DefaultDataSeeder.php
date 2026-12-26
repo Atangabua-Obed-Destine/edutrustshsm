@@ -69,49 +69,58 @@ class DefaultDataSeeder extends Seeder
             $deptModels[$name] = Department::create(['name' => $name]);
         }
 
-        // Subjects (Cameroon Anglophone curriculum)
+        // Subjects (Cameroon Anglophone curriculum). A subject with a level is
+        // offered at that level only; one without (English, French) at both.
         $subjects = [
+            // The primary school's own
+            ['name' => 'Science and Technology', 'code' => 'P-SCT', 'school_level' => 'nursery_primary', 'department_id' => $deptModels['Sciences']->id],
+            ['name' => 'Information and Communication Technologies', 'code' => 'P-ICT', 'school_level' => 'nursery_primary', 'department_id' => $deptModels['Sciences']->id],
+            ['name' => 'Social Studies', 'code' => 'P-SST', 'school_level' => 'nursery_primary', 'department_id' => $deptModels['Social Sciences']->id],
+            ['name' => 'Vocational Studies', 'code' => 'P-VOC', 'school_level' => 'nursery_primary', 'department_id' => $deptModels['Technical Studies']->id],
+            ['name' => 'Arts and Crafts', 'code' => 'P-ART', 'school_level' => 'nursery_primary', 'department_id' => $deptModels['Technical Studies']->id],
+            ['name' => 'National Languages and Cultures', 'code' => 'P-NLC', 'school_level' => 'nursery_primary', 'department_id' => $deptModels['Languages']->id],
+
             // Languages
             ['name' => 'English Language', 'code' => 'ENG', 'department_id' => $deptModels['Languages']->id],
             ['name' => 'French', 'code' => 'FRE', 'department_id' => $deptModels['Languages']->id],
-            ['name' => 'Literature in English', 'code' => 'LIT', 'department_id' => $deptModels['Languages']->id],
-            ['name' => 'Spanish', 'code' => 'SPA', 'department_id' => $deptModels['Languages']->id],
-            ['name' => 'German', 'code' => 'GER', 'department_id' => $deptModels['Languages']->id],
+            ['name' => 'Literature in English', 'code' => 'LIT', 'school_level' => 'secondary', 'department_id' => $deptModels['Languages']->id],
+            ['name' => 'Spanish', 'code' => 'SPA', 'school_level' => 'secondary', 'department_id' => $deptModels['Languages']->id],
+            ['name' => 'German', 'code' => 'GER', 'school_level' => 'secondary', 'department_id' => $deptModels['Languages']->id],
 
             // Sciences
             ['name' => 'Mathematics', 'code' => 'MAT', 'department_id' => $deptModels['Mathematics']->id],
-            ['name' => 'Additional Mathematics', 'code' => 'ADD', 'department_id' => $deptModels['Mathematics']->id],
-            ['name' => 'Physics', 'code' => 'PHY', 'department_id' => $deptModels['Sciences']->id],
-            ['name' => 'Chemistry', 'code' => 'CHE', 'department_id' => $deptModels['Sciences']->id],
-            ['name' => 'Biology', 'code' => 'BIO', 'department_id' => $deptModels['Sciences']->id],
-            ['name' => 'Computer Science', 'code' => 'CSC', 'department_id' => $deptModels['Sciences']->id],
-            ['name' => 'Further Mathematics', 'code' => 'FMA', 'department_id' => $deptModels['Mathematics']->id],
+            ['name' => 'Additional Mathematics', 'code' => 'ADD', 'school_level' => 'secondary', 'department_id' => $deptModels['Mathematics']->id],
+            ['name' => 'Physics', 'code' => 'PHY', 'school_level' => 'secondary', 'department_id' => $deptModels['Sciences']->id],
+            ['name' => 'Chemistry', 'code' => 'CHE', 'school_level' => 'secondary', 'department_id' => $deptModels['Sciences']->id],
+            ['name' => 'Biology', 'code' => 'BIO', 'school_level' => 'secondary', 'department_id' => $deptModels['Sciences']->id],
+            ['name' => 'Computer Science', 'code' => 'CSC', 'school_level' => 'secondary', 'department_id' => $deptModels['Sciences']->id],
+            ['name' => 'Further Mathematics', 'code' => 'FMA', 'school_level' => 'secondary', 'department_id' => $deptModels['Mathematics']->id],
 
             // Social Sciences
-            ['name' => 'History', 'code' => 'HIS', 'department_id' => $deptModels['Social Sciences']->id],
-            ['name' => 'Geography', 'code' => 'GEO', 'department_id' => $deptModels['Social Sciences']->id],
-            ['name' => 'Economics', 'code' => 'ECO', 'department_id' => $deptModels['Social Sciences']->id],
-            ['name' => 'Citizenship Education', 'code' => 'CIT', 'department_id' => $deptModels['Social Sciences']->id],
-            ['name' => 'Logic', 'code' => 'LOG', 'department_id' => $deptModels['Social Sciences']->id],
-            ['name' => 'Philosophy', 'code' => 'PHI', 'department_id' => $deptModels['Social Sciences']->id],
+            ['name' => 'History', 'code' => 'HIS', 'school_level' => 'secondary', 'department_id' => $deptModels['Social Sciences']->id],
+            ['name' => 'Geography', 'code' => 'GEO', 'school_level' => 'secondary', 'department_id' => $deptModels['Social Sciences']->id],
+            ['name' => 'Economics', 'code' => 'ECO', 'school_level' => 'secondary', 'department_id' => $deptModels['Social Sciences']->id],
+            ['name' => 'Citizenship Education', 'code' => 'CIT', 'school_level' => 'secondary', 'department_id' => $deptModels['Social Sciences']->id],
+            ['name' => 'Logic', 'code' => 'LOG', 'school_level' => 'secondary', 'department_id' => $deptModels['Social Sciences']->id],
+            ['name' => 'Philosophy', 'code' => 'PHI', 'school_level' => 'secondary', 'department_id' => $deptModels['Social Sciences']->id],
 
             // Commercial Studies
-            ['name' => 'Commerce', 'code' => 'COM', 'department_id' => $deptModels['Commercial Studies']->id],
-            ['name' => 'Accounting', 'code' => 'ACC', 'department_id' => $deptModels['Commercial Studies']->id],
-            ['name' => 'Business Studies', 'code' => 'BUS', 'department_id' => $deptModels['Commercial Studies']->id],
-            ['name' => 'Financial Accounting', 'code' => 'FAC', 'department_id' => $deptModels['Commercial Studies']->id],
-            ['name' => 'Management', 'code' => 'MGT', 'department_id' => $deptModels['Commercial Studies']->id],
+            ['name' => 'Commerce', 'code' => 'COM', 'school_level' => 'secondary', 'department_id' => $deptModels['Commercial Studies']->id],
+            ['name' => 'Accounting', 'code' => 'ACC', 'school_level' => 'secondary', 'department_id' => $deptModels['Commercial Studies']->id],
+            ['name' => 'Business Studies', 'code' => 'BUS', 'school_level' => 'secondary', 'department_id' => $deptModels['Commercial Studies']->id],
+            ['name' => 'Financial Accounting', 'code' => 'FAC', 'school_level' => 'secondary', 'department_id' => $deptModels['Commercial Studies']->id],
+            ['name' => 'Management', 'code' => 'MGT', 'school_level' => 'secondary', 'department_id' => $deptModels['Commercial Studies']->id],
 
             // Technical Studies
-            ['name' => 'Food and Nutrition', 'code' => 'FNU', 'department_id' => $deptModels['Technical Studies']->id],
-            ['name' => 'Home Economics', 'code' => 'HEC', 'department_id' => $deptModels['Technical Studies']->id],
-            ['name' => 'Technical Drawing', 'code' => 'TDR', 'department_id' => $deptModels['Technical Studies']->id],
-            ['name' => 'Woodwork', 'code' => 'WOD', 'department_id' => $deptModels['Technical Studies']->id],
-            ['name' => 'Metalwork', 'code' => 'MET', 'department_id' => $deptModels['Technical Studies']->id],
+            ['name' => 'Food and Nutrition', 'code' => 'FNU', 'school_level' => 'secondary', 'department_id' => $deptModels['Technical Studies']->id],
+            ['name' => 'Home Economics', 'code' => 'HEC', 'school_level' => 'secondary', 'department_id' => $deptModels['Technical Studies']->id],
+            ['name' => 'Technical Drawing', 'code' => 'TDR', 'school_level' => 'secondary', 'department_id' => $deptModels['Technical Studies']->id],
+            ['name' => 'Woodwork', 'code' => 'WOD', 'school_level' => 'secondary', 'department_id' => $deptModels['Technical Studies']->id],
+            ['name' => 'Metalwork', 'code' => 'MET', 'school_level' => 'secondary', 'department_id' => $deptModels['Technical Studies']->id],
 
             // Physical Education
             ['name' => 'Physical Education', 'code' => 'PHE', 'department_id' => $deptModels['Physical Education']->id],
-            ['name' => 'Sports Science', 'code' => 'SSC', 'department_id' => $deptModels['Physical Education']->id],
+            ['name' => 'Sports Science', 'code' => 'SSC', 'school_level' => 'secondary', 'department_id' => $deptModels['Physical Education']->id],
 
             // Religious Studies
             ['name' => 'Christian Religious Studies', 'code' => 'CRS', 'department_id' => $deptModels['Religious Studies']->id],

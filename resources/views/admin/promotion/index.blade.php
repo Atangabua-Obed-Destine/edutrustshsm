@@ -161,12 +161,21 @@
                                 </div>
                             </td>
                             <td class="px-4 py-3">
-                                <select name="decisions[{{ $i }}][target_class_id]" id="target-{{ $enrollment->id }}" class="w-full rounded-lg border border-gray-300 text-xs shadow-sm px-3 py-2">
+                                <select name="decisions[{{ $i }}][target_class_id]" id="target-{{ $enrollment->id }}" onchange="offerStreams(this)" class="w-full rounded-lg border border-gray-300 text-xs shadow-sm px-3 py-2">
                                     <option value="">{{ __('-- Select --') }}</option>
                                     @foreach($targetClasses as $tc)
-                                        <option value="{{ $tc->id }}">{{ $tc->name }} ({{ $tc->form->name }})</option>
+                                        <option value="{{ $tc->id }}" data-streams="{{ implode(',', $tc->streamChoices()) }}">{{ $tc->name }} ({{ $tc->form->name }})</option>
                                     @endforeach
                                 </select>
+                                @if($streams->isNotEmpty())
+                                {{-- Only for a class with several streams (offerStreams below). --}}
+                                <select name="decisions[{{ $i }}][stream_id]" style="display:none" aria-label="{{ __('Stream') }}" class="w-full mt-1 rounded-lg border border-gray-300 text-xs shadow-sm px-3 py-2">
+                                    <option value="">{{ __('Which stream?') }}</option>
+                                    @foreach($streams as $stream)
+                                        <option value="{{ $stream->id }}" @selected($enrollment->stream_id === $stream->id)>{{ $stream->name }}</option>
+                                    @endforeach
+                                </select>
+                                @endif
                             </td>
                         </tr>
                         @endforeach
@@ -233,8 +242,17 @@ function toggleTargetClass(enrollmentId, show) {
     const select = document.getElementById('target-' + enrollmentId);
     if (select) {
         select.style.opacity = show ? '1' : '0.4';
-        if (!show) select.value = '';
+        if (!show) { select.value = ''; offerStreams(select); }
     }
+}
+// The class chosen has several streams: ask which, and only of those.
+function offerStreams(target) {
+    const stream = target.closest('td').querySelector('select[name$="[stream_id]"]');
+    if (!stream) return;
+    const has = (target.selectedOptions[0]?.dataset.streams || '').split(',').filter(Boolean);
+    stream.style.display = has.length ? '' : 'none';
+    Array.from(stream.options).forEach((o) => { o.hidden = o.disabled = o.value !== '' && !has.includes(o.value); });
+    if (stream.selectedOptions[0]?.disabled) stream.value = '';
 }
 </script>
 
@@ -242,17 +260,20 @@ function toggleTargetClass(enrollmentId, show) {
     // Counts each decision, and stops a promotion with nowhere to go.
     window.promotionCheck = function (form) {
         const label = { promote: @json(__('Promote')), repeat: @json(__('Repeat')), graduate: @json(__('Graduate')), skip: @json(__('Not yet decided')) };
-        const counts = { promote: 0, repeat: 0, graduate: 0, skip: 0 }; let undecided = 0, noTarget = 0;
+        const counts = { promote: 0, repeat: 0, graduate: 0, skip: 0 }; let undecided = 0, noTarget = 0, noStream = 0;
         form.querySelectorAll('tbody tr').forEach((row) => {
             const picked = row.querySelector('input[type=radio]:checked');
             if (!picked) { undecided++; return; }
             counts[picked.value]++;
             const target = row.querySelector('select[name$="[target_class_id]"]');
             if (picked.value === 'promote' && target && !target.value) noTarget++;
+            const stream = row.querySelector('select[name$="[stream_id]"]');
+            if (['promote', 'repeat'].includes(picked.value) && stream && stream.style.display !== 'none' && !stream.value) noStream++;
         });
         const rows = Object.entries(counts).filter(([, n]) => n).map(([k, n]) => [label[k], n]);
         const out = [];
         if (noTarget) out.push({ level: 'stop', text: @json(__('Some students are set to Promote but have no target class.')) });
+        if (noStream) out.push({ level: 'stop', text: @json(__('Some students go to a class with several streams, and none was chosen for them.')) });
         if (undecided) out.push({ level: 'warn', text: @json(__('Some students have no decision and will be left as they are.')) });
         return { rows, issues: out };
     };

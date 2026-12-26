@@ -46,7 +46,7 @@ class FeeStructureController extends Controller implements HasMiddleware
 
         $structures = FeeStructure::with(['form', 'stream', 'feeCategory', 'breakdowns'])
             ->when($currentSession, fn ($q) => $q->where('academic_session_id', $currentSession->id))
-            ->when($formId, fn ($q) => $q->where('form_id', $formId))
+            ->when($formId, fn ($q) => $q->where('form_id', $formId), fn ($q) => $q->whereHas('form', fn ($f) => $f->forCurrentLevel()))
             ->when($formId && $streamId, fn ($q) => $q->where('stream_id', $streamId))
             ->orderBy('form_id')
             ->orderBy('stream_id')
@@ -55,7 +55,7 @@ class FeeStructureController extends Controller implements HasMiddleware
                 $label = $s->form->name;
                 if ($s->stream) {
                     $label .= ' - ' . $s->stream->name;
-                } else {
+                } elseif ($s->form->has_streams) {
                     $label .= ' - ' . __('All Streams');
                 }
                 return $label;

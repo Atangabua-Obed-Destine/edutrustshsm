@@ -90,7 +90,7 @@
                                                class="text-xs text-gray-700 hover:text-teal-700">
                                                 {{ $child->full_name }}
                                                 @if($child->pivot->is_primary)
-                                                    <span class="text-[0.65rem] text-teal-700">({{ __('primary') }})</span>
+                                                    <span class="text-[0.65rem] text-teal-700">({{ __('Main contact') }})</span>
                                                 @endif
                                             </a>
                                         @endforeach

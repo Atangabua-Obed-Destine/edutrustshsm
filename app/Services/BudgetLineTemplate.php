@@ -3,10 +3,13 @@
 namespace App\Services;
 
 use App\Models\BudgetLine;
+use App\Support\HouseWords;
+use App\Support\LevelContext;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The standard Income & Expenditure sheet for a nursery and primary school.
+ * The standard Income & Expenditure sheet for a school, with the tuition
+ * lines of the levels it runs.
  *
  * Numbered the way the printed sheet is: income in the 600s, expenditure in
  * the 400s and 500s, capital in the 540s, headings on round numbers with
@@ -32,6 +35,11 @@ class BudgetLineTemplate
                 [$section, $code, $name, $nameFr, $isHeader] = $row;
                 $extra = $row[5] ?? [];
                 $order += 10;
+                if (isset($extra['level']) && ! LevelContext::runs(in_array($extra['level'], ['nursery', 'primary'], true) ? 'nursery_primary' : 'secondary')) {
+                    continue;
+                }
+                // Written once, in the school's own word: pupils or students.
+                $name = count(LevelContext::options()) === 1 ? HouseWords::say($name) : $name;
 
                 $existing = BudgetLine::withoutGlobalScopes()->where('code', $code)->first();
 

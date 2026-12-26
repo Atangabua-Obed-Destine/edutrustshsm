@@ -41,7 +41,7 @@
             <select name="owes" aria-label="{{ __('Papers still to bring') }}" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm">
                 <option value="">{{ __('Papers: all') }}</option>
                 <option value="any" @selected(request('owes') === 'any')>{{ __('Still to bring: any paper') }}</option>
-                @foreach(\App\Models\Student::paperLabels() as $paper => $label)
+                @foreach(\App\Models\Student::paperLabelsHere() as $paper => $label)
                     <option value="{{ $paper }}" @selected(request('owes') === $paper)>{{ __('Still to bring: :paper', ['paper' => $label]) }}</option>
                 @endforeach
             </select>

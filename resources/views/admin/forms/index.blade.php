@@ -24,7 +24,7 @@
                     <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('School Level') }}</th>
                     <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('Level') }}</th>
                     <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('System') }}</th>
-                    <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('Streams') }}</th>
+                    @if(\App\Support\LevelContext::usesStreams())<th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('Streams') }}</th> @endif
                     <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('Status') }}</th>
                     <th class="px-6 py-3 text-right text-xs font-semibold text-gray-500 uppercase">{{ __('Actions') }}</th>
                 </tr>
@@ -46,6 +46,7 @@
                             {{ $form->education_system === 'english' ? __('English') : __('French') }}
                         </span>
                     </td>
+                    @if(\App\Support\LevelContext::usesStreams())
                     <td class="px-6 py-4 text-sm text-gray-600">
                         @if($form->has_streams)
                             {{ $form->streams->pluck('name')->join(', ') }}
@@ -53,6 +54,7 @@
                             <span class="text-gray-400">—</span>
                         @endif
                     </td>
+                    @endif
                     <td class="px-6 py-4">
                         @if($form->is_active)
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">{{ __('Active') }}</span>

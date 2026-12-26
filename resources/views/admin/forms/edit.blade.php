@@ -61,7 +61,8 @@
                     @error('display_order') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 
-                <div>
+                {{-- Nursery and primary classes have no streams. --}}
+                <div @if(! ($form->school_level !== 'nursery_primary' || $form->has_streams)) style="display:none" @endif>
                     <label class="flex items-center">
                         <input type="checkbox" name="has_streams" value="1"
                                {{ old('has_streams', $form->has_streams) ? 'checked' : '' }}

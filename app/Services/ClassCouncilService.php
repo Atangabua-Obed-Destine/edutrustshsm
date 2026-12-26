@@ -99,7 +99,7 @@ class ClassCouncilService
                 'term_result_id' => $result->id,
                 'average' => $result->term_average,
                 'rank' => $result->class_rank,
-                'award' => $this->suggestAward((float) $result->term_average),
+                'award' => $this->suggestAward($result->term_average === null ? null : (float) $result->term_average),
                 'conduct' => $result->conduct,
             ]);
 

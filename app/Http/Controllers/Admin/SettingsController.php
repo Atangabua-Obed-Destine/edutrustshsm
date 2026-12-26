@@ -128,6 +128,11 @@ class SettingsController extends Controller implements HasMiddleware
                     'letterhead.ministry_fr' => 'string',
                     'letterhead.delegation_en' => 'string',
                     'letterhead.delegation_fr' => 'string',
+                    // A school that runs both levels: its primary school's own.
+                    'letterhead.primary_ministry_en' => 'string',
+                    'letterhead.primary_ministry_fr' => 'string',
+                    'letterhead.primary_delegation_en' => 'string',
+                    'letterhead.primary_delegation_fr' => 'string',
                 ],
                 'rules' => [
                     'letterhead_state_block' => ['nullable', 'boolean'],
@@ -135,6 +140,10 @@ class SettingsController extends Controller implements HasMiddleware
                     'letterhead_ministry_fr' => ['nullable', 'string', 'max:150'],
                     'letterhead_delegation_en' => ['nullable', 'string', 'max:150'],
                     'letterhead_delegation_fr' => ['nullable', 'string', 'max:150'],
+                    'letterhead_primary_ministry_en' => ['nullable', 'string', 'max:150'],
+                    'letterhead_primary_ministry_fr' => ['nullable', 'string', 'max:150'],
+                    'letterhead_primary_delegation_en' => ['nullable', 'string', 'max:150'],
+                    'letterhead_primary_delegation_fr' => ['nullable', 'string', 'max:150'],
                 ],
             ],
             'mail' => [

@@ -20,6 +20,7 @@ use App\Models\Sequence;
 use App\Models\Stream;
 use App\Models\Subject;
 use App\Models\Term;
+use App\Support\LevelContext;
 use App\Support\StockName;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -77,9 +78,21 @@ class SchoolStandard
     ];
 
     public const DESIGNATIONS = [
-        'Principal', 'Vice Principal', 'Head Teacher', 'Discipline Master', 'Bursar', 'Secretary', 'Teacher',
+        'Principal', 'Vice Principal', 'Head Teacher', 'Deputy Head Teacher', 'Discipline Master', 'Bursar', 'Secretary', 'Teacher',
         'Librarian', 'School Nurse', 'Driver', 'Cleaner', 'Security Guard',
     ];
+
+    /** The posts of one level only: a primary school has no principal. */
+    private const POSTS_OF_LEVEL = [
+        'Principal' => 'secondary', 'Vice Principal' => 'secondary', 'Discipline Master' => 'secondary',
+        'Head Teacher' => 'nursery_primary', 'Deputy Head Teacher' => 'nursery_primary',
+    ];
+
+    /** @return list<string> */
+    private function posts(): array
+    {
+        return array_values(array_filter(self::DESIGNATIONS, fn ($post) => ! isset(self::POSTS_OF_LEVEL[$post]) || LevelContext::runs(self::POSTS_OF_LEVEL[$post])));
+    }
 
     /** The French-speaking section: [name, short name, school level, level, order, in séries]. */
     public const FRENCH_CLASSES = [
@@ -103,13 +116,18 @@ class SchoolStandard
 
     public const SERIES = ['Série A' => 'SER-A', 'Série C' => 'SER-C', 'Série D' => 'SER-D', 'Série TI' => 'SER-TI'];
 
-    /** Its subjects, by the department they belong to: [name, code]. */
+    /** Its subjects, by the department they belong to: [name, code, school level (none: both)]. */
     public const FRENCH_SUBJECTS = [
-        'Languages' => [['Français', 'F-FRA'], ['Anglais', 'F-ANG'], ['Allemand', 'F-ALL'], ['Espagnol', 'F-ESP'], ['Littérature', 'F-LIT']],
+        'Languages' => [['Français', 'F-FRA'], ['Anglais', 'F-ANG'], ['Allemand', 'F-ALL', 'secondary'], ['Espagnol', 'F-ESP', 'secondary'],
+            ['Littérature', 'F-LIT', 'secondary'], ['Langues et cultures nationales', 'F-LCN', 'nursery_primary']],
         'Mathematics' => [['Mathématiques', 'F-MAT']],
-        'Sciences' => [['Physique', 'F-PHY'], ['Chimie', 'F-CHI'], ['Sciences de la vie et de la terre', 'F-SVT'], ['Informatique', 'F-INF']],
-        'Social Sciences' => [['Histoire', 'F-HIS'], ['Géographie', 'F-GEO'], ['Éducation à la citoyenneté', 'F-ECM'], ['Philosophie', 'F-PHI']],
-        'Technical Studies' => [['Travail manuel', 'F-TM']],
+        'Sciences' => [['Physique', 'F-PHY', 'secondary'], ['Chimie', 'F-CHI', 'secondary'], ['Sciences de la vie et de la terre', 'F-SVT', 'secondary'],
+            ['Informatique', 'F-INF', 'secondary'], ['Sciences et technologies', 'F-SCT', 'nursery_primary'],
+            ["Technologies de l'information et de la communication", 'F-TIC', 'nursery_primary']],
+        'Social Sciences' => [['Histoire', 'F-HIS', 'secondary'], ['Géographie', 'F-GEO', 'secondary'], ['Éducation à la citoyenneté', 'F-ECM', 'secondary'],
+            ['Philosophie', 'F-PHI', 'secondary'], ['Sciences humaines et sociales', 'F-SHS', 'nursery_primary']],
+        'Technical Studies' => [['Travail manuel', 'F-TM', 'secondary'], ['Développement personnel', 'F-DEV', 'nursery_primary'],
+            ['Éducation artistique', 'F-ART', 'nursery_primary']],
         'Physical Education' => [['Éducation physique et sportive', 'F-EPS']],
     ];
 
@@ -133,8 +151,8 @@ class SchoolStandard
             }
             foreach (self::FRENCH_SUBJECTS as $department => $subjects) {
                 $in = Department::where('name', $department)->value('id');
-                foreach ($subjects as [$name, $code]) {
-                    Subject::firstOrCreate(['code' => $code], ['name' => $name, 'department_id' => $in]);
+                foreach ($subjects as $subject) {
+                    Subject::firstOrCreate(['code' => $subject[1]], ['name' => $subject[0], 'department_id' => $in, 'school_level' => $subject[2] ?? null]);
                 }
             }
 
@@ -185,7 +203,7 @@ class SchoolStandard
             $parts['expense'] = ['label' => __('Kinds of expense'), 'adds' => $this->names(array_keys(self::EXPENSE))];
         }
         if (! Designation::exists()) {
-            $parts['designations'] = ['label' => __('Posts held by the staff'), 'adds' => $this->names(self::DESIGNATIONS)];
+            $parts['designations'] = ['label' => __('Posts held by the staff'), 'adds' => $this->names($this->posts())];
         }
         if (! FiscalYear::forDate(today()->toDateString())) {
             $last = FiscalYear::orderByDesc('end_date')->first();
@@ -238,7 +256,7 @@ class SchoolStandard
                     'sequences' => $this->addSequences(),
                     'income' => $this->addKinds(IncomeCategory::class, array_keys(self::INCOME)),
                     'expense' => $this->addKinds(ExpenseCategory::class, array_keys(self::EXPENSE)),
-                    'designations' => $this->addKinds(Designation::class, self::DESIGNATIONS),
+                    'designations' => $this->addKinds(Designation::class, $this->posts()),
                     'fiscal_year' => $this->addFiscalYear($accountingYear),
                     'chart' => (new \Database\Seeders\OhadaChartOfAccountsSeeder)->run(),
                     'cash_box' => $this->addCashBox(),

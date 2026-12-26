@@ -156,11 +156,11 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Ministry (English)') }}</label>
-                    <input type="text" name="letterhead_ministry_en" value="{{ old('letterhead_ministry_en', $kv['letterhead.ministry_en'] ?? '') }}" placeholder="MINISTRY OF SECONDARY EDUCATION" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
+                    <input type="text" name="letterhead_ministry_en" value="{{ old('letterhead_ministry_en', $kv['letterhead.ministry_en'] ?? '') }}" placeholder="{{ \App\Support\LevelContext::runsSecondary() ? 'MINISTRY OF SECONDARY EDUCATION' : 'MINISTRY OF BASIC EDUCATION' }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Ministry (French)') }}</label>
-                    <input type="text" name="letterhead_ministry_fr" value="{{ old('letterhead_ministry_fr', $kv['letterhead.ministry_fr'] ?? '') }}" placeholder="MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
+                    <input type="text" name="letterhead_ministry_fr" value="{{ old('letterhead_ministry_fr', $kv['letterhead.ministry_fr'] ?? '') }}" placeholder="{{ \App\Support\LevelContext::runsSecondary() ? 'MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES' : "MINISTÈRE DE L'ÉDUCATION DE BASE" }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700">{{ __('Regional or divisional delegation (English)') }}</label>
@@ -171,6 +171,25 @@
                     <input type="text" name="letterhead_delegation_fr" value="{{ old('letterhead_delegation_fr', $kv['letterhead.delegation_fr'] ?? '') }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
             </div>
+            @if(count(\App\Support\LevelContext::options()) > 1)
+            <div>
+                <h4 class="text-sm font-semibold text-gray-700">{{ __("For the primary school's papers") }}</h4>
+                <p class="text-sm text-gray-500">{{ __('Your school runs both levels. Papers about a nursery or primary pupil (report card, receipt, certificate) print these lines; left empty, they print the ones above.') }}</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @foreach([
+                    'ministry_en' => [__('Ministry (English)'), 'MINISTRY OF BASIC EDUCATION'],
+                    'ministry_fr' => [__('Ministry (French)'), "MINISTÈRE DE L'ÉDUCATION DE BASE"],
+                    'delegation_en' => [__('Regional or divisional delegation (English)'), ''],
+                    'delegation_fr' => [__('Regional or divisional delegation (French)'), ''],
+                ] as $line => [$label, $example])
+                <div>
+                    <label for="letterhead_primary_{{ $line }}" class="block text-sm font-medium text-gray-700">{{ $label }}</label>
+                    <input type="text" id="letterhead_primary_{{ $line }}" name="letterhead_primary_{{ $line }}" value="{{ old('letterhead_primary_'.$line, $kv['letterhead.primary_'.$line] ?? '') }}" placeholder="{{ $example }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
+                </div>
+                @endforeach
+            </div>
+            @endif
             <div class="flex justify-end">
                 <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium">{{ __('Save letterhead') }}</button>
             </div>

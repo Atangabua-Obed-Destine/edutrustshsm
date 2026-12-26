@@ -86,6 +86,17 @@ class Student extends Model
         ];
     }
 
+    /**
+     * The papers asked for at the level now worked in: a nursery or primary
+     * pupil is not asked for a GCE O Level certificate.
+     *
+     * @return array<string, string>
+     */
+    public static function paperLabelsHere(): array
+    {
+        return \Illuminate\Support\Arr::except(self::paperLabels(), \App\Support\LevelContext::current() === 'nursery_primary' ? ['gce_ol_certificate'] : []);
+    }
+
     /** @return array<string, string> the papers still to bring, field => label */
     public function papersOwed(): array
     {
