@@ -8,6 +8,7 @@ use App\Models\GradeScale;
 use App\Models\SchoolSetting;
 use App\Models\Setting;
 use App\Services\CompetenceCard;
+use App\Support\CompetenceScale;
 use App\Support\ReportPaper;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -25,7 +26,7 @@ class SettingsController extends Controller implements HasMiddleware
     {
         return [
             static::can('school-settings.view', ['index']),
-            static::can('school-settings.edit', ['update', 'updateGradeScale', 'setLevelMode', 'updateGroup']),
+            static::can('school-settings.edit', ['update', 'updateGradeScale', 'updateCompetenceScale', 'setLevelMode', 'updateGroup']),
         ];
     }
 
@@ -310,6 +311,41 @@ class SettingsController extends Controller implements HasMiddleware
 
         return redirect()->route('admin.settings.index')
             ->with('success', __('Grade scale updated successfully.'));
+    }
+
+    /** The grades of the competency report card, and the codes and words of its levels. */
+    public function updateCompetenceScale(Request $request)
+    {
+        $back = redirect()->to(route('admin.settings.index').'#competence-scale');
+        if ($request->boolean('original')) {
+            CompetenceScale::keep(null);
+
+            return $back->with('success', __('The grades of the competency card are as they were at the start.'));
+        }
+
+        $data = $request->validate([
+            'cba' => ['required', 'array', 'min:1', 'max:15'],
+            'cba.*.grade' => ['required', 'string', 'max:5', 'distinct:ignore_case'],
+            'cba.*.from' => ['required', 'numeric', 'min:0', 'lt:'.(float) SchoolSetting::outOf()],
+            'cba.*.level' => ['required', \Illuminate\Validation\Rule::in(CompetenceScale::LEVELS)],
+            'wording' => ['nullable', 'array:en,fr'],
+            'wording.*' => ['array:'.implode(',', CompetenceScale::LEVELS)],
+            'wording.*.*' => ['array:0,1'],
+            'wording.*.*.0' => ['nullable', 'string', 'max:8'],
+            'wording.*.*.1' => ['nullable', 'string', 'max:60'],
+        ], [
+            'cba.required' => __('Write at least one grade.'),
+            'cba.*.grade.distinct' => __('The same grade is written twice.'),
+            'cba.*.from.lt' => __('A grade must start below :max, the highest mark.', ['max' => SchoolSetting::writeMax(SchoolSetting::outOf())]),
+        ]);
+
+        $grades = collect($data['cba'])->sortByDesc(fn ($g) => (float) $g['from'])->values();
+        if ($wrong = CompetenceScale::error($grades)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['cba' => $wrong]);
+        }
+        CompetenceScale::keep($grades, $data['wording'] ?? []);
+
+        return $back->with('success', __('The grades of the competency card are saved.'));
     }
 
     /**

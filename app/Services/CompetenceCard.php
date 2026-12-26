@@ -12,6 +12,7 @@ use App\Models\SubjectTermResult;
 use App\Models\Term;
 use App\Models\TermResult;
 use App\Support\CardLayout;
+use App\Support\CompetenceScale;
 use App\Support\Registers;
 use Illuminate\Support\Collection;
 
@@ -35,12 +36,6 @@ class CompetenceCard
     public const COUNTS = ['unjustified', 'justified', 'late', 'detention', 'exclusion_days'];
 
     public const SANCTIONS = ['warning', 'blame', 'expelled'];
-
-    /** From this mark out of 20 => [letter, how well the competencies are acquired]. */
-    private const SCALE = [
-        18 => ['A+', 'very_well'], 16 => ['A', 'very_well'], 15 => ['B+', 'well'], 14 => ['B', 'well'],
-        12 => ['C+', 'acquired'], 10 => ['C', 'averagely'], 0 => ['D', 'not'],
-    ];
 
     /** @var array<string, array<string, mixed>> a class's own figures, once for all its cards */
     private array $classes = [];
@@ -70,34 +65,6 @@ class CompetenceCard
         return self::usedBy($form) && CardLayout::shows(CardLayout::of($form, 'competence'), 'subjects', 'competences');
     }
 
-    /** @return array<string, array{0: string, 1: string}> how well => [letters printed, what they stand for] */
-    public static function acquired(): array
-    {
-        return [
-            'very_well' => [__('CVWA'), __('Competencies very well acquired')],
-            'well' => [__('CWA'), __('Competencies well acquired')],
-            'acquired' => [__('CA'), __('Competencies acquired')],
-            'averagely' => [__('CAA'), __('Competencies averagely acquired')],
-            'not' => [__('CNA'), __('Competencies not acquired')],
-        ];
-    }
-
-    /** @return array{0: string, 1: ?string} the letter and how well, for a mark out of what the school marks out of */
-    public static function rate(float|string|null $mark, float|string $outOf): array
-    {
-        if ($mark === null || (float) $outOf <= 0) {
-            return ['', null];
-        }
-        $of20 = round((float) $mark * 20 / (float) $outOf, 2);
-        foreach (self::SCALE as $from => $rating) {
-            if ($of20 >= $from) {
-                return $rating;
-            }
-        }
-
-        return self::SCALE[0];
-    }
-
     /**
      * All that a card may say beyond the results themselves.
      *
@@ -114,7 +81,7 @@ class CompetenceCard
             'result' => $r,
             'lines' => $this->lines($r, $sequences, $class['written']),
             'range' => $class['ranges'][$r->subject_id] ?? null,
-            'rating' => self::rate($r->term_average, $result->outOf()),
+            'rating' => CompetenceScale::rate($r->term_average, $result->outOf()),
         ])->values();
 
         $marked = $result->subjectResults->filter(fn ($r) => $r->term_average !== null);
@@ -123,14 +90,14 @@ class CompetenceCard
 
         return [
             'subjects' => $subjects,
-            'rating' => self::rate($result->term_average, $result->outOf()),
+            'rating' => CompetenceScale::rate($result->term_average, $result->outOf()),
             'discipline' => $this->discipline($result),
             'size' => $class['size'],
             'averages' => $averages->count(),
             'success' => $averages->isEmpty() ? null : round($averages->filter(fn ($a) => (float) $a >= $pass)->count() * 100 / $averages->count(), 2),
             'repeater' => array_key_exists('repeater', $class) ? $class['repeater'] : $this->repeats($place),
             // What a class teacher wrote by hand under "strong points and points to improve".
-            'strong' => $marked->filter(fn ($r) => self::rate($r->term_average, $result->outOf())[1] === 'very_well' || self::rate($r->term_average, $result->outOf())[1] === 'well')
+            'strong' => $marked->filter(fn ($r) => CompetenceScale::rate($r->term_average, $result->outOf())[1] === 'very_well' || CompetenceScale::rate($r->term_average, $result->outOf())[1] === 'well')
                 ->sortByDesc(fn ($r) => (float) $r->term_average)->take(4)->map(fn ($r) => $r->subject->name)->values(),
             'improve' => $marked->filter(fn ($r) => (float) $r->term_average < $pass)
                 ->sortBy(fn ($r) => (float) $r->term_average)->take(4)->map(fn ($r) => $r->subject->name)->values(),

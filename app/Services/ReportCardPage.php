@@ -18,6 +18,7 @@ use App\Models\Term;
 use App\Models\TermResult;
 use App\Models\User;
 use App\Support\CardLayout;
+use App\Support\CompetenceScale;
 use App\Support\ReportPaper;
 use App\Support\StockName;
 use Illuminate\Support\Carbon;
@@ -169,8 +170,8 @@ class ReportCardPage
             'discipline' => $this->pairs($part, collect(CardLayout::discipline())->map(fn ($label, $what) => in_array($what, CompetenceCard::SANCTIONS, true)
                 ? ($facts['discipline'][$what] ? __('Yes') : '') : (string) $facts['discipline'][$what])->all()),
             'attendance' => $this->pairs($part, ['present' => $result->days_present ?? '—', 'absent' => $result->days_absent ?? '—', 'days' => $result->total_school_days ?? '—']),
-            'scale' => ['reached' => $facts['rating'][1], 'levels' => CompetenceCard::acquired()],
-            'letters' => ['levels' => CompetenceCard::acquired()],
+            'scale' => ['reached' => $facts['rating'][1], 'levels' => CompetenceScale::levels()],
+            'letters' => ['levels' => CompetenceScale::levels()],
             'decision' => $average === null
                 ? ['text' => __('No marks this term, so no average and no rank.'), 'class' => '']
                 : [
@@ -337,7 +338,7 @@ class ReportCardPage
         };
         $rows = $subjects->values()->map(fn ($s, $n) => array_map(fn ($c) => $this->cell($c, $s, $n + 1, $part, $data), $columns))->all();
 
-        return ['columns' => $columns, 'rows' => $rows, 'letters' => CompetenceCard::acquired()] + $this->totals($part, $columns, $data);
+        return ['columns' => $columns, 'rows' => $rows, 'letters' => CompetenceScale::levels()] + $this->totals($part, $columns, $data);
     }
 
     /** @return array{0: string, 1: string}|array<string, mixed> what a cell says and how it is written */
@@ -371,7 +372,7 @@ class ReportCardPage
                 $r->term_average !== null => StockName::show($r->remark ?? GradeScale::getGrade((float) $r->term_average)?->description) ?? '-',
                 default => '-',
             }, $failed ? 'small failed' : 'small'],
-            'acquired' => [$subject['rating'][1] ? CompetenceCard::acquired()[$subject['rating'][1]][0] : '', 'sign'],
+            'acquired' => [$subject['rating'][1] ? CompetenceScale::levels()[$subject['rating'][1]][0] : '', 'sign'],
             'visa' => ['', 'sign'],
         };
     }

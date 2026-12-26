@@ -19,6 +19,7 @@ use App\Models\TermResult;
 use App\Models\User;
 use App\Services\CompetenceCard;
 use App\Support\CardLayout;
+use App\Support\CompetenceScale;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -211,15 +212,71 @@ class ReportCardLayoutTest extends TestCase
     {
         foreach ([[18, 20, 'A+', 'very_well'], [16, 20, 'A', 'very_well'], [15.99, 20, 'B+', 'well'], [14, 20, 'B', 'well'], [12, 20, 'C+', 'acquired'], [11.5, 20, 'C', 'averagely'],
             [9.71, 20, 'D', 'not'], [70, 100, 'B', 'well'], [49.9, 100, 'D', 'not']] as [$mark, $of, $letter, $level]) {
-            $this->assertSame([$letter, $level], CompetenceCard::rate($mark, $of), (string) $mark);
+            $this->assertSame([$letter, $level], CompetenceScale::rate($mark, $of), (string) $mark);
         }
-        $this->assertSame(['', null], CompetenceCard::rate(null, 20));
+        $this->assertSame(['', null], CompetenceScale::rate(null, 20));
 
         $this->choose(['first_cycle' => 'competence']);
         $html = $this->shown($this->cards($this->form('F1'), 100)[0]);
         $this->assertContains('Mark /100', $this->columns($html));
         $this->assertStringContainsString('70.00', $html);
         $this->assertSame('C+', $this->answer($html, 'Letter'));
+    }
+
+    private function grades(array $grades, array $wording = [])
+    {
+        return $this->put(route('admin.settings.competence-scale'), [
+            'cba' => array_map(fn ($g) => array_combine(['grade', 'from', 'level'], $g), $grades), 'wording' => $wording,
+        ]);
+    }
+
+    public function test_the_school_writes_its_own_grades_and_codes(): void
+    {
+        $this->choose(['first_cycle' => 'competence']);
+        [$strong] = $this->cards($this->form('F1'));
+        $french = $this->cards($this->french())[0];
+        $this->get(route('admin.settings.index'))->assertOk()->assertSee('Grades of the competency card')->assertSee('value="CVWA"', false)->assertDontSee('As at the start');
+
+        // Typed in any order; four levels only; the average is 12.33.
+        $this->grades([['F', 0, 'not'], ['E', 17, 'very_well'], ['G', 12, 'well'], ['P', 9.5, 'acquired']], ['en' => ['well' => ['GOOD', 'Well done']]])
+            ->assertSessionHasNoErrors()->assertRedirect(route('admin.settings.index').'#competence-scale');
+        $html = $this->shown($strong);
+        $this->assertSame('G', $this->answer($html, 'Letter'));
+        $this->assertMatchesRegularExpression('#<td class="is"><b>GOOD</b><div>Well done</div>#', $html);
+        $this->assertStringNotContainsString('CAA', $html);
+        $this->assertStringContainsString('CVWA', $html);
+        // The French card has the new letters, and still our French words.
+        $this->assertMatchesRegularExpression('#<td class="is"><b>CBA</b><div>Compétences bien acquises</div>#', $this->shown($french));
+        $this->get(route('admin.settings.index'))->assertSee('value="GOOD"', false)->assertSee('As at the start');
+
+        $this->put(route('admin.settings.competence-scale'), ['original' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('C+', $this->answer($this->shown($strong), 'Letter'));
+    }
+
+    public function test_grades_that_leave_a_mark_out_or_contradict_each_other_are_refused(): void
+    {
+        $ok = [['A', 10, 'well'], ['B', 0, 'not']];
+        $this->grades([['A', 10, 'well'], ['B', 5, 'not']])->assertSessionHasErrors(['cba' => 'No grade for marks between 0 and 5.']);
+        $this->grades([['A', 10, 'well'], ['B', '10.0', 'not'], ['C', 0, 'not']])->assertSessionHasErrors(['cba' => 'A and B start from the same mark.']);
+        $this->grades([['A', 10, 'not'], ['B', 0, 'well']])->assertSessionHasErrors('cba');
+        $this->grades([['A', 10, 'well'], ['a', 0, 'not']])->assertSessionHasErrors('cba.1.grade');
+        $this->grades([['A', 20, 'well'], ['B', 0, 'not']])->assertSessionHasErrors('cba.0.from');
+        $this->grades([['A', 10, 'superb'], ['B', 0, 'not']])->assertSessionHasErrors('cba.0.level');
+        $this->grades([])->assertSessionHasErrors('cba');
+        $this->assertFalse(CompetenceScale::isOwn());
+
+        $this->actingAs($this->person('teacher', 'tea@example.test'));
+        $this->grades($ok)->assertForbidden();
+        $this->assertFalse(CompetenceScale::isOwn());
+    }
+
+    public function test_grades_are_written_out_of_what_the_school_marks_out_of(): void
+    {
+        SchoolSetting::query()->update(['max_mark' => 30, 'pass_mark' => 15]);
+        SchoolSetting::current()?->refresh();
+        $this->grades([['A', 25, 'very_well'], ['B', 5, 'acquired'], ['C', 0, 'not']])->assertSessionHasNoErrors();
+        $this->assertSame(['B', 'C', 'A'], [CompetenceScale::rate(5, 30)[0], CompetenceScale::rate(4.99, 30)[0], CompetenceScale::rate(25, 30)[0]]);
+        $this->get(route('admin.settings.index'))->assertSee('From (out of 30)')->assertSee('name="cba[1][from]" value="5"', false);
     }
 
     public function test_a_french_class_gets_a_bulletin_whoever_prints_it(): void

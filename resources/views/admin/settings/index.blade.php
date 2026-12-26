@@ -203,6 +203,7 @@
     </form>
 
     @include('admin.settings._report-paper')
+    @include('admin.settings._competence-scale')
 
     {{-- Report cards of a family that owes fees --}}
     <form id="results-when-owing" action="{{ route('admin.settings.group.update', 'results') }}" method="POST" class="bg-white rounded-xl shadow-sm border border-gray-200">
