@@ -133,21 +133,27 @@ final class RunLog
     }
 
     /**
-     * The branches that have made no check-in since the morning before last: the
-     * computer is off at half past five. A new branch is written down first, as
-     * in due(), unless the console has heard from it before.
+     * The branches that have made no check-in today, once it is six: the computer
+     * was off at half past five. By the hour of the day and not by the hours gone
+     * by, or it would come later every day, and on some days not at all. A new
+     * branch is written down first, as in due(), unless the console has heard
+     * from it before.
      *
      * @param  array<int, int>  $branchIds
      * @return list<int>
      */
     public static function checkInsDue(array $branchIds): array
     {
+        if (now()->lt(today()->setTime(6, 0))) {
+            return [];
+        }
+
         return array_values(array_filter($branchIds, function (int $branchId) {
             $run = EdutrustPayRun::firstOrCreate(['branch_id' => $branchId, 'job' => self::CHECK_IN], [
                 'last_run_at' => EdutrustPayOutbox::where('branch_id', $branchId)->where('kind', 'heartbeat')->max('delivered_at'),
             ]);
 
-            return ($run->last_run_at ?? $run->created_at)->lte(now()->subHours(self::MISSED_AFTER_HOURS));
+            return ($run->last_run_at ?? $run->created_at)->lt(today()->setTime(5, 30));
         }));
     }
 

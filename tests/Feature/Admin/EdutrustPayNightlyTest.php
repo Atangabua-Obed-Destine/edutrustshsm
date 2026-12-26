@@ -428,6 +428,42 @@ class EdutrustPayNightlyTest extends TestCase
         $this->assertCount(5, $checkIns());
     }
 
+    public function test_a_computer_on_in_office_hours_only_checks_in_every_day(): void
+    {
+        $this->artisan('edutrustpay:flush');
+        $checkIns = [];
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(function ($request) use (&$checkIns) {
+            $isCheckIn = str_ends_with($request->url(), '/heartbeat');
+            $checkIns = [...$checkIns, ...($isCheckIn ? [now()->format('d H:i')] : [])];
+
+            return Http::response(['status' => $isCheckIn ? 'ok' : 'accepted'], $isCheckIn ? 200 : 202);
+        });
+
+        for ($day = 5; $day <= 19; $day++) {
+            foreach (range(8, 17) as $hour) {
+                // A delivery starts a few seconds sooner or later each time.
+                $this->travelTo(sprintf('2026-10-%02d %02d:00:%02d', $day, $hour, ($day * 7 + $hour) % 5));
+                $this->artisan('edutrustpay:flush');
+            }
+        }
+
+        $this->assertSame(array_map(fn (int $day) => sprintf('%02d 08:00', $day), range(5, 19)), $checkIns);
+
+        // On through the night: not before six, when the one of half past five is there.
+        foreach (['20 00:00', '20 05:00'] as $at) {
+            $this->travelTo("2026-10-$at:00");
+            $this->artisan('edutrustpay:flush');
+        }
+        $this->travelTo('2026-10-20 05:30:00');
+        $this->artisan('edutrustpay:heartbeat');
+        foreach (['20 06:00', '20 23:00', '21 05:00', '21 06:00'] as $at) {
+            $this->travelTo("2026-10-$at:00");
+            $this->artisan('edutrustpay:flush');
+        }
+        $this->assertSame(['20 06:00', '21 06:00'], array_slice($checkIns, 15), 'the 21st had none at half past five');
+    }
+
     public function test_only_the_branch_that_is_late_checks_in_again(): void
     {
         // As an earlier version left it: check-ins received, and no note of when they were made.
@@ -435,7 +471,7 @@ class EdutrustPayNightlyTest extends TestCase
         EdutrustPaySetting::create(['branch_id' => $other->id, 'enabled' => true, 'endpoint' => 'https://console.example.test', 'institution_ref' => '22222222-2222-4222-8222-222222222222',
             'key_id' => 'etp_other', 'secret_ciphertext' => 'another-secret-of-sufficient-length']);
         $this->on('2026-10-20');
-        foreach ([$this->branch->id => 26, $other->id => 5] as $branchId => $hours) {
+        foreach ([$this->branch->id => 26, $other->id => 4] as $branchId => $hours) {
             EdutrustPayOutbox::create(['branch_id' => $branchId, 'kind' => 'heartbeat', 'period' => null, 'sequence' => 1, 'payload' => '{}', 'payload_hash' => 'x', 'status' => 'delivered', 'delivered_at' => now()->subHours($hours)]);
         }
 
@@ -585,6 +621,9 @@ class EdutrustPayNightlyTest extends TestCase
 
                 return $answer();
             };
+            // Checked in at half past five, or the delivery would do it, and deliver once more.
+            $this->on('2026-10-2'.($i + 1));
+            RunLog::checkedIn($this->branch->id);
             $this->night('2026-10-2'.($i + 1));
             $this->assertSame(['pending', 0, null], [$rows()->last()->status, $rows()->last()->attempts, $rows()->last()->next_attempt_at]);
             $this->travel(1)->hours();
