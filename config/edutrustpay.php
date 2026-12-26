@@ -48,6 +48,7 @@ return [
 
     'timeout' => (int) env('EDUTRUSTPAY_TIMEOUT', 30),
 
+    // For what the console itself fails on. Without an answer from it, everything waits.
     'max_attempts' => (int) env('EDUTRUSTPAY_MAX_ATTEMPTS', 12),
 
     'backoff_minutes' => [1, 5, 15, 60, 240, 720],

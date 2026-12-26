@@ -355,10 +355,25 @@ class OutboxService
     /**
      * Schedule another attempt, or give up once the backoff is exhausted.
      *
+     * Only the console itself can make it give up, by failing on it each time.
+     * While nothing answers, or something on the way does, that is no refusal:
+     * the try is not counted, and it waits for the next delivery, however long.
+     *
      * @return 'deferred'|'failed'
      */
     private function defer(EdutrustPayOutbox $item, ?int $status, string $message): string
     {
+        if (! (new ConsoleAnswer($status, $message))->failedOnIt()) {
+            $this->answered($item, [
+                'attempts' => $item->attempts - 1,
+                'next_attempt_at' => null,
+                'last_status_code' => $status,
+                'last_response' => mb_substr($message, 0, 2000),
+            ]);
+
+            return 'deferred';
+        }
+
         $max = (int) config('edutrustpay.max_attempts', 12);
 
         if ($item->attempts >= $max) {

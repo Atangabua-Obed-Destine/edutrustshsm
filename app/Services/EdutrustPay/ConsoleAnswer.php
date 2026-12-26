@@ -40,6 +40,15 @@ final class ConsoleAnswer
     }
 
     /**
+     * The console itself could not cope with this document. Without its own words
+     * it was something on the way, or nothing, and the console has not seen it.
+     */
+    public function failedOnIt(): bool
+    {
+        return $this->status >= 500 && $this->said !== null;
+    }
+
+    /**
      * Whether the next document would fare the same: no network, not the
      * console, one minute's worth sent, or the school switched off.
      */

@@ -12,12 +12,14 @@ use App\Models\StudentFee;
 use App\Services\EdutrustPay\BudgetSheetExporter;
 use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\LedgerSummaryService;
+use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
 use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Support\BranchContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -510,6 +512,56 @@ class EdutrustPayNightlyTest extends TestCase
         $this->artisan('edutrustpay:flush');
         $this->assertSame(['2026-07' => 1, '2026-08' => 1, '2026-09' => 1, '2026-10' => 1], $this->sent('daybook'));
         $this->assertSame(['2026-07' => 1, '2026-08' => 1, '2026-09' => 1, '2026-10' => 1], $this->sent('report'));
+    }
+
+    public function test_without_an_answer_from_the_console_everything_waits_however_long(): void
+    {
+        $this->playSeptember();
+        $states = fn () => EdutrustPayOutbox::distinct()->pluck('status')->all();
+        $outbox = app(OutboxService::class);
+        $week = function () use ($outbox) {
+            for ($half = 0; $half < 14; $half++) {
+                $this->travel(12)->hours();
+                $outbox->flush();
+            }
+        };
+
+        $silent = fn () => throw new ConnectionException('Could not resolve host');
+        $page = fn (string $body, int $status) => fn () => Http::response($body, $status);
+
+        foreach (['no internet' => $silent, 'the sign-in page of a hotspot' => $page('<html>Welcome! Accept the terms.</html>', 200),
+            'a server on the way' => $page('<html>502 Bad Gateway</html>', 502), 'a page that says no' => $page('<html>Not allowed on this network</html>', 403)] as $what => $answer) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake($answer);
+            $this->night('2026-10-20');
+            $week();
+            $this->assertSame(['pending'], $states(), $what);
+            $this->assertCount(0, $outbox->problems(), $what);
+
+            if ($what === 'no internet') {
+                $this->get(route('admin.edutrustpay.index'))->assertOk()->assertSee('No answer from the console (no internet, or the console address is wrong). It stays here');
+            }
+        }
+
+        // The console itself fails once on each: the weeks before are not held against them.
+        $this->answer(['message' => 'Server Error'], 500);
+        $this->travel(1)->hours();
+        $outbox->flush();
+        $this->assertSame([['pending'], 1], [$states(), (int) EdutrustPayOutbox::max('attempts')]);
+
+        // It fails on them every time: that is shown.
+        $week();
+        $this->assertSame(['failed'], $states());
+
+        // With the internet back, the next hourly delivery is enough.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake($silent);
+        $outbox->retryProblems();
+        $week();
+        $this->answer();
+        $this->travel(1)->hours();
+        $outbox->flush();
+        $this->assertSame(['delivered'], $states());
     }
 
     public function test_what_a_school_switched_off_on_the_console_has_to_send_goes_when_it_is_switched_on(): void

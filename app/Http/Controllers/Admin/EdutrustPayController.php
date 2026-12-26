@@ -202,7 +202,7 @@ class EdutrustPayController extends Controller
         }
 
         if ($item->last_status_code === null) {
-            return $item->attempts > 0
+            return $item->last_response !== null
                 ? __('No answer from the console (no internet, or the console address is wrong). It stays here and is tried again on the next delivery, so nothing is lost.')
                 : __('Not tried yet.');
         }
