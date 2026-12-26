@@ -42,9 +42,9 @@ final class ReceiptsTypedAgain
     /**
      * From here to forget(), what was typed again is looked for once and not for
      * every figure: with thirty receipts a report took a second instead of a
-     * tenth. For one job and one branch only: one process runs several, and a
-     * receipt may be corrected between two. What is corrected while a job runs
-     * goes the next night.
+     * tenth. For one job and one branch only, or one opening of the settings
+     * page: one process runs several, and a receipt may be corrected between
+     * two. What is corrected while a job runs goes the next night.
      */
     public static function keep(): void
     {

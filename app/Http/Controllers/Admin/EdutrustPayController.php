@@ -10,6 +10,7 @@ use App\Models\EdutrustPaySetting;
 use App\Services\EdutrustPay\ConnectionCheck;
 use App\Services\EdutrustPay\ConsoleAnswer;
 use App\Services\EdutrustPay\OutboxService;
+use App\Services\EdutrustPay\ReceiptsTypedAgain;
 use App\Services\EdutrustPay\ReportParts;
 use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SchedulerPulse;
@@ -59,13 +60,22 @@ class EdutrustPayController extends Controller
         // What would go matters before anything is connected, too.
         $reporting = $resolver->configuredBranchIds() ?: $branches->where('is_active', true)->pluck('id')->all();
 
+        // Receipts typed again are looked for once here, not for every figure.
+        ReceiptsTypedAgain::keep();
+
+        try {
+            $parts = collect($reporting)->mapWithKeys(fn ($id) => [(int) $id => ReportParts::forPage((int) $id)])->all();
+        } finally {
+            ReceiptsTypedAgain::forget();
+        }
+
         return view('admin.edutrustpay.index', [
             'branches' => $branches,
             'settings' => $settings,
             // Shows whether each branch is currently resolving from the database
             // or still from .env, so nobody wonders why a saved value is ignored.
             'resolved' => $branches->mapWithKeys(fn ($b) => [$b->id => $resolver->forBranch((int) $b->id)]),
-            'parts' => collect($reporting)->mapWithKeys(fn ($id) => [(int) $id => ReportParts::forPage((int) $id)])->all(),
+            'parts' => $parts,
             'contractVersion' => ContractVersion::CURRENT,
 
             // Is it sending? The scheduler, the queue and what the console answered.

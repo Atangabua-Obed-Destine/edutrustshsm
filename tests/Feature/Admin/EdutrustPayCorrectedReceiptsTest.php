@@ -659,6 +659,25 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         $this->assertSame(['2026-10' => 142000, '2026-11' => 142000, '2026-12' => 130000], array_slice($this->collected(), 1));
     }
 
+    public function test_the_settings_page_looks_for_them_once_and_keeps_nothing(): void
+    {
+        $this->threeClosedMonths();
+        $this->takeBack(15000);
+        $this->openAgain('2026-11', '2026-10');
+        $this->receipt($this->boris, 'Tuition', 12000, 'cash', '2026-10-12');
+        $this->closeMonthsUpTo('2026-11');
+        $looked = 0;
+        DB::listen(function ($query) use (&$looked) {
+            $looked += (int) preg_match('/"p"\."taken_back_on" is not null order by/', $query->sql);
+        });
+
+        $this->get(route('admin.edutrustpay.index'))->assertOk()->assertSee('Fees billed and collected so far');
+        $this->assertSame(1, $looked);
+
+        $this->takeBack(12000);
+        $this->assertSame(['2026-10' => 142000, '2026-11' => 142000, '2026-12' => 130000], array_slice($this->collected(), 1));
+    }
+
     public function test_a_late_payment_of_his_own_does_not_take_a_much_larger_receipt_out_of_a_closed_month(): void
     {
         $this->threeClosedMonths();
