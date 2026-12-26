@@ -84,6 +84,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'Staff' => ['view', 'create', 'edit', 'delete'],
             'Role & Permission' => ['view', 'create', 'edit', 'delete'],
             'School Settings' => ['view', 'edit'],
+            // "Ask" in the activity bubble: who may use it and how often (migration 2026_12_26_100000).
+            'Activity Bubble' => ['view', 'edit'],
 
             // ── Finance: Accounts & Treasury ──
             'Income' => ['view', 'create', 'edit', 'delete'],

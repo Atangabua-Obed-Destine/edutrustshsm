@@ -522,7 +522,7 @@
                         </span>
                         <svg id="system-settings-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*') ? 'open' : '' }}">
+                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*', 'admin.activity-settings.*') ? 'open' : '' }}">
                         @can('role-and-permission.view')
                         <a href="{{ route('admin.roles.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.roles.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Roles & Permissions') }}</a>
                         @endcan
@@ -535,6 +535,9 @@
                         @endif
                         @can('edutrustpay-reporting.view')
                         <a href="{{ route('admin.edutrustpay.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.edutrustpay.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('EdutrustPay Reporting') }}</a>
+                        @endcan
+                        @can('activity-bubble.view')
+                        <a href="{{ route('admin.activity-settings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.activity-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Activity bubble') }}</a>
                         @endcan
 
                         @can('school-settings.view')
@@ -720,6 +723,7 @@
                         title="{{ __('Go to any screen, or find a pupil') }}"><kbd class="sb-key">Ctrl K</kbd> {{ __('Go to…') }}</button>
                 @can('student.view')<span class="hidden xl:inline"><kbd class="sb-key">/</kbd> {{ __('Find a pupil') }}</span>@endcan
                 <button type="button" id="sb-density" class="rounded px-1.5 py-0.5 hover:bg-gray-100" title="{{ __('Show more or fewer rows on a screen') }}">{{ __('Compact rows') }}</button>
+                <button type="button" id="sb-activity" data-edt-act-toggle hidden class="rounded px-1.5 py-0.5 hover:bg-gray-100" title="{{ __('What needs you, and quick tasks') }}"></button>
                 <span id="sb-clock" class="tabular-nums text-gray-700"></span>
             </footer>
         </div>
@@ -819,6 +823,7 @@
     </script>
     @include('partials.confirm-action')
     @include('admin.accounting.partials.review-dialog')
+    @include('components.activity-bubble', ['portal' => 'staff'])
     @stack('scripts')
 </body>
 </html>

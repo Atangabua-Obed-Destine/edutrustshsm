@@ -74,6 +74,7 @@
         &copy; {{ date('Y') }} {{ $__school->school_name ?? 'EduTrustSchool' }}. {{ __('All rights reserved.') }}
     </footer>
 
+    @include('components.activity-bubble', ['portal' => 'applicant'])
     @stack('scripts')
 </body>
 </html>

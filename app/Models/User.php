@@ -291,7 +291,7 @@ class User extends Authenticatable
         'admin.staff-loans.index', 'admin.payroll-settings.index', 'admin.work-shifts.index', 'admin.designations.index',
         'admin.allowance-types.index', 'admin.deduction-types.index', 'admin.tax-groups.index', 'admin.tax-settings.index',
         'admin.tax-report.index', 'admin.tax-remittances.index', 'admin.timetable.teacher-schedule',
-        'admin.roles.index', 'admin.settings.index', 'admin.edutrustpay.index',
+        'admin.roles.index', 'admin.settings.index', 'admin.edutrustpay.index', 'admin.activity-settings.index',
     ];
 
     /**

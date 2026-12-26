@@ -159,6 +159,9 @@ Route::prefix('apply')->name('apply.')->group(function () {
         Route::get('/password', [\App\Http\Controllers\AccountController::class, 'show'])->name('password');
         Route::put('/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
         Route::get('/form-streams/{form}', [ApplicationController::class, 'getFormStreams'])->name('form-streams');
+        // The activity bubble (App\Services\Activity)
+        Route::get('/activity', [\App\Http\Controllers\ActivityController::class, 'index'])->defaults('portal', 'applicant')->middleware(\App\Http\Middleware\LeavesSessionAlone::class)->name('activity');
+        Route::post('/activity/ask', [\App\Http\Controllers\ActivityController::class, 'ask'])->defaults('portal', 'applicant')->middleware('throttle:20,1,ask')->name('activity.ask');
     });
 });
 
@@ -195,6 +198,12 @@ Route::prefix('parent')->name('parent.')->group(function () {
         Route::get('/payments/submit', [ParentPaymentController::class, 'create'])->name('payments.create');
         Route::post('/payments/submit', [ParentPaymentController::class, 'store'])->name('payments.store');
         Route::get('/payments/{submission}', [ParentPaymentController::class, 'show'])->name('payments.show');
+
+        // The activity bubble (App\Services\Activity), and its quick task
+        Route::get('/activity', [\App\Http\Controllers\ActivityController::class, 'index'])->defaults('portal', 'parent')->middleware(\App\Http\Middleware\LeavesSessionAlone::class)->name('activity');
+        Route::post('/activity/ask', [\App\Http\Controllers\ActivityController::class, 'ask'])->defaults('portal', 'parent')->middleware('throttle:20,1,ask')->name('activity.ask');
+        Route::get('/activity/receipt', [\App\Http\Controllers\ActivityTaskController::class, 'parentReceipt'])->name('activity.receipt');
+        Route::post('/activity/receipt', [\App\Http\Controllers\ActivityTaskController::class, 'parentReceiptSend'])->middleware('throttle:20,1,receipt')->name('activity.receipt.send');
 
         // Notices and the school calendar
         Route::get('/notices', [ParentNoticeController::class, 'index'])->name('notices.index');
@@ -248,6 +257,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/keep-alive', [\App\Http\Controllers\AppShellController::class, 'keepAlive'])->name('admin.keep-alive');
     Route::get('/admin/palette/pupils', [\App\Http\Controllers\AppShellController::class, 'pupils'])
         ->middleware('throttle:120,1')->name('admin.palette.pupils');
+
+    // Any member of staff: their activity bubble (App\Services\Activity).
+    Route::get('/admin/activity', [\App\Http\Controllers\ActivityController::class, 'index'])->defaults('portal', 'staff')->middleware(\App\Http\Middleware\LeavesSessionAlone::class)->name('admin.activity');
+    Route::post('/admin/activity/ask', [\App\Http\Controllers\ActivityController::class, 'ask'])->defaults('portal', 'staff')->middleware('throttle:20,1,ask')->name('admin.activity.ask');
 
     // Any member of staff: who they are signed in as, and their own password.
     Route::get('/account', [\App\Http\Controllers\AccountController::class, 'show'])->name('account.show');
@@ -625,6 +638,8 @@ Route::middleware('auth')->group(function () {
         Route::put('settings/grade-scale', [SettingsController::class, 'updateGradeScale'])->name('settings.grade-scale');
         Route::post('settings/level-mode', [SettingsController::class, 'setLevelMode'])->name('settings.level-mode');
         Route::put('settings/group/{group}', [SettingsController::class, 'updateGroup'])->name('settings.group.update');
+        Route::get('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'index'])->name('activity-settings.index');
+        Route::put('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'update'])->name('activity-settings.update');
 
         /*
          * EdutrustPay connection settings.
@@ -660,6 +675,23 @@ Route::middleware('auth')->group(function () {
         Route::get('collect-fees/receipt/{payment}', [FeeCollectionController::class, 'receipt'])->name('collect-fees.receipt');
         Route::get('collect-fees/receipts', [FeeCollectionController::class, 'receipts'])->name('collect-fees.receipts');
         Route::get('collect-fees/split-preview', [FeeCollectionController::class, 'splitPreview'])->name('collect-fees.split-preview');
+
+        // The activity bubble's quick tasks: each carries the right of the
+        // screen it saves through.
+        Route::controller(\App\Http\Controllers\ActivityTaskController::class)->prefix('activity/task')->name('activity.task.')->group(function () {
+            Route::middleware('permission:fee-collection.collect')->group(function () {
+                Route::get('payment/students', 'paymentStudents')->name('payment.students');
+                Route::get('payment/student/{student}', 'paymentStudent')->name('payment.student');
+                Route::get('payment/spread', 'paymentSpread')->name('payment.spread');
+                Route::post('payment', 'paymentSave')->middleware('throttle:30,1,pay')->name('payment.save');
+            });
+            Route::middleware('permission:parent-payment.view')->group(function () {
+                Route::get('receipts', 'receipts')->middleware('permission:parent-payment.approve')->name('receipts');
+                Route::get('receipts/{submission}', 'receipt')->middleware('permission:parent-payment.approve')->name('receipt');
+                Route::post('receipts/{submission}/approve', 'receiptApprove')->middleware('permission:parent-payment.approve')->name('receipt.approve');
+                Route::post('receipts/{submission}/reject', 'receiptReject')->middleware('permission:parent-payment.reject')->name('receipt.reject');
+            });
+        });
         Route::get('prior-payments', [\App\Http\Controllers\Admin\PriorPaymentImportController::class, 'index'])->name('prior-payments.index');
         Route::get('prior-payments/template', [\App\Http\Controllers\Admin\PriorPaymentImportController::class, 'template'])->name('prior-payments.template');
         Route::post('prior-payments', [\App\Http\Controllers\Admin\PriorPaymentImportController::class, 'upload'])->name('prior-payments.upload');

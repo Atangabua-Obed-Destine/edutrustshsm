@@ -201,6 +201,7 @@
     @media (max-width: 900px) { .pp-burger { display:block !important; } }
     @media (min-width: 640px) { .pp-userinfo { display:block !important; } }
 </style>
+@include('components.activity-bubble', ['portal' => 'parent'])
 @stack('scripts')
 </body>
 </html>
