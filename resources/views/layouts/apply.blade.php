@@ -15,6 +15,7 @@
     @stack('styles')
 </head>
 <body>
+    @include('partials.going')
     {{-- Top Navigation --}}
     <nav style="background: #1e293b; color: #fff; padding: 0 24px; position: sticky; top: 0; z-index: 50; box-shadow: 0 1px 3px rgba(0,0,0,0.2);">
         <div style="max-width: 1100px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 60px;">

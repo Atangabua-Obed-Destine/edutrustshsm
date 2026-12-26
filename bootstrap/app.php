@@ -23,13 +23,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => \App\Http\Middleware\CheckPermission::class,
             'school-level' => \App\Http\Middleware\RequiresSchoolLevel::class,
         ]);
-        $middleware->encryptCookies(except: [\App\Http\Middleware\SetLocale::COOKIE]);
+        $middleware->encryptCookies(except: [\App\Http\Middleware\SetLocale::COOKIE, \App\Http\Middleware\TellsFileIsReady::COOKIE]);
         $middleware->web(prepend: [
             \App\Http\Middleware\ResolveBranchContext::class,
         ]);
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
             \App\Http\Middleware\SecurityHeaders::class,
+            // The loading screen goes away when the file asked for has come.
+            \App\Http\Middleware\TellsFileIsReady::class,
             // A password given by somebody else opens one page: choosing one's own.
             \App\Http\Middleware\OwnPassword::class,
             // Money moved in the books only after the review dialog (config/review.php).

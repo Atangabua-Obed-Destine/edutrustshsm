@@ -42,6 +42,7 @@
     </style>
 </head>
 <body class="h-full antialiased bg-[#f2efe9] text-[#16202e]" style="font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;">
+    @include('partials.going')
 
 <div class="flex min-h-full flex-col lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
 

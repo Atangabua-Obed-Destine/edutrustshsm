@@ -19,6 +19,7 @@
     </style>
 </head>
 <body>
+    @include('partials.going', ['mark' => false])
 <main>
     <h1>{{ __('Nothing you typed is lost') }}</h1>
     <p>{{ __('You were signed out before the form arrived, so it is not saved yet. It is kept on this page: do not close it.') }}</p>

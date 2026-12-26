@@ -30,6 +30,7 @@
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen">
+    @include('partials.going')
     {{-- The sidebar stays as it was left, without sliding on every page. --}}
     <script>try { if (window.innerWidth >= 1024 && localStorage.getItem('edutrust.sidebarClosed') === '1') document.body.classList.add('sidebar-closed'); if (localStorage.getItem('edutrust.sidebarFull') === '1') document.body.classList.add('sidebar-full'); } catch (e) {}</script>
 

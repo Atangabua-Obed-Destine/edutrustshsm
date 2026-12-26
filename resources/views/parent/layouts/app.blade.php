@@ -48,6 +48,7 @@
     @stack('styles')
 </head>
 <body>
+    @include('partials.going')
 <div class="pp-shell" x-data="{ sidebarOpen: false }">
 
     {{-- Sidebar --}}

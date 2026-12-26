@@ -12,6 +12,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-gray-50 flex items-center justify-center p-6">
+    @include('partials.going', ['mark' => false])
     <div class="max-w-md w-full text-center">
         <p class="text-7xl font-bold text-slate-800">@yield('code')</p>
         <h1 class="mt-4 text-xl font-semibold text-gray-900">@yield('title')</h1>

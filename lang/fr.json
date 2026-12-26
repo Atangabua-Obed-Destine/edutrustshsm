@@ -7799,5 +7799,19 @@
     "Applicants": "Candidats",
     "Only the number of questions is kept here, never what was asked or answered.": "Seul le nombre de questions est gardé ici, jamais ce qui a été demandé ou répondu.",
     "What needs you, and quick tasks": "Ce qui vous attend, et les tâches rapides",
-    "Activity setting": "Réglage de la bulle d'activité"
+    "Activity setting": "Réglage de la bulle d'activité",
+    "One moment": "Un instant",
+    "Try again": "Réessayer",
+    "Sending your files": "Envoi de vos fichiers",
+    "Big files take a while. Keep this page open.": "Les gros fichiers prennent du temps. Gardez cette page ouverte.",
+    "Preparing your file": "Préparation de votre fichier",
+    "It opens or downloads by itself when it is ready.": "Il s'ouvre ou se télécharge tout seul dès qu'il est prêt.",
+    "You are offline": "Vous êtes hors ligne",
+    "Check your internet, then try again.": "Vérifiez votre connexion internet, puis réessayez.",
+    "Still working on it": "Toujours en cours",
+    "Keep this page open.": "Gardez cette page ouverte.",
+    "Nearly there": "Presque terminé",
+    "The connection is slow right now. The page is on its way.": "La connexion est lente en ce moment. La page arrive.",
+    "This takes long": "Cela prend du temps",
+    "Wait a little more, or try again.": "Attendez encore un peu, ou réessayez."
 }
