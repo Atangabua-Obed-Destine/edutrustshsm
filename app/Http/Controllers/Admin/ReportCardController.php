@@ -428,7 +428,9 @@ class ReportCardController extends Controller implements HasMiddleware
         $first = $termResults->first();
         $className = $first->enrollment->classSection->name ?? 'class';
         $termName = $first->term->name ?? 'term';
-        $zipBaseName = 'report-cards_' . $this->slugify($className) . '_' . $this->slugify($termName) . '_' . now()->format('Ymd_His');
+        // The office sees which paper to load from the name of the file.
+        $paper = \App\Support\ReportPaper::of($first->enrollment->classSection?->form);
+        $zipBaseName = 'report-cards_' . $this->slugify($className) . '_' . $this->slugify($termName) . ($paper === 'white' ? '' : '_' . $paper . '-paper') . '_' . now()->format('Ymd_His');
         $zipPath = $tmpDir . DIRECTORY_SEPARATOR . $zipBaseName . '.zip';
 
         $zip = new \ZipArchive();

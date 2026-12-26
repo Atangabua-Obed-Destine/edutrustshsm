@@ -180,6 +180,12 @@
                         <span id="bulkSelectedCount">0</span> {{ __('selected') }}
                     </span>
                 </p>
+                @if(($cardPaper = \App\Support\ReportPaper::of($selectedClass?->form)) !== 'white')
+                <p style="font-size: 0.8rem; color: #374151; margin-top: 4px; display: flex; align-items: center; gap: 6px;">
+                    <span aria-hidden="true" style="width: 18px; height: 13px; border: 1px solid #9ca3af; background: {{ \App\Support\ReportPaper::look($cardPaper)['sheet'] }};"></span>
+                    {{ __('Paper: :colour. Put it in the printer before you print these cards.', ['colour' => \App\Support\ReportPaper::label($cardPaper)]) }}
+                </p>
+                @endif
             </div>
             <div style="display: flex; align-items: center; gap: 12px;">
                 {{-- Bulk download button --}}

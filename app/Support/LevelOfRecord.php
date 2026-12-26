@@ -15,6 +15,7 @@ use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
 use App\Models\Subject;
+use App\Models\TermResult;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
@@ -35,6 +36,13 @@ class LevelOfRecord
         'student_enrollment_id' => StudentEnrollment::class, 'enrollment_id' => StudentEnrollment::class, 'student_fee_id' => StudentFee::class,
     ];
 
+    /** Many at once: the cards of a class, printed together. Each with the way to its class. */
+    private const MANY = [
+        'term_result_ids' => [TermResult::class, 'enrollment.classSection.form'],
+        'enrollment_ids' => [StudentEnrollment::class, 'classSection.form'],
+        'student_ids' => [Student::class, 'openEnrollment.classSection.form'],
+    ];
+
     /** The way from a record to its class, the nearest first. */
     private const BY = ['classSection', 'form', 'enrollment', 'studentFee', 'student', 'credit', 'studentCredit', 'levy'];
 
@@ -49,6 +57,12 @@ class LevelOfRecord
             // The parents' pages have the child's number in the address, unbound.
             $id = $request->input($name) ?? ($name === 'student_id' ? $request->route('student') : null);
             if (is_scalar($id) && ctype_digit((string) $id) && ($record = $model::find((int) $id)) && ($level = self::of($record))) {
+                return $level;
+            }
+        }
+        foreach (self::MANY as $name => [$model, $with]) {
+            $ids = array_filter((array) $request->input($name), fn ($id) => is_scalar($id) && ctype_digit((string) $id));
+            if ($ids !== [] && ($level = self::ofAll($model::with($with)->whereIn('id', $ids)->get()))) {
                 return $level;
             }
         }

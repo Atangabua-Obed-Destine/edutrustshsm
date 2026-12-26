@@ -50,7 +50,7 @@
                 <tr>
                     <th class="px-5 py-3 text-left">{{ __('Asset') }}</th>
                     <th class="px-5 py-3 text-left">{{ __('Category') }}</th>
-                    <th class="px-5 py-3 text-left">{{ __('Acquired') }}</th>
+                    <th class="px-5 py-3 text-left">{{ __('Acquired on') }}</th>
                     <th class="px-5 py-3 text-center">{{ __('Status') }}</th>
                     <th class="px-5 py-3 text-right">{{ __('Cost') }}</th>
                     <th class="px-5 py-3 text-right">{{ __('Depreciated') }}</th>

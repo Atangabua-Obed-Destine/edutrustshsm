@@ -52,7 +52,7 @@ class FixedAssetController extends Controller implements HasMiddleware
             'category' => ['label' => __('Category'),
                 'sort' => fn ($q, $dir) => $q->orderBy(FixedAssetCategory::select('name')->whereColumn('fixed_asset_categories.id', 'fixed_assets.fixed_asset_category_id')->limit(1), $dir),
                 'value' => fn ($a) => $a->category?->name],
-            'acquired' => ['label' => __('Acquired'), 'sort' => 'fixed_assets.acquisition_date', 'value' => fn ($a) => $a->acquisition_date],
+            'acquired' => ['label' => __('Acquired on'), 'sort' => 'fixed_assets.acquisition_date', 'value' => fn ($a) => $a->acquisition_date],
             'cost' => ['label' => __('Cost'), 'sort' => 'fixed_assets.cost', 'money' => true, 'value' => fn ($a) => $a->cost],
             'depreciated' => ['label' => __('Depreciated'), 'money' => true, 'value' => fn ($a) => $a->accumulatedDepreciation()],
             'book_value' => ['label' => __('Book Value'), 'money' => true, 'value' => fn ($a) => $a->bookValue()],
@@ -369,7 +369,7 @@ class FixedAssetController extends Controller implements HasMiddleware
 
         if ($request->input('export') === 'csv') {
             return $this->csv('asset-register-'.$asOf.'.csv',
-                [__('Code'), __('Asset'), __('Category'), __('Acquired'), __('Status'), __('Cost'), __('Depreciated'), __('Book Value')],
+                [__('Code'), __('Asset'), __('Category'), __('Acquired on'), __('Status'), __('Cost'), __('Depreciated'), __('Book Value')],
                 $rows->map(fn ($r) => [$r->asset->code, $r->asset->name, $r->asset->category?->name, $r->asset->acquisition_date?->format('Y-m-d'),
                     $r->asset->status, $r->cost, $r->accumulated, $r->book_value])->all(),
                 ['', __('Total'), '', '', '', $totals['cost'], $totals['accumulated'], $totals['book_value']]);

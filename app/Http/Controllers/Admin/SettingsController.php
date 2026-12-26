@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\GradeScale;
 use App\Models\SchoolSetting;
 use App\Models\Setting;
+use App\Support\ReportPaper;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -64,6 +65,9 @@ class SettingsController extends Controller implements HasMiddleware
             if ($type === 'bool') {
                 $value = (bool) $value;
             }
+            if ($type === 'json') {
+                $value = array_filter((array) $value);
+            }
 
             Setting::put($key, $value, $group, $type, $schema[$group]['encrypted'][$key] ?? false);
         }
@@ -112,6 +116,13 @@ class SettingsController extends Controller implements HasMiddleware
             'results' => [
                 'fields' => [\App\Support\ResultsWhenOwing::SETTING => 'string'],
                 'rules' => ['results_when_owing' => ['required', 'in:show,hold']],
+            ],
+            // The colour of the paper report cards are printed on: for each
+            // part of the school, and for a class that has its own.
+            'report-paper' => [
+                'fields' => array_fill_keys(array_map(ReportPaper::setting(...), ReportPaper::LEVELS), 'string') + ['report_paper.classes' => 'json'],
+                'rules' => array_fill_keys(array_map(fn ($l) => 'report_paper_'.$l, ReportPaper::LEVELS), ['nullable', \Illuminate\Validation\Rule::in(ReportPaper::colours())])
+                    + ['report_paper_classes' => ['nullable', 'array'], 'report_paper_classes.*' => ['nullable', \Illuminate\Validation\Rule::in(ReportPaper::colours())]],
             ],
             // Whole marks, halves, quarters or any two decimals.
             'marks' => [

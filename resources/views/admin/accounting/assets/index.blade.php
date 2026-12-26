@@ -150,7 +150,7 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
-                    <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired') }}</label>
+                    <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired on') }}</label>
                     <input type="date" name="acquisition_date" value="{{ old('acquisition_date') }}" required
                            class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
