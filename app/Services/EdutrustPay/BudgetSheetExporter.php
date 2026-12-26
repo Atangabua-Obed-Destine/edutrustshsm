@@ -47,7 +47,8 @@ class BudgetSheetExporter
 
     private const PAID_LESS_COST = 'Salaries, taxes and supplier bills: paid in cash, less the cost counted above';
 
-    private const RECORDED_OTHERWISE = 'The accounts hold it in another month, or for another amount';
+    /** True in a school without accounts too: a receipt typed again is moved in its daybook, not on this sheet. */
+    private const RECORDED_OTHERWISE = 'Counted in another month, or for another amount, in the daybook';
 
     /** @var array<string, array<string, int>> what moved, by branch, first and last day */
     private array $moved = [];

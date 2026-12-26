@@ -11,6 +11,7 @@ use App\Models\EdutrustPaySetting;
 use App\Models\Payment;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFee;
+use App\Services\EdutrustPay\BudgetSheetExporter;
 use App\Services\EdutrustPay\DaybookExporter;
 use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
@@ -65,6 +66,14 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         app(PaymentRecorder::class)->record(['student_enrollment_id' => $pupil->id, 'amount' => $amount, 'payment_method' => $method, 'payment_date' => $day,
             'target_fee_id' => StudentFee::where('student_enrollment_id', $pupil->id)->where('fee_category_id', $this->cat[$fee]->id)->value('id'),
             'payment_account_id' => ($method === 'cash' ? $this->till : $this->bank)->id]);
+    }
+
+    /** A budget with one line and no fee on it: what comes in is "Not on a budget line". */
+    private function budget(): void
+    {
+        Budget::create(['branch_id' => $this->branch->id, 'title' => '2026/2027', 'budget_code' => 'B-2026', 'type' => 'annual', 'fiscal_year' => '2026', 'is_institutional' => true,
+            'start_date' => '2026-09-01', 'end_date' => '2027-08-31', 'total_amount' => 0, 'status' => 'draft']);
+        BudgetLine::create(['branch_id' => $this->branch->id, 'code' => 'T.1', 'name' => 'Fees', 'section' => 'income', 'is_header' => false, 'sort_order' => 1, 'status' => true]);
     }
 
     private function openAgain(string ...$months): void
@@ -276,6 +285,13 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         $this->assertEqualsCanonicalizing(['11-04 out 15000 cash', '11-04 in 12000 bank'], $this->lines('2026-11'));
         $this->assertSame([], $this->lines('2026-12'));
         $this->assertSame(['2026-09' => [60000, 140000], '2026-10' => [75000, 125000], '2026-11' => [72000, 128000], '2026-12' => [72000, 128000]], $this->monthEnds());
+
+        // The budget sheet has the receipts as the page here has them, and says what the daybook has otherwise: this school has no accounts.
+        $this->budget();
+        $said = fn (string $period) => collect(app(BudgetSheetExporter::class)->document($this->branch->id, $period)['lines'])->where('section', 'other')
+            ->map(fn (array $l) => [$l['name'], (int) (string) $l['month'], (int) (string) $l['to_date']])->values()->all();
+        $words = 'Counted in another month, or for another amount, in the daybook';
+        $this->assertSame([[], [[$words, 15000, 15000]], [[$words, -15000, 0]]], array_map($said, ['2026-10', '2026-11', '2026-12']));
     }
 
     public function test_what_was_not_typed_again_is_as_before(): void
@@ -532,9 +548,7 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
     public function test_a_job_looks_for_them_once_and_the_next_job_looks_again(): void
     {
         $this->threeClosedMonths();
-        Budget::create(['branch_id' => $this->branch->id, 'title' => '2026/2027', 'budget_code' => 'B-2026', 'type' => 'annual', 'fiscal_year' => '2026', 'is_institutional' => true,
-            'start_date' => '2026-09-01', 'end_date' => '2027-08-31', 'total_amount' => 0, 'status' => 'draft']);
-        BudgetLine::create(['branch_id' => $this->branch->id, 'code' => 'T.1', 'name' => 'Fees', 'section' => 'income', 'is_header' => false, 'sort_order' => 1, 'status' => true]);
+        $this->budget();
         $looked = 0;
         DB::listen(function ($query) use (&$looked) {
             $looked += (int) preg_match('/"p"\."taken_back_on" is not null order by/', $query->sql);

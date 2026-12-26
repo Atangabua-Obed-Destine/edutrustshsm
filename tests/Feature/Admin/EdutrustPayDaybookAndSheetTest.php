@@ -331,7 +331,7 @@ class EdutrustPayDaybookAndSheetTest extends TestCase
         DB::table('expenses')->update(['branch_id' => $closed->id]);
 
         $sheet = $this->sheet('2026-09');
-        $this->assertSame(['-25000.00', '-25000.00'], $this->figures($sheet, 'The accounts hold it in another month, or for another amount', 'other'));
+        $this->assertSame(['-25000.00', '-25000.00'], $this->figures($sheet, 'Counted in another month, or for another amount, in the daybook', 'other'));
         $t = $sheet['totals'];
         $this->assertEquals($this->net($this->daybook('2026-09')), (float) $t['income']['month'] - (float) $t['expenditure']['month'] - (float) $t['other']['month']);
     }
