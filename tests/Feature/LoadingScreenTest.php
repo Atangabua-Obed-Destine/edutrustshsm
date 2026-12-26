@@ -68,6 +68,16 @@ class LoadingScreenTest extends TestCase
         $this->assertStringContainsString('<b>Un instant</b>', $html);
     }
 
+    /** Somebody who stops waiting for a payment must not record it twice. */
+    public function test_it_warns_that_a_save_may_already_have_been_kept(): void
+    {
+        $page = $this->actingAs($this->admin())->get(route('admin.students.index'))->assertOk();
+        foreach (['Stop waiting', 'It may already have been saved: check before you send it again.', 'You stopped waiting. What you sent may already have been saved: check before you send it again.'] as $words) {
+            $page->assertSee($words, false);
+        }
+        $page->assertSee('id="going-note"', false);
+    }
+
     /** The database may be out of reach there, and the badge is read from it. */
     public function test_an_error_page_has_it_without_the_badge(): void
     {

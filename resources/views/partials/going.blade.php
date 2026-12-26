@@ -1,12 +1,14 @@
 {{-- "Something is happening", as in innovakickstarter: the moment a link, a button or a form is pressed, a bar runs at the top,
      what was pressed gets a turning ring, and the loading screen comes over the page until the next one is there. It says more
-     when it takes long, and a second press does nothing. First thing in <body> and written here in full, so it works before
+     when it takes long, and a second press does nothing. A save is never given up on by a clock: it waits for its answer, or for
+     the person to stop waiting, who is then told that it may already have been saved (as in paxhitestbed). First thing in <body> and written here in full, so it works before
      every other file has arrived.
      In the desktop workspace (shell.js) each tab covers its own screen; the window covers a tab that has nothing to show yet.
      A file leaves the page where it is: App\Http\Middleware\TellsFileIsReady says when it has come.
      @param bool $mark the school's badge inside the ring (not where the database may be out of reach) --}}
 <div id="going" popover="manual" class="is-here"><i></i>
-    <div class="going__over"><div class="going__box" role="status"><span class="going__o">@if($mark ?? true)<img src="{{ route('app.icon', 192) }}" alt="" width="34" height="34">@endif</span><p><b>{{ __('One moment') }}</b><span></span></p><button type="button" hidden>{{ __('Try again') }}</button></div></div></div>
+    <div class="going__over"><div class="going__box" role="status"><span class="going__o">@if($mark ?? true)<img src="{{ route('app.icon', 192) }}" alt="" width="34" height="34">@endif</span><p><b>{{ __('One moment') }}</b><span></span></p><button type="button" hidden></button></div></div></div>
+<div id="going-note" role="alert" hidden></div>
 <style>
     #going { position: fixed; inset: 0 0 auto 0; width: 100%; height: 0; max-width: none; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; z-index: 10090; pointer-events: none; display: block; }
     #going > i { position: absolute; z-index: 1; left: 0; top: env(safe-area-inset-top, 0px); width: 100%; height: 4px; transform: scaleX(0); transform-origin: 0 50%; opacity: 0; background: linear-gradient(90deg, #0f766e, #14b8a6 60%, #fbbf24); }
@@ -32,6 +34,8 @@
     .going__o img { display: block; width: 34px; height: 34px; border-radius: 6px; object-fit: contain; }
     .going__box button { min-height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: #1e293b; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     .going__box button[hidden] { display: none; }
+    #going-note { position: fixed; left: 50%; bottom: 48px; z-index: 10085; box-sizing: border-box; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 12px 18px; transform: translateX(-50%); border-radius: 8px; background: #1e293b; color: #fff; font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; box-shadow: 0 8px 24px rgba(15, 23, 42, .3); cursor: pointer; }
+    #going-note[hidden] { display: none; }
     .is-still .going__box b::after { display: none; }
     .is-still .going__o::before { animation: none; border-top-color: #d6dbe1; }
     @keyframes going-in { from { opacity: 0; } }
@@ -40,7 +44,7 @@
     [data-going] { cursor: progress; opacity: .7; transition: opacity .2s; }
     [data-going=ring]::after { content: ''; display: inline-block; box-sizing: border-box; width: 13px; height: 13px; margin-left: 7px; flex: none; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: going-turn .7s linear infinite; }
     @media (prefers-reduced-motion: reduce) { #going > i { animation-duration: .01s !important; animation-iteration-count: 1 !important; } .going__o::before, [data-going=ring]::after { animation-duration: 2.4s !important; } }
-    @media print { #going, .going__over { display: none !important; } }
+    @media print { #going, .going__over, #going-note { display: none !important; } }
 </style>
 <script>
     (function (w, d) {
@@ -51,12 +55,16 @@
             'off' => __('You are offline'), 'off_more' => __('Check your internet, then try again.'),
             'still' => __('Still working on it'), 'still_more' => __('Keep this page open.'),
             'near' => __('Nearly there'), 'near_more' => __('The connection is slow right now. The page is on its way.'),
+            'none' => __('Still no answer'), 'none_more' => __('It may already have been saved: check before you send it again.'),
+            'stopped' => __('You stopped waiting. What you sent may already have been saved: check before you send it again.'),
+            'failed' => __('No answer came back. What you typed is still here, but it may already have been saved: check before you send it again.'),
+            'again' => __('Try again'), 'stop' => __('Stop waiting'),
             'long' => __('This takes long'), 'long_more' => __('Wait a little more, or try again.'),
         ]) }};
-        var box = d.getElementById('going'), over = box.querySelector('.going__over'), again = over.querySelector('button'), badge = over.querySelector('img');
+        var box = d.getElementById('going'), over = box.querySelector('.going__over'), again = over.querySelector('button'), badge = over.querySelector('img'), noteEl = d.getElementById('going-note');
         var FILE = /(export|download|template|bank-file|\bcsv\b|\bexcel\b|\bpdf\b|\.(pdf|zip|csv|xlsx?|docx?|png|jpe?g))/i; // only chooses the words
         var CAME = 'edutrust_file';
-        var timers = [], what = null, form = null, mode = '', since = 0, pressed = 0, asking = 0, watch = null, skip = false, sent = null, lastBeside = null, besideAt = 0, led = '';
+        var timers = [], what = null, form = null, mode = '', since = 0, pressed = 0, asking = 0, watch = null, skip = false, hold = null, saving = false, noteTimer = null, lastBeside = null, besideAt = 0, led = '';
 
         if (badge) { badge.addEventListener('error', function () { badge.remove(); }); }
         function top() { try { if (box.matches(':popover-open')) { box.hidePopover(); } box.showPopover(); } catch (e) { /* an older browser shows it all the same */ } }
@@ -67,13 +75,13 @@
         }
         function quiet() {
             timers.forEach(clearTimeout); timers = []; clearInterval(watch); watch = null;
-            mode = ''; form = null; again.hidden = true; say(T.moment, '');
+            mode = ''; form = null; saving = false; again.hidden = true; say(T.moment, '');
             if (what) { what.removeAttribute('data-going'); what = null; }
         }
-        /** @param retry offers "Try again"; @param still nothing is on its way */
-        function say(a, b, retry, still) {
+        /** @param press what the button does: "Try again", or "Stop waiting" for a save; @param still nothing is on its way */
+        function say(a, b, press, still) {
             over.querySelector('b').textContent = a; over.querySelector('p > span').textContent = b;
-            again.hidden = !retry; again.onclick = retry || null; over.classList.toggle('is-still', !!still);
+            again.hidden = !press; again.onclick = press || null; again.textContent = saving ? T.stop : T.again; over.classList.toggle('is-still', !!still);
         }
         function put(name) {
             var on = / is-over$/.test(name), home = on && mode === 'tab' ? d.body : box;
@@ -88,17 +96,28 @@
 
         /** The loading screen. @param kind 'page' (this page is leaving) or 'tab' (a tab of the workspace); @param sends 'words', 'files' or nothing */
         function cover(kind, sends, file, retry) {
-            mode = kind; since = Date.now(); forget();
+            mode = kind; since = Date.now(); forget(); noteEl.hidden = true; saving = !!sends; if (saving) { retry = stopWaiting; }
             place(); put(''); box.getBoundingClientRect(); top(); put('is-go is-over');
             if (sends === 'files') { say(T.files, T.files_more); } else if (file) { say(T.file, T.file_more); }
             function off() { if (navigator.onLine !== false || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname)) { return false; } say(T.off, T.off_more, retry, true); return true; }
             later(off, 300);
             later(function () { if (off() || file || sends === 'files') { return; } sends ? say(T.still, T.still_more) : say(T.near, T.near_more); }, 3500);
-            if (!sends) { later(function () { if (!off()) { say(T.long, file ? T.file_more : T.long_more, file ? null : retry); } }, 12000); }
-            later(done, sends || file ? 120000 : 45000);
+            later(function () {
+                if (off()) { return; }
+                if (saving) { say(sends === 'files' ? T.files : T.still, sends === 'files' ? T.files_more : T.still_more, retry); } else { say(T.long, file ? T.file_more : retry ? T.long_more : T.near_more, file ? null : retry); }
+            }, 12000);
+            if (!saving) { later(done, file ? 120000 : 45000); } else { later(function () { if (!off()) { say(T.none, T.none_more, retry); } }, sends === 'files' ? 180000 : 60000); }
             watch = setInterval(function () { if (came()) { forget(); done(); if (w.shellBusy) { w.shellBusy.stop(); } } else if (mode === 'tab') { tabs(); } }, 150);
         }
-        function done() { if (mode === 'tab') { skip = true; } end(); }
+        function done() { if (mode === 'tab') { skip = true; hold = null; } end(); }
+        /** The person gives up on it. What was sent cannot be called back, and its answer is still let in. */
+        function stopWaiting() {
+            var sent = saving; done(); if (sent) { note(T.stopped); }
+        }
+        function note(words) {
+            noteEl.textContent = words; noteEl.hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(function () { noteEl.hidden = true; }, 20000);
+        }
+        noteEl.addEventListener('click', function () { noteEl.hidden = true; });
 
         function isFile(link) { return !!link && FILE.test(link.slice(location.origin.length)); }
         /** This page is leaving. @param el what was pressed; @param link where it leads */
@@ -119,6 +138,8 @@
             v.forEach(function (x, k) { if (typeof x === 'string') { q.append(k, x); } }); if (by && by.name) { q.append(by.name, by.value); }
             u.search = q; return u.href;
         }
+        /** Signing in and out saves nothing, so nothing is said about it. */
+        function kindOf(url, files) { return /\/(login|logout)$/.test(url.pathname) ? null : files ? 'files' : 'words'; }
         function away(target) { return !!target && target !== '_self'; }
         function leaves(url) { return /^https?:$/.test(url.protocol) && !(url.hash && url.href.split('#')[0] === location.href.split('#')[0]); }
         function stop(e) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -145,9 +166,9 @@
             var f = e.target, by = e.submitter || null, post = (f.getAttribute('method') || '').toLowerCase() === 'post';
             setTimeout(function () {
                 if (e.defaultPrevented) { return; }
-                var big = [].some.call(f.querySelectorAll('input[type=file]'), function (x) { return x.files && x.files.length; }), sends = post ? (big ? 'files' : 'words') : null;
+                var big = [].some.call(f.querySelectorAll('input[type=file]'), function (x) { return x.files && x.files.length; }), sends = post ? kindOf(new URL(f.getAttribute('action') || location.href, location.href), big) : null;
                 // The window's own first screen is sent into its tab (shell.js): the tab is covered below.
-                if (f.getAttribute('target') === 'edutrust-native') { sent = sends; if (by) { beside(by, null); } tabs(); return; }
+                if (f.getAttribute('target') === 'edutrust-native') { hold = { id: onScreen(), sends: sends }; skip = false; watchAnswer(sends); if (by) { beside(by, null); } if (mode === 'tab') { quiet(); } tabs(); return; } // covered already, not yet knowing it is a save
                 if (away(f.getAttribute('target'))) { beside(by, f); return; }
                 go(by, post ? null : asked(f, by), sends, f);
             }, 0);
@@ -160,15 +181,16 @@
                 if (e.hashChange || (e.downloadRequest !== null && e.downloadRequest !== undefined) || e.destination.sameDocument || mode === 'page') { return; }
                 var u = new URL(e.destination.url);
                 // A page that renews itself with nobody there is not covered.
-                if ((leaves(u) || e.navigationType === 'reload') && Date.now() - Math.max(pressed, outside()) < 10000) { go(null, u.href, e.formData ? 'words' : null); }
+                if ((leaves(u) || e.navigationType === 'reload') && Date.now() - Math.max(pressed, outside()) < 10000) { go(null, e.formData ? null : u.href, e.formData ? kindOf(u) : null); }
             });
             // "Stay on this page", or the way was stopped.
             navigation.addEventListener('navigateerror', function () { if (mode === 'page') { end(); } });
         }
 
         // Never a prison: after a few seconds a press beside the box, or Escape at any time, gives the page back.
-        over.addEventListener('click', function (e) { e.stopPropagation(); if (e.target === over && Date.now() - since > 3500) { done(); } });
-        function esc(e) { if (e.key === 'Escape' && (mode === 'page' || mode === 'tab')) { done(); } }
+        // A save takes Escape or its button only: a stray press must not open the way to a second one.
+        over.addEventListener('click', function (e) { e.stopPropagation(); if (e.target === over && !saving && Date.now() - since > 3500) { done(); } });
+        function esc(e) { if (e.key === 'Escape' && (mode === 'page' || mode === 'tab')) { stopWaiting(); } }
         d.addEventListener('keydown', esc);
 
         // Answers fetched without leaving the page: only after a press, never for what the page does by itself. The bar alone.
@@ -192,16 +214,31 @@
             var h = mode === 'tab' ? frames() : null, r = h && h.getBoundingClientRect();
             over.style.cssText = r ? 'inset:auto;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' : '';
         }
-        function empty(f) { try { var c = f.contentDocument; return !c || c.URL === 'about:blank' || !c.body; } catch (e) { return false; } }
+        /** Nothing to show yet. The browser's own "no connection" page is something, though this page may not look into it. */
+        function empty(f) { try { var c = f.contentDocument; return !!c && (c.URL === 'about:blank' || !c.body); } catch (e) { return false; } }
+        /** The connection broke while a form of the window's first screen was on its way: that screen is still here, with what was typed. */
+        function watchAnswer(sends) {
+            var f = d.querySelector('iframe[name="edutrust-native"]'); if (!f) { return; }
+            f.addEventListener('load', function () {
+                var lost = false; try { lost = !f.contentDocument; } catch (e) { lost = true; }
+                if (lost && !f.classList.contains('on')) { if (mode === 'tab') { done(); } hold = null; skip = true; if (sends) { note(T.failed); } }
+            }, { once: true });
+        }
+        function onScreen() { var t = d.querySelector('#app-tabs .app-tab.active'); return t ? t.dataset.id : null; }
         function tabs() {
             var h = frames(); if (!h || mode === 'page') { return; }
-            var loading = !!d.querySelector('#app-tabs .app-tab.active.loading'), f = h.classList.contains('on') ? h.querySelector('iframe.on') : null;
-            if (!loading) { skip = false; sent = null; }
-            var need = loading && !skip && (!f || empty(f));
-            if (need && mode !== 'tab') { var kind = sent; quiet();
+            var id = onScreen(), loading = !!d.querySelector('#app-tabs .app-tab.active.loading'), f = h.classList.contains('on') ? h.querySelector('iframe.on') : null, bare = !f || empty(f);
+            // shell.js stops waiting for a tab after 20 seconds; a tab still bare is held here until its screen is there.
+            if (hold && hold.id === id && f && !bare) { hold = null; }
+            var held = !!hold && hold.id === id;
+            if (!loading && !held) { skip = false; }
+            var need = (loading || held) && !skip && bare;
+            if (need && mode !== 'tab') {
+                if (!held) { hold = { id: id, sends: null }; }
+                quiet();
                 if (f) { try { f.contentWindow.addEventListener('keydown', esc); } catch (e) { /* it is there after all */ } } // the keys go to the empty tab
-                cover('tab', kind, !kind && Date.now() - pressed < 1000 && isFile(led), f ? function () { var to = f.src; quiet(); skip = false; f.src = to; tabs(); } : null); }
-            else if (!need && mode === 'tab') { quiet(); put('is-go'); if (loading) { mode = 'line'; } else { end(); } }
+                cover('tab', hold.sends, !hold.sends && Date.now() - pressed < 1000 && isFile(led), f ? function () { var to = f.src; quiet(); skip = false; f.src = to; tabs(); } : null);
+            } else if (!need && mode === 'tab') { quiet(); put('is-go'); if (loading) { mode = 'line'; } else { end(); } }
         }
         w.addEventListener('resize', place);
         d.addEventListener('DOMContentLoaded', function () {

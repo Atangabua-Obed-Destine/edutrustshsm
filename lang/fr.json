@@ -7813,5 +7813,10 @@
     "Nearly there": "Presque terminé",
     "The connection is slow right now. The page is on its way.": "La connexion est lente en ce moment. La page arrive.",
     "This takes long": "Cela prend du temps",
-    "Wait a little more, or try again.": "Attendez encore un peu, ou réessayez."
+    "Wait a little more, or try again.": "Attendez encore un peu, ou réessayez.",
+    "Still no answer": "Toujours pas de réponse",
+    "It may already have been saved: check before you send it again.": "C'est peut-être déjà enregistré : vérifiez avant de renvoyer.",
+    "You stopped waiting. What you sent may already have been saved: check before you send it again.": "Vous avez arrêté d'attendre. Ce que vous avez envoyé est peut-être déjà enregistré : vérifiez avant de le renvoyer.",
+    "Stop waiting": "Arrêter d'attendre",
+    "No answer came back. What you typed is still here, but it may already have been saved: check before you send it again.": "Aucune réponse n'est revenue. Ce que vous avez saisi est toujours là, mais c'est peut-être déjà enregistré : vérifiez avant de renvoyer."
 }
