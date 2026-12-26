@@ -253,7 +253,7 @@ class ResultsAreSoundTest extends TestCase
         DB::table('form_sequence')->where('sequence_id', $this->seqs[1]->id)->delete();
 
         $this->get(route('admin.report-cards.show', $this->card($row)))->assertSuccessful()
-            ->assertViewHas('sequences', fn ($s) => $s->pluck('name')->all() === ['Sequence 1', 'Sequence 2']);
+            ->assertSeeInOrder(['>Sequence 1</th>', '>Sequence 2</th>'], false);
     }
 
     // ── A5: one year's marks stay in that year ────────────────────────────

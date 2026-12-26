@@ -35,7 +35,7 @@ class MarksController extends Controller implements HasMiddleware
     {
         return [
             static::can('marks-entry.view', ['index', 'subjectsByForm', 'termsByForm', 'sequencesByFormTerm', 'sectionsByForm']),
-            static::can('marks-entry.enter', ['save', 'submit']),
+            static::can('marks-entry.enter', ['save', 'submit', 'competence']),
             static::can('marks-entry.edit', ['approve', 'returnMarks']),
             static::can('results-control.correct', ['correct']),
         ];
@@ -218,7 +218,11 @@ class MarksController extends Controller implements HasMiddleware
             ? MarkCorrection::where('marks_submission_id', $submission->id)->with(['mark.enrollment.student', 'correctedBy'])->latest('id')->get()
             : collect();
 
-        return view('admin.marks.index', compact('maxMark', 'passMark', 'deadline', 'corrections',
+        // The competency report card says what was assessed (Settings, Report cards).
+        $asksCompetence = $submission && $classSection && \App\Services\CompetenceCard::asks($classSection->form);
+        $competencesBefore = $asksCompetence ? app(\App\Services\CompetenceCard::class)->before($classSection, (int) $subjectId) : collect();
+
+        return view('admin.marks.index', compact('asksCompetence', 'competencesBefore', 'maxMark', 'passMark', 'deadline', 'corrections',
             'sessions', 'forms', 'sessionId', 'educationSystem', 'formId',
             'classSectionId', 'subjectId', 'termId', 'sequenceId',
             'classSections', 'subjects', 'terms', 'sequences',
@@ -331,6 +335,7 @@ class MarksController extends Controller implements HasMiddleware
             // blanks may erase saved marks.
             'marks.*.was' => ['nullable', 'string', 'max:12'],
             'clear_blanks' => ['nullable', 'boolean'],
+            'competence' => ['nullable', 'string', 'max:300'],
         ]);
 
         if (! app(\App\Services\TeachingScope::class)->canMark(auth()->user(), (int) $validated['class_section_id'], (int) $validated['subject_id'])) {
@@ -524,6 +529,9 @@ class MarksController extends Controller implements HasMiddleware
 
             if ($submission) {
                 $passmark = (float) (SchoolSetting::current()?->pass_mark ?? 10);
+                if ($request->has('competence')) {
+                    $submission->competence = $validated['competence'];
+                }
                 $submission->update([
                     'total_students' => max($rows->count(), $marksEntered),
                     'marks_entered' => $marksEntered,
@@ -559,6 +567,21 @@ class MarksController extends Controller implements HasMiddleware
         }
 
         return $response;
+    }
+
+    /**
+     * What was assessed on this sheet, for the competency report card. It is
+     * no mark, so a sheet already submitted or approved need not come back for
+     * it; once the results are with the parents, only who corrects marks may.
+     */
+    public function competence(Request $request, MarksSubmission $submission)
+    {
+        abort_unless(app(\App\Services\TeachingScope::class)->canMark(auth()->user(), (int) $submission->class_section_id, (int) $submission->subject_id), 403);
+        abort_if($submission->status === 'published' && ! auth()->user()->can('results-control.correct'), 403, __('These results are published. Ask the principal to change what was assessed.'));
+
+        $submission->update($request->validate(['competence' => ['nullable', 'string', 'max:300']]));
+
+        return back()->with('success', __('Competency saved.'));
     }
 
     /**

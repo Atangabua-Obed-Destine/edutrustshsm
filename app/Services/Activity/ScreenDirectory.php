@@ -86,6 +86,7 @@ class ScreenDirectory
             'admin.class-sections.index' => ['Class Sections', 'Classes and their class teachers.'],
             'admin.subjects.index' => ['Subjects', 'Subjects and their coefficients.'],
             'admin.settings.index' => ['School Settings', 'The school\'s name, logo, grading and other choices.'],
+            'admin.report-card-layout.edit' => ['Arrange the report card', 'What is printed on report cards, where, and in which words, per level or class.'],
             'admin.activity-settings.index' => ['Activity bubble', 'Switch "Ask" on or off and set its limits.'],
             'admin.backups.index' => ['Backups', 'Copies of the database.'],
             'admin.audit-log.index' => ['Audit Log', 'Who changed what, and when.'],

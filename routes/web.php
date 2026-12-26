@@ -288,6 +288,7 @@ Route::middleware('auth')->group(function () {
         Route::get('marks/sequences-by-form-term/{form}/{term}', [MarksController::class, 'sequencesByFormTerm'])->name('marks.sequencesByFormTerm');
         Route::post('marks/save', [MarksController::class, 'save'])->name('marks.save');
         Route::post('marks/{submission}/submit', [MarksController::class, 'submit'])->name('marks.submit');
+        Route::put('marks/{submission}/competence', [MarksController::class, 'competence'])->name('marks.competence');
 
         Route::middleware('school-level:nursery_primary')->group(function () {
             Route::get('nursery-assessment', [NurseryAssessmentController::class, 'index'])->name('nursery.index');
@@ -638,6 +639,10 @@ Route::middleware('auth')->group(function () {
         Route::put('settings/grade-scale', [SettingsController::class, 'updateGradeScale'])->name('settings.grade-scale');
         Route::post('settings/level-mode', [SettingsController::class, 'setLevelMode'])->name('settings.level-mode');
         Route::put('settings/group/{group}', [SettingsController::class, 'updateGroup'])->name('settings.group.update');
+        // What is on a report card and where, as the school arranges it.
+        Route::get('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'edit'])->name('report-card-layout.edit');
+        Route::post('settings/report-card-layout/sample', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'sample'])->name('report-card-layout.sample');
+        Route::put('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'update'])->name('report-card-layout.update');
         Route::get('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'index'])->name('activity-settings.index');
         Route::put('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'update'])->name('activity-settings.update');
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\GradeScale;
 use App\Models\SchoolSetting;
 use App\Models\Setting;
+use App\Services\CompetenceCard;
 use App\Support\ReportPaper;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -117,11 +118,14 @@ class SettingsController extends Controller implements HasMiddleware
                 'fields' => [\App\Support\ResultsWhenOwing::SETTING => 'string'],
                 'rules' => ['results_when_owing' => ['required', 'in:show,hold']],
             ],
-            // The colour of the paper report cards are printed on: for each
-            // part of the school, and for a class that has its own.
+            // Which report card, and the colour of its paper: for each part
+            // of the school, and for a class that has its own.
             'report-paper' => [
-                'fields' => array_fill_keys(array_map(ReportPaper::setting(...), ReportPaper::LEVELS), 'string') + ['report_paper.classes' => 'json'],
+                'fields' => array_fill_keys(array_map(ReportPaper::setting(...), ReportPaper::LEVELS), 'string') + ['report_paper.classes' => 'json', CompetenceCard::CLASSES => 'json']
+                    + array_fill_keys(array_map(CompetenceCard::setting(...), CompetenceCard::LEVELS), 'string'),
                 'rules' => array_fill_keys(array_map(fn ($l) => 'report_paper_'.$l, ReportPaper::LEVELS), ['nullable', \Illuminate\Validation\Rule::in(ReportPaper::colours())])
+                    + array_fill_keys([...array_map(fn ($l) => 'report_card_design_'.$l, CompetenceCard::LEVELS), 'report_card_design_classes.*'], ['nullable', 'in:marks,competence'])
+                    + ['report_card_design_classes' => ['nullable', 'array']]
                     + ['report_paper_classes' => ['nullable', 'array'], 'report_paper_classes.*' => ['nullable', \Illuminate\Validation\Rule::in(ReportPaper::colours())]],
             ],
             // Whole marks, halves, quarters or any two decimals.
@@ -140,6 +144,8 @@ class SettingsController extends Controller implements HasMiddleware
                     'letterhead.delegation_en' => 'string',
                     'letterhead.delegation_fr' => 'string',
                     // A school that runs both levels: its primary school's own.
+                    'letterhead.orders' => 'string',
+                    'letterhead.primary_orders' => 'string',
                     'letterhead.primary_ministry_en' => 'string',
                     'letterhead.primary_ministry_fr' => 'string',
                     'letterhead.primary_delegation_en' => 'string',
@@ -151,6 +157,8 @@ class SettingsController extends Controller implements HasMiddleware
                     'letterhead_ministry_fr' => ['nullable', 'string', 'max:150'],
                     'letterhead_delegation_en' => ['nullable', 'string', 'max:150'],
                     'letterhead_delegation_fr' => ['nullable', 'string', 'max:150'],
+                    'letterhead_orders' => ['nullable', 'string', 'max:300'],
+                    'letterhead_primary_orders' => ['nullable', 'string', 'max:300'],
                     'letterhead_primary_ministry_en' => ['nullable', 'string', 'max:150'],
                     'letterhead_primary_ministry_fr' => ['nullable', 'string', 'max:150'],
                     'letterhead_primary_delegation_en' => ['nullable', 'string', 'max:150'],

@@ -153,8 +153,8 @@ class AbsenceRuleTest extends TestCase
 
         $html = $this->get(route('admin.report-cards.show', $result))->assertSuccessful()->getContent();
 
-        // Maths sequence 2, and English in both sequences.
-        $this->assertSame(3, substr_count($html, '>'.__('ABS').'</td>'));
+        // Maths sequence 2, and English in both sequences and over the term.
+        $this->assertSame(4, substr_count($html, '>'.__('ABS').'</td>'));
         $this->assertStringContainsString(__('Absent'), $html);
         $this->assertEquals(9.0, (float) $result->term_average, 'maths 9; english ABS left out');
     }

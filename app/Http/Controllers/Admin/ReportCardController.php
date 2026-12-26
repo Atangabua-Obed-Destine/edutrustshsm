@@ -12,8 +12,11 @@ use App\Models\ResultHold;
 use App\Models\SchoolSetting;
 use App\Models\Term;
 use App\Models\TermResult;
+use App\Services\CompetenceCard;
 use App\Services\NurseryAssessmentService;
+use App\Services\ReportCardPage;
 use App\Services\TermResultCalculator;
+use App\Support\CardLayout;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -99,10 +102,14 @@ class ReportCardController extends Controller implements HasMiddleware
         $owing = auth()->user()->can('results-control.withhold')
             ? \App\Support\ResultsWhenOwing::keptFor($results->pluck('enrollment.student_id')) : [];
 
+        // On a competency card, a subject with nothing written has an empty box.
+        $unwritten = $results->isNotEmpty() && $selectedTerm && $selectedClass && CompetenceCard::asks($selectedClass->form)
+            ? app(CompetenceCard::class)->missing($selectedClass, $selectedTerm, (int) $sessionId) : collect();
+
         return view('admin.report-cards.index', compact(
             'sessions', 'forms', 'terms', 'classSections',
             'sessionId', 'formId', 'classSectionId', 'termId',
-            'results', 'selectedClass', 'selectedTerm', 'currentSession', 'holds', 'owing'
+            'results', 'selectedClass', 'selectedTerm', 'currentSession', 'holds', 'owing', 'unwritten'
         ));
     }
 
@@ -176,27 +183,7 @@ class ReportCardController extends Controller implements HasMiddleware
 
         abort_unless(app(\App\Services\TeachingScope::class)->canUseSection(auth()->user(), (int) $termResult->enrollment?->class_section_id), 403);
 
-        $termResult->load([
-            'enrollment.student',
-            'enrollment.classSection.form',
-            'enrollment.classSection.classTeacher',
-            'term',
-            'subjectResults.subject',
-        ]);
-
-        $school = SchoolSetting::current();
-        $currentSession = AcademicSession::current();
-
-        // A nursery pupil's card is a competence grid, not a marks table.
-        if (NurseryAssessmentService::isNursery($termResult->enrollment->classSection->form)) {
-            $card = app(NurseryAssessmentService::class)->card($termResult);
-
-            return view('admin.report-cards.nursery', compact('termResult', 'school', 'currentSession', 'card'));
-        }
-
-        $sequences = $termResult->cardSequences();
-
-        return view('admin.report-cards.show', compact('termResult', 'school', 'currentSession', 'sequences'));
+        return response(app(ReportCardPage::class)->of($termResult));
     }
 
     /**
@@ -402,22 +389,11 @@ class ReportCardController extends Controller implements HasMiddleware
             'term_result_ids.*' => 'integer|exists:term_results,id',
         ]);
 
-        $termResults = TermResult::with([
-                'enrollment.student',
-                'enrollment.classSection.form',
-                'enrollment.classSection.classTeacher',
-                'term',
-                'subjectResults.subject',
-            ])
-            ->whereIn('id', $request->term_result_ids)
-            ->get();
+        $termResults = TermResult::with(ReportCardPage::WITH)->whereIn('id', $request->term_result_ids)->get();
 
         if ($termResults->isEmpty()) {
             return back()->with('error', __('No valid report cards selected.'));
         }
-
-        $school = SchoolSetting::current();
-        $currentSession = AcademicSession::current();
 
         // Build a unique temp ZIP path
         $tmpDir = storage_path('app/tmp');
@@ -440,25 +416,10 @@ class ReportCardController extends Controller implements HasMiddleware
 
         $usedFilenames = [];
 
+        // One for all: it reads the class's own figures once.
+        $page = app(ReportCardPage::class);
         foreach ($termResults as $termResult) {
-            $sequences = $termResult->cardSequences();
-
-            // Render the show view to a string
-            $html = NurseryAssessmentService::isNursery($termResult->enrollment->classSection->form)
-                ? view('admin.report-cards.nursery', [
-                    'termResult' => $termResult,
-                    'school' => $school,
-                    'currentSession' => $currentSession,
-                    'card' => app(NurseryAssessmentService::class)->card($termResult),
-                    'pdfMode' => true,
-                ])->render()
-                : view('admin.report-cards.show', [
-                    'termResult' => $termResult,
-                    'school' => $school,
-                    'currentSession' => $currentSession,
-                    'sequences' => $sequences,
-                    'pdfMode' => true,
-                ])->render();
+            $html = $page->of($termResult, pdfMode: true);
 
             // Build a safe, unique file name per student
             $student = $termResult->enrollment->student;
@@ -472,7 +433,7 @@ class ReportCardController extends Controller implements HasMiddleware
             $usedFilenames[$filename] = true;
 
             // Render to PDF
-            $pdf = Pdf::loadHTML($html)->setPaper('a4', 'portrait');
+            $pdf = Pdf::loadHTML($html)->setPaper('a4', ReportCardPage::turn($termResult));
             $zip->addFromString($filename, $pdf->output());
         }
 
@@ -509,6 +470,9 @@ class ReportCardController extends Controller implements HasMiddleware
             'canClassTeacher' => ! $scope->restricted(auth()->user()) || in_array($section->id, $scope->classTeacherOf(auth()->user()), true),
             'canHead' => ! $scope->restricted(auth()->user()),
             'passMark' => (float) (SchoolSetting::current()?->pass_mark ?? 10),
+            // Hours absent, lateness and sanctions: asked where the card prints them.
+            'withDiscipline' => $withDiscipline = CardLayout::shows(CardLayout::of($section->form), 'discipline'),
+            'late' => $withDiscipline ? CompetenceCard::late($enrollments, $term) : [],
             'suggestions' => [
                 __('Excellent work, keep it up.'), __('Very good work.'), __('Good work, can do better.'),
                 __('Fair, needs to work harder.'), __('Weak, must work much harder.'),
@@ -531,7 +495,11 @@ class ReportCardController extends Controller implements HasMiddleware
             'remarks.*.class_teacher_remark' => ['nullable', 'string', 'max:500'],
             'remarks.*.conduct' => ['nullable', 'in:excellent,very_good,good,fair,poor'],
             'remarks.*.principal_remark' => ['nullable', 'string', 'max:500'],
+            'remarks.*.discipline' => ['nullable', 'array'],
+            ...array_fill_keys(array_map(fn ($k) => 'remarks.*.discipline.'.$k, CompetenceCard::COUNTS), ['nullable', 'integer', 'min:0', 'max:999']),
+            ...array_fill_keys(array_map(fn ($k) => 'remarks.*.discipline.'.$k, CompetenceCard::SANCTIONS), ['nullable', 'boolean']),
         ]);
+        $withDiscipline = CardLayout::shows(CardLayout::of($section->form), 'discipline');
 
         // The enrolment that term's card hangs on, and no other: remarks saved
         // on a later one made a second, empty card (round 4, A9).
@@ -539,7 +507,7 @@ class ReportCardController extends Controller implements HasMiddleware
             ->inTerm($term, $session->id)->pluck('id')->flip();
 
         $saved = 0;
-        DB::transaction(function () use ($data, $enrollmentIds, $term, $isHead, &$saved) {
+        DB::transaction(function () use ($data, $enrollmentIds, $term, $isHead, $withDiscipline, &$saved) {
             foreach ($data['remarks'] ?? [] as $enrollmentId => $row) {
                 if (! $enrollmentIds->has((int) $enrollmentId)) {
                     continue;
@@ -547,6 +515,9 @@ class ReportCardController extends Controller implements HasMiddleware
                 $result = TermResult::firstOrNew(['student_enrollment_id' => (int) $enrollmentId, 'term_id' => $term->id]);
                 $result->class_teacher_remark = $row['class_teacher_remark'] ?? null;
                 $result->conduct = $row['conduct'] ?? null;
+                if ($withDiscipline && isset($row['discipline'])) {
+                    $result->discipline = CompetenceCard::keep($row['discipline']);
+                }
                 // Only the head writes the head's remark; a teacher's form
                 // shows it read-only and it is never taken from them.
                 if ($isHead) {

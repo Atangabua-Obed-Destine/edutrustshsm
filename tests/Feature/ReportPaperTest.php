@@ -155,8 +155,7 @@ class ReportPaperTest extends TestCase
             $this->assertSame(1, preg_match_all('#/Type\s*/Page\b(?!s)#', $pdf), $short.' runs over a page');
             $this->assertStringContainsString('_'.$colour.'-paper_', $name);
 
-            $html = view($short === 'N2' ? 'admin.report-cards.nursery' : 'admin.report-cards.show', ['termResult' => $card->fresh(), 'school' => SchoolSetting::current(), 'currentSession' => $this->year, 'pdfMode' => true]
-                + ($short === 'N2' ? ['card' => app(NurseryAssessmentService::class)->card($card)] : ['sequences' => $card->cardSequences()]))->render();
+            $html = app(\App\Services\ReportCardPage::class)->of($card->fresh(), pdfMode: true);
             $this->assertStringNotContainsString(ReportPaper::look($colour)['sheet'], $html);
             // DomPDF lays out neither: the card ran off the right edge.
             $this->assertDoesNotMatchRegularExpression('/display:\s*(flex|grid)|210mm/', $html);
@@ -168,7 +167,7 @@ class ReportPaperTest extends TestCase
         $card = $this->card('C5');
         $this->withSession([\App\Support\LevelContext::SESSION_KEY => 'secondary']);
         $said = null;
-        \Illuminate\Support\Facades\View::composer('admin.report-cards.show', function () use (&$said) {
+        \Illuminate\Support\Facades\View::composer('admin.report-cards.card', function () use (&$said) {
             $said = [\App\Support\LevelContext::ofPage(), __('Student Performance')];
         });
         $this->file($card);

@@ -3,9 +3,7 @@
 namespace App\Http\Controllers\ParentPortal;
 
 use App\Http\Controllers\Controller;
-use App\Models\AcademicSession;
 use App\Models\ResultHold;
-use App\Models\SchoolSetting;
 use App\Models\TermResult;
 use App\Support\ParentContext;
 use App\Support\ResultsWhenOwing;
@@ -53,26 +51,7 @@ class ParentReportCardController extends Controller
                 ->recordFor($termResult->enrollment->academicSession, $studentModel, publishedOnly: true));
         }
 
-        $termResult->load([
-            'enrollment.student',
-            'enrollment.classSection.form',
-            'enrollment.classSection.classTeacher',
-            'term',
-            'subjectResults.subject',
-        ]);
-
-        $school = SchoolSetting::current();
-        $currentSession = AcademicSession::current();
-
-        if (\App\Services\NurseryAssessmentService::isNursery($termResult->enrollment->classSection->form)) {
-            $card = app(\App\Services\NurseryAssessmentService::class)->card($termResult);
-
-            return view('admin.report-cards.nursery', compact('termResult', 'school', 'currentSession', 'card'));
-        }
-
-        $sequences = $termResult->cardSequences();
-
-        // Reuse the exact admin report-card layout for visual consistency.
-        return view('admin.report-cards.show', compact('termResult', 'school', 'currentSession', 'sequences'));
+        // The same card as the school prints.
+        return response(app(\App\Services\ReportCardPage::class)->of($termResult));
     }
 }

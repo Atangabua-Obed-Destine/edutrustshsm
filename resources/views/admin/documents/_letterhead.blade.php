@@ -22,6 +22,8 @@
     // a nursery or primary pupil carries the one for basic education.
     $ofPrimary = \App\Support\LevelContext::ofPage() === 'nursery_primary';
     $state = fn (string $line) => ($ofPrimary ? setting('letterhead.primary_'.$line) : null) ?: setting('letterhead.'.$line);
+    // The orders that authorise one level are never printed for the other.
+    $orders = setting($ofPrimary ? 'letterhead.primary_orders' : 'letterhead.orders');
 @endphp
 
 @if($stateBlock)
@@ -67,6 +69,7 @@
             <div style="font-size:9px; color:#444;">
                 {{ collect([$school?->phone, $school?->email])->filter()->join(' · ') }}
             </div>
+            @if(! $compact && $orders)<div style="font-size:7.5px; color:#444; margin-top:2px;">{{ $orders }}</div>@endif
         </td>
         <td style="width:{{ $compact ? '48px' : '70px' }};"></td>
     </tr>

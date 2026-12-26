@@ -171,6 +171,11 @@
                     <input type="text" name="letterhead_delegation_fr" value="{{ old('letterhead_delegation_fr', $kv['letterhead.delegation_fr'] ?? '') }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
                 </div>
             </div>
+            <div>
+                <label for="letterhead_orders" class="block text-sm font-medium text-gray-700">{{ __('Creation and opening orders') }}</label>
+                <input type="text" id="letterhead_orders" name="letterhead_orders" value="{{ old('letterhead_orders', $kv['letterhead.orders'] ?? '') }}" maxlength="300" placeholder="{{ __('e.g. Creation: order No. …; Opening: order No. …') }}" class="mt-1 block w-full px-3 py-2 border rounded-lg border-gray-300 shadow-sm">
+                <p class="mt-1 text-xs text-gray-500">{{ __('The ministry orders that authorise the school, printed under its address. Leave empty to print none.') }}</p>
+            </div>
             @if(count(\App\Support\LevelContext::options()) > 1)
             <div>
                 <h4 class="text-sm font-semibold text-gray-700">{{ __("For the primary school's papers") }}</h4>
@@ -182,6 +187,7 @@
                     'ministry_fr' => [__('Ministry (French)'), "MINISTÈRE DE L'ÉDUCATION DE BASE"],
                     'delegation_en' => [__('Regional or divisional delegation (English)'), ''],
                     'delegation_fr' => [__('Regional or divisional delegation (French)'), ''],
+                    'orders' => [__('Creation and opening orders'), ''],
                 ] as $line => [$label, $example])
                 <div>
                     <label for="letterhead_primary_{{ $line }}" class="block text-sm font-medium text-gray-700">{{ $label }}</label>
