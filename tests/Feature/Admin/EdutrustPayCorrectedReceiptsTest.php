@@ -397,6 +397,82 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         ];
     }
 
+    /**
+     * Receipts of a closed month put right in one go, or after a payment that was forgotten.
+     *
+     * @param  list<array{string, float, string}>  $paid  pupil, amount, day
+     * @param  list<array{float, string}>  $back  amount, the day it is taken back
+     * @param  list<array{string, float, string}>  $typed  pupil, amount, day, in the order they are typed on 20 December
+     */
+    #[DataProvider('whatIsPutRightTogether')]
+    public function test_receipts_put_right_together_count_once_in_every_closed_month(array $paid, array $back, array $typed, int $october, int $november, int $december): void
+    {
+        $receipt = fn (string $pupil, float $amount, string $day) => $this->receipt($this->$pupil, $pupil === 'anne' ? 'Exam fee' : 'Tuition', $amount, 'cash', $day);
+        $this->playSeptember();
+        $this->playOctober();
+        foreach ($paid as [$pupil, $amount, $day]) {
+            $this->on($day);
+            $receipt($pupil, $amount, $day);
+        }
+        $this->on('2026-12-03');
+        $this->closeMonthsUpTo('2026-11');
+
+        foreach ($back as [$amount, $day]) {
+            $this->on($day);
+            $this->takeBack($amount);
+        }
+        $this->on('2026-12-20');
+        $this->openAgain('2026-11', '2026-10');
+        foreach ($typed as $one) {
+            $receipt(...$one);
+        }
+        $this->closeMonthsUpTo('2026-11');
+
+        $this->assertSame(['2026-09' => 60000, '2026-10' => $october, '2026-11' => $november, '2026-12' => $december], $this->collected());
+    }
+
+    public static function whatIsPutRightTogether(): array
+    {
+        $today = '2026-12-20';
+
+        return [
+            'the amount of one in October, the day of one in November' => [
+                [['boris', 55000, '2026-10-05'], ['boris', 20000, '2026-11-07']], [[55000, $today], [20000, $today]],
+                [['boris', 30000, '2026-10-05'], ['boris', 20000, '2026-11-11']], 175000, 195000, 195000],
+            'the same with both in November' => [
+                [['boris', 40000, '2026-11-12'], ['boris', 16000, '2026-11-20']], [[40000, $today], [16000, $today]],
+                [['boris', 22000, '2026-11-12'], ['boris', 16000, '2026-11-19']], 145000, 183000, 183000],
+            'amount and day of both, the later month typed first' => [
+                [['boris', 40000, '2026-10-12'], ['boris', 45000, '2026-11-12']], [[40000, $today], [45000, $today]],
+                [['boris', 42000, '2026-11-10'], ['boris', 38000, '2026-10-10']], 183000, 225000, 225000],
+            'a forgotten payment typed before the right day' => [
+                [['boris', 40000, '2026-10-12']], [[40000, $today]],
+                [['boris', 25000, '2026-11-20'], ['boris', 40000, '2026-10-10']], 185000, 210000, 210000],
+            'a forgotten payment typed before the right pupil' => [
+                [['boris', 20000, '2026-10-12']], [[20000, $today]],
+                [['boris', 12000, '2026-11-20'], ['anne', 20000, '2026-10-12']], 165000, 177000, 177000],
+            // The 5,000 did not come: in November until 4 December.
+            'a day on which another receipt had been taken back before' => [
+                [['boris', 5000, '2026-11-12'], ['boris', 40000, '2026-11-15']], [[5000, '2026-12-04'], [40000, $today]],
+                [['boris', 40000, '2026-11-12']], 145000, 190000, 185000],
+            'a pupil of whom another receipt of that day had been taken back before' => [
+                [['boris', 5000, '2026-11-12'], ['anne', 20000, '2026-11-12']], [[5000, '2026-12-04'], [20000, $today]],
+                [['boris', 20000, '2026-11-12']], 145000, 170000, 165000],
+
+            // The 50,000 did not come: in November until 20 December.
+            'the month of one, the other did not come' => [
+                [['boris', 20000, '2026-10-09'], ['boris', 50000, '2026-11-11']], [[20000, $today], [50000, $today]],
+                [['boris', 20000, '2026-11-21']], 165000, 215000, 165000],
+            'a forgotten payment as large as one of the two, typed before both' => [
+                [['boris', 30000, '2026-10-22'], ['boris', 20000, '2026-11-16']], [[30000, $today], [20000, $today]],
+                [['boris', 20000, '2026-11-20'], ['boris', 25000, '2026-10-22'], ['boris', 20000, '2026-11-16']], 170000, 210000, 210000],
+            // 15,000 of 10 October and 25,000 of 5 November, or 25,000 instead and a late 15,000: nobody can tell. October has 15,000 more, and November is as it was.
+            'one receipt that was two payments in two months' => [
+                [['boris', 40000, '2026-10-12']], [[40000, $today]],
+                [['boris', 15000, '2026-10-10'], ['boris', 25000, '2026-11-05']], 200000, 185000, 185000],
+        ];
+    }
+
     public function test_two_alike_each_typed_again(): void
     {
         $this->playSeptember();

@@ -191,17 +191,24 @@ final class ReceiptsTypedAgain
     /**
      * Which receipt taken back each new one stands for. One, never several, or
      * the last one typed again would take with it all that was ever taken back
-     * of this pupil. It is looked for among those that have nothing in their
-     * place yet:
+     * of this pupil. What was typed after an earlier day of taking back is
+     * settled first. Of the rest the surest go first, in whatever order they
+     * were typed. It is looked for among those that have nothing in their place
+     * yet:
      *
-     *   - the same pupil, amount and day; or else the same pupil and day;
-     *   - or else one of those taken back last before it was typed.
+     *   3. the same pupil, amount and day;
+     *   2. two of these three the same, within one month, and taken back last
+     *      before it was typed: one thing was wrong, and was put right;
+     *   1. or else one of those taken back last: of the same amount, or else of
+     *      the same month. Where none is left, the same pupil and day.
      *
-     * Where no more than this is known, nobody can tell a payment corrected from
-     * a late one of its own, as 5,000 after 60,000 that did not come. The closed
-     * months are then left as near as can be to what they were: it stands for the
-     * receipt that does so, or for none. That also decides between two, and leaves
-     * the others alone when one receipt is typed again in two parts.
+     * Where no more than the last is known, nobody can tell a payment corrected
+     * from a late one of its own, as 5,000 after 60,000 that did not come. The
+     * month it is typed for is then left as near as can be to what it was: it
+     * stands for the receipt that does so, or for none. That also decides
+     * between two, and leaves the others alone when one receipt is typed again
+     * in two parts. Each month by itself, or 25,000 taken off October would
+     * leave a receipt of November counted twice.
      *
      * @param  array<int, array{object, non-empty-list<object>}>  $typed  by payment: what was typed, and all it may stand for
      * @return list<array{object, ?object}>
@@ -209,43 +216,50 @@ final class ReceiptsTypedAgain
     private static function pairs(array $typed): array
     {
         $cents = fn (object $p) => FeesAtMonthEnd::cents($p->amount);
+        $on = fn (object $p, int $to = 10) => substr((string) $p->payment_date, 0, $to);
         $back = fn (object $old) => substr((string) $old->taken_back_on, 0, 10);
-        $alike = fn (object $new, object $old) => match (true) {
-            $new->student_id !== $old->student_id || substr((string) $new->payment_date, 0, 10) !== substr((string) $old->payment_date, 0, 10) => 0,
-            $cents($new) !== $cents($old) => 1,
-            default => 2,
-        };
-        $last = array_map(fn (array $t) => max(array_map($back, $t[1])), $typed);
-        $sure = array_map(fn (array $t) => collect($t[1])->contains(fn (object $old) => $back($old) === $last[$t[0]->id] && $alike($t[0], $old) > 0), $typed);
+        $same = fn (object $new, object $old) => ($new->student_id === $old->student_id) + ($cents($new) === $cents($old)) + ($on($new) === $on($old));
+        $pairs = $replaced = [];
+        ksort($typed);
 
-        // In the order they were typed; those with the pupil and day of what was taken back last go first.
-        uksort($typed, fn (int $a, int $b) => [$sure[$b], $a] <=> [$sure[$a], $b]);
-        $pairs = $replaced = $off = [];
+        foreach (collect($typed)->groupBy(fn (array $t) => max(array_map($back, $t[1])), true)->sortKeys() as $last => $group) {
+            $off = [];
 
-        foreach ($typed as $id => [$new, $olds]) {
-            // By how much the closed months are off, with what was typed again since that day.
-            $of = $new->student_id.'|'.$last[$id];
-            $sum = ($off[$of] ?? 0) + $cents($new);
+            foreach ([3, 2, 1] as $sure) {
+                foreach ($group->diffKeys($pairs) as $id => [$new, $olds]) {
+                    // By how much his month is off, with what was typed for it since that day.
+                    $of = $new->student_id.'|'.$on($new, 7);
+                    $sum = ($off[$of] ?? 0) + $cents($new);
 
-            $free = array_filter($olds, fn (object $old) => ! isset($replaced[$old->id]) && ($alike($new, $old) > 0 || $back($old) === $last[$id]));
-            usort($free, fn (object $a, object $b) => [$alike($new, $b), $back($b), abs($sum - $cents($a)), $a->id] <=> [$alike($new, $a), $back($a), abs($sum - $cents($b)), $b->id]);
-            $old = $free[0] ?? null;
-            $known = $old !== null && ($alike($new, $old) === 2 || ($alike($new, $old) === 1 && $back($old) === $last[$id]));
+                    $free = array_filter($olds, fn (object $old) => ! isset($replaced[$old->id]) && match ($sure) {
+                        3 => $same($new, $old) === 3,
+                        2 => $same($new, $old) === 2 && $back($old) === $last && $on($new, 7) === $on($old, 7),
+                        1 => $back($old) === $last || ($new->student_id === $old->student_id && $on($new) === $on($old)),
+                    });
+                    $rank = fn (object $old) => [$back($old), $same($new, $old), $on($new, 7) === $on($old, 7), -abs($sum - $cents($old)), -$old->id];
+                    usort($free, fn (object $a, object $b) => $rank($b) <=> $rank($a));
+                    $old = $free[0] ?? null;
 
-            if ($old !== null && ! $known && abs($sum - $cents($old)) > abs($sum)) {
-                $old = null;
+                    if ($old === null && $sure > 1) {
+                        continue;
+                    }
+
+                    if ($old !== null && $sure === 1 && abs($sum - $cents($old)) > abs($sum)) {
+                        $old = null;
+                    }
+
+                    if ($old !== null) {
+                        $replaced[$old->id] = true;
+                        $sum -= $cents($old);
+                    }
+
+                    $off[$of] = $sum;
+                    $pairs[$id] = [$new, $old];
+                }
             }
-
-            if ($old !== null) {
-                $replaced[$old->id] = true;
-                $sum -= $cents($old);
-            }
-
-            $off[$of] = $sum;
-            $pairs[] = [$new, $old];
         }
 
-        return $pairs;
+        return array_values($pairs);
     }
 
     /**
