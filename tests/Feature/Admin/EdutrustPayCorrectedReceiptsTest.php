@@ -499,6 +499,31 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         $this->assertSame(['2026-10' => 145000, '2026-11' => 223000, '2026-12' => 213000], array_slice($this->collected(), 1));
     }
 
+    public function test_a_credit_used_goes_with_the_receipt_that_gave_it_and_is_no_receipt_itself(): void
+    {
+        // Anne's 70,000 of October were 30,000 too many, used on 8 October for her exam.
+        $this->threeClosedMonths();
+        $credit = fn () => $this->done($this->post(route('admin.payments.reverse', Payment::where('payment_method', 'student_credit')->sole()), ['reason' => 'Taken back']));
+        $this->assertSame([145000, 105000], $this->monthEnds()['2026-11']);
+
+        // They were 50,000. What was paid from the credit has to be taken back first.
+        DB::beginTransaction();
+        $credit();
+        $this->takeBack(70000);
+        $this->openAgain('2026-11', '2026-10');
+        $this->receipt($this->anne, 'Tuition', 50000, 'bank_transfer', '2026-10-05');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(['2026-09' => [60000, 140000], '2026-10' => [125000, 125000], '2026-11' => [125000, 125000], '2026-12' => [125000, 125000]], $this->monthEnds());
+        DB::rollBack();
+
+        // The credit alone is taken back, and she brings 20,000 she paid in November.
+        $credit();
+        $this->openAgain('2026-11');
+        $this->receipt($this->anne, 'Exam fee', 20000, 'cash', '2026-11-28');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(['2026-09' => [60000, 140000], '2026-10' => [145000, 105000], '2026-11' => [165000, 85000], '2026-12' => [165000, 115000]], $this->monthEnds());
+    }
+
     public function test_a_late_payment_of_his_own_does_not_take_a_much_larger_receipt_out_of_a_closed_month(): void
     {
         $this->threeClosedMonths();

@@ -117,7 +117,10 @@ final class ReceiptsTypedAgain
         };
         $typed = [];
 
-        foreach (self::receipts()->whereNotNull('p.taken_back_on')->orderBy('p.id')->get() as $old) {
+        // A credit used is no money received: nothing is typed in its place.
+        [$used, $olds] = self::receipts()->whereNotNull('p.taken_back_on')->orderBy('p.id')->get()->partition(fn (object $p) => $p->payment_method === 'student_credit');
+
+        foreach ($olds as $old) {
             foreach (self::typedAgain($old, $day($old->taken_back_on)) as $new) {
                 $typed[$new->id] ??= [$new, []];
                 $typed[$new->id][1][] = $old;
@@ -127,8 +130,19 @@ final class ReceiptsTypedAgain
         foreach (self::pairs($typed) as [$new, $old]) {
             $from = $keep($new)->from;
 
-            if ($old !== null) {
-                $of = $keep($old);
+            if ($old === null) {
+                continue;
+            }
+
+            // What was paid from the credit it gave had to be taken back before it, and goes with it.
+            $with = $used->where('student_id', $old->student_id)->filter(fn (object $p) => $day($p->taken_back_on) === $day($old->taken_back_on));
+
+            if ($with->isNotEmpty() && DB::table('student_credits')->where('payment_id', $old->id)->doesntExist()) {
+                $with = collect();
+            }
+
+            foreach ([$old, ...$with] as $gone) {
+                $of = $keep($gone);
                 $of->until = min($of->until, $from);
             }
         }
@@ -224,6 +238,7 @@ final class ReceiptsTypedAgain
 
         return self::receipts()
             ->where('p.id', '>', $old->id)
+            ->where('p.payment_method', '!=', 'student_credit')
             ->where(fn ($q) => $q->where('p.verification_status', 'verified')->orWhereNotNull('p.taken_back_on'))
             ->whereDate('p.payment_date', '<', substr($backOn, 0, 7).'-01')
             ->whereRaw('COALESCE(p.branch_id, e.branch_id) = ?', [$old->branch])
