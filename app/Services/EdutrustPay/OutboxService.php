@@ -34,6 +34,9 @@ use Illuminate\Support\Facades\Log;
  */
 class OutboxService
 {
+    /** Why an item is given up without a try. The settings page says it in words of its own. */
+    public const NO_KEY = 'No EdutrustPay credentials configured for branch';
+
     /**
      * Store a signed payload for delivery.
      *
@@ -221,7 +224,9 @@ class OutboxService
         if ($settings === null) {
             $item->forceFill([
                 'status' => EdutrustPayOutbox::FAILED,
-                'last_response' => 'No EdutrustPay credentials configured for branch '.$item->branch_id.'.',
+                // What the console said before is not why.
+                'last_status_code' => null,
+                'last_response' => self::NO_KEY.' '.$item->branch_id.'.',
             ])->save();
 
             return 'failed';

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Http\Controllers\Admin\EdutrustPayController;
 use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
 use App\Models\EdutrustPayRun;
@@ -562,6 +563,44 @@ class EdutrustPayNightlyTest extends TestCase
         $this->travel(1)->hours();
         $outbox->flush();
         $this->assertSame(['delivered'], $states());
+    }
+
+    public function test_what_is_given_up_because_its_branch_has_no_key_says_so(): void
+    {
+        $this->playSeptember();
+        $other = Branch::create(['code' => 'OTHER', 'name' => 'OTHER CAMPUS', 'is_active' => true]);
+        $setting = EdutrustPaySetting::create(['branch_id' => $other->id, 'enabled' => true, 'endpoint' => 'https://console.example.test', 'institution_ref' => '22222222-2222-4222-8222-222222222222',
+            'key_id' => 'etp_other', 'secret_ciphertext' => 'another-secret-of-sufficient-length']);
+        $page = fn () => $this->get(route('admin.edutrustpay.index'))->assertOk();
+        $why = 'Not sent: this branch’s connection was not complete. Fill it in below, tick “Send reports for this branch” and save. It then goes in the night, or at once with “Send reports now”.';
+
+        // Something waits for the other campus, without an answer or after a failure of the console, and its key is taken out.
+        foreach ([fn () => throw new ConnectionException('Could not resolve host'), fn () => Http::response(['message' => 'Server Error'], 500)] as $day => $answer) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake($answer);
+            $setting->update(['key_id' => 'etp_other']);
+            $this->night('2026-10-2'.$day);
+            $setting->update(['key_id' => null]);
+            $this->answer();
+            $this->travel(1)->days();
+            $this->artisan('edutrustpay:flush')->assertSuccessful();
+            $this->assertContains('failed', EdutrustPayOutbox::where('branch_id', $other->id)->pluck('status')->all());
+
+            $page()->assertSee($why, false)->assertDontSee('No answer from the console')->assertDontSee('No EdutrustPay credentials')->assertDontSee('HTTP 500');
+        }
+
+        app()->setLocale('fr');
+        $this->assertStringStartsWith('Non envoyé : la connexion de ce site', EdutrustPayController::explain(EdutrustPayOutbox::where('status', 'failed')->firstOrFail()));
+        app()->setLocale('en');
+
+        // As it says: with the key back, the next night sends it.
+        $setting->update(['key_id' => 'etp_other']);
+        $this->night('2026-10-25');
+        $this->assertSame(['delivered'], EdutrustPayOutbox::where('branch_id', $other->id)->distinct()->pluck('status')->all());
+
+        // Given up for want of an answer, as versions before this one did.
+        EdutrustPayOutbox::where('branch_id', $other->id)->update(['status' => 'failed', 'last_status_code' => null, 'last_response' => 'cURL error 6: Could not resolve host']);
+        $page()->assertSee('No answer from the console after many tries (no internet, or the console address is wrong). It goes again in the night, or at once with “Send reports now”.', false)->assertDontSee('tried again on the next delivery');
     }
 
     public function test_what_a_school_switched_off_on_the_console_has_to_send_goes_when_it_is_switched_on(): void
