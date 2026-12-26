@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
  *     it was typed where its month was closed. Without books, from its own.
  *   - The old one counts until the new one does, and no longer than until it
  *     was taken back. When both fall in one month, it is gone.
+ *   - A new receipt takes the place of ONE old one, never of several: see pairs().
  *
  * The daybook is a book: where the accounts have a receipt, its lines stay on
  * the days of its entries, or the money that moved would no longer be the change
@@ -114,11 +115,21 @@ final class ReceiptsTypedAgain
 
             return $changed[$p->id];
         };
+        $typed = [];
 
         foreach (self::receipts()->whereNotNull('p.taken_back_on')->orderBy('p.id')->get() as $old) {
             foreach (self::typedAgain($old, $day($old->taken_back_on)) as $new) {
+                $typed[$new->id] ??= [$new, []];
+                $typed[$new->id][1][] = $old;
+            }
+        }
+
+        foreach (self::pairs($typed) as [$new, $old]) {
+            $from = $keep($new)->from;
+
+            if ($old !== null) {
                 $of = $keep($old);
-                $of->until = min($of->until, $keep($new)->from);
+                $of->until = min($of->until, $from);
             }
         }
 
@@ -132,8 +143,68 @@ final class ReceiptsTypedAgain
     }
 
     /**
-     * What was typed in place of a receipt taken back, and dated in a month
-     * before that day:
+     * Which receipt taken back each new one stands for. One, never several, or
+     * the last one typed again would take with it all that was ever taken back
+     * of this pupil. It is looked for among those that have nothing in their
+     * place yet:
+     *
+     *   - the same pupil, amount and day; or else the same pupil and day;
+     *   - or else one of those taken back last before it was typed.
+     *
+     * Where no more than this is known, nobody can tell a payment corrected from
+     * a late one of its own, as 5,000 after 60,000 that did not come. The closed
+     * months are then left as near as can be to what they were: it stands for the
+     * receipt that does so, or for none. That also decides between two, and leaves
+     * the others alone when one receipt is typed again in two parts.
+     *
+     * @param  array<int, array{object, non-empty-list<object>}>  $typed  by payment: what was typed, and all it may stand for
+     * @return list<array{object, ?object}>
+     */
+    private static function pairs(array $typed): array
+    {
+        $cents = fn (object $p) => FeesAtMonthEnd::cents($p->amount);
+        $back = fn (object $old) => substr((string) $old->taken_back_on, 0, 10);
+        $alike = fn (object $new, object $old) => match (true) {
+            $new->student_id !== $old->student_id || substr((string) $new->payment_date, 0, 10) !== substr((string) $old->payment_date, 0, 10) => 0,
+            $cents($new) !== $cents($old) => 1,
+            default => 2,
+        };
+        $last = array_map(fn (array $t) => max(array_map($back, $t[1])), $typed);
+        $sure = array_map(fn (array $t) => collect($t[1])->contains(fn (object $old) => $back($old) === $last[$t[0]->id] && $alike($t[0], $old) > 0), $typed);
+
+        // In the order they were typed; those with the pupil and day of what was taken back last go first.
+        uksort($typed, fn (int $a, int $b) => [$sure[$b], $a] <=> [$sure[$a], $b]);
+        $pairs = $replaced = $off = [];
+
+        foreach ($typed as $id => [$new, $olds]) {
+            // By how much the closed months are off, with what was typed again since that day.
+            $of = $new->student_id.'|'.$last[$id];
+            $sum = ($off[$of] ?? 0) + $cents($new);
+
+            $free = array_filter($olds, fn (object $old) => ! isset($replaced[$old->id]) && ($alike($new, $old) > 0 || $back($old) === $last[$id]));
+            usort($free, fn (object $a, object $b) => [$alike($new, $b), $back($b), abs($sum - $cents($a)), $a->id] <=> [$alike($new, $a), $back($a), abs($sum - $cents($b)), $b->id]);
+            $old = $free[0] ?? null;
+            $known = $old !== null && ($alike($new, $old) === 2 || ($alike($new, $old) === 1 && $back($old) === $last[$id]));
+
+            if ($old !== null && ! $known && abs($sum - $cents($old)) > abs($sum)) {
+                $old = null;
+            }
+
+            if ($old !== null) {
+                $replaced[$old->id] = true;
+                $sum -= $cents($old);
+            }
+
+            $off[$of] = $sum;
+            $pairs[] = [$new, $old];
+        }
+
+        return $pairs;
+    }
+
+    /**
+     * What may have been typed in place of a receipt taken back, and is dated in
+     * a month before that day:
      *
      *   - from that day on, for the same pupil; money paid before this system
      *     only in place of such money, or a file of it would replace a receipt;

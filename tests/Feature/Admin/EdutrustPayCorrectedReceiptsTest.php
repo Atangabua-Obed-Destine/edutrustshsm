@@ -16,6 +16,7 @@ use EdutrustPay\Contract\Validator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -296,5 +297,206 @@ class EdutrustPayCorrectedReceiptsTest extends TestCase
         $this->assertSame($this->ledger(), array_map(fn (array $m) => $m[0], $this->monthEnds()));
         $this->assertSame(161000, $this->monthEnds()['2026-12'][0]);
         $this->assertEqualsCanonicalizing(['12-18 in 15000 cash', '12-19 in 11000 cash', '12-20 out 15000 cash'], $this->lines('2026-12'));
+    }
+
+    /** @return array<string, int> month => collected, in francs */
+    private function collected(): array
+    {
+        return array_map(fn (array $m) => $m[0], $this->monthEnds());
+    }
+
+    public function test_one_typed_again_leaves_a_receipt_taken_back_before_it_where_it_was(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        // Boris's 15,000 of October was somebody else's: in October, until it was taken back on 10 November. He pays 40,000 on the 12th.
+        $this->on('2026-11-10');
+        $this->closeMonthsUpTo('2026-10');
+        $this->takeBack(15000);
+        $this->on('2026-11-12');
+        $this->receipt($this->boris, 'Tuition', 40000, 'cash');
+        $this->on('2026-12-03');
+        $this->closeMonthsUpTo('2026-11');
+        $this->on('2026-12-20');
+        $this->assertSame(['2026-09' => 60000, '2026-10' => 145000, '2026-11' => 170000, '2026-12' => 170000], $this->collected());
+
+        // The 40,000 were 25,000 that day and 15,000 on 30 October.
+        $this->takeBack(40000);
+        $this->openAgain('2026-11', '2026-10');
+        $this->receipt($this->boris, 'Tuition', 15000, 'cash', '2026-10-30');
+        $this->receipt($this->boris, 'Tuition', 25000, 'cash', '2026-11-12');
+        $this->closeMonthsUpTo('2026-11');
+
+        $this->assertSame(['2026-09' => [60000, 140000], '2026-10' => [160000, 90000], '2026-11' => [170000, 80000], '2026-12' => [170000, 80000]], $this->monthEnds());
+    }
+
+    /** November holds 40,000 of Boris's of the 12th and 20,000 of the 20th, and both are taken back on 20 December. */
+    private function twoTakenBack(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        $this->on('2026-11-12');
+        $this->receipt($this->boris, 'Tuition', 40000, 'cash');
+        $this->on('2026-11-20');
+        $this->receipt($this->boris, 'Tuition', 20000, 'cash');
+        $this->on('2026-12-03');
+        $this->closeMonthsUpTo('2026-11');
+        $this->on('2026-12-20');
+        $this->assertSame(['2026-09' => 60000, '2026-10' => 145000, '2026-11' => 205000, '2026-12' => 205000], $this->collected());
+        $this->takeBack(40000);
+        $this->takeBack(20000);
+        $this->openAgain('2026-11', '2026-10');
+    }
+
+    /** @param  list<array{float, string}>  $typed  amount, day */
+    #[DataProvider('whatIsTypedAgain')]
+    public function test_of_two_taken_back_the_same_day_each_new_receipt_stands_for_one(array $typed, int $october, int $november, int $december): void
+    {
+        $this->twoTakenBack();
+
+        foreach ($typed as [$amount, $day]) {
+            $this->receipt($this->boris, 'Tuition', $amount, 'cash', $day);
+        }
+
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(['2026-09' => 60000, '2026-10' => $october, '2026-11' => $november, '2026-12' => $december], $this->collected());
+    }
+
+    public static function whatIsTypedAgain(): array
+    {
+        return [
+            // The 20,000 did not come: in November until 20 December.
+            'the day says which' => [[[30000, '2026-11-12']], 145000, 195000, 175000],
+            'the day says which, the amount is nearer to the other' => [[[25000, '2026-11-12']], 145000, 190000, 170000],
+            'the amount says which' => [[[20000, '2026-11-18']], 145000, 205000, 165000],
+            'nothing says which: the nearest to what November was' => [[[38000, '2026-11-14']], 145000, 203000, 183000],
+            'both' => [[[30000, '2026-11-12'], [18000, '2026-11-20']], 145000, 193000, 193000],
+            'both, one with another day, typed first' => [[[28000, '2026-11-13'], [20000, '2026-11-20']], 145000, 193000, 193000],
+            'one of them in two parts' => [[[25000, '2026-11-12'], [15000, '2026-11-14']], 145000, 205000, 185000],
+        ];
+    }
+
+    public function test_two_alike_each_typed_again(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        $this->on('2026-11-12');
+        $this->receipt($this->boris, 'Tuition', 20000, 'cash');
+        $this->receipt($this->boris, 'Tuition', 20000, 'cash');
+        $this->on('2026-12-03');
+        $this->closeMonthsUpTo('2026-11');
+        $was = ['2026-09' => 60000, '2026-10' => 145000, '2026-11' => 185000, '2026-12' => 185000];
+        $this->assertSame($was, $this->collected());
+
+        $this->on('2026-12-20');
+        $this->takeBack(20000, 'It came by bank');
+        $this->openAgain('2026-11');
+        $this->receipt($this->boris, 'Tuition', 20000, 'bank_transfer', '2026-11-12');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame($was, $this->collected());
+
+        $this->on('2026-12-22');
+        $this->done($this->post(route('admin.payments.reverse', Payment::where('amount', 20000)->where('payment_method', 'cash')->where('verification_status', 'verified')->sole()), ['reason' => 'This one too']));
+        $this->assertSame(array_replace($was, ['2026-12' => 165000]), $this->collected());
+        $this->openAgain('2026-11');
+        $this->receipt($this->boris, 'Tuition', 20000, 'bank_transfer', '2026-11-12');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame($was, $this->collected());
+    }
+
+    public function test_changed_and_changed_back_again(): void
+    {
+        $this->threeClosedMonths();
+        $again = function (string $day, float $was, float $is, string $paidOn) {
+            $this->on($day);
+            $this->takeBack($was);
+            $this->openAgain('2026-11', '2026-10');
+            $this->receipt($this->boris, 'Tuition', $is, 'cash', $paidOn);
+            $this->closeMonthsUpTo('2026-11');
+
+            return $this->collected();
+        };
+        $all = fn (int $since) => ['2026-09' => 60000, '2026-10' => $since, '2026-11' => $since, '2026-12' => $since];
+
+        $this->assertSame($all(142000), $again('2026-12-20', 15000, 12000, '2026-10-12'));
+        $this->assertSame($all(145000), $again('2026-12-21', 12000, 15000, '2026-10-12'), 'it was right the first time');
+        $this->assertSame($all(140000), $again('2026-12-22', 15000, 10000, '2026-10-14'));
+        $this->assertSame($all(145000), $again('2026-12-23', 10000, 15000, '2026-10-12'), 'the day too');
+    }
+
+    public function test_two_receipts_of_one_day(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        // On 12 November Boris pays 10,000 and 40,000, Anne 8,000 and 20,000.
+        $this->on('2026-11-12');
+        foreach ([10000, 40000] as $amount) {
+            $this->receipt($this->boris, 'Tuition', $amount, 'cash');
+        }
+        foreach ([8000, 20000] as $amount) {
+            $this->receipt($this->anne, 'Exam fee', $amount, 'cash');
+        }
+        $this->on('2026-12-03');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(223000, $this->collected()['2026-11']);
+
+        // Boris's 10,000 did not come. His 40,000 were two payments of 20,000.
+        $this->on('2026-12-18');
+        $this->takeBack(10000, 'It did not come');
+        $this->takeBack(20000);
+        $this->on('2026-12-20');
+        $this->takeBack(40000);
+        $this->takeBack(8000);
+        $this->openAgain('2026-11');
+        $this->receipt($this->boris, 'Tuition', 20000, 'cash', '2026-11-12');
+        $this->receipt($this->boris, 'Tuition', 20000, 'bank_transfer', '2026-11-12');
+        $this->assertSame(['2026-10' => 145000, '2026-11' => 223000, '2026-12' => 185000], array_slice($this->collected(), 1));
+
+        // Both of Anne's were wrong, and are typed again on the later day.
+        $this->receipt($this->anne, 'Exam fee', 9000, 'cash', '2026-11-12');
+        $this->receipt($this->anne, 'Exam fee', 19000, 'cash', '2026-11-12');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(['2026-10' => 145000, '2026-11' => 223000, '2026-12' => 213000], array_slice($this->collected(), 1));
+    }
+
+    public function test_a_late_payment_of_his_own_does_not_take_a_much_larger_receipt_out_of_a_closed_month(): void
+    {
+        $this->threeClosedMonths();
+
+        // Anne's 60,000 of September did not come. She brings 5,000 she paid on 28 November.
+        $this->takeBack(60000, 'It did not come');
+        $this->openAgain('2026-11');
+        $this->receipt($this->anne, 'Tuition', 5000, 'cash', '2026-11-28');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(['2026-09' => 60000, '2026-10' => 145000, '2026-11' => 150000, '2026-12' => 90000], $this->collected());
+    }
+
+    public function test_a_nought_too_many_and_a_receipt_typed_again_in_three_parts(): void
+    {
+        $this->playSeptember();
+        $this->playOctober();
+        $this->on('2026-11-12');
+        $this->receipt($this->boris, 'Tuition', 80000, 'cash');
+        $this->on('2026-12-03');
+        $this->closeMonthsUpTo('2026-11');
+        $this->on('2026-12-20');
+        $this->assertSame(225000, $this->collected()['2026-11']);
+
+        // 25,000, 25,000 and 20,000, all on other days.
+        $this->takeBack(80000);
+        $this->openAgain('2026-11');
+        foreach ([[25000, '03'], [25000, '05'], [20000, '09']] as [$amount, $day]) {
+            $this->receipt($this->boris, 'Tuition', $amount, 'cash', "2026-11-$day");
+        }
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(['2026-09' => 60000, '2026-10' => 145000, '2026-11' => 215000, '2026-12' => 215000], $this->collected());
+
+        // His 15,000 of October were 1,500.
+        $this->on('2026-12-22');
+        $this->takeBack(15000);
+        $this->openAgain('2026-11', '2026-10');
+        $this->receipt($this->boris, 'Tuition', 1500, 'cash', '2026-10-12');
+        $this->closeMonthsUpTo('2026-11');
+        $this->assertSame(['2026-09' => 60000, '2026-10' => 131500, '2026-11' => 201500, '2026-12' => 201500], $this->collected());
     }
 }
