@@ -152,6 +152,45 @@ class TaxRemittanceTest extends TestCase
         $this->assertSame('undeclared', $row['status']);
     }
 
+    public function test_each_authority_shows_its_own_employee_and_employer_parts(): void
+    {
+        // The case the review found: CNPS 5,040 + 5,040, State 6,000 + 0.
+        // Each authority must show its own split, not the month's total.
+        $cnps = ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '431', 'account_name' => 'CNPS',
+            'class_number' => 4, 'account_type' => 'liability', 'account_category' => 'detail', 'normal_balance' => 'credit', 'is_active' => true]);
+        $state = ChartOfAccount::create(['branch_id' => $this->branch->id, 'account_code' => '447', 'account_name' => 'State',
+            'class_number' => 4, 'account_type' => 'liability', 'account_category' => 'detail', 'normal_balance' => 'credit', 'is_active' => true]);
+
+        $this->staffSeq++;
+        $staff = User::create(['first_name' => 'Staff', 'last_name' => 'Two', 'email' => 'two@example.test', 'password' => 'password',
+            'role' => 'staff', 'is_active' => true, 'basic_salary' => 200000]);
+        $payroll = Payroll::create([
+            'branch_id' => $this->branch->id, 'user_id' => $staff->id,
+            'basic_salary' => 200000, 'gross_salary' => 200000,
+            'tax' => 11040, 'employer_tax' => 5040,
+            'net_salary' => 188960, 'total_cost' => 205040,
+            'salary_month' => $this->month(2), 'status' => Payroll::STATUS_PAID,
+            'pay_date' => now()->setDate(now()->year, 2, 28)->toDateString(), 'payment_method' => 'bank_transfer',
+        ]);
+        foreach ([['CNPS', 5040, 5040, $cnps->id], ['IRPP', 6000, 0, $state->id]] as [$label, $employee, $employer, $account]) {
+            \App\Models\PayrollTaxLine::create(['payroll_id' => $payroll->id, 'user_id' => $staff->id, 'salary_month' => $this->month(2),
+                'label' => $label, 'employee_amount' => $employee, 'employer_amount' => $employer, 'liability_account_id' => $account]);
+        }
+        app(PayrollAccountingService::class)->createPayrollJournalEntry($payroll);
+
+        $rows = collect($this->service()->outstanding())->where('month', $this->month(2))->keyBy('account_code');
+
+        $this->assertEquals(10080, $rows['431']['due']);
+        $this->assertEquals(5040, $rows['431']['employee']);
+        $this->assertEquals(5040, $rows['431']['employer']);
+        $this->assertEquals(6000, $rows['447']['due']);
+        $this->assertEquals(6000, $rows['447']['employee']);
+        $this->assertEquals(0, $rows['447']['employer']);
+        foreach ($rows as $row) {
+            $this->assertEqualsWithDelta($row['due'], $row['employee'] + $row['employer'], 0.01, 'the parts make up what is owed');
+        }
+    }
+
     public function test_months_are_listed_oldest_first(): void
     {
         $this->paidPayroll($this->month(3));

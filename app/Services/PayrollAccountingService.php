@@ -108,6 +108,56 @@ class PayrollAccountingService
      */
     private function withholdings(Payroll $payroll, ?ChartOfAccount $state, ?ChartOfAccount $social): array
     {
+        $sides = $this->sides($payroll, $state, $social);
+
+        $total = [];
+        foreach ($sides as $amounts) {
+            foreach ($amounts as $accountId => $amount) {
+                $total[$accountId] = round(($total[$accountId] ?? 0) + $amount, 2);
+            }
+        }
+
+        return collect($total)
+            ->map(fn ($amount, $accountId) => ['account' => ChartOfAccount::find($accountId), 'amount' => $amount])
+            ->filter(fn ($w) => $w['account'] && $w['amount'] > 0.004)
+            ->values()->all();
+    }
+
+    /**
+     * What a payslip owes each authority, employee and employer apart, as
+     * its payroll entry credits them: account id => [employee, employer].
+     * For the tax remittance page and the declaration made from it.
+     *
+     * @return array<int, array{employee: float, employer: float}>
+     */
+    public function authoritySplit(Payroll $payroll): array
+    {
+        $payroll->loadMissing('taxLines');
+        $state = $this->account(['447', \App\Console\Commands\ChartSyscohada::current('441')]);
+        $social = $this->account(['431']) ?? $state;
+
+        $split = [];
+        foreach ($this->sides($payroll, $state, $social) as $side => $amounts) {
+            foreach ($amounts as $accountId => $amount) {
+                $split[$accountId] ??= ['employee' => 0.0, 'employer' => 0.0];
+                $split[$accountId][$side] = round($split[$accountId][$side] + $amount, 2);
+            }
+        }
+
+        return $split;
+    }
+
+    /**
+     * Each side of a payslip's tax (employee, employer) per authority
+     * account. From its tax lines, rounded back to the payslip's own figures
+     * on the largest line of each side; payslips saved before tax lines
+     * existed (or whose lines no longer add up) put the employee's tax on
+     * the State and the employer's on the CNPS.
+     *
+     * @return array{employee: array<int, float>, employer: array<int, float>}
+     */
+    private function sides(Payroll $payroll, ?ChartOfAccount $state, ?ChartOfAccount $social): array
+    {
         $tax = round((float) $payroll->tax, 2);
         $employer = round((float) $payroll->employer_tax, 2);
         $lines = $payroll->taxLines;
@@ -116,14 +166,12 @@ class PayrollAccountingService
             && abs(($tax + $employer) - (float) $lines->sum(fn ($l) => (float) $l->employee_amount + (float) $l->employer_amount)) <= 0.51;
 
         if (! $fromLines) {
-            return array_values(array_filter([
-                ['account' => $state, 'amount' => $tax],
-                ['account' => $social, 'amount' => $employer],
-            ], fn ($w) => $w['account'] && $w['amount'] > 0.004));
+            return [
+                'employee' => $state && $tax > 0.004 ? [$state->id => $tax] : [],
+                'employer' => $social && $employer > 0.004 ? [$social->id => $employer] : [],
+            ];
         }
 
-        // Each side summed per account, then rounded back to the payslip's
-        // own figures on the largest line of that side.
         $sides = ['employee' => [], 'employer' => []];
         foreach ($lines as $l) {
             $sides['employee'][$l->liability_account_id ?: $state?->id] = ($sides['employee'][$l->liability_account_id ?: $state?->id] ?? 0) + (float) $l->employee_amount;
@@ -138,17 +186,7 @@ class PayrollAccountingService
             }
         }
 
-        $total = [];
-        foreach ($sides as $amounts) {
-            foreach ($amounts as $accountId => $amount) {
-                $total[$accountId] = round(($total[$accountId] ?? 0) + $amount, 2);
-            }
-        }
-
-        return collect($total)
-            ->map(fn ($amount, $accountId) => ['account' => ChartOfAccount::find($accountId), 'amount' => $amount])
-            ->filter(fn ($w) => $w['account'] && $w['amount'] > 0.004)
-            ->values()->all();
+        return $sides;
     }
 
     public function reversePayrollJournalEntry(Payroll $payroll): void
