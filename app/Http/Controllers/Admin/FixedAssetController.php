@@ -295,7 +295,8 @@ class FixedAssetController extends Controller implements HasMiddleware
         return view('admin.accounting.assets.edit', [
             'asset' => $fixedAsset,
             'categories' => FixedAssetCategory::orderBy('name')->get(),
-            'posted' => $fixedAsset->schedules()->where('is_posted', true)->exists(),
+            // Fixed once depreciation or the asset's own entry is in the ledger.
+            'posted' => $fixedAsset->schedules()->where('is_posted', true)->exists() || $this->assetEntry($fixedAsset)?->is_posted,
         ]);
     }
 
@@ -334,6 +335,13 @@ class FixedAssetController extends Controller implements HasMiddleware
         $validated['salvage_value'] = $validated['salvage_value'] ?? 0;
         $validated['depreciation_before'] = $validated['depreciation_before'] ?? null;
         $changed = $this->changedTerms($fixedAsset, $validated);
+        $entry = $this->assetEntry($fixedAsset);
+        if ($entry?->is_posted && $changed !== []) {
+            return back()->withInput()->with('error', __('The asset\'s entry :n is posted, so these can no longer change: :fields. Reverse that entry first.', [
+                'n' => $entry->entry_number,
+                'fields' => implode(', ', array_map(fn ($f) => __(ucfirst(str_replace('_', ' ', $f))), $changed)),
+            ]));
+        }
         $posted = $fixedAsset->schedules()->where('is_posted', true)->exists();
 
         if ($posted && $changed !== []) {
@@ -348,6 +356,8 @@ class FixedAssetController extends Controller implements HasMiddleware
 
                 if ($changed !== []) {
                     $depreciation->generateSchedule($fixedAsset->fresh());
+                    // A draft made from the old figures would put them in the books.
+                    $this->dropDraft($fixedAsset);
                 }
             });
         } catch (\RuntimeException $e) {
@@ -370,8 +380,16 @@ class FixedAssetController extends Controller implements HasMiddleware
         if ($fixedAsset->isDisposed() || $fixedAsset->schedules()->where('is_posted', true)->exists()) {
             return back()->with('error', __('This asset has entries in the ledger, so it cannot be deleted. Dispose of it instead.'));
         }
+        if ($entry = $this->assetEntry($fixedAsset)) {
+            if ($entry->is_posted) {
+                return back()->with('error', __('The asset\'s cost is in the ledger through entry :n. Reverse that entry first, or dispose of the asset.', ['n' => $entry->entry_number]));
+            }
+        }
 
-        $fixedAsset->delete();
+        DB::transaction(function () use ($fixedAsset) {
+            $this->dropDraft($fixedAsset);
+            $fixedAsset->delete();
+        });
 
         return redirect()->route('admin.fixed-assets.index')->with('success', __('Asset deleted.'));
     }
@@ -485,6 +503,23 @@ class FixedAssetController extends Controller implements HasMiddleware
             'to' => $to,
             'categories' => FixedAssetCategory::orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /** The entry that put the asset's cost in the books, prepared here and not reversed. */
+    private function assetEntry(FixedAsset $asset): ?\App\Models\JournalEntry
+    {
+        return \App\Models\JournalEntry::where('reference_type', DepreciationService::REF_ASSET_ENTRY)
+            ->where('reference_id', $asset->id)->where('is_reversed', false)->first();
+    }
+
+    /** Remove the asset's entry while it is still only a draft. */
+    private function dropDraft(FixedAsset $asset): void
+    {
+        $entry = $this->assetEntry($asset);
+        if ($entry && ! $entry->is_posted) {
+            $entry->lines()->delete();
+            $entry->delete();
+        }
     }
 
     /**

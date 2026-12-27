@@ -7,7 +7,7 @@
 
 @section('content')
 <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Income Statement') }} <span class="text-sm text-gray-400">(Compte de Résultat)</span></h3>
         @include('admin.accounting.reports.partials.period')
         @include('admin.accounting.reports.partials.export-links', ['report' => 'income-statement'])

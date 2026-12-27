@@ -328,6 +328,14 @@ class PaymentAccountController extends Controller implements HasMiddleware
             return back()->with('error', __('This transaction is owned by its source record and cannot be deleted here.'));
         }
 
+        // The opening line stands behind the opening entry made from it.
+        if ($transaction->title === PaymentAccountTransaction::OPENING_TITLE && $transaction->reference_type === PaymentAccountTransaction::REF_DEPOSIT
+            && ($opening = app(\App\Services\Accounting\OpeningEntries::class)->forPaymentAccount($transaction->paymentAccount))) {
+            return back()->with('error', $opening->is_posted
+                ? __('This opening balance is in the ledger through entry :n. Reverse that entry first.', ['n' => $opening->entry_number])
+                : __('A draft opening entry, :n, was prepared from this balance. Delete that draft first.', ['n' => $opening->entry_number]));
+        }
+
         \App\Support\ClosedMonth::keep($transaction->transaction_date);
 
         // A statement that was checked and completed shows this money: taking

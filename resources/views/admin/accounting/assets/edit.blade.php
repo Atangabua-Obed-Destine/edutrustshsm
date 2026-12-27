@@ -24,7 +24,7 @@
 
     <div class="{{ $posted ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-200 text-blue-800' }} border rounded-xl p-4 text-sm">
         {{ $posted
-            ? __('Depreciation has been posted for this asset, so its category, acquisition date, cost, salvage value, life and method are fixed. The name, code, description and location can still change.')
+            ? __('Depreciation or the asset\'s own entry has been posted, so its category, acquisition date, cost, salvage value, life, method and earlier depreciation are fixed. The name, code, description and location can still change.')
             : __('Nothing has been posted yet. Changing the cost, life, method or category rebuilds the depreciation schedule.') }}
     </div>
 

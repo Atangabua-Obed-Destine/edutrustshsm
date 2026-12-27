@@ -73,13 +73,16 @@
             {{ $asset->boughtBeforeBooks()
                 ? __('It was bought before these books began, so it needs an opening entry: the asset at cost, what was charged before, and the rest to opening capital.')
                 : __('It needs an entry: the asset at cost, against what is owed for it or the money paid.') }}
+            @unless($asset->boughtBeforeBooks())
+            <span class="block mt-1">{{ __('The draft credits suppliers of fixed assets (481, else 401). If the asset was already entered as a supplier bill or an expense, its cost is in the books already: delete the draft instead of posting it.') }}</span>
+            @endunless
             @if($assetEntry)
             <span class="block mt-1">{{ __('A draft is ready: :n. Check it and post it.', ['n' => $assetEntry->entry_number]) }}</span>
             @endif
         </div>
         @can('fixed-asset.depreciate')
         @if($assetEntry)
-        <a href="{{ route('admin.journal-entries.show', $assetEntry) }}" class="shrink-0 px-3 py-1.5 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-500">{{ __('Open the draft') }}</a>
+        <a href="{{ route('admin.journal-entries.show', $assetEntry) }}" class="shrink-0 text-center px-3 py-1.5 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-500">{{ __('Open the draft') }}</a>
         @else
         <form method="POST" action="{{ route('admin.fixed-assets.prepare-entry', $asset) }}" class="shrink-0">
             @csrf

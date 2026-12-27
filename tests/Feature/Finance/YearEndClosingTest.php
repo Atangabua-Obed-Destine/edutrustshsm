@@ -302,6 +302,9 @@ class YearEndClosingTest extends TestCase
             ->assertOk()->assertSee('FY2027')->assertViewHas('totals', fn ($t) => $t['debit'] == 0);
         $this->get(route('admin.accounting-reports.statement-export', ['report' => 'income-statement', 'format' => 'csv', 'fiscal_year_id' => $this->year->id]))
             ->assertOk();
+        // An end before the start is said, not shown as an empty statement.
+        $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => 'dates', 'start_date' => '2026-06-01', 'end_date' => '2026-01-01']))
+            ->assertSessionHasErrors('end_date');
     }
 
     public function test_the_preview_screen_renders(): void

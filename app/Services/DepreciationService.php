@@ -155,6 +155,30 @@ class DepreciationService
     }
 
     /**
+     * Mark again which pending months fall before these books began: for
+     * assets registered before months were marked, and when an earlier fiscal
+     * year is added (or the first removed). Posted months are not touched,
+     * nor assets whose earlier depreciation was given as one figure: that
+     * line is what the old books charged, wherever the books begin.
+     *
+     * @return int rows whose mark changed
+     */
+    public static function reflagBeforeBooks(): int
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('depreciation_schedules', 'before_books')) {
+            return 0;
+        }
+        $start = self::booksStart()?->toDateString();
+        $rows = fn () => DepreciationSchedule::where('is_posted', false)
+            ->whereIn('fixed_asset_id', FixedAsset::withoutGlobalScopes()->whereNull('depreciation_before')->select('id'));
+
+        $on = $start ? $rows()->where('before_books', false)->whereDate('period_date', '<', $start)->update(['before_books' => true]) : 0;
+        $off = $rows()->where('before_books', true)->when($start, fn ($q) => $q->whereDate('period_date', '>=', $start))->update(['before_books' => false]);
+
+        return $on + $off;
+    }
+
+    /**
      * Undo every posted period of an asset, the latest first: for a batch
      * that went in wrong. Each period goes back to pending.
      *
@@ -431,6 +455,17 @@ class DepreciationService
 
         if (! $assetAccount || ! $accumulatedAccount) {
             throw new RuntimeException(__('This asset category has no asset and accumulated-depreciation accounts configured.'));
+        }
+
+        // The disposal takes the cost and the depreciation out of the ledger:
+        // they must be there. An asset registered but never entered would
+        // leave both accounts showing money the school never booked.
+        $held = (float) $assetAccount->postedBalance(null, $date);
+        if ($held + 0.005 < (float) $asset->cost) {
+            throw new RuntimeException(__('The ledger\'s :account holds :held, less than this asset\'s cost (:cost). Post the asset\'s entry first (Prepare the entry, on its page), then dispose of it.', [
+                'account' => $assetAccount->account_code.' '.$assetAccount->account_name,
+                'held' => format_amount($held), 'cost' => format_amount((float) $asset->cost),
+            ]));
         }
 
         $bank = $paymentAccountId ? PaymentAccount::whereKey($paymentAccountId)->first() : null;

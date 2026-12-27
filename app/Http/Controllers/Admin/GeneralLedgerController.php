@@ -11,6 +11,7 @@ use App\Services\Accounting\FinancialStatements;
 use App\Services\Accounting\LedgerHealth;
 use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
@@ -114,8 +115,11 @@ class GeneralLedgerController extends Controller implements HasMiddleware
     {
         $request->validate([
             'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date'],
+            // An end before the start gave a silent, empty statement.
+            'end_date' => ['nullable', 'date', Rule::when($request->input('fiscal_year_id') === 'dates' || ($request->filled('start_date') && ! $request->filled('fiscal_year_id')), ['after_or_equal:start_date'])],
             'fiscal_year_id' => ['nullable', 'string', 'max:20'],
+        ], [
+            'end_date.after_or_equal' => __('The end date is before the start date.'),
         ]);
         $choice = (string) $request->input('fiscal_year_id', '');
         $to = $request->input('end_date') ?: now()->toDateString();

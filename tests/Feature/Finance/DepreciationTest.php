@@ -101,6 +101,18 @@ class DepreciationTest extends TestCase
         return app(DepreciationService::class);
     }
 
+    /** The asset's cost in the ledger, as its posted entry puts it: a disposal takes it out. */
+    private function inBooks(FixedAsset $asset): FixedAsset
+    {
+        $entry = \App\Models\JournalEntry::create(['branch_id' => $this->branch->id, 'entry_number' => \App\Models\JournalEntry::generateEntryNumber('2026-01-10'),
+            'entry_date' => '2026-01-10', 'fiscal_year_id' => FiscalYear::value('id'), 'journal_type' => 'purchase', 'description' => 'Bought '.$asset->name]);
+        $entry->lines()->create(['account_id' => $this->assetAccount->id, 'line_number' => 1, 'debit' => $asset->cost, 'credit' => 0]);
+        $entry->lines()->create(['account_id' => ChartOfAccount::where('account_code', '571')->value('id'), 'line_number' => 2, 'debit' => 0, 'credit' => $asset->cost]);
+        $entry->post();
+
+        return $asset;
+    }
+
     public function test_a_straight_line_schedule_spans_the_useful_life(): void
     {
         $asset = $this->asset();
@@ -222,7 +234,7 @@ class DepreciationTest extends TestCase
 
     public function test_disposing_above_book_value_books_a_gain(): void
     {
-        $asset = $this->asset(['cost' => 1200000]);
+        $asset = $this->inBooks($this->asset(['cost' => 1200000]));
         $this->service()->generateSchedule($asset);
         $this->service()->postDue('2026-02-28');   // book value 1,160,000
 
@@ -240,7 +252,7 @@ class DepreciationTest extends TestCase
 
     public function test_disposing_below_book_value_books_a_loss(): void
     {
-        $asset = $this->asset(['cost' => 1200000]);
+        $asset = $this->inBooks($this->asset(['cost' => 1200000]));
         $this->service()->generateSchedule($asset);
         $this->service()->postDue('2026-02-28');   // book value 1,160,000
 
@@ -256,7 +268,7 @@ class DepreciationTest extends TestCase
 
     public function test_disposal_marks_the_asset_and_voids_future_periods(): void
     {
-        $asset = $this->asset();
+        $asset = $this->inBooks($this->asset());
         $this->service()->generateSchedule($asset);
         $this->service()->postDue('2026-02-28');
 
@@ -270,7 +282,7 @@ class DepreciationTest extends TestCase
 
     public function test_an_asset_cannot_be_disposed_twice(): void
     {
-        $asset = $this->asset();
+        $asset = $this->inBooks($this->asset());
         $this->service()->generateSchedule($asset);
         $this->service()->dispose($asset, 100000, '2026-03-01');
 
@@ -432,5 +444,59 @@ class DepreciationTest extends TestCase
         $this->assertSame(1, \App\Models\JournalEntry::where('reference_type', DepreciationService::REF_ASSET_ENTRY)->count());
 
         $this->get(route('admin.fixed-assets.schedule', $asset))->assertSuccessful()->assertSee($entry->entry_number);
+    }
+    public function test_an_asset_whose_entry_is_posted_keeps_its_terms_and_is_not_deleted(): void
+    {
+        $this->account('101', 1, 'credit', 'Capital');
+        $this->account('481', 4, 'credit', 'Suppliers of Fixed Assets');
+        $asset = $this->asset();
+        $this->service()->generateSchedule($asset);
+        $terms = fn (array $change = []) => $change + ['fixed_asset_category_id' => $this->category->id, 'code' => $asset->code, 'name' => $asset->name,
+            'acquisition_date' => '2026-01-10', 'cost' => 1200000, 'salvage_value' => 0, 'useful_life_years' => 5, 'method' => 'straight_line'];
+
+        // A draft made from the old figures goes when they change.
+        $draft = $this->service()->prepareEntry($asset);
+        $this->put(route('admin.fixed-assets.update', $asset), $terms(['cost' => 1500000]))->assertSessionHasNoErrors();
+        $this->assertNull(\App\Models\JournalEntry::find($draft->id));
+
+        // Posted, the terms are fixed and the asset stays.
+        $entry = $this->service()->prepareEntry($asset->fresh());
+        $entry->post();
+        $this->put(route('admin.fixed-assets.update', $asset), $terms(['cost' => 1200000]))->assertSessionHas('error', fn ($m) => str_contains($m, $entry->entry_number));
+        $this->assertEqualsWithDelta(1500000, (float) $asset->fresh()->cost, 0.01);
+        $this->get(route('admin.fixed-assets.edit', $asset))->assertOk()->assertSee("own entry has been posted", false);
+        $this->delete(route('admin.fixed-assets.destroy', $asset))->assertSessionHas('error', fn ($m) => str_contains($m, $entry->entry_number));
+        $this->assertNotNull($asset->fresh());
+
+        // The name still changes.
+        $this->put(route('admin.fixed-assets.update', $asset), $terms(['cost' => 1500000, 'name' => 'Projector A']))->assertSessionHasNoErrors();
+        $this->assertSame('Projector A', $asset->fresh()->name);
+    }
+
+    public function test_an_asset_whose_cost_never_reached_the_ledger_is_not_disposed_of(): void
+    {
+        $asset = $this->asset();
+        $this->service()->generateSchedule($asset);
+
+        $this->expectExceptionMessage('Post the asset');
+        $this->service()->dispose($asset->fresh(), 100000, '2026-03-01');
+    }
+
+    public function test_months_before_the_books_are_marked_for_old_assets_and_when_an_earlier_year_is_added(): void
+    {
+        // Registered before the marks: every row unmarked.
+        $asset = $this->asset(['acquisition_date' => '2025-07-15']);
+        $this->service()->generateSchedule($asset);
+        $asset->schedules()->update(['before_books' => false]);
+        $this->assertSame(6, DepreciationSchedule::due('2025-12-31')->count());
+
+        $this->assertSame(6, DepreciationService::reflagBeforeBooks(), 'July to December 2025');
+        $this->assertSame(0, DepreciationSchedule::due('2025-12-31')->count());
+
+        // A year added before the first: those months are this ledger's now.
+        $fy = FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2025', 'start_date' => '2025-01-01', 'end_date' => '2025-12-31', 'is_active' => false, 'is_closed' => false]);
+        $this->assertSame(0, $asset->schedules()->where('before_books', true)->count());
+        $fy->delete();
+        $this->assertSame(6, $asset->schedules()->where('before_books', true)->count());
     }
 }

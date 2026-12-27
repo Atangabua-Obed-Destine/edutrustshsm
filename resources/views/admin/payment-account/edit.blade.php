@@ -15,7 +15,7 @@
         </span>
         @can('journal-entry.create')
         @if($openingEntry)
-        <a href="{{ route('admin.journal-entries.show', $openingEntry) }}" class="shrink-0 bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg">{{ __('Open the draft') }}</a>
+        <a href="{{ route('admin.journal-entries.show', $openingEntry) }}" class="shrink-0 text-center bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg">{{ __('Open the draft') }}</a>
         @else
         <form method="POST" action="{{ route('admin.payment-account.prepare-opening', $account) }}" class="shrink-0">
             @csrf

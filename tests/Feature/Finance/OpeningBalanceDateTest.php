@@ -87,6 +87,15 @@ class OpeningBalanceDateTest extends TestCase
         $this->post(route('admin.payment-account.prepare-opening', $account))->assertRedirect();
         $this->assertSame(1, JournalEntry::where('reference_type', OpeningEntries::REF_PAYMENT_ACCOUNT)->count());
         $this->get(route('admin.payment-account.edit', $account))->assertOk()->assertSee($entry->entry_number);
+
+        // The opening line stands behind the entry: not deleted, nor the box.
+        $line = $account->transactions()->sole();
+        $this->delete(route('admin.payment-account.transaction.destroy', $line))->assertSessionHas('error', fn ($m) => str_contains($m, $entry->entry_number));
+        $entry->post();
+        $this->delete(route('admin.payment-account.transaction.destroy', $line))->assertSessionHas('error', fn ($m) => str_contains($m, 'Reverse that entry'));
+        $this->assertNotNull($line->fresh());
+        $this->delete(route('admin.payment-account.destroy', $account))->assertSessionHas('error');
+        $this->assertNotNull($account->fresh());
     }
 
     public function test_an_account_with_no_link_to_the_books_is_told_to_link_first(): void

@@ -71,6 +71,10 @@ class OhadaChartOfAccountsSeeder extends Seeder
             ['476', 'Prepaid Expenses', "Charges constatées d'avance", 4, 'asset', 'detail', 'debit'],
             // Fees paid now for next year: earned when that year starts.
             ['477', 'Income Received in Advance', "Produits constatés d'avance", 4, 'liability', 'detail', 'credit'],
+            // Equipment bought on credit: owed apart from ordinary suppliers (401),
+            // so supplier bills and the suppliers account still agree.
+            ['48', 'Debts and Receivables outside Ordinary Activities', "Créances et dettes hors activités ordinaires", 4, 'liability', 'heading', 'credit'],
+            ['481', 'Suppliers of Fixed Assets', "Fournisseurs d'investissements", 4, 'liability', 'detail', 'credit'],
 
             // ── Class 5 — Treasury (cash/bank) ──
             ['52', 'Banks', 'Banques', 5, 'asset', 'heading', 'debit'],
