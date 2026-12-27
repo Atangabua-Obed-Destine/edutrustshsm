@@ -273,6 +273,7 @@ On XAMPP, the path of the script is `C:\xampp\htdocs\edutrust\install\windows\In
 - checks that EduTrust opens on this computer;
 - finds `cloudflared`. When it is missing it says where to get it and stops: `winget install --id Cloudflare.cloudflared --exact --scope machine`, or the 64-bit `.msi` from [Cloudflare's downloads page](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). Add `-InstallCloudflared` and the script fetches it itself (with winget, or Cloudflare's signed installer);
 - installs the **Cloudflared** service with the token, starting with Windows and starting again after a crash;
+- asks cloudflared whether it knows where to send visitors. A tunnel first made on a computer with `cloudflared tunnel create` (an old school moving from XAMPP may have one) still gets a token and "Healthy" on the Cloudflare page, but no route, and everybody would get an empty 503. Only then does the script write `route.yml` beside `cloudflared.exe` (visitors go to `http://localhost`) and give it to the service. A tunnel with routes on the Cloudflare page keeps those;
 - writes `APP_URL=https://st-johns-college.i-nnovapos.uk` (with `/edutrust/public` after it on XAMPP) and `TRUSTED_PROXIES=127.0.0.1,::1` in `.env`, keeping a copy of the old file as `.env.before-tunnel-<date>`, and clears the saved configuration;
 - opens `https://st-johns-college.i-nnovapos.uk/login` from the computer itself and checks it answers, with links in `https`.
 

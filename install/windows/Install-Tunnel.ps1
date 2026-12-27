@@ -174,6 +174,42 @@ function Read-TunnelToken([string] $Text) {
     return @{ Token = $text; TunnelId = "$($json.t)" }
 }
 
+# What cloudflared itself serves, from its own page (127.0.0.1:20241-20245/config):
+# $true with a route, $false without one, $null when the page cannot be read.
+function Get-TunnelRoute([int] $Seconds = 20) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    $seen = $false
+    do {
+        foreach ($port in 20241..20245) {
+            try { $page = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Uri "http://127.0.0.1:$port/config" } catch { continue }
+            $text = if ($page.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($page.Content) } else { [string] $page.Content }
+            if ($text -match '"service"\s*:\s*"https?://') { return $true }
+            $seen = $true
+        }
+        if ($seen) { return $false }
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $until)
+    return $null
+}
+
+# A tunnel first made with "cloudflared tunnel create" is managed from its
+# computer: the Cloudflare page still gives a token and says Healthy, but has
+# no route and refuses one, so everybody gets an empty 503. With the token
+# alone the service then needs a small file saying where visitors go. A tunnel
+# whose routes are on the Cloudflare page keeps using those. Never prints the
+# command: it holds the token.
+function Add-LocalRoute([string] $Cloudflared, [int] $Port) {
+    $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+    $command = Get-ServiceCommand
+    if (-not $command -or $command -notmatch '--token' -or $command -match '--config') { return $false }
+    if (-not ($command -match '^(.*?)(\s+tunnel\s.*)$')) { return $false }
+    $file = Join-Path (Split-Path -Parent $Cloudflared) 'route.yml'
+    [IO.File]::WriteAllText($file, "ingress:`r`n  - service: http://localhost:$Port`r`n")
+    Set-ItemProperty -LiteralPath $key -Name ImagePath -Value "$($Matches[1]) --config=`"$file`"$($Matches[2])"
+    Restart-Service -Name $ServiceName
+    return $true
+}
+
 function Get-ServiceCommand {
     $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
     if (-not (Test-Path -LiteralPath $key)) { return $null }
@@ -288,6 +324,7 @@ if ($serving.Kind -eq 'xampp') {
 if ($TestOnly) {
     Write-Step 'Checking the tunnel'
     $wrong = @(Test-Tunnel $publicUrl $Hostname $WaitSeconds)
+    if ($wrong.Count -and (Get-TunnelRoute 6) -eq $false) { $wrong += 'cloudflared has no route (its page at 127.0.0.1:20241/config shows none). Run this script again without -TestOnly: it gives the route.' }
     if ($wrong.Count) { foreach ($w in $wrong) { Write-Care $w }; exit 1 }
     Write-Good "$publicUrl/login answers 200, with links in https."
     exit 0
@@ -372,12 +409,30 @@ if ($install -and $tunnel) {
 
 if ($DryRun) {
     Write-Would "set the service $ServiceName to start with Windows, to start again after a crash, and start it"
+    Write-Would "check that cloudflared has a route, and give it one to http://localhost:$($serving.Port) only if it has none"
 } elseif (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     Set-Service -Name $ServiceName -StartupType Automatic
     # Started again 5 seconds after a crash, then again, then after a minute.
     & sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/5000/restart/60000 | Out-Null
     if ((Get-Service -Name $ServiceName).Status -ne 'Running') { Start-Service -Name $ServiceName }
     Write-Good "The service $ServiceName runs, and starts with Windows."
+
+    # Does cloudflared know where to send visitors? Only when it does not is a
+    # route file given (see Add-LocalRoute).
+    $route = Get-TunnelRoute
+    if ($route -eq $false) {
+        if ($cloudflared -and (Add-LocalRoute $cloudflared $serving.Port)) {
+            Write-Note "This tunnel has no route on the Cloudflare page (it was made with 'cloudflared tunnel create'). Its route is now in $(Join-Path (Split-Path -Parent $cloudflared) 'route.yml'): visitors go to http://localhost:$($serving.Port)."
+            if ((Get-TunnelRoute) -eq $true) { Write-Good 'cloudflared now has its route.' }
+            else { Write-Care 'cloudflared still shows no route. Look at the tunnel on the Cloudflare page.' }
+        } else {
+            Write-Care 'cloudflared has no route: visitors would get an empty 503. Add a public hostname to the tunnel on the Cloudflare page, or make a new tunnel there.'
+        }
+    } elseif ($route -eq $true) {
+        Write-Good 'cloudflared has its route.'
+    } else {
+        Write-Note "cloudflared's own page (127.0.0.1:20241) did not answer, so its route could not be read. The check at the end still tells."
+    }
 }
 
 # ------------------------------------------------------------------------ .env
