@@ -960,4 +960,76 @@ class LedgerParityTest extends TestCase
         $this->assertStringContainsString('7000000.00', $csv, 'the opening balance');
         $this->assertStringContainsString('-1950000.00', $csv, 'the closing balance: overdrawn');
     }
+
+    /** A posted opening entry with the lines given as [code, debit, credit]. */
+    private function opening(string $date, array $lines): JournalEntry
+    {
+        $entry = JournalEntry::create(['branch_id' => $this->branch->id, 'entry_number' => JournalEntry::generateEntryNumber($date),
+            'entry_date' => $date, 'fiscal_year_id' => FiscalYear::forDate($date)?->id, 'accounting_period_id' => AccountingPeriod::forDate($date)?->id,
+            'journal_type' => 'opening', 'description' => 'Opening']);
+        foreach ($lines as $i => [$code, $debit, $credit]) {
+            $entry->lines()->create(['account_id' => $this->a[$code]->id, 'line_number' => $i + 1, 'debit' => $debit, 'credit' => $credit]);
+        }
+        $entry->post();
+
+        return $entry;
+    }
+
+    public function test_opening_entries_are_cash_at_the_start_not_movements_of_the_year(): void
+    {
+        // An old bus with its past depreciation, and the bank's balance, both
+        // entered on the first day of the books; then a year's fees.
+        $this->opening('2026-01-01', [['215', 12000000, 0], ['281', 0, 4400000], ['121', 0, 7600000]]);
+        $bank = $this->opening('2026-01-01', [['521', 1000000, 0], ['121', 0, 1000000]]);
+        $this->book('571', '706', 2500000, '2026-02-01');
+
+        $cash = app(\App\Services\CashFlowStatementService::class)->statement('2026-01-01', '2026-12-31');
+        $items = fn ($section) => collect($cash['sections'][$section]['items'])->keyBy('key');
+        $this->assertEqualsWithDelta(2500000, $items('operating')['net_result']['amount'], 0.01, 'the income statement\'s result, nothing of the opening capital');
+        $this->assertArrayNotHasKey('acquisitions', $items('investing')->all(), 'the old bus is no purchase of the year');
+        $this->assertArrayNotHasKey('depreciation', $items('operating')->all());
+        $this->assertEqualsWithDelta(1000000, $cash['opening_cash'], 0.01);
+        $this->assertEqualsWithDelta(1000000, $cash['opening_entries_cash'], 0.01);
+        $this->assertEqualsWithDelta(3500000, $cash['closing_cash'], 0.01);
+        $this->assertTrue($cash['balanced']);
+
+        // The bank's opening taken back: the reversal keeps the type, the two cancel.
+        $reversal = app(\App\Services\Accounting\PeriodControls::class)->reverseEntry($bank, '2026-03-01', null, 'Wrong bank');
+        $this->assertSame('opening', $reversal->journal_type);
+        $cash = app(\App\Services\CashFlowStatementService::class)->statement('2026-01-01', '2026-12-31');
+        $this->assertEqualsWithDelta(0, $cash['opening_entries_cash'], 0.01);
+        $this->assertEqualsWithDelta(2500000, $cash['closing_cash'], 0.01);
+        $this->assertTrue($cash['balanced']);
+
+        // Called "opening" but carrying income: a movement, as the income statement has it.
+        $this->opening('2026-04-01', [['571', 300000, 0], ['758', 0, 300000]]);
+        $cash = app(\App\Services\CashFlowStatementService::class)->statement('2026-01-01', '2026-12-31');
+        $this->assertEqualsWithDelta(2800000, collect($cash['sections']['operating']['items'])->firstWhere('key', 'net_result')['amount'], 0.01);
+        $this->assertTrue($cash['balanced']);
+    }
+
+    public function test_the_full_report_still_names_what_is_missing_once_an_opening_entry_exists(): void
+    {
+        $this->travelTo('2027-02-01');
+        $this->opening('2026-01-01', [['521', 1000000, 0], ['121', 0, 1000000]]);
+
+        $data = app(\App\Services\Accounting\FinancialReport::class)->build($this->current);
+        $note = collect($data['notes'])->firstWhere('title', __('Not in these statements'));
+        $this->assertNotNull($note, 'one opening entry does not mean all were made');
+        $this->assertStringNotContainsString('No balances from before', $note['text']);
+        $this->assertStringContainsString(__('land'), $note['text']);
+        $this->assertEqualsWithDelta(0, $data['income']['netResult'], 0.01);
+        $this->assertEqualsWithDelta(0, collect($data['cash']['sections']['operating']['items'])->firstWhere('key', 'net_result')['amount'], 0.01);
+
+        // On a French page: no "Bilan (Bilan)", and the chart's French names.
+        $this->a['521']->update(['account_name_fr' => 'Banques locales']);
+        app()->setLocale('fr');
+        try {
+            $html = view('admin.accounting.reports.pdf.financial-report', app(\App\Services\Accounting\FinancialReport::class)->build($this->current) + ['school' => null, 'currency' => 'FCFA'])->render();
+        } finally {
+            app()->setLocale('en');
+        }
+        $this->assertStringNotContainsString('(Bilan)', $html);
+        $this->assertStringContainsString('Banques locales', $html);
+    }
 }

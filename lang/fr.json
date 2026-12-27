@@ -9088,5 +9088,8 @@
     "Balances are debit less credit.": "Les soldes sont le débit moins le crédit.",
     "Balances are credit less debit.": "Les soldes sont le crédit moins le débit.",
     "From :date": "À partir du :date",
-    "All dates": "Toutes les dates"
+    "All dates": "Toutes les dates",
+    "Cash at the start includes :amount the school already held, entered as opening balances during this period.": "La trésorerie au début comprend :amount que l'établissement détenait déjà, saisis comme soldes d'ouverture pendant cette période.",
+    "The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.": "Le bilan n'a aucun chiffre pour : :list. Si l'établissement en possède, ils ne figurent pas ici.",
+    "The tax and social charges of :month were already paid over (:accounts). Un-paying this salary leaves :amount of that paid in excess. Void the payment over first if it was for this salary, or keep it as paid in advance.": "Les impôts et charges sociales de :month ont déjà été reversés (:accounts). Annuler le paiement de ce salaire laisse :amount reversés en trop. Annulez d'abord le reversement s'il concernait ce salaire, ou gardez-le comme une avance."
 }

@@ -120,6 +120,9 @@
         </table>
     </div>
 
+    @if(abs($current['opening_entries_cash'] ?? 0) >= 0.01)
+    <p class="text-xs text-gray-500">{{ __('Cash at the start includes :amount the school already held, entered as opening balances during this period.', ['amount' => $money($current['opening_entries_cash']).' '.$currency]) }}</p>
+    @endif
     @if($current['balanced'])
     <p class="text-xs text-gray-400">{{ __('Reconciled: opening cash plus the net change equals the cash accounts at the end of the period.') }}</p>
     @endif

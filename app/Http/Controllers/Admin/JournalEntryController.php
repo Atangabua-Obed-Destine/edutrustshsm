@@ -159,6 +159,8 @@ class JournalEntryController extends Controller implements HasMiddleware
                 throw new RuntimeException(__('This entry has been posted meanwhile. Un-post it first.'));
             }
             $old = $entry->load('lines')->toArray();
+            // A plain date: toArray() gives it as a UTC time, a day early here.
+            $oldDate = $entry->entry_date?->toDateString();
             $sameYear = $entry->entry_date->year === \Illuminate\Support\Carbon::parse($validated['entry_date'])->year;
             $entry->update([
                 // The number carries the year of the date.
@@ -184,7 +186,7 @@ class JournalEntryController extends Controller implements HasMiddleware
                 'credit' => round((float) ($l['credit'] ?? 0), 2),
             ])->all();
             AuditLog::log('draft_edited', JournalEntry::class, $entry->id,
-                ['entry_date' => $old['entry_date'] ?? null, 'journal_type' => $old['journal_type'] ?? null, 'description' => $old['description'] ?? null, 'lines' => $said($old['lines'] ?? [])],
+                ['entry_date' => $oldDate, 'journal_type' => $old['journal_type'] ?? null, 'description' => $old['description'] ?? null, 'lines' => $said($old['lines'] ?? [])],
                 ['entry_date' => $validated['entry_date'], 'journal_type' => $validated['journal_type'], 'description' => $validated['description'] ?? null, 'lines' => $said($validated['lines'])]);
         });
 

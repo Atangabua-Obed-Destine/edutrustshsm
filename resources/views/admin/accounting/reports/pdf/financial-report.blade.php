@@ -48,6 +48,7 @@
         ]);
     };
     $debts = fn ($s) => $s['totalLiab'];
+    $also = fn (string $words) => app()->getLocale() === 'fr' ? '' : ' ('.$words.')';
 ?>
 
 <div class="footer">{{ __('Financial report') }} {{ $year->name }} · {{ __('Generated on :date', ['date' => now()->format('d/m/Y H:i')]) }} · {{ __('Page') }} <span class="pageno"></span></div>
@@ -93,7 +94,7 @@
 
 {{-- 2. Income statement --}}
 <div class="part"></div>
-<h2>2. {{ __('Income Statement') }} (Compte de résultat)</h2>
+<h2>2. {{ __('Income Statement') }}{{ $also('Compte de résultat') }}</h2>
 <table>
     <thead><tr><th class="l"></th><th>{{ $nowHead }}</th>@if($two)<th>{{ $beforeHead }}</th>@endif</tr></thead>
     <tbody>
@@ -101,38 +102,38 @@
             @continue($part === 'hao' && $incomeLines['hao']->isEmpty())
             <tr class="section"><td colspan="{{ $cols }}">{{ $head }}</td></tr>
             @forelse($incomeLines[$part] as $l)
-            <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->account_name }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
+            <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->shownName() }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
             @empty
             <tr class="item"><td colspan="{{ $cols }}" class="muted">{{ __('Nothing recorded') }}</td></tr>
             @endforelse
             <tr class="total"><td>{{ $sumLabel }}</td><td class="num">{{ $money($income[$sum]) }}</td>@if($two)<td class="num">{{ $money($incomeBefore[$sum]) }}</td>@endif</tr>
         @endforeach
-        <tr class="grand"><td>{{ __('Net Result') }} (Résultat net)</td><td class="num">{{ $money($income['netResult']) }}</td>@if($two)<td class="num">{{ $money($incomeBefore['netResult']) }}</td>@endif</tr>
+        <tr class="grand"><td>{{ __('Net Result') }}{{ $also('Résultat net') }}</td><td class="num">{{ $money($income['netResult']) }}</td>@if($two)<td class="num">{{ $money($incomeBefore['netResult']) }}</td>@endif</tr>
     </tbody>
 </table>
 
 {{-- 3. Balance sheet --}}
 <div class="part"></div>
-<h2>3. {{ __('Balance Sheet') }} (Bilan)</h2>
+<h2>3. {{ __('Balance Sheet') }}{{ $also('Bilan') }}</h2>
 <table>
-    <thead><tr><th class="l">{{ __('Assets') }} (Actif)</th><th>{{ $day($to) }}</th>@if($two)<th>{{ $day($prevTo) }}</th>@endif</tr></thead>
+    <thead><tr><th class="l">{{ __('Assets') }}{{ $also('Actif') }}</th><th>{{ $day($to) }}</th>@if($two)<th>{{ $day($prevTo) }}</th>@endif</tr></thead>
     <tbody>
         @foreach(['fixed_assets' => __('Fixed assets (class 2)'), 'stocks' => __('Stocks (class 3)'), 'receivables' => __('Receivables (class 4)'), 'cash' => __('Treasury - assets (class 5)')] as $key => $label)
             @continue($sheetLines[$key]->isEmpty())
             <tr class="section"><td>{{ $label }}</td><td class="num">{{ $money($sheet['sections'][$key]->sum('balance')) }}</td>@if($two)<td class="num">{{ $money($sheetBefore['sections'][$key]->sum('balance')) }}</td>@endif</tr>
             @foreach($sheetLines[$key] as $l)
-            <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->account_name }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
+            <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->shownName() }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
             @endforeach
         @endforeach
         <tr class="grand"><td>{{ __('Total Assets') }}</td><td class="num">{{ $money($sheet['totalAssets']) }}</td>@if($two)<td class="num">{{ $money($sheetBefore['totalAssets']) }}</td>@endif</tr>
     </tbody>
 </table>
 <table>
-    <thead><tr><th class="l">{{ __('Equity & Liabilities') }} (Passif)</th><th>{{ $day($to) }}</th>@if($two)<th>{{ $day($prevTo) }}</th>@endif</tr></thead>
+    <thead><tr><th class="l">{{ __('Equity & Liabilities') }}{{ $also('Passif') }}</th><th>{{ $day($to) }}</th>@if($two)<th>{{ $day($prevTo) }}</th>@endif</tr></thead>
     <tbody>
         <tr class="section"><td>{{ __('Equity (class 1)') }}</td><td class="num">{{ $money($sheet['totalEquity']) }}</td>@if($two)<td class="num">{{ $money($sheetBefore['totalEquity']) }}</td>@endif</tr>
         @foreach($sheetLines['equity'] as $l)
-        <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->account_name }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
+        <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->shownName() }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
         @endforeach
         <tr class="item"><td>{{ __('Earlier results not yet closed') }}</td><td class="num">{{ $money($sheet['earlierResult']) }}</td>@if($two)<td class="num">{{ $money($sheetBefore['earlierResult']) }}</td>@endif</tr>
         <tr class="item"><td>{{ __('Result of this fiscal year') }}</td><td class="num">{{ $money($sheet['currentResult']) }}</td>@if($two)<td class="num">{{ $money($sheetBefore['currentResult']) }}</td>@endif</tr>
@@ -140,7 +141,7 @@
             @continue($sheetLines[$key]->isEmpty())
             <tr class="section"><td>{{ $label }}</td><td class="num">{{ $money($sheet['sections'][$key]->sum('balance')) }}</td>@if($two)<td class="num">{{ $money($sheetBefore['sections'][$key]->sum('balance')) }}</td>@endif</tr>
             @foreach($sheetLines[$key] as $l)
-            <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->account_name }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
+            <tr class="item"><td>{{ $l->account->account_code }} {{ $l->account->shownName() }}</td><td class="num">{{ $money($l->now) }}</td>@if($two)<td class="num">{{ $money($l->before) }}</td>@endif</tr>
             @endforeach
         @endforeach
         <tr class="grand"><td>{{ __('Total Equity & Liabilities') }}</td><td class="num">{{ $money($sheet['totalEquity'] + $sheet['totalLiab']) }}</td>@if($two)<td class="num">{{ $money($sheetBefore['totalEquity'] + $sheetBefore['totalLiab']) }}</td>@endif</tr>
@@ -152,7 +153,7 @@
 
 {{-- 4. Cash flow --}}
 <div class="part"></div>
-<h2>4. {{ __('Cash Flow Statement') }} (Flux de trésorerie)</h2>
+<h2>4. {{ __('Cash Flow Statement') }}{{ $also('Flux de trésorerie') }}</h2>
 <table>
     <thead><tr><th class="l"></th><th>{{ $nowHead }}</th>@if($two)<th>{{ $beforeHead }}</th>@endif</tr></thead>
     <tbody>
@@ -169,6 +170,9 @@
         <tr class="grand"><td>{{ __('Cash at the end') }}</td><td class="num">{{ $money($cash['closing_cash']) }}</td>@if($two)<td class="num">{{ $money($cashBefore['closing_cash']) }}</td>@endif</tr>
     </tbody>
 </table>
+@if(abs($cash['opening_entries_cash']) >= 0.01)
+<p class="muted">{{ __('Cash at the start includes :amount the school already held, entered as opening balances during this period.', ['amount' => $money($cash['opening_entries_cash'])]) }}</p>
+@endif
 @unless($cash['balanced'])
 <p class="bad">{{ __('The movements and the cash at the end differ by :amount.', ['amount' => $money($cash['difference'])]) }}</p>
 @endunless
@@ -220,7 +224,7 @@
 
 {{-- 7. Trial balance --}}
 <div class="part"></div>
-<h2>7. {{ __('Trial Balance') }} (Balance de vérification)</h2>
+<h2>7. {{ __('Trial Balance') }}{{ $also('Balance de vérification') }}</h2>
 <?php $cell = fn ($v) => $v ? $money($v) : ''; ?>
 <table style="font-size: 8px;">
     <thead>
@@ -236,7 +240,7 @@
         @foreach($trial['rows']->groupBy('class') as $class => $group)
         <tr class="section"><td colspan="7">{{ __('Class') }} {{ \App\Services\Accounting\FinancialStatements::className((int) $class) }}</td></tr>
         @foreach($group as $r)
-        <tr class="item"><td>{{ $r->account->account_code }} {{ $r->account->account_name }}</td><td class="num" style="width: 70px;">{{ $cell($r->opening_debit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->opening_credit) }}</td><td class="num" style="width: 70px;">{{ $money($r->period_debit) }}</td><td class="num" style="width: 70px;">{{ $money($r->period_credit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->closing_debit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->closing_credit) }}</td></tr>
+        <tr class="item"><td>{{ $r->account->account_code }} {{ $r->account->shownName() }}</td><td class="num" style="width: 70px;">{{ $cell($r->opening_debit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->opening_credit) }}</td><td class="num" style="width: 70px;">{{ $money($r->period_debit) }}</td><td class="num" style="width: 70px;">{{ $money($r->period_credit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->closing_debit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->closing_credit) }}</td></tr>
         @endforeach
         @endforeach
         <?php $t = $trial['totals']; ?>

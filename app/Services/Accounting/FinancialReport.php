@@ -164,15 +164,20 @@ class FinancialReport
             ->leftJoin('expense_categories as xc', 'xc.id', '=', 'x.category_id')
             ->leftJoin('incomes as i', fn ($j) => $j->on('i.id', '=', 'e.reference_id')->where('e.reference_type', '=', 'income'))
             ->leftJoin('income_categories as ic', 'ic.id', '=', 'i.category_id')
-            ->selectRaw('a.account_code AS code, a.account_name AS name, e.reference_type AS kind,
+            ->selectRaw('a.account_code AS code, a.account_name AS name, a.account_name_fr AS name_fr, e.reference_type AS kind,
                 COALESCE(xc.title, ic.title) AS category, SUM(l.credit - l.debit) AS net')
-            ->groupBy('a.account_code', 'a.account_name', 'e.reference_type', 'xc.title', 'ic.title')
+            ->groupBy('a.account_code', 'a.account_name', 'a.account_name_fr', 'e.reference_type', 'xc.title', 'ic.title')
             ->get()
             ->map(function ($r) {
                 $kind = (string) $r->kind;
+                // The French name on a French page, when the chart has it.
+                if (app()->getLocale() === 'fr' && trim((string) $r->name_fr) !== '') {
+                    $r->name = $r->name_fr;
+                }
                 $r->label = $r->category ?: match (true) {
                     in_array($kind, ['fee_payment', 'student_credit', 'arrears_collected', 'credit_refund', FeeAccrual::REFERENCE_TYPE], true) => __('Student fees'),
                     str_starts_with($kind, 'payroll') => __('Payroll'),
+                    str_starts_with($kind, 'supplier_') => __('Supplier bills'),
                     in_array($kind, [DepreciationService::REF_DEPRECIATION, DepreciationService::REF_DISPOSAL], true) => __('Depreciation and disposals'),
                     default => __('Other entries'),
                 };
@@ -260,7 +265,7 @@ class FinancialReport
             $notes[] = ['title' => __('Asset register'), 'text' => __('The asset register holds :register at cost; the ledger\'s asset accounts hold :ledger. Assets registered but never entered, or bought through an expense and never registered, make the difference.', ['register' => $money($registered), 'ledger' => $money($cost)])];
         }
 
-        $hasOpening = JournalEntry::where('journal_type', 'opening')->where('is_posted', true)->exists();
+        $hasOpening = JournalEntry::where('journal_type', 'opening')->where('is_posted', true)->whereDate('entry_date', '<=', $to)->exists();
         $owns = fn (string $code) => $fixed->contains(fn ($r) => str_starts_with((string) $r->account->account_code, $code));
         $missing = array_keys(array_filter([
             __('capital') => $sheet['sections']['equity']->isEmpty(),
@@ -269,8 +274,12 @@ class FinancialReport
             __('vehicles') => ! $owns('245'),
             __('loans') => $sheet['sections']['financial_debts']->isEmpty(),
         ]));
-        if (! $hasOpening && $missing) {
-            $notes[] = ['title' => __('Not in these statements'), 'text' => __('No balances from before the system was started have been entered. The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.', ['list' => implode(', ', $missing)])];
+        // One opening entry (a bank balance, say) does not mean all were
+        // made, so what is missing is still named.
+        if ($missing) {
+            $notes[] = ['title' => __('Not in these statements'), 'text' => $hasOpening
+                ? __('The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.', ['list' => implode(', ', $missing)])
+                : __('No balances from before the system was started have been entered. The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.', ['list' => implode(', ', $missing)])];
         }
 
         // An income category may post to an amount owed: money collected for

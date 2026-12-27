@@ -110,6 +110,7 @@ class JournalDraftTest extends TestCase
         $log = \App\Models\AuditLog::where('action', 'draft_edited')->sole();
         $before = is_array($log->old_values) ? $log->old_values : json_decode($log->old_values, true);
         $after = is_array($log->new_values) ? $log->new_values : json_decode($log->new_values, true);
+        $this->assertSame('2026-03-10', $before['entry_date'], 'a plain date');
         $this->assertSame('6055', $before['lines'][0]['account']);
         $this->assertSame('6056', $after['lines'][0]['account']);
         $this->assertEqualsWithDelta(9000, $after['lines'][1]['credit'], 0.01);

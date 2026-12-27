@@ -43,6 +43,17 @@ class ChartOfAccount extends Model
         return $value !== null && ! \App\Support\LevelContext::runsSecondary() ? \App\Support\HouseWords::say($value) : $value;
     }
 
+    /**
+     * The name to print on a report: the French one on a French page when the
+     * chart has it. Not the attribute itself, which forms edit.
+     */
+    public function shownName(): string
+    {
+        $fr = app()->getLocale() === 'fr' ? trim((string) $this->account_name_fr) : '';
+
+        return $fr !== '' ? $fr : (string) $this->account_name;
+    }
+
     public function parent()
     {
         return $this->belongsTo(ChartOfAccount::class, 'parent_id');

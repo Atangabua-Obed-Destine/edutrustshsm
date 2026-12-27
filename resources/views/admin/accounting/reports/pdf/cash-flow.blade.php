@@ -84,6 +84,9 @@
     </tfoot>
 </table>
 
+@if(abs($current['opening_entries_cash'] ?? 0) >= 0.01)
+<p style="font-size: 8.5px;">{{ __('Cash at the start includes :amount the school already held, entered as opening balances during this period.', ['amount' => $money($current['opening_entries_cash'])]) }}</p>
+@endif
 @unless($current['balanced'])
 <p class="warn">{{ __('The statement is out by :amount. Every non-cash account is included, so this can only come from a posted journal entry whose debits and credits do not match. Check the trial balance.', ['amount' => $money($current['difference'])]) }}</p>
 @endunless
