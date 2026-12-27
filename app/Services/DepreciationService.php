@@ -70,29 +70,187 @@ class DepreciationService
             throw new RuntimeException(__('This asset has nothing to depreciate: its salvage value is not below its cost.'));
         }
 
-        $amounts = $asset->method === 'declining'
-            ? $this->decliningAmounts($asset, $months, $depreciable)
-            : $this->straightLineAmounts($months, $depreciable);
+        $start = $asset->acquisition_date->copy()->endOfMonth();
+        $booksStart = self::booksStart();
+        $beforeBooks = $booksStart !== null && $asset->acquisition_date->lt($booksStart);
+        $before = $asset->depreciation_before !== null ? round((float) $asset->depreciation_before, 2) : null;
 
-        return DB::transaction(function () use ($asset, $amounts) {
+        if ($before !== null && $before > 0 && ! $beforeBooks) {
+            throw new RuntimeException($booksStart === null
+                ? __('Open the first fiscal year before saying what was charged before: it is where these books begin.')
+                : __('This asset was bought after these books began (:date), so nothing was charged on it before them. Leave "Depreciation already charged" empty.', ['date' => format_date($booksStart)]));
+        }
+        if ($before !== null && $before - $depreciable > 0.005) {
+            throw new RuntimeException(__('The depreciation already charged (:before) is more than the cost less the salvage value (:most).', [
+                'before' => format_amount($before), 'most' => format_amount($depreciable),
+            ]));
+        }
+
+        // Each row: [date, amount, before the books?]
+        $rows = [];
+        if ($beforeBooks && $before !== null) {
+            // What the old books charged is one line; only what is left is
+            // spread over the months of life that remain from where these
+            // books begin (all at once if the life is already over).
+            $gone = 0;
+            while ($gone < $months && $start->copy()->addMonthsNoOverflow($gone)->endOfMonth()->lt($booksStart)) {
+                $gone++;
+            }
+            if ($before > 0) {
+                $rows[] = [$booksStart->copy()->subDay()->toDateString(), $before, true];
+            }
+            $rest = round($depreciable - $before, 2);
+            if ($rest > 0) {
+                $left = max(1, $months - $gone);
+                $amounts = $asset->method === 'declining'
+                    ? $this->decliningAmounts($asset, $left, $rest)
+                    : $this->straightLineAmounts($left, $rest);
+                $first = $booksStart->copy()->endOfMonth();
+                foreach ($amounts as $i => $amount) {
+                    $rows[] = [$first->copy()->addMonthsNoOverflow($i)->endOfMonth()->toDateString(), $amount, false];
+                }
+            }
+        } else {
+            $amounts = $asset->method === 'declining'
+                ? $this->decliningAmounts($asset, $months, $depreciable)
+                : $this->straightLineAmounts($months, $depreciable);
+            foreach ($amounts as $i => $amount) {
+                $date = $start->copy()->addMonthsNoOverflow($i)->endOfMonth();
+                // A month before these books began was charged in the old
+                // ones: it counts, but it is never posted here.
+                $rows[] = [$date->toDateString(), $amount, $booksStart !== null && $date->lt($booksStart)];
+            }
+        }
+
+        return DB::transaction(function () use ($asset, $rows) {
             $asset->schedules()->delete();
 
             $accumulated = 0.0;
-            $start = $asset->acquisition_date->copy()->endOfMonth();
-
-            foreach ($amounts as $index => $amount) {
+            foreach ($rows as $index => [$date, $amount, $old]) {
                 $accumulated = round($accumulated + $amount, 2);
 
                 $asset->schedules()->create([
                     'period_number' => $index + 1,
-                    'period_date' => $start->copy()->addMonthsNoOverflow($index)->endOfMonth()->toDateString(),
+                    'period_date' => $date,
                     'amount' => $amount,
                     'accumulated' => $accumulated,
                     'book_value' => round((float) $asset->cost - $accumulated, 2),
+                    'before_books' => $old,
                 ]);
             }
 
-            return count($amounts);
+            return count($rows);
+        });
+    }
+
+    /**
+     * The day these books begin: the start of the first fiscal year. Null
+     * while no fiscal year exists.
+     */
+    public static function booksStart(): ?Carbon
+    {
+        $start = \App\Models\FiscalYear::min('start_date');
+
+        return $start ? Carbon::parse($start)->startOfDay() : null;
+    }
+
+    /**
+     * Undo every posted period of an asset, the latest first: for a batch
+     * that went in wrong. Each period goes back to pending.
+     *
+     * @return int periods reversed
+     */
+    public function reverseAll(FixedAsset $asset, string $reason, ?int $userId = null): int
+    {
+        if ($asset->isDisposed()) {
+            throw new RuntimeException(__('This asset has been disposed of. Its depreciation can no longer be reversed.'));
+        }
+
+        return DB::transaction(function () use ($asset, $reason, $userId) {
+            $posted = $asset->schedules()->where('is_posted', true)->reorder('period_date', 'desc')->get();
+            if ($posted->isEmpty()) {
+                throw new RuntimeException(__('Nothing has been posted for this asset, so there is nothing to reverse.'));
+            }
+            foreach ($posted as $schedule) {
+                $this->reverse($schedule, $reason, $userId);
+            }
+
+            return $posted->count();
+        });
+    }
+
+    /** journal_entries.reference_type for the asset's own entry (draft prepared here). */
+    public const REF_ASSET_ENTRY = 'asset_entry';
+
+    /**
+     * Registering an asset does not put its cost in the books. This prepares
+     * the entry that does, as a draft for the accountant to check and post:
+     *
+     *  - bought before these books began: an opening entry, DR the asset at
+     *    cost, CR accumulated depreciation with what was charged before, the
+     *    rest CR opening capital (12, else 10);
+     *  - bought since: DR the asset at cost, CR the supplier (481, else 40).
+     *
+     * One per asset: an entry already prepared and not reversed is returned.
+     */
+    public function prepareEntry(FixedAsset $asset, ?int $userId = null): JournalEntry
+    {
+        $existing = JournalEntry::where('reference_type', self::REF_ASSET_ENTRY)
+            ->where('reference_id', $asset->id)->where('is_reversed', false)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $category = $asset->category;
+        if (! $category?->assetAccount || ! $category?->accumulatedAccount) {
+            throw new RuntimeException(__('This asset category has no asset and accumulated-depreciation accounts configured.'));
+        }
+
+        $booksStart = self::booksStart();
+        $opening = $asset->boughtBeforeBooks();
+        $date = $opening ? $booksStart->toDateString() : $asset->acquisition_date->toDateString();
+        $cost = round((float) $asset->cost, 2);
+        $before = $opening ? $asset->depreciationBeforeBooks() : 0.0;
+
+        $lines = [[$category->assetAccount->id, $cost, 0, __('Asset at cost')]];
+        if ($before > 0) {
+            $lines[] = [$category->accumulatedAccount->id, 0, $before, __('Depreciation charged before these books')];
+        }
+        $other = $opening
+            ? $this->accountLike(['121', '12', '101', '10'], __('Capital'))
+            : $this->accountLike(['481', '404', '401', '40'], __('Suppliers'));
+        if (round($cost - $before, 2) > 0) {
+            $lines[] = [$other->id, 0, round($cost - $before, 2), $opening ? __('Opening balance') : __('Owed for the asset')];
+        }
+
+        return DB::transaction(function () use ($asset, $date, $opening, $lines, $userId) {
+            $entry = JournalEntry::create([
+                'entry_number' => JournalEntry::generateEntryNumber($date),
+                'entry_date' => $date,
+                'fiscal_year_id' => \App\Models\FiscalYear::forDate($date)?->id,
+                'accounting_period_id' => \App\Models\AccountingPeriod::forDate($date)?->id,
+                'journal_type' => $opening ? 'opening' : 'purchase',
+                'reference_type' => self::REF_ASSET_ENTRY,
+                'reference_id' => $asset->id,
+                'description' => $opening
+                    ? __('Opening entry for :asset', ['asset' => $asset->name])
+                    : __('Purchase of :asset', ['asset' => $asset->name]),
+                'is_posted' => false,
+                'is_system_generated' => false,
+                'created_by' => $userId ?? auth()->id(),
+            ]);
+            $n = 1;
+            foreach ($lines as [$account, $debit, $credit, $words]) {
+                $entry->lines()->create([
+                    'account_id' => $account, 'line_number' => $n++,
+                    'debit' => $debit, 'credit' => $credit, 'description' => $words,
+                ]);
+            }
+            $entry->recalcTotals();
+
+            AuditLog::log('asset_entry_prepared', FixedAsset::class, $asset->id, null, ['entry' => $entry->entry_number]);
+
+            return $entry->fresh('lines');
         });
     }
 
@@ -113,6 +271,12 @@ class DepreciationService
 
             if ($schedule->is_posted) {
                 throw new RuntimeException(__('That period has already been posted.'));
+            }
+            // Those years are not in these books: what was charged then
+            // reaches the ledger in the asset's opening entry.
+            $booksStart = self::booksStart();
+            if ($schedule->before_books || ($booksStart && $schedule->period_date->lt($booksStart))) {
+                throw new RuntimeException(__('This period is before these books began. It is not posted here: it goes into the asset\'s opening entry.'));
             }
 
             $asset = $schedule->asset;
@@ -323,7 +487,7 @@ class DepreciationService
             ]);
 
             // Future periods are void once the asset is gone.
-            $asset->schedules()->where('is_posted', false)->delete();
+            $asset->schedules()->where('is_posted', false)->where('before_books', false)->delete();
 
             return $entry;
         });

@@ -151,7 +151,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired on') }}</label>
-                    <input type="date" name="acquisition_date" value="{{ old('acquisition_date') }}" required
+                    <input type="date" name="acquisition_date" value="{{ old('acquisition_date') }}" required max="{{ today()->toDateString() }}"
                            class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
@@ -178,7 +178,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">
                         {{ __('Declining Rate (%)') }} <span class="text-gray-400">({{ __('declining only') }})</span>
@@ -187,11 +187,21 @@
                            class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
                 <div>
+                    <label class="block text-xs font-medium text-gray-500 mb-1">
+                        {{ __('Depreciation already charged before this system') }}
+                    </label>
+                    <input type="number" step="0.01" name="depreciation_before" value="{{ old('depreciation_before') }}" min="0"
+                           class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
+                    <p class="text-xs text-gray-400 mt-1">{{ __('Only for an asset bought before these books began. Leave it empty and the months before are counted as charged.') }}</p>
+                </div>
+                <div>
                     <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Location') }}</label>
                     <input type="text" name="location" value="{{ old('location') }}" maxlength="150"
                            class="w-full rounded-lg border border-gray-300 text-sm px-3 py-2">
                 </div>
             </div>
+
+            <p class="text-xs text-gray-500">{{ __('Registering an asset does not put its cost in the books. After saving, its page offers to prepare that entry.') }}</p>
 
             <button type="submit" class="px-4 py-2.5 bg-slate-800 text-white rounded-lg text-sm font-medium hover:bg-slate-700">
                 {{ __('Register Asset') }}

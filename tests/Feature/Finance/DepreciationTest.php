@@ -317,4 +317,120 @@ class DepreciationTest extends TestCase
         $this->get(route('admin.fixed-assets.schedule', $asset))->assertSuccessful();
         $this->get(route('admin.fixed-assets.categories'))->assertSuccessful();
     }
+
+    public function test_an_asset_older_than_the_books_posts_only_the_months_since_they_began(): void
+    {
+        // Bought in March 2022, five years: 20,000 a month. The books begin
+        // on 1 January 2026, so 46 months were charged in the old ones.
+        $asset = $this->asset(['acquisition_date' => '2022-03-15']);
+        $this->service()->generateSchedule($asset);
+
+        $this->assertSame(46, $asset->schedules()->where('before_books', true)->count());
+        $this->assertSame(0, DepreciationSchedule::due('2025-12-31')->count(), 'nothing before the books is due');
+
+        $result = $this->service()->postDue('2026-03-31');
+        $this->assertSame(3, $result['posted'], 'January to March 2026 only');
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(3, JournalEntryLine::where('account_id', $this->expense->id)->count());
+
+        $asset->refresh();
+        $this->assertEqualsWithDelta(980000, $asset->accumulatedDepreciation(), 0.01, '46 + 3 months');
+        $this->assertEqualsWithDelta(220000, $asset->bookValue(), 0.01);
+
+        // A month before the books cannot be posted by hand either.
+        $old = $asset->schedules()->where('before_books', true)->first();
+        $this->expectExceptionMessage('before these books began');
+        $this->service()->post($old);
+    }
+
+    public function test_what_was_charged_before_is_one_line_and_only_the_rest_is_spread(): void
+    {
+        // Bought January 2024, five years; 300,000 charged in the old books.
+        // 24 months gone, 36 left: 900,000 over 36 = 25,000 a month.
+        $asset = $this->asset(['acquisition_date' => '2024-01-10', 'depreciation_before' => 300000]);
+        $this->service()->generateSchedule($asset);
+
+        $rows = $asset->schedules()->get();
+        $this->assertSame(37, $rows->count());
+        $this->assertTrue($rows[0]->before_books);
+        $this->assertSame('2025-12-31', $rows[0]->period_date->toDateString());
+        $this->assertEqualsWithDelta(300000, (float) $rows[0]->amount, 0.01);
+        $this->assertSame('2026-01-31', $rows[1]->period_date->toDateString());
+        $this->assertEqualsWithDelta(25000, (float) $rows[1]->amount, 0.01);
+        $this->assertEqualsWithDelta(1200000, (float) $rows->sum('amount'), 0.01);
+        $this->assertGreaterThanOrEqual(0, (float) $rows->min('book_value'), 'never below nothing');
+
+        // Life already over: the rest is all in the first month of the books.
+        $done = $this->asset(['acquisition_date' => '2019-06-01', 'depreciation_before' => 1000000]);
+        $this->service()->generateSchedule($done);
+        $this->assertSame(2, $done->schedules()->count());
+        $this->assertEqualsWithDelta(200000, (float) $done->schedules()->where('before_books', false)->value('amount'), 0.01);
+
+        // More than there is to depreciate is refused.
+        $tooMuch = $this->asset(['acquisition_date' => '2024-01-10', 'depreciation_before' => 1300000]);
+        try {
+            $this->service()->generateSchedule($tooMuch);
+            $this->fail('more than the cost was accepted');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('more than the cost', $e->getMessage());
+        }
+
+        // Bought after the books began: nothing can have been charged before.
+        $new = $this->asset(['acquisition_date' => '2026-02-01', 'depreciation_before' => 10000]);
+        $this->expectExceptionMessage('bought after these books began');
+        $this->service()->generateSchedule($new);
+    }
+
+    public function test_a_future_acquisition_date_is_refused(): void
+    {
+        $this->post(route('admin.fixed-assets.store'), [
+            'fixed_asset_category_id' => $this->category->id,
+            'code' => 'EQ-FUT', 'name' => 'Bus',
+            'acquisition_date' => now()->addYears(5)->toDateString(),
+            'cost' => 100000, 'salvage_value' => 0,
+            'useful_life_years' => 5, 'method' => 'straight_line',
+        ])->assertSessionHasErrors('acquisition_date');
+
+        $this->assertSame(0, FixedAsset::where('code', 'EQ-FUT')->count());
+    }
+
+    public function test_a_wrong_batch_is_undone_in_one_go(): void
+    {
+        $asset = $this->asset();
+        $this->service()->generateSchedule($asset);
+        $this->service()->postDue('2026-04-30');
+        $this->assertSame(4, $asset->schedules()->where('is_posted', true)->count());
+
+        $this->post(route('admin.fixed-assets.reverse-all', $asset), ['reason' => 'Posted in the wrong year', 'reviewed' => 1])
+            ->assertSessionHas('success');
+
+        $this->assertSame(0, $asset->schedules()->where('is_posted', true)->count());
+        $this->assertEqualsWithDelta(0, $asset->fresh()->accumulatedDepreciation(), 0.01);
+        $net = JournalEntryLine::where('account_id', $this->expense->id)->selectRaw('SUM(debit) - SUM(credit) AS n')->value('n');
+        $this->assertEqualsWithDelta(0, (float) $net, 0.01, 'the expense is back to nothing');
+    }
+
+    public function test_the_assets_entry_is_prepared_as_a_draft_once(): void
+    {
+        $capital = $this->account('101', 1, 'credit', 'Capital');
+        $asset = $this->asset(['acquisition_date' => '2024-01-10', 'depreciation_before' => 300000]);
+        $this->service()->generateSchedule($asset);
+
+        $this->post(route('admin.fixed-assets.prepare-entry', $asset))->assertRedirect();
+
+        $entry = \App\Models\JournalEntry::where('reference_type', DepreciationService::REF_ASSET_ENTRY)->sole();
+        $this->assertFalse($entry->is_posted, 'a draft, for the accountant to post');
+        $this->assertSame('opening', $entry->journal_type);
+        $this->assertSame('2026-01-01', $entry->entry_date->toDateString());
+        $this->assertEqualsWithDelta(1200000, (float) $entry->lines()->where('account_id', $this->assetAccount->id)->value('debit'), 0.01);
+        $this->assertEqualsWithDelta(300000, (float) $entry->lines()->where('account_id', $this->accumulated->id)->value('credit'), 0.01);
+        $this->assertEqualsWithDelta(900000, (float) $entry->lines()->where('account_id', $capital->id)->value('credit'), 0.01);
+        $this->assertEqualsWithDelta((float) $entry->total_debit, (float) $entry->total_credit, 0.01);
+
+        // Asking again gives the same draft, not a second one.
+        $this->post(route('admin.fixed-assets.prepare-entry', $asset))->assertRedirect();
+        $this->assertSame(1, \App\Models\JournalEntry::where('reference_type', DepreciationService::REF_ASSET_ENTRY)->count());
+
+        $this->get(route('admin.fixed-assets.schedule', $asset))->assertSuccessful()->assertSee($entry->entry_number);
+    }
 }

@@ -55,7 +55,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired on') }}</label>
-                <input type="date" name="acquisition_date" value="{{ old('acquisition_date', $asset->acquisition_date?->toDateString()) }}" required {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
+                <input type="date" name="acquisition_date" value="{{ old('acquisition_date', $asset->acquisition_date?->toDateString()) }}" required max="{{ today()->toDateString() }}" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Cost') }}</label>
@@ -78,10 +78,14 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Declining Rate (%)') }}</label>
                 <input type="number" step="0.01" name="declining_rate" value="{{ old('declining_rate', $asset->declining_rate !== null ? (float) $asset->declining_rate : '') }}" min="0.01" max="100" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Depreciation already charged before this system') }}</label>
+                <input type="number" step="0.01" name="depreciation_before" value="{{ old('depreciation_before', $asset->depreciation_before !== null ? (float) $asset->depreciation_before : '') }}" min="0" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Location') }}</label>

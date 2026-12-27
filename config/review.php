@@ -47,6 +47,7 @@ return [
         'admin.depreciation.reverse' => 'Reverse depreciation',
         'admin.fixed-assets.post-due' => 'Post all depreciation due',
         'admin.fixed-assets.dispose' => 'Dispose of an asset',
+        'admin.fixed-assets.reverse-all' => 'Reverse all depreciation of an asset',
 
         // Pupils' credit
         'admin.student-credits.apply' => 'Use a pupil\'s credit on a fee',

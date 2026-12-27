@@ -1091,6 +1091,8 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('fixed-assets/{fixedAsset}/schedule', [FixedAssetController::class, 'schedule'])->name('fixed-assets.schedule');
     Route::post('fixed-assets/{fixedAsset}/generate', [FixedAssetController::class, 'generate'])->name('fixed-assets.generate');
     Route::post('fixed-assets/{fixedAsset}/dispose', [FixedAssetController::class, 'dispose'])->name('fixed-assets.dispose');
+    Route::post('fixed-assets/{fixedAsset}/reverse-all', [FixedAssetController::class, 'reverseAll'])->name('fixed-assets.reverse-all');
+    Route::post('fixed-assets/{fixedAsset}/prepare-entry', [FixedAssetController::class, 'prepareEntry'])->name('fixed-assets.prepare-entry');
     Route::post('depreciation/{schedule}/post', [FixedAssetController::class, 'postPeriod'])->name('depreciation.post');
     Route::post('depreciation/{schedule}/reverse', [FixedAssetController::class, 'reversePeriod'])->name('depreciation.reverse');
 
