@@ -104,7 +104,32 @@ class JournalEntryController extends Controller implements HasMiddleware
             return $entry;
         });
 
-        return redirect()->route('admin.journal-entries.show', $entry)->with('success', __('Journal entry created.'));
+        return $this->postIfAsked($request, $entry) ?? redirect()->route('admin.journal-entries.show', $entry)->with('success', __('Journal entry created.'));
+    }
+
+    /**
+     * "Save and post": the entry is saved, then posted at once, for whoever
+     * may post. It went through the review dialog like Post does
+     * (config/review.php, only when post_now is sent). If the posting is
+     * refused, the draft stays, with the reason.
+     */
+    private function postIfAsked(Request $request, JournalEntry $entry): ?\Illuminate\Http\RedirectResponse
+    {
+        if (! $request->boolean('post_now')) {
+            return null;
+        }
+        $show = redirect()->route('admin.journal-entries.show', $entry);
+        if (! $request->user()?->can('journal-entry.post')) {
+            return $show->with('error', __('Saved as a draft. You may not post entries: someone who may will post it.'));
+        }
+        try {
+            $entry->fresh()->post(auth()->id());
+        } catch (RuntimeException $e) {
+            return $show->with('error', __('Saved as a draft. It could not be posted: :why', ['why' => \App\Support\Refusal::says($e)]));
+        }
+        AuditLog::log('posted', JournalEntry::class, $entry->id, null, null);
+
+        return $show->with('success', __('Journal entry saved and posted.'));
     }
 
     /** A draft can be corrected; a posted entry is un-posted first, or reversed. */
@@ -163,7 +188,7 @@ class JournalEntryController extends Controller implements HasMiddleware
                 ['entry_date' => $validated['entry_date'], 'journal_type' => $validated['journal_type'], 'description' => $validated['description'] ?? null, 'lines' => $said($validated['lines'])]);
         });
 
-        return redirect()->route('admin.journal-entries.show', $journal_entry)->with('success', __('Draft entry saved.'));
+        return $this->postIfAsked($request, $journal_entry) ?? redirect()->route('admin.journal-entries.show', $journal_entry)->with('success', __('Draft entry saved.'));
     }
 
     private function notEditable(JournalEntry $entry): ?string

@@ -38,6 +38,8 @@ return [
 
         // The general ledger
         'admin.journal-entries.post' => 'Post a journal entry',
+        'admin.journal-entries.store' => 'Save and post a journal entry',
+        'admin.journal-entries.update' => 'Save and post a journal entry',
         'admin.journal-entries.unpost' => 'Un-post a journal entry',
         'admin.recurring-entries.process' => 'Post a recurring entry',
         'admin.recurring-entries.process-all' => 'Post every recurring entry due',
@@ -67,5 +69,8 @@ return [
      */
     'only_when' => [
         'admin.payroll.bulk' => ['action', 'pay'],
+        // Saving a draft moves nothing; "Save and post" does.
+        'admin.journal-entries.store' => ['post_now', '1'],
+        'admin.journal-entries.update' => ['post_now', '1'],
     ],
 ];

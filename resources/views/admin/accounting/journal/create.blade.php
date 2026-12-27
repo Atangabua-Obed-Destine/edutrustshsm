@@ -66,10 +66,15 @@
 
         <button type="button" id="add-line" class="mt-3 text-sm text-blue-600 hover:underline">+ {{ __('Add Line') }}</button>
 
-        <div class="flex items-center justify-end mt-6 space-x-3">
+        <div class="flex flex-wrap items-center justify-end gap-3 mt-6">
             <span id="balance-flag" class="text-sm font-medium text-red-600">{{ __('Not balanced') }}</span>
             <a href="{{ route('admin.journal-entries.index') }}" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">{{ __('Cancel') }}</a>
             <button type="submit" id="save-btn" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ $entry ? __('Save Draft') : __('Save Entry') }}</button>
+            @can('journal-entry.post')
+            <button type="submit" id="save-post-btn" name="post_now" value="1"
+                    data-review="{{ __('I have checked every line of this entry.') }}"
+                    class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ __('Save and post') }}</button>
+            @endcan
         </div>
     </form>
 </div>

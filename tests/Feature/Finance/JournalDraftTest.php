@@ -114,4 +114,40 @@ class JournalDraftTest extends TestCase
         $this->assertSame('6056', $after['lines'][0]['account']);
         $this->assertEqualsWithDelta(9000, $after['lines'][1]['credit'], 0.01);
     }
+
+    public function test_save_and_post_goes_through_the_review_and_posts(): void
+    {
+        $this->get(route('admin.journal-entries.create'))->assertOk()->assertSee('Save and post');
+
+        // Without the review: refused, nothing saved.
+        $this->post(route('admin.journal-entries.store'), ['entry_date' => '2026-03-10', 'journal_type' => 'general', 'lines' => $this->lines(9000), 'post_now' => 1])
+            ->assertSessionHasErrors('reviewed');
+        $this->assertSame(0, JournalEntry::count());
+
+        $this->post(route('admin.journal-entries.store'), ['entry_date' => '2026-03-10', 'journal_type' => 'general', 'lines' => $this->lines(9000), 'post_now' => 1, 'reviewed' => 1])
+            ->assertSessionHas('success');
+        $this->assertTrue(JournalEntry::sole()->is_posted);
+
+        // A draft saved and posted from its edit page.
+        $this->post(route('admin.journal-entries.store'), ['entry_date' => '2026-03-11', 'journal_type' => 'general', 'lines' => $this->lines(500)]);
+        $draft = JournalEntry::where('is_posted', false)->sole();
+        $this->put(route('admin.journal-entries.update', $draft), ['entry_date' => '2026-03-11', 'journal_type' => 'general', 'lines' => $this->lines(600), 'post_now' => 1, 'reviewed' => 1])
+            ->assertSessionHas('success');
+        $this->assertTrue($draft->fresh()->is_posted);
+        $this->assertEqualsWithDelta(600, (float) $draft->fresh()->total_debit, 0.01);
+    }
+
+    public function test_whoever_may_not_post_has_no_save_and_post_and_keeps_a_draft(): void
+    {
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $accountant = User::create(['first_name' => 'Ann', 'last_name' => 'Accounts', 'email' => 'acc@example.test', 'password' => 'password', 'role' => 'accountant', 'is_active' => true]);
+        $accountant->roles()->sync([\App\Models\Role::where('name', 'accountant')->firstOrFail()->id]);
+        $accountant->branches()->attach(Branch::first()->id, ['is_default' => true]);
+        $this->actingAs($accountant);
+
+        $this->get(route('admin.journal-entries.create'))->assertOk()->assertDontSee('Save and post');
+        $this->post(route('admin.journal-entries.store'), ['entry_date' => '2026-03-10', 'journal_type' => 'general', 'lines' => $this->lines(9000), 'post_now' => 1, 'reviewed' => 1])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Saved as a draft'));
+        $this->assertFalse(JournalEntry::sole()->is_posted);
+    }
 }
