@@ -178,6 +178,8 @@ Route::prefix('parent')->name('parent.')->group(function () {
         Route::post('/claim', [ParentAuthController::class, 'claim'])->middleware('throttle:login')->name('claim.submit');
     });
     Route::post('/logout', [ParentAuthController::class, 'logout'])->name('logout');
+    // Outside the parent's own middleware: staff must always be able to leave (StaffAsParent).
+    Route::get('/leave-impersonation', [\App\Http\Controllers\ParentPortal\StaffAsParentController::class, 'leave'])->name('leave-impersonation');
 
     // Protected (guardian must be logged in)
     Route::middleware(['auth:guardians', \App\Http\Middleware\PortalAccess::class])->group(function () {
@@ -541,6 +543,7 @@ Route::middleware('auth')->group(function () {
         Route::post('parent-portal/{guardian}/set-password', [ParentPortalController::class, 'setPassword'])->name('parent-portal.set-password');
         Route::post('parent-portal/{guardian}/disable', [ParentPortalController::class, 'disable'])->name('parent-portal.disable');
         Route::post('parent-portal/{guardian}/reset-password', [ParentPortalController::class, 'resetPassword'])->name('parent-portal.reset-password');
+        Route::post('parent-portal/{guardian}/impersonate', [\App\Http\Controllers\ParentPortal\StaffAsParentController::class, 'enter'])->middleware('permission:parent-portal.impersonate')->name('parent-portal.impersonate');
 
         // Who belongs to whom.
         Route::post('parent-portal/{guardian}/students', [ParentPortalController::class, 'attachStudent'])->name('parent-portal.students.attach');

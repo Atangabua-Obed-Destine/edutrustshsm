@@ -121,6 +121,11 @@ class AppServiceProvider extends ServiceProvider
     {
         $portal = fn (string $guard) => ['web' => 'staff', 'guardians' => 'parents', 'applicant' => 'admissions'][$guard] ?? $guard;
         $write = function (string $action, $event, array $more = []) use ($portal) {
+            // Staff seeing the portal as a parent: the parent did not sign in, and
+            // "impersonated" / "impersonation_ended" already say who did what.
+            if ($event->guard === 'guardians' && \App\Support\StaffAsParent::active()) {
+                return;
+            }
             $account = $event->user;
             \App\Models\AuditLog::log($action, $account ? $account::class : null, $account?->getAuthIdentifier(), null, array_filter([
                 'account' => $account ? \App\Support\Passwords::nameOf($account) : null,

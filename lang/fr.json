@@ -8546,5 +8546,13 @@
     "By payment method": "Par mode de paiement",
     "Share": "Part",
     "The first :shown of :all records are listed. The totals above are for all of them; the Excel file lists every one.": "Les :shown premiers enregistrements sur :all sont listés. Les totaux ci-dessus portent sur tous ; le fichier Excel les liste tous.",
-    "A record corrected after this will not match this copy.": "Une écriture corrigée ensuite ne correspondra plus à cette copie."
+    "A record corrected after this will not match this copy.": "Une écriture corrigée ensuite ne correspondra plus à cette copie.",
+    "You are seeing the portal as this parent: nothing can be sent or changed in their name.": "Vous voyez le portail comme ce parent : rien ne peut être envoyé ni modifié en son nom.",
+    "Opens the parent portal as this parent sees it, in a new tab. Nothing can be sent or changed in their name.": "Ouvre le portail parent tel que ce parent le voit, dans un nouvel onglet. Rien ne peut être envoyé ni modifié en son nom.",
+    "See the portal as this parent": "Voir le portail comme ce parent",
+    "You are seeing the portal as :name sees it. Nothing can be sent or changed in their name.": "Vous voyez le portail comme :name le voit. Rien ne peut être envoyé ni modifié en son nom.",
+    "Leave and go back": "Quitter et revenir",
+    "See the portal as the parent": "Voir le portail comme le parent",
+    "Impersonated": "Portail vu comme le parent",
+    "Impersonation ended": "Fin de la vue comme le parent"
 }

@@ -141,6 +141,10 @@ class ParentAuthController extends Controller
 
     public function logout(Request $request)
     {
+        // Staff seeing the portal as this parent go back to their own screens, still signed in.
+        if (\App\Support\StaffAsParent::active()) {
+            return redirect()->route('parent.leave-impersonation');
+        }
         $this->guard()->logout();
         $request->session()->forget(ParentContext::SESSION_KEY);
         $request->session()->invalidate();

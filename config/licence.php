@@ -34,6 +34,8 @@ return [
         'login', 'login.*', 'logout', 'password.*', 'account.password', 'lang.switch',
         'parent.login.submit', 'parent.logout', 'parent.password.update', 'apply.login.submit', 'apply.logout', 'apply.password.update',
         'admin.level-context.switch', 'admin.branch-context.switch', 'admin.keep-alive',
+        // Seeing the parent portal as a parent only reads (App\Support\StaffAsParent).
+        'admin.parent-portal.impersonate', 'parent.leave-impersonation',
         // Papers and questions that are asked for with a form.
         'admin.admissions.id-cards.print', 'admin.staff.id-cards.print', 'admin.daybook.analysis.pdf',
         'admin.report-cards.bulk-download', 'admin.report-card-layout.sample',

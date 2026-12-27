@@ -152,6 +152,13 @@
 
     {{-- Main --}}
     <div class="pp-main">
+        @if(\App\Support\StaffAsParent::active())
+        {{-- Staff seeing the portal as this parent (App\Support\StaffAsParent), as on paxhitestbed. --}}
+        <div data-staff-as-parent role="status" style="background:#111827; color:#fff; padding:10px 24px; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; font-size:0.82rem;">
+            <span>{{ __('You are seeing the portal as :name sees it. Nothing can be sent or changed in their name.', ['name' => $guardian?->display_name]) }}</span>
+            <a href="{{ route('parent.leave-impersonation') }}" style="background:#dc2626; color:#fff; padding:5px 12px; border-radius:6px; font-weight:600;">{{ __('Leave and go back') }}</a>
+        </div>
+        @endif
         {{-- Topbar --}}
         <header style="background:#fff; border-bottom:1px solid #e2e8f0; padding: 0 24px; height:62px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:50;">
             <div style="display:flex; align-items:center; gap:14px;">

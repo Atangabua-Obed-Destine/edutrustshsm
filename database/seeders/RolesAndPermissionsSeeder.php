@@ -34,6 +34,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'hourly-attendance.report' => 'Monthly report',
         'whatsapp.setting' => 'Settings',
         'licence.enter' => 'Enter a code',
+        'parent-portal.impersonate' => 'See the portal as the parent',
     ];
 
     public function run(): void
@@ -145,7 +146,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'Branch' => ['view', 'create', 'edit', 'assign'],
             // `link` moves a child between parents and `merge` folds two
             // parent records into one; neither is an ordinary edit.
-            'Parent Portal' => ['view', 'invite', 'password', 'revoke', 'edit', 'link', 'merge'],
+            // `impersonate` sees the portal as one parent sees it, read only.
+            'Parent Portal' => ['view', 'invite', 'password', 'revoke', 'edit', 'link', 'merge', 'impersonate'],
             'Parent Payment' => ['view', 'approve', 'reject'],
             'PTA' => ['view', 'create', 'edit', 'delete'],
             // Writing a notice and putting it in front of every parent in the

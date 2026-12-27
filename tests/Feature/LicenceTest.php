@@ -249,7 +249,7 @@ class LicenceTest extends TestCase
         $this->assertSame([
             'POST admin.activity.ask', 'POST admin.admissions.id-cards.print', 'POST admin.backups.set-aside', 'POST admin.backups.store', 'POST admin.backups.test',
             'POST admin.branch-context.switch', 'POST admin.daybook.analysis.pdf', 'POST admin.edutrustpay.send-now', 'POST admin.edutrustpay.test', 'POST admin.level-context.switch',
-            'POST admin.licence.enter', 'POST admin.licence.load', 'POST admin.report-card-layout.sample', 'POST admin.report-cards.bulk-download', 'POST admin.staff.id-cards.print',
+            'POST admin.licence.enter', 'POST admin.licence.load', 'POST admin.parent-portal.impersonate', 'POST admin.report-card-layout.sample', 'POST admin.report-cards.bulk-download', 'POST admin.staff.id-cards.print',
             'POST apply.activity.ask', 'POST apply.login.submit', 'POST apply.logout', 'POST login', 'POST logout', 'POST parent.activity.ask', 'POST parent.login.submit', 'POST parent.logout', 'POST whatsapp.webhook.receive',
             'PUT account.password', 'PUT admin.backups.update', 'PUT apply.password.update', 'PUT parent.password.update',
         ], $goesOn);

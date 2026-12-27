@@ -27,7 +27,9 @@ class OwnPassword
             default => ['web', 'login', 'account.show'],
         };
         $guard = Auth::guard($name);
-        if (! $request->hasSession() || ! $guard->check()) {
+        // Staff seeing the portal as a parent (StaffAsParent) are not that parent:
+        // a password the parent changes, or has yet to choose, is not theirs to meet.
+        if (! $request->hasSession() || ! $guard->check() || ($name === 'guardians' && \App\Support\StaffAsParent::active())) {
             return $next($request);
         }
 
