@@ -38,6 +38,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'whatsapp.setting' => 'Settings',
         'licence.enter' => 'Enter a code',
         'parent-portal.impersonate' => 'See the portal as the parent',
+        'academic-analytics.follow-up' => 'Follow up',
     ];
 
     public function run(): void
@@ -160,7 +161,9 @@ class RolesAndPermissionsSeeder extends Seeder
             // Reading the school's own results back to it. Separate from
             // marks entry: a head of department should see the picture
             // without being able to change a mark.
-            'Academic Analytics' => ['view', 'export'],
+            // `follow-up` records what the school does about a finding of the
+            // Performance page (migration 2026_12_29_100000).
+            'Academic Analytics' => ['view', 'export', 'follow-up'],
             // Filling in the awards is the work of the meeting; closing it
             // freezes the figures onto the record and is the head's act.
             'Class Council' => ['view', 'create', 'edit', 'conclude', 'delete'],

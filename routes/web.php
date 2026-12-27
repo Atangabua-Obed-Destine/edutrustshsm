@@ -503,6 +503,13 @@ Route::middleware('auth')->group(function () {
         Route::get('analytics/subjects.csv', [AcademicAnalyticsController::class, 'export'])->name('analytics.export');
         Route::get('analytics/readiness', [ExamReadinessController::class, 'index'])->name('analytics.readiness');
 
+        // Performance: how the marks come out, what needs looking at, and what is done about it.
+        Route::get('analytics/performance', [\App\Http\Controllers\Admin\PerformanceController::class, 'index'])->name('analytics.performance');
+        Route::get('analytics/performance.pdf', [\App\Http\Controllers\Admin\PerformanceController::class, 'pdf'])->name('analytics.performance.pdf');
+        Route::get('analytics/performance.csv', [\App\Http\Controllers\Admin\PerformanceController::class, 'csv'])->name('analytics.performance.csv');
+        Route::post('analytics/performance/follow-ups', [\App\Http\Controllers\Admin\PerformanceController::class, 'storeFollowUp'])->name('analytics.performance.follow-ups.store');
+        Route::post('analytics/performance/follow-ups/{followUp}/close', [\App\Http\Controllers\Admin\PerformanceController::class, 'closeFollowUp'])->name('analytics.performance.follow-ups.close');
+
         // The school's own report card, once a term.
         Route::get('analytics/state-of-the-school', [SchoolReportController::class, 'index'])->name('analytics.school-report');
         Route::get('analytics/state-of-the-school.pdf', [SchoolReportController::class, 'download'])->name('analytics.school-report.pdf');

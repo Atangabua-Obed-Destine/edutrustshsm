@@ -34,6 +34,7 @@
             </select>
         </div>
         <button type="submit" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Show') }}</button>
+        <a href="{{ route('admin.analytics.performance', request()->only(['term_id', 'form_id', 'class_section_id'])) }}" class="text-sm text-teal-600 hover:text-teal-700 px-2 py-2 font-medium">{{ __('Performance: marks to check, students who need help') }}</a>
         @can('academic-analytics.export')
             <a href="{{ route('admin.analytics.export', request()->query()) }}" class="text-sm text-teal-600 hover:text-teal-700 px-2 py-2 font-medium">{{ __('Export subjects (CSV)') }}</a>
         @endcan
