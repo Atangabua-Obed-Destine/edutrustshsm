@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\ChartOfAccount;
+use App\Models\FiscalYear;
 use App\Models\JournalEntryLine;
 use App\Services\Accounting\FinancialStatements;
 use App\Services\Accounting\LedgerHealth;
@@ -96,10 +97,47 @@ class GeneralLedgerController extends Controller implements HasMiddleware
      */
     public function trialBalance(Request $request, FinancialStatements $statements)
     {
-        $to = $request->end_date;
-        $from = $request->start_date;
+        [$from, $to, $choice] = $this->period($request);
 
-        return view('admin.accounting.reports.trial-balance', $statements->trialBalance($from, $to) + compact('from', 'to'));
+        return view('admin.accounting.reports.trial-balance', $statements->trialBalance($from, $to) + compact('from', 'to', 'choice') + ['fiscalYears' => $this->fiscalYears()]);
+    }
+
+    /**
+     * The period a statement covers. A fiscal year chosen: that year. "All
+     * years": everything up to the end date. Dates typed: those. Nothing
+     * chosen: the fiscal year the end date (today) falls in, so a new year
+     * does not open on last year's result.
+     *
+     * @return array{0: ?string, 1: string, 2: string} from, to, what was chosen
+     */
+    private function period(Request $request): array
+    {
+        $request->validate([
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date'],
+            'fiscal_year_id' => ['nullable', 'string', 'max:20'],
+        ]);
+        $choice = (string) $request->input('fiscal_year_id', '');
+        $to = $request->input('end_date') ?: now()->toDateString();
+
+        if (ctype_digit($choice) && ($year = FiscalYear::find((int) $choice))) {
+            return [$year->start_date->toDateString(), $year->end_date->toDateString(), $choice];
+        }
+        if ($choice === 'all') {
+            return [null, $to, 'all'];
+        }
+        if ($request->filled('start_date')) {
+            return [$request->input('start_date'), $to, 'dates'];
+        }
+
+        $year = FiscalYear::forDate($to);
+
+        return $year ? [$year->start_date->toDateString(), $to, (string) $year->id] : [null, $to, 'all'];
+    }
+
+    private function fiscalYears()
+    {
+        return FiscalYear::orderByDesc('start_date')->get(['id', 'name', 'start_date', 'end_date']);
     }
 
     /** Balance sheet: Assets vs Equity + Liabilities, from posted lines. */
@@ -113,10 +151,9 @@ class GeneralLedgerController extends Controller implements HasMiddleware
     /** Income statement (P&L) from posted journal lines: classes 7, 6 and 8 (HAO). */
     public function incomeStatement(Request $request, FinancialStatements $statements)
     {
-        $from = $request->start_date;
-        $to = $request->end_date ?? now()->toDateString();
+        [$from, $to, $choice] = $this->period($request);
 
-        return view('admin.accounting.reports.income-statement', $statements->incomeStatement($from, $to) + compact('from', 'to'));
+        return view('admin.accounting.reports.income-statement', $statements->incomeStatement($from, $to) + compact('from', 'to', 'choice') + ['fiscalYears' => $this->fiscalYears()]);
     }
 
     /** Integrity checks on the ledger (paxhitestbed LedgerHealth parity). Reads only. */
@@ -137,8 +174,8 @@ class GeneralLedgerController extends Controller implements HasMiddleware
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date'],
         ]);
-        $from = $validated['start_date'] ?? null;
-        $to = $validated['end_date'] ?? null;
+        // The same period as the screen it was taken from.
+        [$from, $to] = $report === 'balance-sheet' ? [null, $validated['end_date'] ?? null] : $this->period($request);
         $fmt = fn (?string $d) => \Illuminate\Support\Carbon::parse($d ?? now()->toDateString())->format('d/m/Y');
 
         [$title, $data, $period] = match ($report) {

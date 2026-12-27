@@ -8973,5 +8973,7 @@
     "Link this account to its account in the books first (571 cash, 521 bank...): the opening entry goes there.": "Liez d'abord ce compte à son compte comptable (571 caisse, 521 banque...) : l'écriture d'ouverture y va.",
     "Opening balance of :account": "Solde d'ouverture de :account",
     "Money held when the account was opened": "Argent détenu à l'ouverture du compte",
-    "A closing entry is posted by closing the fiscal year, not typed. Choose another type.": "Une écriture de clôture est passée en clôturant l'exercice, pas saisie. Choisissez un autre type."
+    "A closing entry is posted by closing the fiscal year, not typed. Choose another type.": "Une écriture de clôture est passée en clôturant l'exercice, pas saisie. Choisissez un autre type.",
+    "All years": "Tous les exercices",
+    "Dates chosen": "Dates choisies"
 }

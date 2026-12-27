@@ -276,6 +276,32 @@ class YearEndClosingTest extends TestCase
         $this->assertFalse($typed->fresh()->is_reversed);
     }
 
+    public function test_the_income_statement_opens_on_the_year_of_its_end_date(): void
+    {
+        $this->postEntry($this->cash, $this->tuition, 100000);
+        $this->postEntry($this->salaries, $this->cash, 60000);
+        $this->closeEverything();
+        $this->service()->close($this->year);
+        $next = FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2027',
+            'start_date' => '2027-01-01', 'end_date' => '2027-12-31', 'is_active' => true, 'is_closed' => false]);
+
+        // First day of the second year: last year's result is not this year's.
+        $this->get(route('admin.accounting-reports.income-statement', ['end_date' => '2027-01-01']))
+            ->assertOk()->assertViewHas('netResult', 0.0)->assertViewHas('from', '2027-01-01')->assertViewHas('choice', (string) $next->id);
+
+        // Last year chosen, and all years, still show it.
+        $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => $this->year->id]))
+            ->assertOk()->assertViewHas('netResult', 40000.0)->assertViewHas('to', '2026-12-31');
+        $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => 'all', 'end_date' => '2027-01-01']))
+            ->assertOk()->assertViewHas('netResult', 40000.0)->assertViewHas('from', null);
+
+        // The trial balance has the same chooser; its period is the year chosen.
+        $this->get(route('admin.accounting-reports.trial-balance', ['end_date' => '2027-01-01']))
+            ->assertOk()->assertSee('FY2027')->assertViewHas('totals', fn ($t) => $t['debit'] == 0);
+        $this->get(route('admin.accounting-reports.statement-export', ['report' => 'income-statement', 'format' => 'csv', 'fiscal_year_id' => $this->year->id]))
+            ->assertOk();
+    }
+
     public function test_the_preview_screen_renders(): void
     {
         $this->postEntry($this->cash, $this->tuition, 100000);
