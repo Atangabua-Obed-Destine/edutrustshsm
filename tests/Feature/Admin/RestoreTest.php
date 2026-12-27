@@ -126,6 +126,43 @@ class RestoreTest extends TestCase
         $this->assertCount(1, $this->backups()->all(), 'what is left of a database does not count as a backup');
     }
 
+    public function test_what_was_saved_from_a_dead_computer_is_packed_and_put_back(): void
+    {
+        // What Save-OldSchool.ps1 leaves: the database and storage\app.
+        $save = $this->usb.DIRECTORY_SEPARATOR.'save';
+        $this->dump->sql = "INSERT INTO students;\n-- Dump completed on 2026-09-30 17:45:10\n";
+        File::ensureDirectoryExists($save);
+        file_put_contents("{$save}/database.sql", $this->dump->sql);
+        foreach (['public/photos/ada.jpg', 'private/receipts/r1.pdf', 'documents/old-style.pdf', 'backups/old.zip'] as $file) {
+            File::ensureDirectoryExists(dirname("{$save}/storage-app/{$file}"));
+            file_put_contents("{$save}/storage-app/{$file}", 'x');
+        }
+
+        $this->artisan('edutrust:pack-old', ['sql' => "{$save}/database.sql", '--files' => "{$save}/storage-app", '--school' => 'Collège Test'])
+            ->expectsOutputToContain('Backup made')->assertSuccessful()->run();
+        $made = glob("{$save}/edutrust_college-test_2026-09-30_174510_moved.zip");
+        $this->assertCount(1, $made);
+
+        $zip = new ZipArchive;
+        $zip->open($made[0]);
+        foreach (['database.sql', 'about.json', 'files/public/photos/ada.jpg', 'files/private/receipts/r1.pdf', 'files/private/documents/old-style.pdf'] as $name) {
+            $this->assertNotFalse($zip->locateName($name), $name);
+        }
+        $this->assertFalse($zip->locateName('files/private/backups/old.zip'), 'old backups are not school files');
+        $zip->close();
+
+        $this->restore($made[0])->expectsOutputToContain('made 30/09/2026 17:45')->assertSuccessful()->run();
+        Storage::disk('public')->assertExists('photos/ada.jpg');
+        Storage::disk('local')->assertExists('documents/old-style.pdf');
+    }
+
+    public function test_a_half_saved_database_is_not_packed(): void
+    {
+        file_put_contents($sql = $this->usb.DIRECTORY_SEPARATOR.'cut.sql', "INSERT INTO students;\n");
+        $this->artisan('edutrust:pack-old', ['sql' => $sql])->expectsOutputToContain('stops before the end')->assertFailed()->run();
+        $this->assertSame([], glob($this->usb.DIRECTORY_SEPARATOR.'*.zip'));
+    }
+
     public function test_no_interaction_asks_nothing_and_still_restores(): void
     {
         $good = $this->backUp();

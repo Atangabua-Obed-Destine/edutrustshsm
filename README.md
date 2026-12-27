@@ -452,6 +452,30 @@ Choose an hour when nobody works. The school loses nothing: everything is in the
 
 Keep XAMPP and the zip for a month, then uninstall XAMPP. Do not start its MySQL meanwhile: it would take the port of the new database.
 
+### When the old computer no longer works
+
+Windows does not start, the disk was taken out, XAMPP's MySQL will not start, or all that was kept is an `.sql` file and the `.env`. Nothing is written on the old drive.
+
+1. Connect the old drive to a working computer (USB case or second bay) and note its letter in This PC, for example `F:`. In PowerShell as administrator, with the EduTrust code on this computer:
+
+   ```
+   powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Save-OldSchool.ps1 -To E:\school-save -Old F:\xampp
+   ```
+
+   It copies the old database folder to `C:\edutrust-old-database`, opens the copy on port 3395, and saves `database.sql` (checked to its last line), `storage-app` (pictures, logos, receipts, documents) and `env.txt` (the old `.env`) in `E:\school-save`. If the old XAMPP is on this computer and its MySQL still runs, leave out `-Old`. Copy `E:\school-save` to a second disk before anything else: it holds passwords and pupils' data.
+2. If the school only kept an `.sql` file and the `.env`, there is nothing to run here: use that file below, without `--files`. The pictures and documents are then missing.
+3. Run the [Windows installer](#2-windows-run-the-installer). Do not open the link it prints.
+4. Make a backup out of what was saved, then put it in place. Find the last number in the receipt book first: receipts given out after the database was saved must not be numbered twice.
+
+   ```
+   C:\EduTrust\edutrust edutrust:pack-old "E:\school-save\database.sql" --files="E:\school-save\storage-app" --school="St John's College"
+   C:\EduTrust\edutrust edutrust:restore "E:\school-save\edutrust_st-johns-college_2026-12-27_192726_moved.zip" --last-receipt=4512
+   ```
+
+   `pack-old` reads the database through first and stops on a file that was cut short. `restore` brings an older EduTrust up to date once the backup is in place.
+5. Go on with steps 6 to 9 above, with the lines of `env.txt` as the old `.env`.
+6. When the school is checked, delete `C:\edutrust-old-database`. Keep the old drive and `E:\school-save` for a month.
+
 **To go back to XAMPP**, in PowerShell as administrator:
 
 ```
