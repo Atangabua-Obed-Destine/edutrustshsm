@@ -49,10 +49,13 @@
             box.hidden = true;
             button = document.createElement('button');
             button.type = 'button';
-            button.className = 'find-open text-xs text-blue-600 hover:underline mb-1';
+            button.className = 'find-open text-xs text-blue-600 hover:underline' + (sel.parentNode.querySelector('[data-find-slot]') ? '' : ' mb-1');
             button.textContent = findWord;
             button.setAttribute('aria-label', findWord);
-            sel.parentNode.insertBefore(button, box);
+            // At the right end of the label line when the page left a place for it.
+            var slot = sel.parentNode.querySelector('[data-find-slot]');
+            if (slot) slot.appendChild(button);
+            else sel.parentNode.insertBefore(button, box);
             button.addEventListener('click', function () {
                 box.hidden = false;
                 button.hidden = true;

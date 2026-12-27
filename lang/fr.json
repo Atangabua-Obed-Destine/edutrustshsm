@@ -9108,5 +9108,7 @@
     "Only the rows you changed are saved.": "Seules les lignes modifiées sont enregistrées.",
     "1 row changed": "1 ligne modifiée",
     ":count rows changed": ":count lignes modifiées",
-    "Kept as they were, since a saved rule cannot be emptied here: :rows. Choose other accounts to change one.": "Laissées telles quelles, car une règle enregistrée ne peut pas être vidée ici : :rows. Choisissez d'autres comptes pour en modifier une."
+    "Kept as they were, since a saved rule cannot be emptied here: :rows. Choose other accounts to change one.": "Laissées telles quelles, car une règle enregistrée ne peut pas être vidée ici : :rows. Choisissez d'autres comptes pour en modifier une.",
+    "Change a row to save it.": "Modifiez une ligne pour l'enregistrer.",
+    "A category on this page no longer exists: reload the page.": "Une catégorie de cette page n'existe plus : rechargez la page."
 }

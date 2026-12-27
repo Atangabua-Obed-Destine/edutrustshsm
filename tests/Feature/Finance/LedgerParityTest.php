@@ -1095,9 +1095,19 @@ class LedgerParityTest extends TestCase
         $this->post(route('admin.account-mappings.save'), ['rows' => [['mapping_type' => 'income', 'category_id' => $hall->id, 'debit_account_id' => [1, 2], 'credit_account_id' => $this->a['758']->id]]])
             ->assertSessionHasErrors('rows.0.debit_account_id');
 
+        // Save with nothing changed: every row switched off, only bulk sent (W1).
+        $this->post(route('admin.account-mappings.save'), ['bulk' => 1])->assertSessionHas('success', 'Nothing had changed.')->assertSessionHasNoErrors();
+
+        // A made-up category is refused (W5).
+        $this->post(route('admin.account-mappings.save'), ['bulk' => 1, 'rows' => [['mapping_type' => 'income', 'category_id' => 99999, 'debit_account_id' => $this->a['571']->id, 'credit_account_id' => $this->a['758']->id]]])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Nothing was saved'));
+        $this->assertSame(0, DefaultAccountMapping::where('category_id', 99999)->count());
+
         // The page marks changed rows and opens a find box only on request (V1, V3).
         $this->get(route('admin.account-mappings.index'))->assertOk()
-            ->assertSee('data-find="toggle"', false)->assertSee('data-saved="'.$this->a['521']->id.'"', false)->assertSee('data-changed-count', false);
+            ->assertSee('data-find="toggle"', false)->assertSee('data-saved="'.$this->a['521']->id.'"', false)->assertSee('data-changed-count', false)
+            ->assertSee('name="bulk" value="1"', false)->assertSee('form="mappings-form" data-save-all disabled', false)
+            ->assertSee('data-bottom-bar', false)->assertSee('data-find-slot', false);
     }
 
     public function test_the_statement_pdfs_carry_the_signature_lines(): void

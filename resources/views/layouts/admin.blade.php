@@ -32,6 +32,7 @@
             .toast-close { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
             [data-list-toolbar] a, [data-list-toolbar] button, [data-list-toolbar] select { min-height: 32px; display: inline-flex; align-items: center; }
             th > a.group { min-height: 32px; }
+            .find-open { min-height: 32px; display: inline-flex; align-items: center; }
         }
         @media (min-width: 1024px) {
             body.sidebar-closed #sidebar { transform: translateX(-100%) !important; }
@@ -732,7 +733,12 @@
                  a php block closed after one would swallow everything between. --}}
             @php($__year = \App\Models\AcademicSession::current())
             @php($__term = \App\Models\Term::current())
-            <footer id="status-bar" class="sticky bottom-0 z-10 flex items-center gap-x-4 gap-y-1 flex-wrap border-t border-gray-200 bg-white/95 px-3 lg:px-6 py-1 text-xs text-gray-600 backdrop-blur">
+            {{-- A page's own bottom bar (Save all...) sits here, outside main:
+                 main scrolls sideways on a phone, which would stop it sticking
+                 (review W3). The status bar stays under it. --}}
+            <div id="bottom-dock" class="sticky bottom-0 z-10">
+            @stack('bottom-bar')
+            <footer id="status-bar" class="flex items-center gap-x-4 gap-y-1 flex-wrap border-t border-gray-200 bg-white/95 px-3 lg:px-6 py-1 text-xs text-gray-600 backdrop-blur">
                 <span id="sb-conn" data-state="online" class="inline-flex items-center gap-1.5" title="{{ __('Connection to the school server') }}">
                     <span class="sb-dot"></span><span data-conn-text>{{ __('Connected') }}</span>
                 </span>
@@ -756,6 +762,7 @@
                 <button type="button" id="sb-activity" data-edt-act-toggle hidden class="rounded px-1.5 py-0.5 hover:bg-gray-100" title="{{ __('What needs you, and quick tasks') }}"></button>
                 <span id="sb-clock" class="tabular-nums text-gray-700"></span>
             </footer>
+            </div>
         </div>
     </div>
 
@@ -814,7 +821,7 @@
     </script>
 
     {{-- Type to find in long account lists: any select with data-find (review C2). --}}
-    <script src="{{ asset('js/find-select.js') }}?v=2" data-label="{{ __('Type a code or name to find') }}" data-find="{{ __('Find') }}" data-none="{{ __('No match: the choice is unchanged.') }}" defer></script>
+    <script src="{{ asset('js/find-select.js') }}?v=3" data-label="{{ __('Type a code or name to find') }}" data-find="{{ __('Find') }}" data-none="{{ __('No match: the choice is unchanged.') }}" defer></script>
 
     <!-- Mobile sidebar overlay -->
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-20 hidden lg:hidden" onclick="closeSidebar()"></div>
@@ -858,6 +865,25 @@
     @include('admin.accounting.partials.review-dialog')
     @include('components.activity-bubble', ['portal' => 'staff'])
     @include('partials.whatsapp-send')
+    {{-- Messages sit above a page's bottom bar, never over its Save button (review W2). --}}
+    <script>
+        (function () {
+            function lift() {
+                var stack = document.getElementById('toast-stack');
+                if (!stack) return;
+                var top = window.innerHeight;
+                document.querySelectorAll('[data-bottom-bar]').forEach(function (bar) {
+                    var r = bar.getBoundingClientRect();
+                    if (r.height > 0 && r.top < top) top = r.top;
+                });
+                stack.style.bottom = top < window.innerHeight ? (window.innerHeight - top + 8) + 'px' : '';
+            }
+            window.addEventListener('resize', lift);
+            window.addEventListener('scroll', lift, { passive: true });
+            document.addEventListener('DOMContentLoaded', lift);
+            lift();
+        })();
+    </script>
     @stack('scripts')
 </body>
 </html>

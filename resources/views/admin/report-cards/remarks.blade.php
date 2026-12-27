@@ -101,7 +101,7 @@
             </div>
         </div>
 
-        <div class="fixed bottom-0 left-0 right-0 lg:left-64 bg-white/95 backdrop-blur border-t border-gray-200 px-4 sm:px-6 py-3 z-20 flex items-center justify-end gap-2">
+        <div data-bottom-bar class="fixed bottom-0 left-0 right-0 lg:left-64 bg-white/95 backdrop-blur border-t border-gray-200 px-4 sm:px-6 py-3 z-20 flex items-center justify-end gap-2">
             <button type="submit" class="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700">{{ __('Save remarks') }}</button>
         </div>
     @endif

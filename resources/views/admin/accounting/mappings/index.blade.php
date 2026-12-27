@@ -56,8 +56,10 @@
 
     {{-- One form, one Save for the whole page (review C5). --}}
     <?php $canEdit = auth()->user()->can('account-mapping.edit'); $n = 0; ?>
-    <form method="POST" action="{{ route('admin.account-mappings.save') }}" class="space-y-4" data-mappings-form>
+    <form method="POST" action="{{ route('admin.account-mappings.save') }}" id="mappings-form" class="space-y-4" data-mappings-form>
     @csrf
+    {{-- Always sent, so a Save with nothing changed is read as the whole page (W1). --}}
+    <input type="hidden" name="bulk" value="1">
     @foreach($sections as [$type, $heading, $cats, $color])
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div class="bg-gray-50 border-b border-gray-200 text-gray-800 px-4 py-2.5 font-semibold text-sm">{{ $heading }}</div>
@@ -72,11 +74,11 @@
                         <span hidden class="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800" data-changed-flag>{{ __('Changed') }}</span>
                     </div>
                     <div class="md:col-span-4">
-                        <label class="block text-xs text-gray-500 mb-1">{{ ['expense' => __('Debit (Expense Account)'), 'credit_applied' => __('Debit (Student Advances)'), 'credit_refund' => __('Debit (Student Advances)')][$type] ?? __('Debit (Payment / Asset)') }}</label>
+                        <div class="flex items-end justify-between gap-2 mb-1"><label class="block text-xs text-gray-500">{{ ['expense' => __('Debit (Expense Account)'), 'credit_applied' => __('Debit (Student Advances)'), 'credit_refund' => __('Debit (Student Advances)')][$type] ?? __('Debit (Payment / Asset)') }}</label><span data-find-slot></span></div>
                         <select name="rows[{{ $i }}][debit_account_id]" data-find="toggle" data-saved="{{ $m?->debit_account_id }}" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.debit_account_id", $m?->debit_account_id)) !!}</select>
                     </div>
                     <div class="md:col-span-4">
-                        <label class="block text-xs text-gray-500 mb-1">{{ ['expense' => __('Credit (Payment / Asset)'), 'student_credit' => __('Credit (Student Advances)'), 'credit_refund' => __('Credit (Payment / Asset)')][$type] ?? __('Credit (Revenue Account)') }}</label>
+                        <div class="flex items-end justify-between gap-2 mb-1"><label class="block text-xs text-gray-500">{{ ['expense' => __('Credit (Payment / Asset)'), 'student_credit' => __('Credit (Student Advances)'), 'credit_refund' => __('Credit (Payment / Asset)')][$type] ?? __('Credit (Revenue Account)') }}</label><span data-find-slot></span></div>
                         <select name="rows[{{ $i }}][credit_account_id]" data-find="toggle" data-saved="{{ $m?->credit_account_id }}" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.credit_account_id", $m?->credit_account_id)) !!}</select>
                     </div>
                 </div>
@@ -84,23 +86,29 @@
         </div>
     </div>
     @endforeach
-    @if($canEdit)
-    <div class="sticky bottom-0 bg-white border border-gray-200 rounded-xl shadow-sm px-4 py-3 flex flex-wrap items-center justify-end gap-3">
-        <span class="text-xs font-medium text-amber-800" data-changed-count hidden></span>
-        <span class="text-xs text-gray-500">{{ __('Only the rows you changed are saved.') }}</span>
-        <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2 rounded-lg text-sm font-medium">{{ __('Save all mappings') }}</button>
-    </div>
-    @endif
     </form>
 </div>
 
+@if($canEdit)
+@push('bottom-bar')
+{{-- Below main, so it stays in view on a phone too (W3). --}}
+<div data-bottom-bar class="bg-white border-t border-gray-200 shadow-sm px-4 lg:px-6 py-2 flex flex-wrap items-center justify-end gap-3">
+    <span class="text-xs font-medium text-amber-800" data-changed-count hidden></span>
+    <span class="text-xs text-gray-500" data-changed-none>{{ __('Change a row to save it.') }}</span>
+    <button type="submit" form="mappings-form" data-save-all disabled class="bg-slate-800 hover:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-2 rounded-lg text-sm font-medium">{{ __('Save all mappings') }}</button>
+</div>
+@endpush
+@endif
+
 {{-- Changed rows are marked and counted; only they are sent (review V1). --}}
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
     var form = document.querySelector('[data-mappings-form]');
     if (!form) return;
     var rows = Array.prototype.slice.call(form.querySelectorAll('[data-map-row]'));
-    var count = form.querySelector('[data-changed-count]');
+    var count = document.querySelector('[data-changed-count]');
+    var none = document.querySelector('[data-changed-none]');
+    var save = document.querySelector('[data-save-all]');
     var one = @json(__('1 row changed')), many = @json(__(':count rows changed'));
     function changed(row) {
         return Array.prototype.some.call(row.querySelectorAll('select[data-saved]'), function (s) { return s.value !== s.dataset.saved; });
@@ -114,6 +122,9 @@
             row.querySelector('[data-changed-flag]').hidden = !c;
         });
         if (count) { count.hidden = n === 0; count.textContent = n === 1 ? one : many.replace(':count', n); }
+        if (none) none.hidden = n > 0;
+        // Nothing changed: nothing to save (W1).
+        if (save) save.disabled = n === 0;
     }
     form.addEventListener('change', mark);
     form.addEventListener('submit', function () {
@@ -121,7 +132,12 @@
             if (!changed(row)) row.querySelectorAll('input, select').forEach(function (el) { el.disabled = true; });
         });
     });
+    // Back from a refused save, or the browser's Back: nothing stays switched off.
+    window.addEventListener('pageshow', function () {
+        form.querySelectorAll('[disabled]').forEach(function (el) { el.disabled = false; });
+        mark();
+    });
     mark();
-})();
+});
 </script>
 @endsection

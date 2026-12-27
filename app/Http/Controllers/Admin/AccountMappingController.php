@@ -75,7 +75,9 @@ class AccountMappingController extends Controller implements HasMiddleware
     /** Save one mapping rule (type + optional category → debit/credit accounts). */
     public function save(Request $request)
     {
-        if ($request->has('rows')) {
+        // The whole page sends bulk=1 even when every row is unchanged and so
+        // switched off: that is "nothing changed", not a half-filled single rule.
+        if ($request->has('rows') || $request->has('bulk')) {
             return $this->saveAll($request);
         }
         $validated = $request->validate([
@@ -116,7 +118,7 @@ class AccountMappingController extends Controller implements HasMiddleware
         // Made-up requests (a row as text, an account as a list) are refused
         // as invalid, not left to break further down (review V4).
         $request->validate([
-            'rows' => ['required', 'array'],
+            'rows' => ['nullable', 'array'],
             'rows.*' => ['array'],
             'rows.*.mapping_type' => ['nullable', 'string'],
             'rows.*.category_id' => ['nullable', 'integer'],
@@ -137,6 +139,12 @@ class AccountMappingController extends Controller implements HasMiddleware
             $debit = (string) ($row['debit_account_id'] ?? '');
             $credit = (string) ($row['credit_account_id'] ?? '');
             if (! in_array($type, $types, true) || (in_array($type, ['income', 'expense', 'fee_payment'], true) && ! $category)) {
+                continue;
+            }
+            // A category that does not exist (a made-up request) is refused (W5).
+            if (! $this->categoryExists($type, $category)) {
+                $problems[] = __('A category on this page no longer exists: reload the page.');
+
                 continue;
             }
             $name = $this->rowName($type, $category);
@@ -194,6 +202,13 @@ class AccountMappingController extends Controller implements HasMiddleware
         return $emptied
             ? $back->with('warning', __('Kept as they were, since a saved rule cannot be emptied here: :rows. Choose other accounts to change one.', ['rows' => implode(', ', $emptied)]))
             : $back;
+    }
+
+    private function categoryExists(string $type, ?int $category): bool
+    {
+        $model = ['income' => IncomeCategory::class, 'expense' => ExpenseCategory::class, 'fee_payment' => FeeCategory::class][$type] ?? null;
+
+        return $model ? $model::whereKey($category)->exists() : $category === null;
     }
 
     /** The name a mapping row has on the page, for messages. */
