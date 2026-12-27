@@ -221,15 +221,26 @@
 {{-- 7. Trial balance --}}
 <div class="part"></div>
 <h2>7. {{ __('Trial Balance') }} (Balance de vérification)</h2>
-<table>
+<?php $cell = fn ($v) => $v ? $money($v) : ''; ?>
+<table style="font-size: 8px;">
     <thead>
-        <tr><th class="l">{{ __('Account') }}</th><th>{{ __('Period Debit') }}</th><th>{{ __('Period Credit') }}</th><th>{{ __('Closing Debit') }}</th><th>{{ __('Closing Credit') }}</th></tr>
+        <tr>
+            <th class="l" rowspan="2">{{ __('Account') }}</th>
+            <th colspan="2" style="text-align: center;">{{ __('Opening') }}</th>
+            <th colspan="2" style="text-align: center;">{{ __('Period') }}</th>
+            <th colspan="2" style="text-align: center;">{{ __('Closing') }}</th>
+        </tr>
+        <tr><th>{{ __('Debit') }}</th><th>{{ __('Credit') }}</th><th>{{ __('Debit') }}</th><th>{{ __('Credit') }}</th><th>{{ __('Debit') }}</th><th>{{ __('Credit') }}</th></tr>
     </thead>
     <tbody>
-        @foreach($trial['rows'] as $r)
-        <tr><td>{{ $r->account->account_code }} {{ $r->account->account_name }}</td><td class="num">{{ $money($r->period_debit) }}</td><td class="num">{{ $money($r->period_credit) }}</td><td class="num">{{ $r->closing_debit ? $money($r->closing_debit) : '' }}</td><td class="num">{{ $r->closing_credit ? $money($r->closing_credit) : '' }}</td></tr>
+        @foreach($trial['rows']->groupBy('class') as $class => $group)
+        <tr class="section"><td colspan="7">{{ __('Class') }} {{ \App\Services\Accounting\FinancialStatements::className((int) $class) }}</td></tr>
+        @foreach($group as $r)
+        <tr class="item"><td>{{ $r->account->account_code }} {{ $r->account->account_name }}</td><td class="num" style="width: 70px;">{{ $cell($r->opening_debit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->opening_credit) }}</td><td class="num" style="width: 70px;">{{ $money($r->period_debit) }}</td><td class="num" style="width: 70px;">{{ $money($r->period_credit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->closing_debit) }}</td><td class="num" style="width: 70px;">{{ $cell($r->closing_credit) }}</td></tr>
         @endforeach
-        <tr class="grand"><td>{{ __('Total') }}</td><td class="num">{{ $money($trial['totals']['debit']) }}</td><td class="num">{{ $money($trial['totals']['credit']) }}</td><td class="num">{{ $money($trial['totals']['closing_debit']) }}</td><td class="num">{{ $money($trial['totals']['closing_credit']) }}</td></tr>
+        @endforeach
+        <?php $t = $trial['totals']; ?>
+        <tr class="grand"><td>{{ __('Total') }}</td><td class="num">{{ $money($t['opening_debit']) }}</td><td class="num">{{ $money($t['opening_credit']) }}</td><td class="num">{{ $money($t['debit']) }}</td><td class="num">{{ $money($t['credit']) }}</td><td class="num">{{ $money($t['closing_debit']) }}</td><td class="num">{{ $money($t['closing_credit']) }}</td></tr>
     </tbody>
 </table>
 </body>

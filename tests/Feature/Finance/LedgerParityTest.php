@@ -920,4 +920,29 @@ class LedgerParityTest extends TestCase
         $this->get(route('admin.accounting-reports.general-ledger'))->assertOk()
             ->assertSee(route('admin.accounting-reports.financial-report'), false);
     }
+
+    public function test_the_trial_balance_shows_the_opening_and_reads_across_by_class(): void
+    {
+        $this->aYearOfBusiness();
+
+        $tb = $this->statements()->trialBalance('2026-01-01', '2026-12-31');
+        $bank = $tb['rows']->first(fn ($r) => $r->account->account_code === '521');
+        $this->assertEqualsWithDelta(7000000, $bank->opening_debit, 0.01, '5,000,000 + 3,000,000 - 1,000,000 before the year');
+        foreach ($tb['rows'] as $r) {
+            $this->assertEqualsWithDelta(
+                $r->closing_debit - $r->closing_credit,
+                $r->opening_debit - $r->opening_credit + $r->period_debit - $r->period_credit,
+                0.01, 'opening + period = closing for '.$r->account->account_code);
+        }
+        $this->assertEqualsWithDelta($tb['totals']['opening_debit'], $tb['totals']['opening_credit'], 0.01);
+        $this->assertEqualsWithDelta(2000000, $tb['classes'][1]['period_credit'], 0.01, 'the bank loan, class 1');
+
+        $this->get(route('admin.accounting-reports.trial-balance', ['fiscal_year_id' => $this->current->id]))->assertOk()
+            ->assertSee(__('Opening'))
+            ->assertSee(\App\Services\Accounting\FinancialStatements::className(5))
+            ->assertSee(__('Total class :n', ['n' => 5]));
+        $csv = $this->get(route('admin.accounting-reports.statement-export', ['report' => 'trial-balance', 'format' => 'csv', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']))->streamedContent();
+        $this->assertStringContainsString(__('Opening Debit'), $csv);
+        $this->assertStringContainsString('7000000.00', $csv);
+    }
 }

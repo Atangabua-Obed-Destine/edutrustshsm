@@ -9070,5 +9070,19 @@
     "On :date the books show :amount more paid out of cash than was recorded coming in. The money that paid for it has not been entered.": "Au :date, les livres montrent :amount de plus payés en caisse que ce qui y est entré. L'argent qui a payé cela n'a pas été saisi.",
     "Accounts outside classes 1 to 8": "Comptes hors classes 1 à 8",
     "Some accounts carry money outside classes 1 to 8 (:accounts). They are not in the balance sheet totals.": "Certains comptes portent des montants hors classes 1 à 8 (:accounts). Ils ne sont pas dans les totaux du bilan.",
-    "This asset's entry was not posted from this page. The disposal takes :amount of depreciation charged before these books out of :account: check that the ledger holds it (an opening entry typed by hand may carry the cost only).": "L'écriture de cette immobilisation n'a pas été validée depuis cette page. La cession sort :amount d'amortissements passés avant ces livres du compte :account : vérifiez que le grand livre les porte (une écriture d'ouverture saisie à la main peut ne porter que le coût)."
+    "This asset's entry was not posted from this page. The disposal takes :amount of depreciation charged before these books out of :account: check that the ledger holds it (an opening entry typed by hand may carry the cost only).": "L'écriture de cette immobilisation n'a pas été validée depuis cette page. La cession sort :amount d'amortissements passés avant ces livres du compte :account : vérifiez que le grand livre les porte (une écriture d'ouverture saisie à la main peut ne porter que le coût).",
+    "Saved as a draft. You may not post entries: someone who may will post it.": "Enregistrée comme brouillon. Vous ne pouvez pas valider d'écritures : une personne habilitée la validera.",
+    "Saved as a draft. It could not be posted: :why": "Enregistrée comme brouillon. Elle n'a pas pu être validée : :why",
+    "Journal entry saved and posted.": "Écriture enregistrée et validée.",
+    "Save and post": "Enregistrer et valider",
+    "Save and post a journal entry": "Enregistrer et valider une écriture de journal",
+    "Total class :n": "Total classe :n",
+    "Opening Debit": "Débit d'ouverture",
+    "Opening Credit": "Crédit d'ouverture",
+    "Capital accounts": "Comptes de ressources durables",
+    "Stocks": "Stocks",
+    "Third parties": "Tiers",
+    "Treasury": "Trésorerie",
+    "Other income and expenses (HAO)": "Autres charges et produits (HAO)",
+    "Commitments and analytical accounts": "Engagements et comptabilité analytique"
 }

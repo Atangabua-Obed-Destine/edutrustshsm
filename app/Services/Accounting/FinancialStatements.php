@@ -84,44 +84,75 @@ class FinancialStatements
     }
 
     /**
-     * Period movements plus the closing balance at $to, each closing balance
-     * in the column of the side it is on.
+     * Opening balance at $from, the period's movements, and the closing
+     * balance at $to; each balance in the column of the side it is on, so
+     * opening + period = closing can be read across a row.
      *
-     * @return array{rows: Collection, totals: array<string, float>}
+     * @return array{rows: Collection, totals: array<string, float>, classes: array<int, array<string, float>>}
      */
     public function trialBalance(?string $from, ?string $to): array
     {
         $period = $this->totals($from, $to);
         $closing = $this->totals(null, $to);
+        $opening = $from ? $this->totals(null, Carbon::parse($from)->subDay()->toDateString()) : collect();
         $accounts = $this->reportableAccounts($closing->keys()->merge($period->keys())->unique()->all());
 
-        $rows = $accounts->map(function (ChartOfAccount $a) use ($period, $closing) {
+        // Debit minus credit: positive sits in the debit column, negative in
+        // the credit column, whatever the account's normal side.
+        $net = fn ($t) => $t ? (float) bcsub($t->debit, $t->credit, 2) : 0.0;
+
+        $rows = $accounts->map(function (ChartOfAccount $a) use ($period, $closing, $opening, $net) {
             $p = $period->get($a->id);
-            $c = $closing->get($a->id);
-            // Debit minus credit: positive sits in the debit column, negative
-            // in the credit column, whatever the account's normal side.
-            $net = $c ? (float) bcsub($c->debit, $c->credit, 2) : 0.0;
+            $o = $net($opening->get($a->id));
+            $c = $net($closing->get($a->id));
 
             return (object) [
                 'account' => $a,
+                'class' => $this->classOf($a),
+                'opening_debit' => $o > 0 ? $o : 0.0,
+                'opening_credit' => $o < 0 ? -$o : 0.0,
                 'period_debit' => $p ? (float) $p->debit : 0.0,
                 'period_credit' => $p ? (float) $p->credit : 0.0,
-                'closing_debit' => $net > 0 ? $net : 0.0,
-                'closing_credit' => $net < 0 ? -$net : 0.0,
+                'closing_debit' => $c > 0 ? $c : 0.0,
+                'closing_credit' => $c < 0 ? -$c : 0.0,
                 'flag' => $this->flag($a),
             ];
-        })->filter(fn ($r) => $r->period_debit != 0 || $r->period_credit != 0 || $r->closing_debit != 0 || $r->closing_credit != 0)
+        })->filter(fn ($r) => $r->period_debit != 0 || $r->period_credit != 0 || $r->closing_debit != 0 || $r->closing_credit != 0 || $r->opening_debit != 0 || $r->opening_credit != 0)
             ->values();
+
+        $sum = fn (Collection $rows) => collect(['opening_debit', 'opening_credit', 'period_debit', 'period_credit', 'closing_debit', 'closing_credit'])
+            ->mapWithKeys(fn ($k) => [$k => round($rows->sum($k), 2)])->all();
+        $all = $sum($rows);
 
         return [
             'rows' => $rows,
             'totals' => [
-                'debit' => round($rows->sum('period_debit'), 2),
-                'credit' => round($rows->sum('period_credit'), 2),
-                'closing_debit' => round($rows->sum('closing_debit'), 2),
-                'closing_credit' => round($rows->sum('closing_credit'), 2),
+                'opening_debit' => $all['opening_debit'],
+                'opening_credit' => $all['opening_credit'],
+                'debit' => $all['period_debit'],
+                'credit' => $all['period_credit'],
+                'closing_debit' => $all['closing_debit'],
+                'closing_credit' => $all['closing_credit'],
             ],
+            'classes' => $rows->groupBy('class')->map($sum)->all(),
         ];
+    }
+
+    /** What an OHADA class holds, for headings: "1 Capital accounts". */
+    public static function className(int $class): string
+    {
+        return $class.' '.match ($class) {
+            1 => __('Capital accounts'),
+            2 => __('Fixed assets'),
+            3 => __('Stocks'),
+            4 => __('Third parties'),
+            5 => __('Treasury'),
+            6 => __('Expenses'),
+            7 => __('Revenue'),
+            8 => __('Other income and expenses (HAO)'),
+            9 => __('Commitments and analytical accounts'),
+            default => __('Other'),
+        };
     }
 
     /**

@@ -252,11 +252,12 @@ class GeneralLedgerController extends Controller implements HasMiddleware
         $n = fn ($v) => number_format((float) $v, 2, '.', '');
 
         if ($report === 'trial-balance') {
-            $rows = [[__('Code'), __('Account Name'), __('Period Debit'), __('Period Credit'), __('Closing Debit'), __('Closing Credit')]];
+            $rows = [[__('Class'), __('Code'), __('Account Name'), __('Opening Debit'), __('Opening Credit'), __('Period Debit'), __('Period Credit'), __('Closing Debit'), __('Closing Credit')]];
             foreach ($data['rows'] as $r) {
-                $rows[] = [$r->account->account_code, $r->account->account_name, $n($r->period_debit), $n($r->period_credit), $n($r->closing_debit), $n($r->closing_credit)];
+                $rows[] = [$r->class, $r->account->account_code, $r->account->account_name, $n($r->opening_debit), $n($r->opening_credit), $n($r->period_debit), $n($r->period_credit), $n($r->closing_debit), $n($r->closing_credit)];
             }
-            $rows[] = ['', __('Total'), $n($data['totals']['debit']), $n($data['totals']['credit']), $n($data['totals']['closing_debit']), $n($data['totals']['closing_credit'])];
+            $t = $data['totals'];
+            $rows[] = ['', '', __('Total'), $n($t['opening_debit']), $n($t['opening_credit']), $n($t['debit']), $n($t['credit']), $n($t['closing_debit']), $n($t['closing_credit'])];
 
             return $rows;
         }
