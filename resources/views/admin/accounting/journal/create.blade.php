@@ -7,6 +7,7 @@
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
     <?php
         $from = $entry ?? $copy;
+        $boxNotes = $from?->reference_type === \App\Services\Accounting\OpeningEntries::REF_PAYMENT_ACCOUNT ? (object) [] : $boxes;
         $savedLines = ($from?->lines ?? collect())->map(fn ($l) => ['account_id' => $l->account_id, 'description' => $l->description, 'debit' => (float) $l->debit ?: '', 'credit' => (float) $l->credit ?: ''])->values();
     ?>
     <h3 class="text-lg font-semibold text-gray-700 mb-6">{{ $entry ? __('Edit draft :n', ['n' => $entry->entry_number]) : __('Add Journal Entry') }}</h3>
@@ -35,7 +36,8 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full" id="lines-table">
+            {{-- On a phone the table scrolls rather than squeezing the account box to nothing. --}}
+            <table class="w-full" id="lines-table" style="min-width: 640px;">
                 <thead class="bg-gray-50 border-y border-gray-200">
                     <tr>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">{{ __('Account') }}</th>
@@ -78,8 +80,9 @@
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
     const saved = @json($savedLines);
     const typed = Object.values(@json(old('lines', [])) || {});
-    // Ledger accounts kept by a cash box or bank, and their names.
-    const boxes = @json($boxes);
+    // Ledger accounts kept by a cash box or bank, and their names. Not on a
+    // box's own opening draft: that money is already in its account book.
+    const boxes = @json($boxNotes);
     const boxWords = @json(__('Money in or out of :box is recorded with Income, Expense, Deposit or Withdraw. This entry will not appear in its account book.'));
     const body = document.getElementById('lines-body');
     let idx = 0;

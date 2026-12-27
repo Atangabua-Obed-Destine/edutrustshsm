@@ -148,7 +148,19 @@ class JournalEntryController extends Controller implements HasMiddleware
             ]);
             $entry->lines()->delete();
             $this->writeLines($entry, $validated['lines']);
-            AuditLog::log('draft_edited', JournalEntry::class, $entry->id, ['lines' => count($old['lines'] ?? [])], ['lines' => count($validated['lines'])]);
+            // Every line before and after: an account or an amount changed
+            // with the total unchanged is still on the trail.
+            $codes = \App\Models\ChartOfAccount::withTrashed()
+                ->whereIn('id', collect($old['lines'] ?? [])->pluck('account_id')->merge(collect($validated['lines'])->pluck('account_id')))
+                ->pluck('account_code', 'id');
+            $said = fn (array $lines) => collect($lines)->values()->map(fn ($l) => [
+                'account' => $codes[$l['account_id']] ?? $l['account_id'],
+                'debit' => round((float) ($l['debit'] ?? 0), 2),
+                'credit' => round((float) ($l['credit'] ?? 0), 2),
+            ])->all();
+            AuditLog::log('draft_edited', JournalEntry::class, $entry->id,
+                ['entry_date' => $old['entry_date'] ?? null, 'journal_type' => $old['journal_type'] ?? null, 'description' => $old['description'] ?? null, 'lines' => $said($old['lines'] ?? [])],
+                ['entry_date' => $validated['entry_date'], 'journal_type' => $validated['journal_type'], 'description' => $validated['description'] ?? null, 'lines' => $said($validated['lines'])]);
         });
 
         return redirect()->route('admin.journal-entries.show', $journal_entry)->with('success', __('Draft entry saved.'));

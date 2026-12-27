@@ -84,5 +84,34 @@ class JournalDraftTest extends TestCase
         $this->get(route('admin.journal-entries.create'))->assertOk()
             ->assertSee('Main cash box')
             ->assertSee('This entry will not appear in its account book', false);
+
+        // Not on the box's own opening draft: that money is already in its book.
+        $opening = JournalEntry::create(['entry_number' => JournalEntry::generateEntryNumber('2026-03-01'), 'entry_date' => '2026-03-01',
+            'journal_type' => 'opening', 'reference_type' => \App\Services\Accounting\OpeningEntries::REF_PAYMENT_ACCOUNT, 'reference_id' => 1,
+            'is_posted' => false, 'is_system_generated' => false]);
+        $opening->lines()->create(['account_id' => $this->cash->id, 'line_number' => 1, 'debit' => 100, 'credit' => 0]);
+        $this->get(route('admin.journal-entries.edit', $opening))->assertOk()
+            ->assertDontSee('Main cash box');
+    }
+
+    public function test_the_trail_of_an_edited_draft_keeps_every_line(): void
+    {
+        $this->post(route('admin.journal-entries.store'), ['entry_date' => '2026-03-10', 'journal_type' => 'general', 'lines' => $this->lines(9000)]);
+        $draft = JournalEntry::sole();
+        $other = ChartOfAccount::create(['account_code' => '6056', 'account_name' => 'Account 6056', 'class_number' => 6, 'account_type' => 'expense',
+            'account_category' => 'detail', 'normal_balance' => 'debit', 'is_active' => true]);
+
+        // Same total, another account.
+        $this->put(route('admin.journal-entries.update', $draft), ['entry_date' => '2026-03-10', 'journal_type' => 'general', 'lines' => [
+            ['account_id' => $other->id, 'debit' => 9000, 'credit' => ''],
+            ['account_id' => $this->cash->id, 'debit' => '', 'credit' => 9000],
+        ]])->assertSessionHas('success');
+
+        $log = \App\Models\AuditLog::where('action', 'draft_edited')->sole();
+        $before = is_array($log->old_values) ? $log->old_values : json_decode($log->old_values, true);
+        $after = is_array($log->new_values) ? $log->new_values : json_decode($log->new_values, true);
+        $this->assertSame('6055', $before['lines'][0]['account']);
+        $this->assertSame('6056', $after['lines'][0]['account']);
+        $this->assertEqualsWithDelta(9000, $after['lines'][1]['credit'], 0.01);
     }
 }
