@@ -5,6 +5,7 @@
 
 @php
     $acctOptions = function ($selected) use ($accounts) {
+        $selected = is_scalar($selected) ? (string) $selected : '';
         $html = '<option value="">' . __('Select an account') . '</option>';
         foreach ($accounts as $a) {
             $sel = (string) $selected === (string) $a->id ? 'selected' : '';
@@ -55,7 +56,7 @@
 
     {{-- One form, one Save for the whole page (review C5). --}}
     <?php $canEdit = auth()->user()->can('account-mapping.edit'); $n = 0; ?>
-    <form method="POST" action="{{ route('admin.account-mappings.save') }}" class="space-y-4">
+    <form method="POST" action="{{ route('admin.account-mappings.save') }}" class="space-y-4" data-mappings-form>
     @csrf
     @foreach($sections as [$type, $heading, $cats, $color])
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -63,18 +64,20 @@
         <div class="divide-y divide-gray-100">
             @foreach($cats as $cat)
                 <?php $m = $mappings->get($type . ':' . ($cat->id ?? 'all')); $i = $n++; ?>
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end px-4 py-3">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end px-4 py-3" data-map-row>
                     <input type="hidden" name="rows[{{ $i }}][mapping_type]" value="{{ $type }}">
                     <input type="hidden" name="rows[{{ $i }}][category_id]" value="{{ $cat->id }}">
-                    <input type="hidden" name="rows[{{ $i }}][name]" value="{{ $cat->title }}">
-                    <div class="md:col-span-4"><span class="text-sm font-medium text-gray-700">{{ $cat->title }}</span></div>
+                    <div class="md:col-span-4 pb-2">
+                        <span class="text-sm font-medium text-gray-700">{{ $cat->title }}</span>
+                        <span hidden class="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800" data-changed-flag>{{ __('Changed') }}</span>
+                    </div>
                     <div class="md:col-span-4">
                         <label class="block text-xs text-gray-500 mb-1">{{ ['expense' => __('Debit (Expense Account)'), 'credit_applied' => __('Debit (Student Advances)'), 'credit_refund' => __('Debit (Student Advances)')][$type] ?? __('Debit (Payment / Asset)') }}</label>
-                        <select name="rows[{{ $i }}][debit_account_id]" data-find style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.debit_account_id", $m?->debit_account_id)) !!}</select>
+                        <select name="rows[{{ $i }}][debit_account_id]" data-find="toggle" data-saved="{{ $m?->debit_account_id }}" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.debit_account_id", $m?->debit_account_id)) !!}</select>
                     </div>
                     <div class="md:col-span-4">
                         <label class="block text-xs text-gray-500 mb-1">{{ ['expense' => __('Credit (Payment / Asset)'), 'student_credit' => __('Credit (Student Advances)'), 'credit_refund' => __('Credit (Payment / Asset)')][$type] ?? __('Credit (Revenue Account)') }}</label>
-                        <select name="rows[{{ $i }}][credit_account_id]" data-find style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.credit_account_id", $m?->credit_account_id)) !!}</select>
+                        <select name="rows[{{ $i }}][credit_account_id]" data-find="toggle" data-saved="{{ $m?->credit_account_id }}" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.credit_account_id", $m?->credit_account_id)) !!}</select>
                     </div>
                 </div>
             @endforeach
@@ -83,10 +86,42 @@
     @endforeach
     @if($canEdit)
     <div class="sticky bottom-0 bg-white border border-gray-200 rounded-xl shadow-sm px-4 py-3 flex flex-wrap items-center justify-end gap-3">
-        <span class="text-xs text-gray-500">{{ __('Saves every row on this page. Rows left empty are skipped.') }}</span>
+        <span class="text-xs font-medium text-amber-800" data-changed-count hidden></span>
+        <span class="text-xs text-gray-500">{{ __('Only the rows you changed are saved.') }}</span>
         <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2 rounded-lg text-sm font-medium">{{ __('Save all mappings') }}</button>
     </div>
     @endif
     </form>
 </div>
+
+{{-- Changed rows are marked and counted; only they are sent (review V1). --}}
+<script>
+(function () {
+    var form = document.querySelector('[data-mappings-form]');
+    if (!form) return;
+    var rows = Array.prototype.slice.call(form.querySelectorAll('[data-map-row]'));
+    var count = form.querySelector('[data-changed-count]');
+    var one = @json(__('1 row changed')), many = @json(__(':count rows changed'));
+    function changed(row) {
+        return Array.prototype.some.call(row.querySelectorAll('select[data-saved]'), function (s) { return s.value !== s.dataset.saved; });
+    }
+    function mark() {
+        var n = 0;
+        rows.forEach(function (row) {
+            var c = changed(row);
+            if (c) n++;
+            row.classList.toggle('bg-amber-50', c);
+            row.querySelector('[data-changed-flag]').hidden = !c;
+        });
+        if (count) { count.hidden = n === 0; count.textContent = n === 1 ? one : many.replace(':count', n); }
+    }
+    form.addEventListener('change', mark);
+    form.addEventListener('submit', function () {
+        rows.forEach(function (row) {
+            if (!changed(row)) row.querySelectorAll('input, select').forEach(function (el) { el.disabled = true; });
+        });
+    });
+    mark();
+})();
+</script>
 @endsection

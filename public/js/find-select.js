@@ -1,13 +1,21 @@
 /*
- * Type to find in a long list (review C2). Any <select data-find> gets a small
- * box above it: typing a code or part of a name keeps only the matching
- * choices and picks the first one. Works on lists added later by script
- * (journal lines), and on phones: options are taken out, not just hidden,
- * since iPhones show hidden options anyway.
+ * Type to find in a long list (review C2, V1, V3). Any <select data-find>
+ * gets a find box: typing a code or part of a name keeps only the matching
+ * choices and shows the first one.
+ *
+ * - Emptying the box, or Escape, puts back the choice held before typing.
+ * - A search that matches nothing leaves the choice alone.
+ * - <select data-find="toggle"> keeps the box shut behind a small "Find"
+ *   button, for pages with many lists (mappings): only the list in use opens.
+ *
+ * Works on lists added later by script (journal lines), and on phones:
+ * options are taken out, not just hidden, since iPhones show hidden options.
  */
 (function () {
     var me = document.currentScript;
     var label = (me && me.dataset.label) || 'Type to find';
+    var findWord = (me && me.dataset.find) || 'Find';
+    var noneWord = (me && me.dataset.none) || 'No match';
 
     function fold(s) {
         return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -16,37 +24,116 @@
     function enhance(sel) {
         if (sel.dataset.findReady || sel.multiple) return;
         sel.dataset.findReady = '1';
+        var toggle = sel.dataset.find === 'toggle';
         var all = Array.prototype.slice.call(sel.options).map(function (o) {
             return { node: o, text: fold(o.text) };
         });
+        var held = null;
+
         var box = document.createElement('input');
         box.type = 'search';
-        box.placeholder = sel.dataset.find || label;
-        box.setAttribute('aria-label', box.placeholder);
+        box.placeholder = label;
+        box.setAttribute('aria-label', label);
         box.autocomplete = 'off';
         box.className = 'find-select w-full px-2 py-1 mb-1 border border-gray-200 rounded text-xs';
         sel.parentNode.insertBefore(box, sel);
 
+        var none = document.createElement('p');
+        none.className = 'text-xs text-amber-700 mb-1';
+        none.textContent = noneWord;
+        none.hidden = true;
+        sel.parentNode.insertBefore(none, sel);
+
+        var button = null;
+        if (toggle) {
+            box.hidden = true;
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'find-open text-xs text-blue-600 hover:underline mb-1';
+            button.textContent = findWord;
+            button.setAttribute('aria-label', findWord);
+            sel.parentNode.insertBefore(button, box);
+            button.addEventListener('click', function () {
+                box.hidden = false;
+                button.hidden = true;
+                box.focus();
+            });
+        }
+
+        function showAll() {
+            sel.textContent = '';
+            all.forEach(function (o) { sel.appendChild(o.node); });
+        }
+
+        function put(value) {
+            var before = sel.value;
+            sel.value = value;
+            if (sel.value !== before) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        function close() {
+            if (!toggle) return;
+            box.hidden = true;
+            button.hidden = false;
+        }
+
+        box.addEventListener('focus', function () {
+            if (held === null) held = sel.value;
+        });
+
         box.addEventListener('input', function () {
+            if (held === null) held = sel.value;
             var q = fold(box.value.trim());
-            var was = sel.value, first = null, keep = false;
+            if (!q) {
+                none.hidden = true;
+                showAll();
+                put(held);
+                return;
+            }
+            var hits = all.filter(function (o) { return o.node.value !== '' && o.text.indexOf(q) !== -1; });
+            if (!hits.length) {
+                // Nothing matches: the list and the choice stay as they were.
+                none.hidden = false;
+                showAll();
+                put(held);
+                return;
+            }
+            none.hidden = true;
             sel.textContent = '';
             all.forEach(function (o) {
-                var empty = o.node.value === '';
-                var hit = !q || empty || o.text.indexOf(q) !== -1;
-                if (!hit) return;
-                sel.appendChild(o.node);
-                if (!empty && !first) first = o.node;
-                if (o.node.value === was) keep = true;
+                if (o.node.value === '' || hits.indexOf(o) !== -1) sel.appendChild(o.node);
             });
-            if (keep && was !== '') sel.value = was;
-            else if (q && first) sel.value = first.value;
-            else sel.value = keep ? was : '';
-            if (sel.value !== was) sel.dispatchEvent(new Event('change', { bubbles: true }));
+            var keep = hits.some(function (o) { return o.node.value === held && held !== ''; });
+            put(keep ? held : hits[0].node.value);
         });
-        // Enter picks what is shown and moves on; it does not send the form.
+
         box.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') { e.preventDefault(); sel.focus(); }
+            if (e.key === 'Enter') {
+                // Enter keeps what is shown and moves on; it does not send the form.
+                e.preventDefault();
+                held = null;
+                sel.focus();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                box.value = '';
+                none.hidden = true;
+                showAll();
+                if (held !== null) put(held);
+                held = null;
+                close();
+                sel.focus();
+            }
+        });
+
+        // Leaving an empty box forgets the held choice. With a search still
+        // typed it is kept, so emptying the box later still puts it back.
+        box.addEventListener('blur', function () {
+            if (!box.value.trim()) { held = null; none.hidden = true; close(); }
+        });
+
+        // A choice made in the list itself is the one held from now on.
+        sel.addEventListener('change', function (e) {
+            if (e.isTrusted) held = null;
         });
     }
 

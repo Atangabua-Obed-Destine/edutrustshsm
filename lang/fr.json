@@ -9102,5 +9102,11 @@
     "Nothing was saved.": "Rien n'a été enregistré.",
     "Nothing had changed.": "Rien n'avait changé.",
     "{1} :count mapping saved.|[2,*] :count mappings saved.": "{1} :count correspondance enregistrée.|[2,*] :count correspondances enregistrées.",
-    "{1} The month to :date, since the first entry|[2,*] :count months to :date, since the first entry": "{1} Le mois jusqu'au :date, depuis la première écriture|[2,*] :count mois jusqu'au :date, depuis la première écriture"
+    "{1} The month to :date, since the first entry|[2,*] :count months to :date, since the first entry": "{1} Le mois jusqu'au :date, depuis la première écriture|[2,*] :count mois jusqu'au :date, depuis la première écriture",
+    "No match: the choice is unchanged.": "Aucun résultat : le choix reste le même.",
+    "Changed": "Modifié",
+    "Only the rows you changed are saved.": "Seules les lignes modifiées sont enregistrées.",
+    "1 row changed": "1 ligne modifiée",
+    ":count rows changed": ":count lignes modifiées",
+    "Kept as they were, since a saved rule cannot be emptied here: :rows. Choose other accounts to change one.": "Laissées telles quelles, car une règle enregistrée ne peut pas être vidée ici : :rows. Choisissez d'autres comptes pour en modifier une."
 }

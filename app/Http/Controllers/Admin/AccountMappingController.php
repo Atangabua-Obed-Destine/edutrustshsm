@@ -113,23 +113,39 @@ class AccountMappingController extends Controller implements HasMiddleware
      */
     private function saveAll(Request $request)
     {
-        $request->validate(['rows' => ['required', 'array']]);
+        // Made-up requests (a row as text, an account as a list) are refused
+        // as invalid, not left to break further down (review V4).
+        $request->validate([
+            'rows' => ['required', 'array'],
+            'rows.*' => ['array'],
+            'rows.*.mapping_type' => ['nullable', 'string'],
+            'rows.*.category_id' => ['nullable', 'integer'],
+            'rows.*.debit_account_id' => ['nullable', 'integer'],
+            'rows.*.credit_account_id' => ['nullable', 'integer'],
+        ]);
         $rules = app(\App\Services\Accounting\AccountRules::class);
         $types = ['income', 'expense', 'fee_payment', 'student_credit', 'credit_applied', 'credit_refund', 'arrears_collected'];
         $postable = ChartOfAccount::postable()->pluck('id')->map(fn ($id) => (string) $id)->flip();
+        $saved = DefaultAccountMapping::where('status', 'active')->get()->keyBy(fn ($m) => $m->mapping_type.':'.($m->category_id ?? 'all'));
         $wanted = [];
         $problems = [];
+        $emptied = [];
 
         foreach ((array) $request->input('rows') as $row) {
             $type = (string) ($row['mapping_type'] ?? '');
-            $category = ($row['category_id'] ?? '') !== '' ? (int) $row['category_id'] : null;
+            $category = ($row['category_id'] ?? '') !== '' && $row['category_id'] !== null ? (int) $row['category_id'] : null;
             $debit = (string) ($row['debit_account_id'] ?? '');
             $credit = (string) ($row['credit_account_id'] ?? '');
-            $name = (string) ($row['name'] ?? $type);
             if (! in_array($type, $types, true) || (in_array($type, ['income', 'expense', 'fee_payment'], true) && ! $category)) {
                 continue;
             }
+            $name = $this->rowName($type, $category);
             if ($debit === '' && $credit === '') {
+                // A saved rule cannot be emptied here: say so, do not drop it in silence (V2).
+                if ($saved->has($type.':'.($category ?? 'all'))) {
+                    $emptied[] = $name;
+                }
+
                 continue;
             }
             if ($debit === '' || $credit === '') {
@@ -171,9 +187,31 @@ class AccountMappingController extends Controller implements HasMiddleware
             }
         });
 
-        return back()->with('success', $changed
+        $back = back()->with('success', $changed
             ? trans_choice('{1} :count mapping saved.|[2,*] :count mappings saved.', $changed, ['count' => $changed])
             : __('Nothing had changed.'));
+
+        return $emptied
+            ? $back->with('warning', __('Kept as they were, since a saved rule cannot be emptied here: :rows. Choose other accounts to change one.', ['rows' => implode(', ', $emptied)]))
+            : $back;
+    }
+
+    /** The name a mapping row has on the page, for messages. */
+    private function rowName(string $type, ?int $category): string
+    {
+        $model = ['income' => IncomeCategory::class, 'expense' => ExpenseCategory::class, 'fee_payment' => FeeCategory::class][$type] ?? null;
+        if ($model) {
+            $found = $model::find($category);
+
+            return (string) ($found?->title ?? $found?->name ?? $category);
+        }
+
+        return [
+            'student_credit' => __('Over-payments Held as Credit'),
+            'credit_applied' => __('Credit Applied to Fees'),
+            'arrears_collected' => __('Arrears From Before the System, Collected'),
+            'credit_refund' => __('Credit Refunded to Families'),
+        ][$type] ?? $type;
     }
 
     /** The usual accounts for every blank the standard knows. What is set stays. */

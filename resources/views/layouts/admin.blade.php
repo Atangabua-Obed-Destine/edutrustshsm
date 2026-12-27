@@ -28,6 +28,10 @@
             td:last-child > a, td:last-child > button, td:last-child > form > button, td:last-child > div > a, td:last-child > div > button, td:last-child > div > form > button {
                 display: inline-flex; align-items: center; min-height: 32px; padding-left: 6px; padding-right: 6px;
             }
+            /* Closing a message, the list tools (Excel, CSV, PDF, Print) and sort headings (review V6). */
+            .toast-close { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+            [data-list-toolbar] a, [data-list-toolbar] button, [data-list-toolbar] select { min-height: 32px; display: inline-flex; align-items: center; }
+            th > a.group { min-height: 32px; }
         }
         @media (min-width: 1024px) {
             body.sidebar-closed #sidebar { transform: translateX(-100%) !important; }
@@ -810,7 +814,7 @@
     </script>
 
     {{-- Type to find in long account lists: any select with data-find (review C2). --}}
-    <script src="{{ asset('js/find-select.js') }}?v=1" data-label="{{ __('Type a code or name to find') }}" defer></script>
+    <script src="{{ asset('js/find-select.js') }}?v=2" data-label="{{ __('Type a code or name to find') }}" data-find="{{ __('Find') }}" data-none="{{ __('No match: the choice is unchanged.') }}" defer></script>
 
     <!-- Mobile sidebar overlay -->
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-20 hidden lg:hidden" onclick="closeSidebar()"></div>

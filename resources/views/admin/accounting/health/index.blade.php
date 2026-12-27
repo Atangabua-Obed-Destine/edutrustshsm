@@ -65,7 +65,7 @@
                     @endforeach
                 </select>
             </div>
-            <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
+            <button class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
             <a href="{{ route('admin.financial-health.index', $query + ['export' => 'csv']) }}" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg text-sm">CSV</a>
             <a href="{{ route('admin.financial-health.budget-reconciliation') }}" class="border border-gray-300 hover:bg-gray-50 px-3 py-2 rounded-lg text-sm">{{ __('Budget sheet against the ledger') }}</a>
         </form>

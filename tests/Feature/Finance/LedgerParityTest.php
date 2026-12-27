@@ -1063,7 +1063,7 @@ class LedgerParityTest extends TestCase
         $gifts = IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Gifts', 'slug' => 'gifts', 'status' => true]);
         $this->get(route('admin.account-mappings.index'))->assertOk()->assertSee('Save all mappings')->assertSee('data-find', false);
 
-        $row = fn ($cat, $debit, $credit) => ['mapping_type' => 'income', 'category_id' => $cat->id, 'name' => $cat->title,
+        $row = fn ($cat, $debit, $credit) => ['mapping_type' => 'income', 'category_id' => $cat->id,
             'debit_account_id' => $debit ? $this->a[$debit]->id : '', 'credit_account_id' => $credit ? $this->a[$credit]->id : ''];
 
         // One half-filled row: nothing is saved, and the row is named.
@@ -1084,6 +1084,20 @@ class LedgerParityTest extends TestCase
 
         // Saved again unchanged: nothing to do.
         $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '758')]])->assertSessionHas('success', 'Nothing had changed.');
+
+        // A saved rule emptied on both sides is kept, and named (V2).
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($gifts, null, null)]])
+            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'Gifts'));
+        $this->assertSame(2, DefaultAccountMapping::where('status', 'active')->count());
+
+        // Made-up requests are refused as invalid, not a server error (V4).
+        $this->post(route('admin.account-mappings.save'), ['rows' => ['text']])->assertSessionHasErrors('rows.0');
+        $this->post(route('admin.account-mappings.save'), ['rows' => [['mapping_type' => 'income', 'category_id' => $hall->id, 'debit_account_id' => [1, 2], 'credit_account_id' => $this->a['758']->id]]])
+            ->assertSessionHasErrors('rows.0.debit_account_id');
+
+        // The page marks changed rows and opens a find box only on request (V1, V3).
+        $this->get(route('admin.account-mappings.index'))->assertOk()
+            ->assertSee('data-find="toggle"', false)->assertSee('data-saved="'.$this->a['521']->id.'"', false)->assertSee('data-changed-count', false);
     }
 
     public function test_the_statement_pdfs_carry_the_signature_lines(): void
