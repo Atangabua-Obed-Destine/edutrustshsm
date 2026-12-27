@@ -31,6 +31,7 @@ class SchoolStandardController extends Controller implements HasMiddleware
         return view('admin.school-standard.index', [
             'parts' => $this->standard->missing(),
             'french' => ! Form::where('education_system', 'french')->exists(),
+            'technical' => $this->standard->technicalMissing(),
             'firstFiscalYear' => ! FiscalYear::exists(),
         ]);
     }
@@ -41,6 +42,7 @@ class SchoolStandardController extends Controller implements HasMiddleware
             'parts' => ['array'],
             'parts.*' => ['string', 'max:40'],
             'accounting_year' => ['nullable', 'in:calendar,school'],
+            'trades_from_first' => ['nullable', 'boolean'],
         ]);
         $asked = $validated['parts'] ?? [];
         if ($asked === []) {
@@ -52,6 +54,11 @@ class SchoolStandardController extends Controller implements HasMiddleware
         $added = collect($this->standard->add($asked, $validated['accounting_year'] ?? 'calendar'))->map(fn ($part) => $labels[$part] ?? __('Account mappings'));
         if ($classes > 0) {
             $added->push(__('French-speaking section'));
+        }
+        // After the accounts, so that its practicals fee has one.
+        if (in_array('technical', $asked, true) && $this->standard->technicalMissing()) {
+            $this->standard->addTechnicalSection($request->boolean('trades_from_first'));
+            $added->push(__('Commercial and technical section'));
         }
 
         return redirect()->route('admin.school-standard.index')->with($added->isEmpty() ? 'error' : 'success', $added->isEmpty()

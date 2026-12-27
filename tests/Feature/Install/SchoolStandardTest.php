@@ -303,4 +303,66 @@ class SchoolStandardTest extends TestCase
         $this->assertSame([], $standard()->missing());
         $this->assertSame([], BooksReady::missing());
     }
+
+    /** A running school adds the French section: its new classes take the sequences the school has. */
+    public function test_classes_added_to_a_running_school_take_its_sequences(): void
+    {
+        $admin = $this->install();
+        $this->actingAs($admin)->post(route('admin.school-standard.store'), ['parts' => ['french']])->assertSessionHas('success');
+        $this->assertSame(6, DB::table('form_sequence')->where('form_id', Form::where('name', 'Seconde')->value('id'))->count());
+        $this->assertSame(0, DB::table('form_sequence')->where('form_id', Form::where('name', 'Petite Section')->value('id'))->count());
+    }
+
+    /** A commercial or technical college: its trades are streams, with their subjects and a practicals fee. */
+    public function test_a_running_school_may_add_the_commercial_and_technical_section(): void
+    {
+        $admin = $this->install();
+        $this->actingAs($admin)->get(route('admin.school-standard.index'))->assertOk()->assertSee('Commercial and technical section');
+        $this->post(route('admin.school-standard.store'), ['parts' => ['technical']])->assertSessionHas('success');
+
+        $form4 = Form::where('name', 'Form 4')->sole();
+        $this->assertContains('Accountancy', $form4->streams()->pluck('streams.name')->all());
+        $this->assertContains('Motor Mechanics', Form::where('name', 'Upper Sixth')->sole()->streams()->pluck('streams.name')->all());
+        $this->assertFalse(Form::where('name', 'Form 1')->sole()->has_streams);
+        $this->assertSame(0, Form::where('name', 'Class 6')->sole()->streams()->count());
+        $this->assertTrue(Subject::where('code', 'OFP')->where('name', 'Office Practice')->exists());
+        $this->assertFalse(Subject::where('code', 'F-CGE')->exists(), 'no French subjects without a French section');
+
+        // The practicals fee goes to the other fees, like the library or sports fee.
+        $fee = FeeCategory::where('code', 'PRA')->sole();
+        $rule = DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('category_id', $fee->id)->sole();
+        $this->assertSame(\App\Console\Commands\ChartSyscohada::current('706'), $rule->creditAccount->account_code);
+
+        // Asking twice adds nothing, and it is no longer offered.
+        $this->get(route('admin.school-standard.index'))->assertOk()->assertDontSee('value="technical"', false);
+        $this->assertSame(0, app(SchoolStandard::class)->addTechnicalSection());
+        $this->assertSame(1, FeeCategory::where('code', 'PRA')->count());
+    }
+
+    public function test_a_bilingual_technical_school_has_its_trades_and_series_from_the_start(): void
+    {
+        $this->install(['sections' => 'both', 'school_level_mode' => 'secondary', 'technical' => '1']);
+        $this->assertContains('Série CG', Form::where('name', 'Terminale')->sole()->streams()->pluck('streams.name')->all());
+        $this->assertContains('Clothing and Fashion', Form::where('name', 'Lower Sixth')->sole()->streams()->pluck('streams.name')->all());
+        $this->assertNotContains('Série CG', Form::where('name', 'Lower Sixth')->sole()->streams()->pluck('streams.name')->all());
+        $this->assertTrue(Subject::where('code', 'F-CGE')->exists() && Subject::where('code', 'BMA')->exists());
+        $this->assertTrue(DefaultAccountMapping::where('category_id', FeeCategory::where('code', 'PRA')->value('id'))->exists());
+    }
+
+    public function test_trades_may_begin_in_the_first_class(): void
+    {
+        $admin = $this->install();
+        $this->actingAs($admin)->post(route('admin.school-standard.store'), ['parts' => ['technical'], 'trades_from_first' => '1'])->assertSessionHas('success');
+        $form1 = Form::where('name', 'Form 1')->sole();
+        $this->assertTrue($form1->has_streams);
+        $this->assertContains('Electricity', $form1->streams()->pluck('streams.name')->all());
+    }
+
+    public function test_a_technical_school_reads_its_trades_in_french(): void
+    {
+        $admin = $this->install(['technical' => '1']);
+        app()->setLocale('fr');
+        $this->assertSame('Mécanique automobile', \App\Models\Stream::where('code', 'T-MM')->value('name') ? \App\Models\Stream::where('code', 'T-MM')->first()->name : null);
+        $this->assertSame('Frais de travaux pratiques', FeeCategory::where('code', 'PRA')->first()->name);
+    }
 }

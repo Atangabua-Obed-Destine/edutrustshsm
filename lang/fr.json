@@ -9110,5 +9110,10 @@
     ":count rows changed": ":count lignes modifiées",
     "Kept as they were, since a saved rule cannot be emptied here: :rows. Choose other accounts to change one.": "Laissées telles quelles, car une règle enregistrée ne peut pas être vidée ici : :rows. Choisissez d'autres comptes pour en modifier une.",
     "Change a row to save it.": "Modifiez une ligne pour l'enregistrer.",
-    "A category on this page no longer exists: reload the page.": "Une catégorie de cette page n'existe plus : rechargez la page."
+    "A category on this page no longer exists: reload the page.": "Une catégorie de cette page n'existe plus : rechargez la page.",
+    "It teaches commercial or technical trades": "Elle enseigne des métiers commerciaux ou techniques",
+    "Accountancy, secretarial studies, marketing, electricity, building, motor mechanics, clothing; the séries ACA, ACC, CG and F; their subjects and a practicals fee.": "Comptabilité, secrétariat, marketing, électricité, bâtiment, mécanique automobile, habillement ; les séries ACA, ACC, CG et F ; leurs matières et des frais de travaux pratiques.",
+    "Commercial and technical section": "Section commerciale et technique",
+    "Only if the school teaches trades: accountancy, secretarial studies, marketing, electricity, building, motor mechanics and clothing as streams; the séries ACA, ACC, CG, F2, F3, F4 and IH in a French-speaking section; their subjects and a practicals fee.": "Seulement si l'établissement enseigne des métiers : comptabilité, secrétariat, marketing, électricité, bâtiment, mécanique automobile et habillement comme filières ; les séries ACA, ACC, CG, F2, F3, F4 et IH dans une section francophone ; leurs matières et des frais de travaux pratiques.",
+    "The trades begin in the first class (Form 1, 6e), not in Form 4 and Seconde": "Les métiers commencent dès la première classe (Form 1, 6e), et non en Form 4 et en Seconde"
 }

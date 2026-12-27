@@ -139,6 +139,110 @@ class SchoolStandard
     ];
 
     /**
+     * The trades of a commercial or technical school (English-speaking side):
+     * name => [code, what it is]. They are streams, like Science and Arts.
+     */
+    public const TRADES = [
+        'Accountancy' => ['T-ACC', 'Commercial: accounting and book-keeping'],
+        'Secretarial Studies' => ['T-SEC', 'Commercial: office work, keyboarding and correspondence'],
+        'Marketing' => ['T-MKT', 'Commercial: selling, advertising and the market'],
+        'Electricity' => ['T-ELE', 'Industrial: electrical installation and equipment'],
+        'Building Construction' => ['T-BC', 'Industrial: masonry, building and civil works'],
+        'Motor Mechanics' => ['T-MM', 'Industrial: motor vehicle repair and maintenance'],
+        'Clothing and Fashion' => ['T-CF', 'Industrial: dress-making and the clothing trade'],
+    ];
+
+    /** The séries of French-speaking technical education: name => [code, what it is]. */
+    public const TECHNICAL_SERIES = [
+        'Série ACA' => ['SER-ACA', 'Action et communication administratives'],
+        'Série ACC' => ['SER-ACC', 'Action et communication commerciales'],
+        'Série CG' => ['SER-CG', 'Comptabilité et gestion'],
+        'Série F2' => ['SER-F2', 'Électronique'],
+        'Série F3' => ['SER-F3', 'Électrotechnique'],
+        'Série F4' => ['SER-F4', 'Génie civil'],
+        'Série IH' => ['SER-IH', "Industries de l'habillement"],
+    ];
+
+    /** Their subjects, by section and department: [name, code]. */
+    public const TECHNICAL_SUBJECTS = [
+        'english' => [
+            'Commercial Studies' => [['Business Mathematics', 'BMA'], ['Office Practice', 'OFP'], ['Keyboarding', 'KEY'], ['Shorthand', 'SHD'],
+                ['Marketing', 'MKT'], ['Commercial Law', 'CLW'], ['Business Communication', 'BCM'], ['Information Processing', 'IPR'],
+                ['Cost Accounting', 'CAC'], ['Entrepreneurship', 'ENT']],
+            'Technical Studies' => [['Engineering Science', 'ESC'], ['Workshop Technology', 'WST'], ['Electrical Technology', 'ELT'],
+                ['Building Construction', 'BCN'], ['Motor Vehicle Mechanics', 'MVM'], ['Clothing and Textiles', 'CLT'], ['Industrial Computing', 'ICP']],
+        ],
+        'french' => [
+            'Commercial Studies' => [['Comptabilité générale', 'F-CGE'], ['Comptabilité analytique', 'F-CAN'], ['Droit', 'F-DRT'],
+                ['Économie générale', 'F-ECG'], ['Techniques commerciales', 'F-TCO'], ['Mathématiques financières', 'F-MFI'],
+                ['Bureautique', 'F-BUR'], ['Communication professionnelle', 'F-CPR'], ['Techniques administratives', 'F-TAD'],
+                ['Organisation et gestion des entreprises', 'F-OGE'], ['Entrepreneuriat', 'F-ENT']],
+            'Technical Studies' => [['Dessin technique', 'F-DTE'], ['Technologie', 'F-TEC'], ["Travaux pratiques d'atelier", 'F-TPA'],
+                ['Électrotechnique', 'F-ELT'], ['Électronique', 'F-ELN'], ['Mécanique', 'F-MEC'], ['Génie civil', 'F-GCV'], ['Habillement', 'F-HAB']],
+        ],
+    ];
+
+    /** The fee a technical school charges for its workshops. */
+    public const PRACTICALS_FEE = ['Practicals Fee', 'PRA'];
+
+    /** Is the commercial and technical section still to be added? */
+    public function technicalMissing(): bool
+    {
+        return ! Stream::where('code', self::TRADES['Accountancy'][0])->exists();
+    }
+
+    /**
+     * The commercial and technical section: the trades as streams of the
+     * classes that have streams (from the first class too, when the trades
+     * begin there), their subjects, and a practicals fee. A French-speaking
+     * section gets its technical séries and subjects. Only what is not there
+     * yet; the classes themselves stay as they are.
+     *
+     * @return int the streams and séries added
+     */
+    public function addTechnicalSection(bool $fromFirstClass = false): int
+    {
+        return DB::transaction(function () use ($fromFirstClass) {
+            $added = 0;
+            foreach (['english' => self::TRADES, 'french' => self::TECHNICAL_SERIES] as $system => $streams) {
+                if (! Form::where('education_system', $system)->exists()) {
+                    continue;
+                }
+                $ids = collect($streams)->map(function ($about, $name) use (&$added) {
+                    $stream = Stream::firstOrCreate(['code' => $about[0]], ['name' => $name, 'description' => $about[1]]);
+                    $stream->wasRecentlyCreated && $added++;
+
+                    return $stream->id;
+                })->values();
+
+                $forms = Form::where('education_system', $system)->where('school_level', 'secondary')
+                    ->where(fn ($q) => $q->where('has_streams', true)->when($fromFirstClass, fn ($q) => $q->orWhere('level', 'first_cycle')))->get();
+                foreach ($forms as $form) {
+                    $form->has_streams || $form->update(['has_streams' => true]);
+                    $form->streams()->syncWithoutDetaching($ids);
+                }
+
+                foreach (self::TECHNICAL_SUBJECTS[$system] as $department => $subjects) {
+                    $in = Department::firstOrCreate(['name' => $department])->id;
+                    foreach ($subjects as [$name, $code]) {
+                        Subject::firstOrCreate(['code' => $code], ['name' => $name, 'department_id' => $in, 'school_level' => 'secondary']);
+                    }
+                }
+            }
+
+            [$name, $code] = self::PRACTICALS_FEE;
+            $fee = FeeCategory::firstOrCreate(['code' => $code], ['name' => $name, 'is_mandatory' => false, 'is_refundable' => false, 'is_active' => true]);
+            $cash = $this->account(self::CASH);
+            $fees = $this->account(self::OTHER_FEES);
+            if ($cash && $fees && ! DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('category_id', $fee->id)->exists()) {
+                DefaultAccountMapping::create(['mapping_type' => 'fee_payment', 'category_id' => $fee->id, 'debit_account_id' => $cash, 'credit_account_id' => $fees, 'status' => 'active']);
+            }
+
+            return $added;
+        });
+    }
+
+    /**
      * The French-speaking section's classes, séries and subjects. Only what
      * is not there yet.
      */
@@ -162,6 +266,8 @@ class SchoolStandard
                     Subject::firstOrCreate(['code' => $subject[1]], ['name' => $subject[0], 'department_id' => $in, 'school_level' => $subject[2] ?? null]);
                 }
             }
+            // A running school has its sequences already: the new classes take them too.
+            $this->linkSequences();
 
             return $added;
         });
@@ -354,8 +460,18 @@ class SchoolStandard
 
     private function addSequences(): void
     {
-        $sequences = collect(range(1, 6))->map(fn ($n) => Sequence::create(['sequence_number' => $n, 'name' => 'Sequence '.$n, 'weight' => 50]));
+        collect(range(1, 6))->each(fn ($n) => Sequence::create(['sequence_number' => $n, 'name' => 'Sequence '.$n, 'weight' => 50]));
+        $this->linkSequences();
+    }
+
+    /** Every class but the nursery's, that has no sequences yet, takes two in each term. */
+    private function linkSequences(): void
+    {
+        $sequences = Sequence::orderBy('sequence_number')->get()->values();
         $terms = Term::orderBy('term_number')->get()->keyBy('term_number');
+        if ($sequences->isEmpty()) {
+            return;
+        }
         // The nursery is rated by competence, not in sequences.
         $forms = Form::where('level', '!=', 'nursery')->whereNotIn('id', DB::table('form_sequence')->select('form_id'))->pluck('id');
 

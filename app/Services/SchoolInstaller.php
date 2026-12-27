@@ -141,6 +141,10 @@ class SchoolInstaller
             if ($school['start_with_standard'] ?? true) {
                 $standard->add(accountingYear: $school['accounting_year'] ?? 'calendar');
             }
+            // After the accounts, so that its practicals fee has one.
+            if ($school['technical'] ?? false) {
+                $standard->addTechnicalSection();
+            }
 
             return $user;
         });

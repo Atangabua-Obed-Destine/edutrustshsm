@@ -13,7 +13,7 @@
         <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ session('error') }}</div>
     @endif
 
-    @if($parts === [] && ! $french)
+    @if($parts === [] && ! $french && ! $technical)
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-medium text-emerald-700">{{ __('Nothing is missing. The school has all of it.') }}</div>
     @else
     <form method="POST" action="{{ route('admin.school-standard.store') }}" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -42,6 +42,19 @@
                     <input type="checkbox" name="parts[]" value="french" class="mt-1">
                     <span><span class="block font-semibold text-gray-800">{{ __('French-speaking section') }}</span><span class="block text-gray-600">{{ __('Only if the school has one: Maternelle, SIL to CM2, 6e to Terminale with séries A, C, D and TI, and their subjects.') }}</span></span>
                 </label>
+            @endif
+            @if($technical)
+                <div class="py-3" x-data="{ on: false }">
+                    <label class="flex items-start gap-2 text-sm text-gray-700">
+                        <input type="checkbox" name="parts[]" value="technical" class="mt-1" x-model="on">
+                        <span><span class="block font-semibold text-gray-800">{{ __('Commercial and technical section') }}</span><span class="block text-gray-600">{{ __('Only if the school teaches trades: accountancy, secretarial studies, marketing, electricity, building, motor mechanics and clothing as streams; the séries ACA, ACC, CG, F2, F3, F4 and IH in a French-speaking section; their subjects and a practicals fee.') }}</span></span>
+                    </label>
+                    <label class="mt-2 ml-6 flex items-start gap-2 text-sm text-gray-700" x-show="on" x-cloak>
+                        <input type="hidden" name="trades_from_first" value="0">
+                        <input type="checkbox" name="trades_from_first" value="1" class="mt-1">
+                        <span>{{ __('The trades begin in the first class (Form 1, 6e), not in Form 4 and Seconde') }}</span>
+                    </label>
+                </div>
             @endif
         </div>
         <div class="flex justify-end">

@@ -22,6 +22,7 @@ return [
     'Lab Fee' => 'Frais de laboratoire',
     'Boarding Fee' => "Frais d'internat",
     'Exam Fee' => "Frais d'examen",
+    'Practicals Fee' => 'Frais de travaux pratiques',
 
     // Departments
     'Languages' => 'Langues',
@@ -38,6 +39,13 @@ return [
     'Science' => 'Scientifique',
     'Arts' => 'Littéraire',
     'Commercial' => 'Commerciale',
+    'Accountancy' => 'Comptabilité',
+    'Secretarial Studies' => 'Secrétariat',
+    'Marketing' => 'Marketing',
+    'Electricity' => 'Électricité',
+    'Building Construction' => 'Bâtiment',
+    'Motor Mechanics' => 'Mécanique automobile',
+    'Clothing and Fashion' => 'Habillement',
 
     // Words beside a mark
     'Excellent' => 'Excellent',
