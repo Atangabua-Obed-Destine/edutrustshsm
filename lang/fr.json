@@ -8961,5 +8961,16 @@
     "Opening entry for :asset": "Écriture d'ouverture pour :asset",
     "Purchase of :asset": "Achat de :asset",
     "This period is before these books began. It is not posted here: it goes into the asset's opening entry.": "Cette période est antérieure au début de cette comptabilité. Elle n'est pas comptabilisée ici : elle entre dans l'écriture d'ouverture du bien.",
-    ":count period reversed. It can be posted again.|:count periods reversed. They can be posted again.": ":count période annulée. Elle peut être comptabilisée à nouveau.|:count périodes annulées. Elles peuvent être comptabilisées à nouveau."
+    ":count period reversed. It can be posted again.|:count periods reversed. They can be posted again.": ":count période annulée. Elle peut être comptabilisée à nouveau.|:count périodes annulées. Elles peuvent être comptabilisées à nouveau.",
+    "Opened with :amount. Unless an entry typed by hand already put it in the ledger, the ledger needs an opening entry for it.": "Ouvert avec :amount. Sauf si une écriture saisie à la main l'a déjà mis dans le grand livre, celui-ci a besoin d'une écriture d'ouverture.",
+    "Prepare the opening entry": "Préparer l'écriture d'ouverture",
+    ":account opened with :amount. That is in its account book, not yet in the ledger: the ledger needs an opening entry.": ":account ouvert avec :amount. C'est dans son livre de compte, pas encore dans le grand livre : il faut une écriture d'ouverture.",
+    "Balance on": "Solde au",
+    "The day the balance was counted. The account book starts there.": "Le jour où le solde a été compté. Le livre de compte commence là.",
+    "The balance cannot be dated in the future.": "Le solde ne peut pas être daté dans le futur.",
+    "This account's opening balance is already in the books.": "Le solde d'ouverture de ce compte est déjà dans les comptes.",
+    "This account was opened with nothing in it, so it needs no opening entry.": "Ce compte a été ouvert sans rien dedans : il n'a pas besoin d'écriture d'ouverture.",
+    "Link this account to its account in the books first (571 cash, 521 bank...): the opening entry goes there.": "Liez d'abord ce compte à son compte comptable (571 caisse, 521 banque...) : l'écriture d'ouverture y va.",
+    "Opening balance of :account": "Solde d'ouverture de :account",
+    "Money held when the account was opened": "Argent détenu à l'ouverture du compte"
 }

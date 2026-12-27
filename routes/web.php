@@ -916,6 +916,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('payment-account/{payment_account}/withdraw', [PaymentAccountController::class, 'withdrawForm'])->name('payment-account.withdraw-form');
     Route::post('payment-account/{payment_account}/withdraw', [PaymentAccountController::class, 'withdraw'])->name('payment-account.withdraw');
     Route::post('payment-account/{payment_account}/recompute', [PaymentAccountController::class, 'recompute'])->name('payment-account.recompute');
+    Route::post('payment-account/{payment_account}/prepare-opening', [PaymentAccountController::class, 'prepareOpening'])->name('payment-account.prepare-opening');
     Route::delete('payment-account/transaction/{transaction}', [PaymentAccountController::class, 'destroyTransaction'])->name('payment-account.transaction.destroy');
 
     // Transfers

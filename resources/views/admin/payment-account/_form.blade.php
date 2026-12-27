@@ -46,6 +46,12 @@
                 <input type="number" step="0.01" min="0" name="opening_balance" value="{{ old('opening_balance', 0) }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
                 @error('opening_balance') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Balance on') }}</label>
+                <input type="date" name="opening_date" value="{{ old('opening_date', today()->toDateString()) }}" max="{{ today()->toDateString() }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                <p class="text-xs text-gray-500 mt-1">{{ __('The day the balance was counted. The account book starts there.') }}</p>
+                @error('opening_date') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+            </div>
             @endif
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Status') }} <span class="text-red-500">*</span></label>
