@@ -8988,5 +8988,19 @@
     ":account cannot receive this money as income. Choose an income account (class 7), or a class 4 account for money held for others.": ":account ne peut pas recevoir cet argent comme produit. Choisissez un compte de produits (classe 7), ou un compte de classe 4 pour l'argent détenu pour d'autres.",
     ":account cannot carry this cost. Choose an expense account (class 6), or class 2 for equipment and buildings.": ":account ne peut pas porter cette charge. Choisissez un compte de charges (classe 6), ou la classe 2 pour le matériel et les bâtiments.",
     "Every account mapping points at the right kind of account": "Chaque correspondance de comptes pointe vers le bon type de compte",
-    "Fees credit class 7 (or 4); income credits class 7, 1 or 4 but not suppliers (40); expenses debit class 6, 2, 3 or 4. Choose the right account on Account mappings. What was already posted stays where it went: move it with a journal entry.": "Les frais créditent la classe 7 (ou 4) ; les recettes créditent la classe 7, 1 ou 4 mais pas les fournisseurs (40) ; les dépenses débitent la classe 6, 2, 3 ou 4. Choisissez le bon compte dans Correspondances de comptes. Ce qui est déjà comptabilisé reste où il est allé : déplacez-le par une écriture."
+    "Fees credit class 7 (or 4); income credits class 7, 1 or 4 but not suppliers (40); expenses debit class 6, 2, 3 or 4. Choose the right account on Account mappings. What was already posted stays where it went: move it with a journal entry.": "Les frais créditent la classe 7 (ou 4) ; les recettes créditent la classe 7, 1 ou 4 mais pas les fournisseurs (40) ; les dépenses débitent la classe 6, 2, 3 ou 4. Choisissez le bon compte dans Correspondances de comptes. Ce qui est déjà comptabilisé reste où il est allé : déplacez-le par une écriture.",
+    "Edit Draft Entry": "Modifier le brouillon d'écriture",
+    "Accounting > Journal Entries > Edit": "Comptabilité > Écritures > Modifier",
+    "Edit draft :n": "Modifier le brouillon :n",
+    "A copy of :n. Check the date and figures, then save it as a new draft.": "Une copie de :n. Vérifiez la date et les montants, puis enregistrez-la comme nouveau brouillon.",
+    "Save Draft": "Enregistrer le brouillon",
+    "Money in or out of :box is recorded with Income, Expense, Deposit or Withdraw. This entry will not appear in its account book.": "L'argent qui entre dans :box ou en sort s'enregistre par Recette, Dépense, Dépôt ou Retrait. Cette écriture n'apparaîtra pas dans son livre de compte.",
+    "Some fees have no due date, so they cannot be aged. Set when each fee is due on the fee structure.": "Certains frais n'ont pas de date d'échéance : ils ne peuvent pas être classés par ancienneté. Indiquez quand chaque frais est dû dans la structure des frais.",
+    "Open the fee structure": "Ouvrir la structure des frais",
+    "No due date": "Sans échéance",
+    "Open its ledger": "Ouvrir son grand livre",
+    "This entry has been posted meanwhile. Un-post it first.": "Cette écriture a été comptabilisée entre-temps. Annulez d'abord sa comptabilisation.",
+    "Draft entry saved.": "Brouillon d'écriture enregistré.",
+    "A posted entry cannot be edited. Un-post it first, or reverse it.": "Une écriture comptabilisée ne peut pas être modifiée. Annulez d'abord sa comptabilisation, ou extournez-la.",
+    "This entry was made by the system from its record. Correct the record instead.": "Cette écriture a été faite par le système à partir de son enregistrement. Corrigez plutôt l'enregistrement."
 }

@@ -1027,7 +1027,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
 
     Route::post('journal-entries/{journal_entry}/post', [JournalEntryController::class, 'post'])->name('journal-entries.post');
     Route::post('journal-entries/{journal_entry}/unpost', [JournalEntryController::class, 'unpost'])->name('journal-entries.unpost');
-    Route::resource('journal-entries', JournalEntryController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
+    Route::resource('journal-entries', JournalEntryController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update', 'destroy']);
 
     // Month controls, supplier bills, bank reconciliation, financial health
     // (paxhitestbed parity, 2026-11-24). One file each.

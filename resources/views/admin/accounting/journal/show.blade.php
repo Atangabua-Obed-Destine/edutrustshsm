@@ -19,6 +19,14 @@
                 @if($entry->reversedEntry)<p class="text-xs text-gray-500 mt-1">{{ __('Reverses') }} <a href="{{ route('admin.journal-entries.show', $entry->reversedEntry) }}" class="font-mono text-slate-700 hover:underline">{{ $entry->reversedEntry->entry_number }}</a></p>@endif
             </div>
             <div class="flex gap-2">
+                @can('journal-entry.create')
+                @unless($entry->is_system_generated)
+                <a href="{{ route('admin.journal-entries.create', ['copy' => $entry->id]) }}" class="border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 px-3 py-1.5 rounded-lg text-sm">{{ __('Duplicate') }}</a>
+                @if(! $entry->is_posted)
+                <a href="{{ route('admin.journal-entries.edit', $entry) }}" class="border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 px-3 py-1.5 rounded-lg text-sm">{{ __('Edit') }}</a>
+                @endif
+                @endunless
+                @endcan
                 @if($entry->is_posted && $entry->is_system_generated)
                     <span class="text-xs text-gray-500 max-w-xs text-right">{{ __('Written by the system. To correct it, change or reverse the record it came from.') }}</span>
                 @elseif($entry->is_posted)

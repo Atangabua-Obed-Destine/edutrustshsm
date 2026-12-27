@@ -202,17 +202,18 @@ class AccountingReportsController extends Controller implements HasMiddleware
                 ? [__('Student ID'), __('Student'), __('Class'), __('Fee'), __('Due'), __('Days'), __('Bucket'), __('Balance')]
                 : [__('Account Code'), __('Account'), __('Oldest entry'), __('Days'), __('Bucket'), __('Balance')]);
 
+            $say = fn ($bucket) => $bucket === \App\Services\AgingReportService::NO_DUE ? __('No due date') : $bucket;
             foreach ($data['rows'] as $row) {
                 SchoolCsv::put($out, $student
                     ? [$row->student?->student_id, trim(($row->student?->first_name ?? '').' '.($row->student?->last_name ?? '')),
-                        $row->class, $row->category, $row->due_date?->format('Y-m-d'), $row->days_overdue, $row->bucket, $row->balance]
+                        $row->class, $row->category, $row->due_date?->format('Y-m-d'), $row->days_overdue, $say($row->bucket), $row->balance]
                     : [$row->account->account_code, $row->account->account_name,
                         $row->oldest_entry?->format('Y-m-d'), $row->days_overdue, $row->bucket, $row->balance]);
             }
 
             foreach ($data['buckets'] as $bucket) {
                 SchoolCsv::put($out, $student
-                    ? ['', '', '', '', '', '', $bucket, $data['totals'][$bucket] ?? 0]
+                    ? ['', '', '', '', '', '', $say($bucket), $data['totals'][$bucket] ?? 0]
                     : ['', '', '', '', $bucket, $data['totals'][$bucket] ?? 0]);
             }
 

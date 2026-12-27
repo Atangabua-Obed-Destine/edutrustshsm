@@ -26,6 +26,9 @@ class AgingReportService
     /** Bucket upper bounds in days; the final bucket is open-ended. */
     public const BUCKETS = [30, 60, 90];
 
+    /** A fee part with no due date: not aged at all, shown on its own. */
+    public const NO_DUE = 'no_due';
+
     /**
      * Age outstanding student fees by their due date.
      *
@@ -53,9 +56,9 @@ class AgingReportService
         // A line for each part of a fee, aged from its own day: the last third
         // of the year's fee is not late because the first is.
         $rows = $fees->flatMap(fn (StudentFee $fee) => collect($fee->unpaidParts())->map(function (array $part) use ($fee, $asOf) {
-            // A fee with no due date is not yet overdue by any measure, so it
-            // sits in the current bucket rather than being guessed at.
-            $days = $part['due'] ? $this->daysOverdue($part['due'], $asOf) : 0;
+            // A fee with no due date cannot be aged: it is shown on its own,
+            // not as "0-30 days", which made September's fees look current.
+            $days = $part['due'] ? $this->daysOverdue($part['due'], $asOf) : null;
 
             return (object) [
                 'student' => $fee->enrollment?->student,
@@ -64,14 +67,19 @@ class AgingReportService
                 'due_date' => $part['due'],
                 'balance' => $part['amount'],
                 'days_overdue' => $days,
-                'bucket' => $this->bucketFor($days),
+                'bucket' => $days === null ? self::NO_DUE : $this->bucketFor($days),
             ];
-        }))->sortByDesc('days_overdue')->values();
+        }))->sortByDesc(fn ($r) => $r->days_overdue ?? -1)->values();
+
+        $buckets = $this->bucketLabels();
+        if ($rows->contains('bucket', self::NO_DUE)) {
+            $buckets[] = self::NO_DUE;
+        }
 
         return [
             'rows' => $rows,
-            'totals' => $this->totalsByBucket($rows),
-            'buckets' => $this->bucketLabels(),
+            'totals' => $this->totalsByBucket($rows, $buckets),
+            'buckets' => $buckets,
         ];
     }
 
@@ -167,9 +175,9 @@ class AgingReportService
      * @param  Collection<int, object>  $rows
      * @return array<string, float>
      */
-    private function totalsByBucket(Collection $rows): array
+    private function totalsByBucket(Collection $rows, ?array $buckets = null): array
     {
-        $totals = array_fill_keys($this->bucketLabels(), 0.0);
+        $totals = array_fill_keys($buckets ?? $this->bucketLabels(), 0.0);
 
         foreach ($rows as $row) {
             $totals[$row->bucket] += $row->balance;

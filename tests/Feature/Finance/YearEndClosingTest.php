@@ -291,7 +291,9 @@ class YearEndClosingTest extends TestCase
 
         // Last year chosen, and all years, still show it.
         $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => $this->year->id]))
-            ->assertOk()->assertViewHas('netResult', 40000.0)->assertViewHas('to', '2026-12-31');
+            ->assertOk()->assertViewHas('netResult', 40000.0)->assertViewHas('to', '2026-12-31')
+            // Each account opens its ledger for the same dates (review B5).
+            ->assertSee(e(route('admin.accounting-reports.account-ledger', ['account_id' => $this->tuition->id, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'])), false);
         $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => 'all', 'end_date' => '2027-01-01']))
             ->assertOk()->assertViewHas('netResult', 40000.0)->assertViewHas('from', null);
 

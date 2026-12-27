@@ -30,7 +30,7 @@
             <tbody class="divide-y divide-gray-200">
                 @forelse($rows as $r)
                 <tr class="hover:bg-gray-50">
-                    <td class="px-4 py-2.5 text-sm font-mono text-gray-700">{{ $r->account->account_code }}</td>
+                    <td class="px-4 py-2.5 text-sm font-mono text-gray-700"><a href="{{ route('admin.accounting-reports.account-ledger', array_filter(['account_id' => $r->account->id, 'start_date' => $from, 'end_date' => $to])) }}" class="hover:text-blue-700 hover:underline" title="{{ __('Open its ledger') }}">{{ $r->account->account_code }}</a></td>
                     <td class="px-4 py-2.5 text-sm text-gray-800">{{ $r->account->account_name }}@include('admin.accounting.reports.partials.account-flag', ['flag' => $r->flag])</td>
                     <td class="px-4 py-2.5 text-sm text-right">{{ format_amount($r->period_debit) }}</td>
                     <td class="px-4 py-2.5 text-sm text-right">{{ format_amount($r->period_credit) }}</td>
