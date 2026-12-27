@@ -169,7 +169,29 @@ class DepreciationService
             return 0;
         }
         $start = self::booksStart()?->toDateString();
+
+        // A draft asset entry was worked out from where the books began: if
+        // that moved, its date, kind and figure are old. It goes, to be
+        // prepared again.
+        $entries = fn () => JournalEntry::withoutGlobalScopes()
+            ->where('reference_type', self::REF_ASSET_ENTRY)->where('is_reversed', false);
+        foreach ($entries()->where('is_posted', false)->get() as $draft) {
+            $asset = FixedAsset::withoutGlobalScopes()->find($draft->reference_id);
+            $opening = $asset && $start && $asset->acquisition_date && $asset->acquisition_date->toDateString() < $start;
+            $date = $opening ? $start : $asset?->acquisition_date?->toDateString();
+            if (! $asset || $draft->journal_type !== ($opening ? 'opening' : 'purchase') || $draft->entry_date->toDateString() !== $date) {
+                $draft->lines()->delete();
+                $draft->delete();
+            }
+        }
+
+        // An asset whose entry is posted carries in it the depreciation of
+        // the months before the books. Unmarking those months would charge
+        // them a second time.
+        $entered = $entries()->where('is_posted', true)->pluck('reference_id');
+
         $rows = fn () => DepreciationSchedule::where('is_posted', false)
+            ->whereNotIn('fixed_asset_id', $entered)
             ->whereIn('fixed_asset_id', FixedAsset::withoutGlobalScopes()->whereNull('depreciation_before')->select('id'));
 
         $on = $start ? $rows()->where('before_books', false)->whereDate('period_date', '<', $start)->update(['before_books' => true]) : 0;
@@ -205,6 +227,23 @@ class DepreciationService
 
     /** journal_entries.reference_type for the asset's own entry (draft prepared here). */
     public const REF_ASSET_ENTRY = 'asset_entry';
+
+    /**
+     * Why an asset's posted entry may not be un-posted or reversed, or null.
+     * The disposal took the cost out of the ledger: taking the entry back as
+     * well would leave the asset account below zero.
+     */
+    public static function entryLockedRefusal(JournalEntry $entry): ?string
+    {
+        if ($entry->reference_type !== self::REF_ASSET_ENTRY || ! $entry->reference_id) {
+            return null;
+        }
+        $asset = FixedAsset::withoutGlobalScopes()->find($entry->reference_id);
+
+        return $asset && $asset->isDisposed()
+            ? __('This entry put :asset in the books, and the asset has since been disposed of. It can no longer be un-posted or reversed.', ['asset' => $asset->name])
+            : null;
+    }
 
     /**
      * Registering an asset does not put its cost in the books. This prepares
@@ -460,12 +499,29 @@ class DepreciationService
         // The disposal takes the cost and the depreciation out of the ledger:
         // they must be there. An asset registered but never entered would
         // leave both accounts showing money the school never booked.
-        $held = (float) $assetAccount->postedBalance(null, $date);
-        if ($held + 0.005 < (float) $asset->cost) {
-            throw new RuntimeException(__('The ledger\'s :account holds :held, less than this asset\'s cost (:cost). Post the asset\'s entry first (Prepare the entry, on its page), then dispose of it.', [
-                'account' => $assetAccount->account_code.' '.$assetAccount->account_name,
-                'held' => format_amount($held), 'cost' => format_amount((float) $asset->cost),
-            ]));
+        // The asset's own posted entry settles it. Without one (an entry typed
+        // by hand), the account must hold its cost beyond what the other
+        // assets entered there account for: one bus never entered must not
+        // be disposed of against another bus's cost.
+        $ownEntry = JournalEntry::where('reference_type', self::REF_ASSET_ENTRY)->where('reference_id', $asset->id)
+            ->where('is_reversed', false)->where('is_posted', true)->exists();
+        $others = $ownEntry ? 0.0 : (float) FixedAsset::where('id', '!=', $asset->id)
+            ->whereNotIn('status', ['disposed', 'written_off'])
+            ->whereHas('category', fn ($q) => $q->where('asset_account_id', $assetAccount->id))
+            ->whereIn('id', JournalEntry::where('reference_type', self::REF_ASSET_ENTRY)
+                ->where('is_reversed', false)->where('is_posted', true)->select('reference_id'))
+            ->sum('cost');
+        $held = round((float) $assetAccount->postedBalance(null, $date) - $others, 2);
+        if (! $ownEntry && $held + 0.005 < (float) $asset->cost) {
+            throw new RuntimeException($others > 0
+                ? __('The ledger\'s :account holds :held beyond the other assets entered there, less than this asset\'s cost (:cost). Post the asset\'s entry first (Prepare the entry, on its page), then dispose of it.', [
+                    'account' => $assetAccount->account_code.' '.$assetAccount->account_name,
+                    'held' => format_amount(max($held, 0)), 'cost' => format_amount((float) $asset->cost),
+                ])
+                : __('The ledger\'s :account holds :held, less than this asset\'s cost (:cost). Post the asset\'s entry first (Prepare the entry, on its page), then dispose of it.', [
+                    'account' => $assetAccount->account_code.' '.$assetAccount->account_name,
+                    'held' => format_amount($held), 'cost' => format_amount((float) $asset->cost),
+                ]));
         }
 
         $bank = $paymentAccountId ? PaymentAccount::whereKey($paymentAccountId)->first() : null;

@@ -499,4 +499,94 @@ class DepreciationTest extends TestCase
         $fy->delete();
         $this->assertSame(6, $asset->schedules()->where('before_books', true)->count());
     }
+
+    public function test_an_earlier_year_added_after_the_entry_is_posted_does_not_charge_those_months_again(): void
+    {
+        $this->account('101', 1, 'credit', 'Capital');
+        $this->account('481', 4, 'credit', 'Suppliers of Fixed Assets');
+        // Bought July 2025: six months charged before the books, 120,000.
+        $asset = $this->asset(['acquisition_date' => '2025-07-15']);
+        $this->service()->generateSchedule($asset);
+        $entry = $this->service()->prepareEntry($asset);
+        $entry->post();
+        $this->assertEqualsWithDelta(120000, (float) $entry->lines()->where('account_id', $this->accumulated->id)->value('credit'), 0.01);
+
+        FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2025', 'start_date' => '2025-01-01', 'end_date' => '2025-12-31', 'is_active' => false, 'is_closed' => false]);
+
+        $this->assertSame(6, $asset->schedules()->where('before_books', true)->count(), 'the posted entry already holds them');
+        $this->assertSame(0, DepreciationSchedule::due('2025-12-31')->count());
+        $this->assertEqualsWithDelta(120000, $asset->fresh()->accumulatedDepreciation(), 0.01);
+
+        // A draft made before the year was added is old: it goes.
+        $other = $this->asset(['acquisition_date' => '2024-06-15', 'name' => 'Printer']);
+        $this->service()->generateSchedule($other);
+        $draft = $this->service()->prepareEntry($other);
+        $this->assertSame('opening', $draft->journal_type, 'bought before the books, which now begin in January 2025');
+        FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2024', 'start_date' => '2024-01-01', 'end_date' => '2024-12-31', 'is_active' => false, 'is_closed' => false]);
+        $this->assertNull(\App\Models\JournalEntry::find($draft->id));
+        $this->assertSame(6, $asset->schedules()->where('before_books', true)->count(), 'still untouched');
+        $this->assertSame('purchase', $this->service()->prepareEntry($other->fresh())->journal_type, 'made again from the new start');
+    }
+
+    public function test_the_disposal_check_looks_at_the_assets_own_entry_not_the_pooled_account(): void
+    {
+        $this->account('481', 4, 'credit', 'Suppliers of Fixed Assets');
+        $busA = $this->asset(['name' => 'Bus A', 'cost' => 1500000]);
+        $busB = $this->asset(['name' => 'Bus B', 'cost' => 500000]);
+        $this->service()->generateSchedule($busA);
+        $this->service()->generateSchedule($busB);
+        $this->service()->prepareEntry($busA)->post();
+
+        // B was never entered: A's cost does not cover it.
+        try {
+            $this->service()->dispose($busB->fresh(), 0, '2026-03-01');
+            $this->fail('an asset never entered was disposed of against another asset\'s cost');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('beyond the other assets entered there', $e->getMessage());
+        }
+
+        // A, entered, goes through.
+        $this->service()->dispose($busA->fresh(), 0, '2026-03-01');
+        $this->assertTrue($busA->fresh()->isDisposed());
+
+        // An entry typed by hand still counts when no asset has its own.
+        $busC = $this->inBooks($this->asset(['name' => 'Bus C', 'cost' => 400000]));
+        $this->service()->generateSchedule($busC);
+        $this->service()->dispose($busC->fresh(), 0, '2026-03-01');
+        $this->assertTrue($busC->fresh()->isDisposed());
+    }
+
+    public function test_an_assets_entry_is_not_taken_back_once_the_asset_is_disposed_of(): void
+    {
+        $this->account('481', 4, 'credit', 'Suppliers of Fixed Assets');
+        $asset = $this->asset();
+        $this->service()->generateSchedule($asset);
+        $entry = $this->service()->prepareEntry($asset);
+        $entry->post();
+        $this->service()->dispose($asset->fresh(), 0, '2026-03-01');
+
+        try {
+            $entry->fresh()->unpost();
+            $this->fail('the entry was un-posted after the disposal');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('disposed of', $e->getMessage());
+        }
+        try {
+            app(\App\Services\Accounting\PeriodControls::class)->reverseEntry($entry->fresh(), '2026-03-15', null, 'test');
+            $this->fail('the entry was reversed after the disposal');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('disposed of', $e->getMessage());
+        }
+        $this->assertTrue($entry->fresh()->is_posted);
+
+        // Ledger Health sees an asset account below zero, however it came.
+        $health = fn () => collect(app(\App\Services\Accounting\LedgerHealth::class)->checks())->firstWhere('key', 'assets_below_zero');
+        $this->assertSame(0, $health()['count']);
+        $neg = \App\Models\JournalEntry::create(['branch_id' => $this->branch->id, 'entry_number' => \App\Models\JournalEntry::generateEntryNumber('2026-03-20'),
+            'entry_date' => '2026-03-20', 'fiscal_year_id' => FiscalYear::value('id'), 'journal_type' => 'general', 'description' => 'Wrong']);
+        $neg->lines()->create(['account_id' => ChartOfAccount::where('account_code', '571')->value('id'), 'line_number' => 1, 'debit' => 5000, 'credit' => 0]);
+        $neg->lines()->create(['account_id' => $this->assetAccount->id, 'line_number' => 2, 'debit' => 0, 'credit' => 5000]);
+        $neg->post();
+        $this->assertSame(1, $health()['count']);
+    }
 }

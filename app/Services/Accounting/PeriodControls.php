@@ -149,6 +149,9 @@ class PeriodControls
             if ($entry->is_system_generated) {
                 throw new RuntimeException(__('This entry was written by the system for a receipt, expense, payroll or other record. Correct it through that record.'));
             }
+            if ($why = \App\Services\DepreciationService::entryLockedRefusal($entry)) {
+                throw new RuntimeException($why);
+            }
 
             $date = Carbon::parse($date)->toDateString();
             if ($date < $entry->entry_date->toDateString()) {

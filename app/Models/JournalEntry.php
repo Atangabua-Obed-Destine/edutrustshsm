@@ -185,6 +185,9 @@ class JournalEntry extends Model
         if ($this->is_system_generated && ! $bySystem) {
             throw new RuntimeException(__('This entry was written by the system for a receipt, expense, payroll or other record. Correct it through that record; it cannot be un-posted by hand.'));
         }
+        if (! $bySystem && ($why = \App\Services\DepreciationService::entryLockedRefusal($this))) {
+            throw new RuntimeException($why);
+        }
         if ($this->accountingPeriod && $this->accountingPeriod->is_closed) {
             throw new RuntimeException(__('Cannot un-post in a closed accounting period.'));
         }
