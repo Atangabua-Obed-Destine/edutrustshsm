@@ -869,6 +869,9 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin')->name('admin.')->group(function () {
 
     // Income & Expense
+    Route::get('account/entry-check', [\App\Http\Controllers\Admin\EntryCheckController::class, 'show'])->name('account.entry-check');
+    Route::get('account/income/report', [IncomeController::class, 'report'])->name('account.income.report');
+    Route::get('account/expense/report', [ExpenseController::class, 'report'])->name('account.expense.report');
     Route::resource('account/income', IncomeController::class)->except(['show'])->names('account.income');
     Route::resource('account/income-category', IncomeCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->names('account.income-category');
     Route::resource('account/expense', ExpenseController::class)->except(['show'])->names('account.expense');

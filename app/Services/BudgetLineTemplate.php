@@ -3,8 +3,13 @@
 namespace App\Services;
 
 use App\Models\BudgetLine;
+use App\Models\DefaultAccountMapping;
+use App\Models\ExpenseCategory;
+use App\Models\IncomeCategory;
 use App\Support\HouseWords;
 use App\Support\LevelContext;
+use App\Support\StockName;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,6 +26,68 @@ use Illuminate\Support\Facades\DB;
  */
 class BudgetLineTemplate
 {
+    /**
+     * The usual kinds of income and expense (SchoolStandard) => the line each
+     * is filed under. An income or expense can only be recorded against a
+     * category that has one, so a school that starts with the usual kinds can
+     * record from its first day.
+     */
+    public const KINDS = [
+        'income' => [
+            'Donations and grants' => '621', 'Canteen' => '625', 'Uniforms and badges' => '626',
+            'Hire of the hall and grounds' => '624', 'Other income' => '624',
+        ],
+        'expense' => [
+            'Office supplies' => '404', 'Teaching materials' => '411', 'Water and electricity' => '421', 'Transport and fuel' => '461',
+            'Telephone and internet' => '403', 'Repairs and maintenance' => '511', 'Cleaning and security' => '452', 'Rent' => '592',
+            'Sports and culture' => '414', 'Bank charges' => '590', 'Taxes and licences' => '592', 'Other expenses' => '592',
+        ],
+    ];
+
+    /**
+     * The usual kinds that are on no line yet, and the line each would go to.
+     * One the school named itself is left for it to file: a guess would put
+     * its money on the wrong line and nobody would look.
+     *
+     * @return Collection<int, array{type: string, category: IncomeCategory|ExpenseCategory, line: BudgetLine}>
+     */
+    public function unfiled(): Collection
+    {
+        $lines = BudgetLine::active()->postable()->get()->keyBy('code');
+        if ($lines->isEmpty()) {
+            return collect();
+        }
+        $filed = DefaultAccountMapping::whereNotNull('category_id')->whereNotNull('budget_line_id')->get()
+            ->map(fn ($m) => $m->mapping_type.':'.$m->category_id)->flip();
+
+        $rows = collect();
+        foreach (['income' => IncomeCategory::class, 'expense' => ExpenseCategory::class] as $type => $model) {
+            $known = array_change_key_case(self::KINDS[$type]);
+            foreach ($model::where('status', true)->orderBy('id')->get() as $category) {
+                $line = $lines->get($known[mb_strtolower(trim((string) StockName::keep($category->title)))] ?? '');
+                if ($line && ($type === 'income') === ($line->section === BudgetLine::SECTION_INCOME) && ! $filed->has($type.':'.$category->id)) {
+                    $rows->push(['type' => $type, 'category' => $category, 'line' => $line]);
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /** File them. Returns how many. */
+    public function fileKinds(): int
+    {
+        $rows = $this->unfiled();
+        foreach ($rows as $row) {
+            $mapping = DefaultAccountMapping::firstOrNew(['mapping_type' => $row['type'], 'category_id' => $row['category']->id]);
+            $mapping->budget_line_id = $row['line']->id;
+            $mapping->status = $mapping->status ?: 'active';
+            $mapping->save();
+        }
+
+        return $rows->count();
+    }
+
     /** @return array{created: int, present: int} */
     public function load(): array
     {

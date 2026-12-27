@@ -463,7 +463,8 @@ class SchoolModesTest extends TestCase
             return;
         }
         if (count(LevelContext::options()) > 1) {
-            $text = str_replace(['Student Fees Receivable', 'Student Advances / Credits', 'Students / Customers'], '', $text);
+            // The standard Income & Expenditure sheet, as paxhitestbed names its lines.
+            $text = str_replace(['Student Fees Receivable', 'Student Advances / Credits', 'Students / Customers', 'Other Pupil Fees', "Pupils' feeding", "Pupils' welfare"], '', $text);
         }
         preg_match_all('/.{0,60}'.substr($wrong, 1, -2).'.{0,40}/iu', preg_replace('/\s+/', ' ', $text), $found);
         foreach (array_slice(array_unique($found[0]), 0, 3) as $said) {

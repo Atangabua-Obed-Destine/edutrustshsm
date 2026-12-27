@@ -189,7 +189,7 @@ class SchoolStandardTest extends TestCase
         DefaultAccountMapping::create(['mapping_type' => 'fee_payment', 'category_id' => $tuition->id, 'debit_account_id' => $cash, 'credit_account_id' => $other, 'status' => 'active']);
 
         $standard = app(SchoolStandard::class);
-        $this->assertSame(['terms', 'intake', 'income', 'designations', 'fiscal_year', 'cash_box', 'mappings'], array_keys($standard->missing()));
+        $this->assertSame(['terms', 'intake', 'income', 'designations', 'fiscal_year', 'cash_box', 'mappings', 'sheet'], array_keys($standard->missing()));
         $standard->add();
 
         $this->assertSame(['Test 1'], Sequence::pluck('name')->all());

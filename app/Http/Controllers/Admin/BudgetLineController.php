@@ -77,8 +77,10 @@ class BudgetLineController extends Controller implements HasMiddleware
     public function loadTemplate(BudgetLineTemplate $template)
     {
         $result = $template->load();
+        $filed = $template->fileKinds();
 
-        return back()->with('success', __('Standard sheet loaded: :created lines added, :present already present.', $result));
+        return back()->with('success', __('Standard sheet loaded: :created lines added, :present already present.', $result)
+            .($filed > 0 ? ' '.trans_choice('{1} :count usual category filed under its line.|[2,*] :count usual categories filed under their lines.', $filed, ['count' => $filed]) : ''));
     }
 
     public function store(Request $request)

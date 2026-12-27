@@ -110,8 +110,8 @@ class FinanceListsTest extends TestCase
         $lines = $this->csv($this->get(route('admin.account.income.index', ['title' => 'Sales', 'sort' => 'amount', 'export' => 'csv'])));
         $this->assertCount(1 + 2, $lines);
         $this->assertStringContainsString(__('Amount'), $lines[0]);
-        $this->assertStringContainsString('"Sales A",Canteen,,1500.5,', $lines[1]);
-        $this->assertStringContainsString('"Sales B",Canteen,,250000,', $lines[2]);
+        $this->assertStringContainsString('"Sales A",Canteen,,,1500.5,', $lines[1]);
+        $this->assertStringContainsString('"Sales B",Canteen,,,250000,', $lines[2]);
     }
 
     // ── Expense ──────────────────────────────────────────────────────────
@@ -136,8 +136,8 @@ class FinanceListsTest extends TestCase
 
         $lines = $this->csv($this->get(route('admin.account.expense.index', ['export' => 'csv'])));
         $this->assertCount(1 + 2, $lines);
-        $this->assertStringContainsString('Diesel,"Teaching materials",,40000,', $lines[1]);
-        $this->assertStringContainsString('Chalk,"Teaching materials",,12500.75,', $lines[2]);
+        $this->assertStringContainsString('Diesel,"Teaching materials",,,40000,', $lines[1]);
+        $this->assertStringContainsString('Chalk,"Teaching materials",,,12500.75,', $lines[2]);
     }
 
     // ── Account book (a running-balance ledger: fixed order) ────────────

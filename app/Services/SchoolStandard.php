@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Console\Commands\ChartSyscohada;
 use App\Models\AcademicSession;
 use App\Models\Batch;
+use App\Models\BudgetLine;
 use App\Models\ChartOfAccount;
 use App\Models\DefaultAccountMapping;
 use App\Models\Department;
@@ -228,6 +229,14 @@ class SchoolStandard
             $parts['mappings'] = ['label' => __('Account mappings'), 'adds' => __('The usual accounts for the kinds of income and expense added here.')];
         }
 
+        // An income or expense is only recorded against a category that is on a
+        // line of the sheet (BudgetLineChoices).
+        if (! BudgetLine::exists()) {
+            $parts['sheet'] = ['label' => __('Income & Expenditure sheet'), 'adds' => __('The usual lines of the sheet, with the usual kinds of income and expense filed under them.')];
+        } elseif (($unfiled = app(BudgetLineTemplate::class)->unfiled())->isNotEmpty()) {
+            $parts['sheet'] = ['label' => __('Income & Expenditure sheet'), 'adds' => __('Files under their usual line: :names', ['names' => $unfiled->map(fn ($row) => $row['category']->title)->implode(', ')])];
+        }
+
         return $parts;
     }
 
@@ -243,7 +252,7 @@ class SchoolStandard
         return DB::transaction(function () use ($only, $accountingYear) {
             $added = [];
             foreach (array_keys($this->missing()) as $part) {
-                if ($part === 'mappings' || ($only !== null && ! in_array($part, $only, true))) {
+                if (in_array($part, ['mappings', 'sheet'], true) || ($only !== null && ! in_array($part, $only, true))) {
                     continue;
                 }
                 if ($part === 'cash_box' && ! $this->account(self::CASH)) {
@@ -266,6 +275,15 @@ class SchoolStandard
             // Last: they are for the kinds of income and expense just added too.
             if (($only === null || in_array('mappings', $only, true)) && $this->addMappings() > 0) {
                 $added[] = 'mappings';
+            }
+            $sheet = app(BudgetLineTemplate::class);
+            if ($only === null || in_array('sheet', $only, true)) {
+                $lines = BudgetLine::exists() ? 0 : $sheet->load()['created'];
+                if ($lines + $sheet->fileKinds() > 0) {
+                    $added[] = 'sheet';
+                }
+            } elseif (array_intersect(['income', 'expense'], $added)) {
+                $sheet->fileKinds();
             }
 
             return $added;
