@@ -225,6 +225,16 @@ Under **System Settings → EdutrustPay Reporting**, paste the console address, 
 
 The page should say the scheduler is **Running**. Each night the school then sends the last three complete months and the current month up to that day. The current month is marked provisional until it ends, then sent again as final.
 
+To know in one go whether the school will report, on the school's computer:
+
+```
+C:\EduTrust\edutrust edutrustpay:doctor
+```
+
+(`php artisan edutrustpay:doctor` on XAMPP or Linux; add a month such as `2026-11` to look at that one, `--offline` when there is no internet.) It says whether reporting is switched on, the console address, the institution reference, the key id (never the secret), whether the console answers and accepts the key, whether the scheduler runs, what waits in the outbox or was refused, when each kind of report last got through, and what the month's report would hold, as counts. Each line starts with `OK`, `!!` (worth reading, reports still go) or `NO` (blocks reporting). When the scheduler is not running it prints the command that starts it. It ends with "All checks passed" or the number of problems, and its exit code is not 0 when something blocks reporting.
+
+Reporting needs only outbound HTTPS from the school's computer, not the [tunnel](#a-school-reached-through-a-tunnel).
+
 ### The licence
 
 A school works for 30 days from the first day EduTrust is opened. After that it needs a code for the school year, and the code works without internet.
@@ -239,11 +249,53 @@ EduTrust reminds the school 30 days before the end, and goes on working 30 days 
 
 ### A school reached through a tunnel
 
-If the school is reached from outside through Cloudflare Tunnel or a similar service, the tunnel program normally runs on the server itself. Put the address parents use in `.env`, as `APP_URL=https://school.example.com`: the button in fee reminders leads there. Send parents their invitations while EduTrust is open at that `https` address too, because the link in an invitation is the address you are working at.
+Parents and staff outside the school reach its EduTrust through a Cloudflare Tunnel: a small program, `cloudflared`, runs on the school's computer as a Windows service and keeps a connection open to Cloudflare. Nothing is opened in the school's router, and the school needs no fixed internet address.
 
-The tunnel must lead to EduTrust and to nothing else: `http://localhost:80` with the Windows installer. **On a computer with XAMPP** the same tunnel also opens `/phpmyadmin`, and with it the whole database, to the internet, because XAMPP takes a visitor from the tunnel for somebody sitting at the computer. From a phone on mobile data, open the school's address followed by `/phpmyadmin`. If anything but "not found" appears, [close it](#8-xampp) the same day.
+**EdutrustPay does not need the tunnel.** The reports to the body go out from the school over ordinary HTTPS, like a web page being opened. A school without a tunnel, or with a tunnel that is down, still reports. Check reporting with `edutrustpay:doctor` (see [EdutrustPay](#edutrustpay)).
 
-If the tunnel program runs on a different computer, add that computer's address to `.env`, keeping the first two:
+**1. In the Cloudflare dashboard** (once per school, about five minutes; the domain, for example `i-nnovapos.uk`, must already be in the Cloudflare account):
+
+1. Open [one.dash.cloudflare.com](https://one.dash.cloudflare.com) → **Networks** → **Tunnels** → **Create a tunnel** → **Cloudflared**.
+2. Name it after the school, for example `st-johns-college-kumba`, and save.
+3. On the next page choose **Windows**. Cloudflare shows a command ending in a long text after `service install`: that long text is the **token**. Copy it. Do not run Cloudflare's command; the script below does it. Keep the token private: whoever has it can serve their own site at the school's address.
+4. **Next**, then add a **public hostname**: subdomain `st-johns-college` (for example), domain `i-nnovapos.uk`, path empty. Service: type **HTTP**, URL **`localhost:80`**. Save.
+
+One tunnel and one hostname for each school. Two schools never share a tunnel or a token.
+
+**2. On the school's computer**, in PowerShell opened as administrator:
+
+```
+powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Install-Tunnel.ps1 -Hostname st-johns-college.i-nnovapos.uk
+```
+
+On XAMPP, the path of the script is `C:\xampp\htdocs\edutrust\install\windows\Install-Tunnel.ps1`. It asks for the token (paste it; nothing shows), then:
+
+- checks that EduTrust opens on this computer;
+- finds `cloudflared`. When it is missing it says where to get it and stops: `winget install --id Cloudflare.cloudflared --exact --scope machine`, or the 64-bit `.msi` from [Cloudflare's downloads page](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). Add `-InstallCloudflared` and the script fetches it itself (with winget, or Cloudflare's signed installer);
+- installs the **Cloudflared** service with the token, starting with Windows and starting again after a crash;
+- writes `APP_URL=https://st-johns-college.i-nnovapos.uk` (with `/edutrust/public` after it on XAMPP) and `TRUSTED_PROXIES=127.0.0.1,::1` in `.env`, keeping a copy of the old file as `.env.before-tunnel-<date>`, and clears the saved configuration;
+- opens `https://st-johns-college.i-nnovapos.uk/login` from the computer itself and checks it answers, with links in `https`.
+
+It is safe to run twice: what is right already is left alone. A service that runs **another** tunnel is replaced only with `-Replace`. To see what it would do without changing anything, add `-DryRun`. To check later that the tunnel still works, add `-TestOnly`.
+
+**Afterwards:** from a phone on mobile data (not the school's Wi-Fi), open the school's address and sign in. Send parents their invitations while EduTrust is open at that `https` address, because the link in an invitation is the address you are working at. `APP_URL` is where the button in fee reminders and WhatsApp messages leads. On the school's network EduTrust still opens at its usual `http://192.168...` address.
+
+If the installer is run again with a new `-Address`, it puts the school-network address back in `APP_URL`: run `Install-Tunnel.ps1` again after it.
+
+**The tunnel must lead to EduTrust and to nothing else:** `http://localhost:80`. **On a computer with XAMPP** the same tunnel also opens `/phpmyadmin`, and with it the whole database, to the internet, because XAMPP takes a visitor from the tunnel for somebody sitting at the computer. The script refuses to go on while phpMyAdmin answers. From a phone on mobile data, open the school's address followed by `/phpmyadmin`: if anything but "not found" appears, [close it](#8-xampp) the same day.
+
+**When a page works on the school's computer but not through the tunnel:**
+
+| What you see | What it is | What to do |
+|---|---|---|
+| Cloudflare page "error 1033", or the script says 530 | The tunnel is not connected | `Get-Service Cloudflared` must say Running. If it does, the token is not the one of this tunnel: run the script again with `-Replace` and the right token |
+| "Bad gateway" (502) | The tunnel reaches nothing on this computer | In the Cloudflare dashboard the hostname's service must be **HTTP** and **localhost:80**, not HTTPS, not another port |
+| "Not found" (404) for every page | The path does not match | The hostname's path in Cloudflare must be empty. On XAMPP the address ends in `/edutrust/public` |
+| The page opens without colours, or forms and payments fail with "The server could not be reached" | Mixed content: the page asks for `http://` addresses and the browser blocks them | `TRUSTED_PROXIES` in `.env` must hold `127.0.0.1,::1`; `ASSET_URL` should be empty. Run the script again, it puts both right |
+| Links in e-mails or WhatsApp messages lead to `http://192.168...` or `localhost` | `APP_URL` is the school-network address | Run the script again |
+| Sign-in works through the tunnel but no longer on the school's network | `SESSION_SECURE_COOKIE=true` in `.env` | Remove that line |
+
+If the tunnel program runs on a different computer of the school (not recommended), add that computer's address to `TRUSTED_PROXIES`, keeping the first two:
 
 ```
 TRUSTED_PROXIES=127.0.0.1,::1,192.168.1.20

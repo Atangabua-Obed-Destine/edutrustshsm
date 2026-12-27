@@ -81,9 +81,22 @@ class SchedulerPulse
         return [
             'windows' => $windows,
             'command' => $windows
-                ? 'schtasks /Create /SC MINUTE /MO 1 /RU SYSTEM /TN "EdutrustPay scheduler ('.basename($base).')" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"'
+                ? self::windowsCommand()
                 : '* * * * * cd '.$base.' && '.$php.' artisan schedule:run >> /dev/null 2>&1',
         ];
+    }
+
+    /**
+     * The Windows Task Scheduler line that runs `schedule:run` every minute, as
+     * SYSTEM, with this computer's PHP and folder. Typed in Command Prompt
+     * opened as administrator.
+     */
+    public static function windowsCommand(): string
+    {
+        $base = base_path();
+        $php = self::phpPath(true);
+
+        return 'schtasks /Create /F /SC MINUTE /MO 1 /RU SYSTEM /TN "EdutrustPay scheduler ('.basename($base).')" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"';
     }
 
     private static function phpPath(bool $windows): string
