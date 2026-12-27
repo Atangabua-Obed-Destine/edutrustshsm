@@ -332,6 +332,8 @@ class SchoolStandardTest extends TestCase
         $fee = FeeCategory::where('code', 'PRA')->sole();
         $rule = DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('category_id', $fee->id)->sole();
         $this->assertSame(\App\Console\Commands\ChartSyscohada::current('706'), $rule->creditAccount->account_code);
+        $this->assertNotNull($rule->budget_line_id, 'the practicals fee is on its line of the sheet');
+        $this->assertArrayNotHasKey('sheet', app(SchoolStandard::class)->missing());
 
         // Asking twice adds nothing, and it is no longer offered.
         $this->get(route('admin.school-standard.index'))->assertOk()->assertDontSee('value="technical"', false);

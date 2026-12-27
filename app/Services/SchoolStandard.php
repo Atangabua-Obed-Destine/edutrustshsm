@@ -237,6 +237,8 @@ class SchoolStandard
             if ($cash && $fees && ! DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('category_id', $fee->id)->exists()) {
                 DefaultAccountMapping::create(['mapping_type' => 'fee_payment', 'category_id' => $fee->id, 'debit_account_id' => $cash, 'credit_account_id' => $fees, 'status' => 'active']);
             }
+            // On its line of the Income & Expenditure sheet, like the other fees.
+            app(BudgetLineTemplate::class)->fileKinds();
 
             return $added;
         });
