@@ -214,7 +214,7 @@ class GoLiveCheck
     {
         $f = $this->figures($sessionId);
         unset($f['classes']);
-        $record = ['by' => $by->name, 'by_id' => $by->id, 'at' => now()->toDateTimeString(), 'note' => $note, 'figures' => $f];
+        $record = ['by' => $by->full_name ?: trim($by->first_name.' '.$by->last_name), 'by_id' => $by->id, 'at' => now()->toDateTimeString(), 'note' => $note, 'figures' => $f];
         Setting::put(self::SIGNED, json_encode($record), 'migration');
         \App\Models\AuditLog::log('went_live', AcademicSession::class, $sessionId, null, $record);
     }

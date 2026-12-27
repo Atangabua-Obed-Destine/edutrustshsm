@@ -203,6 +203,7 @@ class DataMigrationTest extends TestCase
 
         $this->post(route('admin.data-migration.sign-off'), ['note' => 'Principal and bursar, with the registers and the fees book'])->assertSessionHas('success');
         $signed = GoLiveCheck::signed();
+        $this->assertSame('Ada Admin', $signed['by']);
         $this->assertSame(4, $signed['figures']['pupils']);
         $this->assertSame(360000.0, (float) $signed['figures']['expected']);
     }

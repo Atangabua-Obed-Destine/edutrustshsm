@@ -3,7 +3,7 @@
 @section('breadcrumb', __('Academic > Data Migration > Marks of earlier terms'))
 
 @section('content')
-<?php $input = 'text-xs w-44 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-slate-100 file:text-slate-700'; ?>
+<?php $input = 'text-xs w-44 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-slate-100 file:text-slate-700'; ?>
 <div class="max-w-5xl mx-auto space-y-6">
     <div>
         <a href="{{ route('admin.data-migration.index') }}" class="text-sm text-teal-700 hover:underline">← {{ __('Data Migration') }}</a>
@@ -52,7 +52,7 @@
         </div>
         <table class="w-full text-sm">
             <thead><tr class="text-left text-xs text-gray-500 uppercase">
-                <th class="py-1">{{ __('Class') }}</th><th class="py-1 text-right">{{ __('Pupils') }}</th><th class="py-1 text-right">{{ __('Sheets in') }}</th><th class="py-1 text-right">{{ __('Approved') }}</th><th class="py-1 text-right">{{ __('Results') }}</th><th class="py-1">{{ __('Files') }}</th>
+                <th class="py-1">{{ __('Class') }}</th><th class="py-1 text-right">{{ __('Pupils') }}</th><th class="py-1 text-right">{{ __('Sheets in') }}</th><th class="py-1 text-right">{{ __('Approved') }}</th><th class="py-1 text-right">{{ __('Results') }}</th><th class="py-1 pl-6">{{ __('Files') }}</th>
             </tr></thead>
             <tbody class="divide-y divide-gray-100">
             @foreach($classes as $class)
@@ -63,7 +63,10 @@
                     <td class="py-2 text-right tabular-nums">{{ $w ? $w['here'].' / '.$w['expected'] : '—' }}</td>
                     <td class="py-2 text-right tabular-nums">{{ $w['approved'] ?? 0 }}</td>
                     <td class="py-2 text-right tabular-nums">{{ $w['results'] ?? 0 }}</td>
-                    <td class="py-2 space-y-1">
+                    <td class="py-2 pl-6 space-y-1">
+                        @if($w && ! $nursery && $w['expected'] === 0 && $seqs->isNotEmpty())
+                            <p class="text-xs text-red-600">{{ __('This class has no subjects yet: give its form its subjects first.') }}</p>
+                        @endif
                         @if($nursery)
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="text-xs text-gray-500 w-24">{{ __('Ratings') }}</span>
