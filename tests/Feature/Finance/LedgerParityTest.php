@@ -862,4 +862,62 @@ class LedgerParityTest extends TestCase
         app(\App\Services\PaymentAccountService::class)->credit($bank, 5000, ['transaction_date' => '2026-03-01', 'title' => 'Typed on the book only']);
         $this->assertSame(1, $this->health()['book_vs_ledger']['count'], 'what happens after the link is still compared');
     }
+
+    // ── Full financial report (paxhitestbed FinancialReport) ───────
+
+    public function test_the_full_report_carries_the_same_figures_as_the_statements_beside_the_year_before(): void
+    {
+        $this->travelTo('2027-02-01');
+        $this->aYearOfBusiness();
+
+        $data = app(\App\Services\Accounting\FinancialReport::class)->build($this->current);
+        $statements = $this->statements();
+
+        $this->assertSame('2026-12-31', $data['to']);
+        $this->assertFalse($data['interim']);
+        $this->assertSame($this->previous->id, $data['previous']->id);
+        $this->assertEqualsWithDelta($statements->incomeStatement('2026-01-01', '2026-12-31')['netResult'], $data['income']['netResult'], 0.01);
+        $this->assertEqualsWithDelta(2000000, $data['incomeBefore']['netResult'], 0.01, 'last year: 3,000,000 fees less 1,000,000 salaries');
+        $this->assertEqualsWithDelta($statements->balanceSheet('2026-12-31')['totalAssets'], $data['sheet']['totalAssets'], 0.01);
+
+        // Fees appear once, this year and last year side by side.
+        $fees = $data['incomeLines']['revenue']->firstWhere(fn ($l) => $l->account->account_code === '706');
+        $this->assertEqualsWithDelta(2800000, $fees->now, 0.01);
+        $this->assertEqualsWithDelta(3000000, $fees->before, 0.01);
+
+        // The detail adds up to the statement it explains.
+        $this->assertCount(12, $data['months']);
+        $this->assertEqualsWithDelta($data['income']['totalRevenue'], collect($data['months'])->sum('income'), 0.01);
+        $this->assertEqualsWithDelta($data['income']['totalExpense'], $data['sources']->filter(fn ($s) => $s->code[0] === '6')->sum('amount'), 0.01);
+        $this->assertEqualsWithDelta($data['trial']['totals']['closing_debit'], $data['trial']['totals']['closing_credit'], 0.01);
+        $this->assertContains(__('Student fees'), array_column($data['notes'], 'title'));
+
+        // A date to come stops at today, and says the year is not finished.
+        $this->travelTo('2026-08-15');
+        $part = app(\App\Services\Accounting\FinancialReport::class)->build($this->current, '2026-12-31');
+        $this->assertSame('2026-08-15', $part['to']);
+        $this->assertTrue($part['interim']);
+
+        $html = view('admin.accounting.reports.pdf.financial-report', $part + ['school' => null, 'currency' => 'FCFA'])->render();
+        $this->assertStringContainsString('FY2026', $html);
+        $this->assertStringContainsString(__('Trial Balance'), $html);
+        $this->assertStringContainsString(__('Interim, the year is not finished'), $html);
+    }
+
+    public function test_the_full_report_downloads_as_one_pdf(): void
+    {
+        $this->travelTo('2027-02-01');
+        $this->aYearOfBusiness();
+
+        $this->get(route('admin.accounting-reports.financial-report', ['fiscal_year_id' => $this->current->id]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf')
+            ->assertDownload('financial-report-fy2026-2026-12-31.pdf');
+        // With no year chosen: the year of today, or the latest.
+        $this->get(route('admin.accounting-reports.financial-report'))->assertOk();
+        // The first year has nothing before it: one column.
+        $this->get(route('admin.accounting-reports.financial-report', ['fiscal_year_id' => $this->previous->id]))->assertOk();
+
+        $this->get(route('admin.accounting-reports.general-ledger'))->assertOk()
+            ->assertSee(route('admin.accounting-reports.financial-report'), false);
+    }
 }

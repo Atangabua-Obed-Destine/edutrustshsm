@@ -31,14 +31,47 @@ class GeneralLedgerController extends Controller implements HasMiddleware
     {
         return [
             static::can('general-ledger.view', ['index', 'account', 'trialBalance', 'balanceSheet', 'incomeStatement', 'health']),
-            static::can('general-ledger.export', ['export']),
+            static::can('general-ledger.export', ['export', 'financialReport']),
         ];
     }
 
     public function index()
     {
         $accounts = ChartOfAccount::postable()->orderBy('account_code')->get();
-        return view('admin.accounting.reports.general-ledger', compact('accounts'));
+        $fiscalYears = $this->fiscalYears();
+        $currentYear = FiscalYear::forDate(now()->toDateString());
+
+        return view('admin.accounting.reports.general-ledger', compact('accounts', 'fiscalYears', 'currentYear'));
+    }
+
+    /**
+     * The full financial report of a fiscal year, in one PDF to print and
+     * sign: summary and notes, income statement, balance sheet and cash flow
+     * beside the year before, the detail behind them and the trial balance.
+     */
+    public function financialReport(Request $request, \App\Services\Accounting\FinancialReport $report)
+    {
+        $request->validate([
+            'fiscal_year_id' => ['nullable', 'integer', 'exists:fiscal_years,id'],
+            'to' => ['nullable', 'date'],
+        ]);
+
+        $year = $request->filled('fiscal_year_id')
+            ? FiscalYear::findOrFail($request->integer('fiscal_year_id'))
+            : (FiscalYear::forDate(now()->toDateString()) ?? FiscalYear::orderByDesc('start_date')->first());
+        if (! $year) {
+            return redirect()->route('admin.accounting-reports.general-ledger')
+                ->with('error', __('Create a fiscal year first: the report covers one.'));
+        }
+
+        $school = \App\Models\SchoolSetting::current();
+        $data = $report->build($year, $request->input('to')) + [
+            'school' => $school, 'currency' => $school?->money_name ?? 'FCFA',
+        ];
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.accounting.reports.pdf.financial-report', $data)
+            ->setPaper('a4', 'portrait')
+            ->download('financial-report-'.\Illuminate\Support\Str::slug($year->name).'-'.$data['to'].'.pdf');
     }
 
     /** Single-account ledger: opening balance + running balance through the period. */

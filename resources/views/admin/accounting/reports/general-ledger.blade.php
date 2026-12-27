@@ -16,6 +16,27 @@
         </div>
     </div>
 
+    @can('general-ledger.export')
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+        <p class="text-sm font-semibold text-gray-600">{{ __('Full financial report') }}</p>
+        <p class="text-xs text-gray-500 mb-3">{{ __('Income statement, balance sheet, cash flow, trial balance and the detail behind them, beside the year before, in one PDF to print and sign. For a bank, a board or an auditor.') }}</p>
+        @if($fiscalYears->isEmpty())
+            <p class="text-sm text-amber-700">{{ __('Create a fiscal year first: the report covers one.') }}</p>
+        @else
+        <form method="GET" action="{{ route('admin.accounting-reports.financial-report') }}" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">{{ __('Fiscal Year') }}</label>
+                <select name="fiscal_year_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    @foreach($fiscalYears as $fy)<option value="{{ $fy->id }}" @selected($currentYear?->id === $fy->id)>{{ $fy->name }}</option>@endforeach
+                </select>
+            </div>
+            <div><label class="block text-xs text-gray-500 mb-1">{{ __('Up to (empty: today, or the end of the year)') }}</label><input type="date" name="to" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+            <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Download PDF') }}</button>
+        </form>
+        @endif
+    </div>
+    @endcan
+
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
         <p class="text-sm font-semibold text-gray-600 mb-3">{{ __('Account Ledger') }}</p>
         <form method="GET" action="{{ route('admin.accounting-reports.account-ledger') }}" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">

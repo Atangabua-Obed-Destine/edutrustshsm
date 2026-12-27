@@ -184,6 +184,14 @@
             {{ __('Proceeds above book value are a gain, below it a loss. Unposted periods are voided.') }}
             {{ __('Money received goes into the cash box or bank chosen, in its book and in the ledger.') }}
         </p>
+        @if((! $assetEntry || ! $assetEntry->is_posted) && $asset->depreciationBeforeBooks() > 0)
+        <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">
+            {{ __('This asset\'s entry was not posted from this page. The disposal takes :amount of depreciation charged before these books out of :account: check that the ledger holds it (an opening entry typed by hand may carry the cost only).', [
+                'amount' => format_amount($asset->depreciationBeforeBooks(), true),
+                'account' => trim(($asset->category?->accumulatedAccount?->account_code ?? '').' '.($asset->category?->accumulatedAccount?->account_name ?? '')),
+            ]) }}
+        </p>
+        @endif
         <form method="POST" action="{{ route('admin.fixed-assets.dispose', $asset) }}"
               data-review="{{ __('I have checked the disposal entry to be posted.') }}">
             @csrf

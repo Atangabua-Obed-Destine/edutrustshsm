@@ -528,6 +528,20 @@ class DepreciationTest extends TestCase
         $this->assertSame('purchase', $this->service()->prepareEntry($other->fresh())->journal_type, 'made again from the new start');
     }
 
+    public function test_the_disposal_form_warns_when_earlier_depreciation_may_not_be_in_the_ledger(): void
+    {
+        $asset = $this->asset(['acquisition_date' => '2025-07-15']);
+        $this->service()->generateSchedule($asset);
+
+        $this->get(route('admin.fixed-assets.schedule', $asset))->assertOk()
+            ->assertSee('depreciation charged before these books out of 281', false);
+
+        $this->account('101', 1, 'credit', 'Capital');
+        $this->service()->prepareEntry($asset)->post();
+        $this->get(route('admin.fixed-assets.schedule', $asset))->assertOk()
+            ->assertDontSee('depreciation charged before these books out of', false);
+    }
+
     public function test_the_disposal_check_looks_at_the_assets_own_entry_not_the_pooled_account(): void
     {
         $this->account('481', 4, 'credit', 'Suppliers of Fixed Assets');

@@ -1125,6 +1125,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('accounting-reports/ledger-health', [GeneralLedgerController::class, 'health'])->name('accounting-reports.ledger-health');
     Route::get('accounting-reports/statements/{report}/export', [GeneralLedgerController::class, 'export'])
         ->whereIn('report', ['trial-balance', 'balance-sheet', 'income-statement'])->name('accounting-reports.statement-export');
+    Route::get('accounting-reports/financial-report', [GeneralLedgerController::class, 'financialReport'])->name('accounting-reports.financial-report');
 
     // ═══════════════════════════════════════════════════════════════
     // Human Resources (Staff + Payroll + Tax)
