@@ -79,7 +79,10 @@ class JournalEntryController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'entry_date' => ['required', 'date'],
-            'journal_type' => ['required', 'in:general,sales,purchase,cash,bank,adjustment,opening,closing'],
+            // Never "closing": that entry is posted by closing the year. One
+            // typed by hand fell out of the income statement but stayed on
+            // the balance sheet, and reopening the year could take it.
+            'journal_type' => ['required', 'in:general,sales,purchase,cash,bank,adjustment,opening'],
             'description' => ['nullable', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:2'],
             // Only detail accounts take postings. A heading (10, 41, 52...)
@@ -90,6 +93,8 @@ class JournalEntryController extends Controller implements HasMiddleware
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
             // Without its rule, what was typed beside a line was thrown away.
             'lines.*.description' => ['nullable', 'string', 'max:255'],
+        ], [
+            'journal_type.in' => __('A closing entry is posted by closing the fiscal year, not typed. Choose another type.'),
         ]);
 
         // Each line must be debit XOR credit; debits must equal credits.

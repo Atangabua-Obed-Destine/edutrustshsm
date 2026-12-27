@@ -238,6 +238,44 @@ class YearEndClosingTest extends TestCase
         $this->assertFalse($this->year->fresh()->is_closed);
     }
 
+    public function test_a_closing_entry_cannot_be_typed_by_hand(): void
+    {
+        $this->post(route('admin.journal-entries.store'), [
+            'entry_date' => '2026-01-20', 'journal_type' => 'closing', 'description' => 'Typed',
+            'lines' => [
+                ['account_id' => $this->cash->id, 'debit' => 300000, 'credit' => 0],
+                ['account_id' => $this->tuition->id, 'debit' => 0, 'credit' => 300000],
+            ],
+        ])->assertSessionHasErrors('journal_type');
+
+        $this->assertSame(0, JournalEntry::where('journal_type', 'closing')->count());
+    }
+
+    public function test_reopening_and_the_result_take_the_real_closing_entry_not_a_typed_one(): void
+    {
+        $this->postEntry($this->cash, $this->tuition, 100000);
+        $this->postEntry($this->salaries, $this->cash, 60000);
+        $this->closeEverything();
+        $real = $this->service()->close($this->year);
+
+        // One typed as "closing" before the rule, newer than the real one.
+        $typed = JournalEntry::create([
+            'branch_id' => $this->branch->id, 'entry_number' => JournalEntry::generateEntryNumber('2026-12-31'),
+            'entry_date' => '2026-12-31', 'fiscal_year_id' => $this->year->id, 'journal_type' => 'closing',
+            'description' => 'Typed by hand', 'is_posted' => true, 'is_system_generated' => false,
+        ]);
+        $typed->lines()->create(['account_id' => $this->cash->id, 'line_number' => 1, 'debit' => 5000, 'credit' => 0]);
+        $typed->lines()->create(['account_id' => $this->profit->id, 'line_number' => 2, 'debit' => 0, 'credit' => 5000]);
+
+        $this->assertSame($real->id, $this->service()->closingEntry($this->year)->id);
+        $this->assertEqualsWithDelta(40000, app(\App\Services\ResultAllocationService::class)->unallocated($this->year), 0.01, 'the real result, not the typed 5,000');
+
+        $this->service()->reopen($this->year->fresh());
+
+        $this->assertTrue($real->fresh()->is_reversed, 'the real closing entry is the one reversed');
+        $this->assertFalse($typed->fresh()->is_reversed);
+    }
+
     public function test_the_preview_screen_renders(): void
     {
         $this->postEntry($this->cash, $this->tuition, 100000);

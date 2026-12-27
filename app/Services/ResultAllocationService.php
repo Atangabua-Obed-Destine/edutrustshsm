@@ -34,9 +34,8 @@ class ResultAllocationService
      */
     public function unallocated(FiscalYear $year): float
     {
-        $closing = JournalEntry::where('fiscal_year_id', $year->id)
-            ->where('journal_type', 'closing')->where('is_posted', true)->where('is_reversed', false)
-            ->latest('id')->first();
+        // The entry the closing recorded, never one typed by hand as "closing".
+        $closing = app(YearEndClosingService::class)->closingEntry($year);
         if (! $closing) {
             return 0.0;
         }
