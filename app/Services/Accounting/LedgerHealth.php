@@ -57,6 +57,8 @@ class LedgerHealth
                 __('Run php artisan accounting:refile to file them in the right year and period. It shows what it would change first.')),
             $this->check('heading_money', __('No money sits on heading or inactive accounts'), 'warn', $this->headingMoney(),
                 __('Headings only total their detail accounts. Move the balance to a detail account with a journal entry.')),
+            $this->check('mapping_sense', __('Every account mapping points at the right kind of account'), 'warn', $this->mappingsOutsideTheRule(),
+                __('Fees credit class 7 (or 4); income credits class 7, 1 or 4 but not suppliers (40); expenses debit class 6, 2, 3 or 4. Choose the right account on Account mappings. What was already posted stays where it went: move it with a journal entry.')),
             $this->check('reversal_orphans', __('Every reversal points at a real entry'), 'warn', $this->reversalOrphans(),
                 __('A reversal whose original is gone, or an entry marked reversed with no reversal, cannot be traced. Check it against the record it came from.')),
             $this->check('book_vs_ledger', __('Each cash and bank book agrees with its ledger account'), 'warn', $this->bookVsLedger(),
@@ -350,6 +352,21 @@ class LedgerHealth
             ->get()
             ->map(fn ($r) => (object) ['id' => null, 'entry_number' => $r->account_code, 'entry_date' => null,
                 'detail' => $r->account_name.': '.number_format((float) $r->net, 2)]);
+    }
+
+    /** Mappings that book a fee, income or expense to an account of the wrong kind (AccountRules). */
+    private function mappingsOutsideTheRule(): Collection
+    {
+        $rules = app(AccountRules::class);
+
+        return \App\Models\DefaultAccountMapping::where('status', 'active')
+            ->whereIn('mapping_type', ['fee_payment', 'income', 'expense'])
+            ->with(['debitAccount', 'creditAccount'])->orderBy('mapping_type')->get()
+            ->map(fn ($m) => [$m, $rules->bookingRefusal($m->mapping_type, $m->debit_account_id, $m->credit_account_id)])
+            ->filter(fn ($pair) => $pair[1] !== null)
+            ->map(fn ($pair) => (object) ['id' => null, 'entry_number' => __(ucfirst(str_replace('_', ' ', $pair[0]->mapping_type))), 'entry_date' => null,
+                'detail' => $pair[1]])
+            ->values();
     }
 
     /**

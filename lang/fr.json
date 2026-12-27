@@ -8975,5 +8975,18 @@
     "Money held when the account was opened": "Argent détenu à l'ouverture du compte",
     "A closing entry is posted by closing the fiscal year, not typed. Choose another type.": "Une écriture de clôture est passée en clôturant l'exercice, pas saisie. Choisissez un autre type.",
     "All years": "Tous les exercices",
-    "Dates chosen": "Dates choisies"
+    "Dates chosen": "Dates choisies",
+    "An account that begins with :digit belongs to class :digit, not class :class.": "Un compte qui commence par :digit appartient à la classe :digit, pas à la classe :class.",
+    "An account of class :class is :types.": "Un compte de classe :class est :types.",
+    "Nothing was changed: account :code already has entries, so its code, class, type and side stay as they are. Changing them would alter the results of past months without an entry. The name can be corrected; to move the money, create the right account and pass a journal entry between the two.": "Rien n'a été modifié : le compte :code a déjà des écritures, donc son numéro, sa classe, son type et son sens restent tels quels. Les changer modifierait les résultats des mois passés sans écriture. Le nom peut être corrigé ; pour déplacer l'argent, créez le bon compte et passez une écriture entre les deux.",
+    "Account :code still holds :amount. Move it with a journal entry before switching the account off.": "Le compte :code contient encore :amount. Déplacez-le par une écriture avant de désactiver le compte.",
+    "the account mappings": "les correspondances de comptes",
+    "a payment account": "un compte de trésorerie",
+    "the payroll taxes": "les impôts sur salaires",
+    "an asset category": "une catégorie d'immobilisations",
+    "Account :code is still used by :uses. Choose another account there first.": "Le compte :code est encore utilisé par :uses. Choisissez d'abord un autre compte là-bas.",
+    ":account cannot receive this money as income. Choose an income account (class 7), or a class 4 account for money held for others.": ":account ne peut pas recevoir cet argent comme produit. Choisissez un compte de produits (classe 7), ou un compte de classe 4 pour l'argent détenu pour d'autres.",
+    ":account cannot carry this cost. Choose an expense account (class 6), or class 2 for equipment and buildings.": ":account ne peut pas porter cette charge. Choisissez un compte de charges (classe 6), ou la classe 2 pour le matériel et les bâtiments.",
+    "Every account mapping points at the right kind of account": "Chaque correspondance de comptes pointe vers le bon type de compte",
+    "Fees credit class 7 (or 4); income credits class 7, 1 or 4 but not suppliers (40); expenses debit class 6, 2, 3 or 4. Choose the right account on Account mappings. What was already posted stays where it went: move it with a journal entry.": "Les frais créditent la classe 7 (ou 4) ; les recettes créditent la classe 7, 1 ou 4 mais pas les fournisseurs (40) ; les dépenses débitent la classe 6, 2, 3 ou 4. Choisissez le bon compte dans Correspondances de comptes. Ce qui est déjà comptabilisé reste où il est allé : déplacez-le par une écriture."
 }

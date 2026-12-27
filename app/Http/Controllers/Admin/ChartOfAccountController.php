@@ -50,6 +50,9 @@ class ChartOfAccountController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $data = $this->validateAccount($request);
+        if ($refusal = app(\App\Services\Accounting\AccountRules::class)->shapeRefusal((string) $data['account_code'], (int) $data['class_number'], (string) $data['account_type'])) {
+            return back()->withInput()->with('error', $refusal);
+        }
         $account = ChartOfAccount::create($data + ['created_by' => auth()->id()]);
 
         return redirect()->route('admin.chart-of-accounts.index')->with('success', __('Account created.'));
@@ -75,6 +78,10 @@ class ChartOfAccountController extends Controller implements HasMiddleware
         }
 
         $data = $this->validateAccount($request, $chart_of_account->id);
+        // Once it holds entries, where its money stands is fixed.
+        if ($refusal = app(\App\Services\Accounting\AccountRules::class)->changeRefusal($chart_of_account, $data)) {
+            return back()->withInput()->with('error', $refusal);
+        }
         $old = $chart_of_account->toArray();
         $chart_of_account->update($data + ['updated_by' => auth()->id()]);
 
@@ -85,6 +92,9 @@ class ChartOfAccountController extends Controller implements HasMiddleware
     {
         if ($chart_of_account->is_system) {
             return back()->with('error', __('System accounts cannot be deactivated.'));
+        }
+        if ($chart_of_account->is_active && ($refusal = app(\App\Services\Accounting\AccountRules::class)->switchOffRefusal($chart_of_account))) {
+            return back()->with('error', $refusal);
         }
         $chart_of_account->update(['is_active' => ! $chart_of_account->is_active]);
 

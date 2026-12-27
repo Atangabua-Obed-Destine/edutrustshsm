@@ -84,6 +84,11 @@ class AccountMappingController extends Controller implements HasMiddleware
             'credit_account_id' => ['required', ChartOfAccount::postableRule(), 'different:debit_account_id'],
         ]);
 
+        // Canteen money credited to suppliers, rent debited to tuition: refused.
+        if ($refusal = app(\App\Services\Accounting\AccountRules::class)->bookingRefusal($validated['mapping_type'], $validated['debit_account_id'], $validated['credit_account_id'])) {
+            return back()->withInput()->with('error', $refusal);
+        }
+
         DefaultAccountMapping::updateOrCreate(
             ['mapping_type' => $validated['mapping_type'], 'category_id' => $validated['category_id'] ?: null],
             [
