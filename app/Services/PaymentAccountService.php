@@ -119,7 +119,9 @@ class PaymentAccountService
             'transaction_type'   => $type,
             'amount'             => $amount,
             'transaction_date'   => $date,
-            'title'              => isset($meta['title']) ? mb_substr((string) $meta['title'], 0, 255) : null,
+            // A line written with a description only takes it as its title,
+            // so lists and searches that read the title have words to show.
+            'title'              => mb_substr((string) ($meta['title'] ?? $meta['description'] ?? ''), 0, 255) ?: null,
             'description'        => $meta['description'] ?? null,
             'reference_type'     => $meta['reference_type'] ?? null,
             'reference_id'       => $meta['reference_id'] ?? null,
