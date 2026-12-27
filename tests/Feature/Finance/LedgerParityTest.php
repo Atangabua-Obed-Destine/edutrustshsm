@@ -917,7 +917,7 @@ class LedgerParityTest extends TestCase
         // The first year has nothing before it: one column.
         $this->get(route('admin.accounting-reports.financial-report', ['fiscal_year_id' => $this->previous->id]))->assertOk();
 
-        $this->get(route('admin.accounting-reports.general-ledger'))->assertOk()
+        $this->get(route('admin.accounting-reports.index'))->assertOk()
             ->assertSee(route('admin.accounting-reports.financial-report'), false);
     }
 
@@ -1031,5 +1031,67 @@ class LedgerParityTest extends TestCase
         }
         $this->assertStringNotContainsString('(Bilan)', $html);
         $this->assertStringContainsString('Banques locales', $html);
+    }
+
+    // ── One Reports page and the C items of the 2026-12-27 review ────
+
+    public function test_one_reports_page_holds_the_account_ledger_and_the_menu_names_the_statements(): void
+    {
+        $this->get(route('admin.accounting-reports.general-ledger'))->assertRedirect(route('admin.accounting-reports.index'));
+        $this->get(route('admin.accounting-reports.account-ledger'))->assertRedirect(route('admin.accounting-reports.general-ledger', ['choose' => 1]));
+        $this->get(route('admin.accounting-reports.general-ledger', ['choose' => 1]))->assertRedirect(route('admin.accounting-reports.index', ['choose' => 1]));
+
+        $page = $this->get(route('admin.accounting-reports.index', ['choose' => 1]))->assertOk();
+        $page->assertSee('Choose an account to see its ledger.')->assertSee('name="account_id" data-find', false)
+            ->assertSee(route('admin.accounting-reports.financial-report'))
+            ->assertSee(route('admin.accounting-reports.trial-balance'))
+            ->assertSee(route('admin.accounting-reports.balance-sheet'))
+            ->assertSee(route('admin.accounting-reports.income-statement'))
+            ->assertSee('js/find-select.js', false)
+            ->assertDontSee('>Accounting Reports</a>', false);
+    }
+
+    public function test_the_chart_page_names_the_classes_and_drops_the_meaningless_total(): void
+    {
+        $this->get(route('admin.chart-of-accounts.index'))->assertOk()
+            ->assertSee('1 Capital accounts')->assertSee('7 Revenue')->assertDontSee('Total Balance');
+    }
+
+    public function test_one_save_keeps_every_mapping_or_none(): void
+    {
+        $hall = IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Hall hire', 'slug' => 'hall-hire', 'status' => true]);
+        $gifts = IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Gifts', 'slug' => 'gifts', 'status' => true]);
+        $this->get(route('admin.account-mappings.index'))->assertOk()->assertSee('Save all mappings')->assertSee('data-find', false);
+
+        $row = fn ($cat, $debit, $credit) => ['mapping_type' => 'income', 'category_id' => $cat->id, 'name' => $cat->title,
+            'debit_account_id' => $debit ? $this->a[$debit]->id : '', 'credit_account_id' => $credit ? $this->a[$credit]->id : ''];
+
+        // One half-filled row: nothing is saved, and the row is named.
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '758'), $row($gifts, '571', null)]])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Nothing was saved') && str_contains($m, 'Gifts'));
+        $this->assertSame(0, DefaultAccountMapping::count());
+
+        // A heading is refused the same way.
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '10')]])->assertSessionHas('error');
+        $this->assertSame(0, DefaultAccountMapping::count());
+
+        // Both filled, one empty row skipped.
+        $empty = IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Later', 'slug' => 'later', 'status' => true]);
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '758'), $row($gifts, '521', '758'), $row($empty, null, null)]])
+            ->assertSessionHas('success', '2 mappings saved.');
+        $this->assertSame(2, DefaultAccountMapping::where('status', 'active')->count());
+        $this->assertSame($this->a['521']->id, (int) DefaultAccountMapping::where('category_id', $gifts->id)->value('debit_account_id'));
+
+        // Saved again unchanged: nothing to do.
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '758')]])->assertSessionHas('success', 'Nothing had changed.');
+    }
+
+    public function test_the_statement_pdfs_carry_the_signature_lines(): void
+    {
+        $pdf = $this->get(route('admin.accounting-reports.statement-export', ['report' => 'trial-balance', 'format' => 'pdf']));
+        $pdf->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $pdf->headers->get('Content-Type'));
+        $html = view('admin.accounting.reports.pdf.partials.signatures')->render();
+        $this->assertStringContainsString('Prepared by', $html);
     }
 }

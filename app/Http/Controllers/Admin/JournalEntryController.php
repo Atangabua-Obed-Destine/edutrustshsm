@@ -115,7 +115,10 @@ class JournalEntryController extends Controller implements HasMiddleware
      */
     private function postIfAsked(Request $request, JournalEntry $entry): ?\Illuminate\Http\RedirectResponse
     {
-        if (! $request->boolean('post_now')) {
+        // Exactly '1', as the review gate checks it (config/review.php):
+        // "true", "on" or "yes" must not post without the review.
+        $asked = $request->input('post_now');
+        if (! is_scalar($asked) || (string) $asked !== '1') {
             return null;
         }
         $show = redirect()->route('admin.journal-entries.show', $entry);
@@ -125,7 +128,11 @@ class JournalEntryController extends Controller implements HasMiddleware
         try {
             $entry->fresh()->post(auth()->id());
         } catch (RuntimeException $e) {
-            return $show->with('error', __('Saved as a draft. It could not be posted: :why', ['why' => \App\Support\Refusal::says($e)]));
+            // The draft was saved: drop a leading "Nothing was saved:" from the reason.
+            $why = preg_replace('/^(Nothing was saved|Rien n\'a été enregistré)\s*:\s*/u', '', \App\Support\Refusal::says($e));
+            $why = mb_strtoupper(mb_substr($why, 0, 1)).mb_substr($why, 1);
+
+            return $show->with('error', __('Saved as a draft. It could not be posted: :why', ['why' => $why]));
         }
         AuditLog::log('posted', JournalEntry::class, $entry->id, null, null);
 

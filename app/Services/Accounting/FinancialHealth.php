@@ -409,6 +409,13 @@ class FinancialHealth
     {
         $end = Carbon::parse($asOf);
         $cursor = $end->copy()->startOfMonth()->subMonthsNoOverflow($months - 1);
+        // Months before the first entry are not noughts: the school was not
+        // on the books yet (review C7). Start at the first posted entry.
+        $first = \App\Models\JournalEntry::where('is_posted', true)->where('entry_date', '<=', $asOf)->min('entry_date');
+        $firstMonth = Carbon::parse($first ?: $asOf)->startOfMonth();
+        if ($firstMonth->greaterThan($cursor)) {
+            $cursor = $firstMonth;
+        }
         $rows = [];
 
         while ($cursor->lessThanOrEqualTo($end)) {

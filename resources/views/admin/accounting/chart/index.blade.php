@@ -9,20 +9,20 @@
 <div class="space-y-4">
     <div class="flex items-center justify-between">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Chart of Accounts') }} <span class="text-sm text-gray-400">(Plan Comptable)</span></h3>
-        <a href="{{ route('admin.chart-of-accounts.create') }}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Account') }}</a>
+        <a href="{{ route('admin.chart-of-accounts.create') }}" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Account') }}</a>
     </div>
 
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    {{-- No "total balance": debit and credit accounts added together mean nothing. --}}
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <x-stat :label="__('Total Accounts')" :value="$stats['total']" />
         <x-stat :label="__('Active Accounts')" :value="$stats['active']" />
         <x-stat :label="__('Detail Accounts')" :value="$stats['detail']" />
-        <x-stat :label="__('Total Balance')" :value="format_amount($stats['balance']).' '.$currency" />
     </div>
 
     <div class="flex flex-wrap gap-2">
         <a href="{{ route('admin.chart-of-accounts.index') }}" class="px-3 py-1.5 rounded-lg text-sm {{ !$class ? 'bg-blue-500 text-white' : 'bg-white border border-gray-200 text-gray-600' }}">{{ __('All Classes') }}</a>
         @for($i = 1; $i <= 8; $i++)
-            <a href="{{ route('admin.chart-of-accounts.index', ['class' => $i]) }}" class="px-3 py-1.5 rounded-lg text-sm {{ (string)$class === (string)$i ? 'bg-blue-500 text-white' : 'bg-white border border-gray-200 text-gray-600' }}">{{ __('classe') }} {{ $i }}</a>
+            <a href="{{ route('admin.chart-of-accounts.index', ['class' => $i]) }}" class="px-3 py-1.5 rounded-lg text-sm {{ (string)$class === (string)$i ? 'bg-blue-500 text-white' : 'bg-white border border-gray-200 text-gray-600' }}">{{ \App\Services\Accounting\FinancialStatements::className($i) }}</a>
         @endfor
     </div>
 

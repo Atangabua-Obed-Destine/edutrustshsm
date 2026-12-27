@@ -7,7 +7,7 @@
 <div class="space-y-6 max-w-5xl">
     <div class="flex items-center justify-between">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">{{ __('Edit Asset') }}</h1>
+            <h3 class="text-lg font-semibold text-gray-700">{{ __('Edit Asset') }}</h3>
             <p class="mt-1 text-sm text-gray-500">{{ $asset->code }} · {{ $asset->name }}</p>
         </div>
         <a href="{{ route('admin.fixed-assets.schedule', $asset) }}" class="text-sm text-blue-600 hover:underline">{{ __('Back to schedule') }}</a>

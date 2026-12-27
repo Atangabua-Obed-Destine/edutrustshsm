@@ -387,7 +387,7 @@ class AccountantCycleTest extends TestCase
         // ── Every report opens ──
         foreach ([
             route('admin.accounting-reports.trial-balance'), route('admin.accounting-reports.balance-sheet'),
-            route('admin.accounting-reports.income-statement'), route('admin.accounting-reports.general-ledger'),
+            route('admin.accounting-reports.income-statement'),
             route('admin.accounting-reports.account-ledger', ['account_id' => $this->a['521']->id]),
             route('admin.accounting-reports.ledger-health'), route('admin.accounting-reports.index'),
             route('admin.accounting-reports.cash-flow-statement'), route('admin.accounting-reports.payables-aging'),

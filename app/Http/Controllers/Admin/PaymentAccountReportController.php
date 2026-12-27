@@ -130,7 +130,8 @@ class PaymentAccountReportController extends Controller implements HasMiddleware
     /** Per-account credit/debit/net/count for a period + grand totals. */
     public function summary(Request $request)
     {
-        $from = $request->input('date_from', now()->startOfYear()->toDateString());
+        // From the start of the fiscal year today falls in, as the other reports.
+        $from = $request->input('date_from', \App\Models\FiscalYear::forDate(now()->toDateString())?->start_date?->toDateString() ?? now()->startOfYear()->toDateString());
         $to = $request->input('date_to', now()->toDateString());
 
         $rows = PaymentAccount::with('accountType')->orderBy('title')->get()->map(function ($acc) use ($from, $to) {

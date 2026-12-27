@@ -197,7 +197,7 @@
     <thead><tr><th class="l">{{ __('Recorded as') }}</th><th class="l">{{ __('Account') }}</th><th>{{ $currency }}</th><th style="width: 40px;">%</th></tr></thead>
     <tbody>
         @forelse($sources->filter(fn ($s) => $s->code[0] === $class) as $s)
-        <tr><td>{{ $s->label }}</td><td>{{ $s->code }} {{ $s->name }}</td><td class="num">{{ $money($s->amount) }}</td><td class="num" style="width: 40px;">{{ $sum > 0 ? number_format($s->amount / $sum * 100, 1) : '' }}</td></tr>
+        <tr><td>{{ $s->label }}</td><td>{{ $s->code }} {{ $s->name }}</td><td class="num">{{ $money($s->amount) }}</td><td class="num" style="width: 40px;">{{-- share in percent --}}{{ $sum > 0 ? number_format($s->amount / $sum * 100, 1) : '' }}</td></tr>
         @empty
         <tr><td colspan="4" class="muted">{{ __('Nothing recorded') }}</td></tr>
         @endforelse

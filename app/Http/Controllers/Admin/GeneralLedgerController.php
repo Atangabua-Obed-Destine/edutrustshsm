@@ -35,8 +35,12 @@ class GeneralLedgerController extends Controller implements HasMiddleware
         ];
     }
 
-    public function index()
+    public function index(Request $request)
     {
+        // One page for the reports (review C1): whoever may open Reports goes there.
+        if ($request->user()?->can('accounting-report.view')) {
+            return redirect()->route('admin.accounting-reports.index', $request->only('choose'));
+        }
         $accounts = ChartOfAccount::postable()->orderBy('account_code')->get();
         $fiscalYears = $this->fiscalYears();
         $currentYear = FiscalYear::forDate(now()->toDateString());
@@ -81,8 +85,8 @@ class GeneralLedgerController extends Controller implements HasMiddleware
         // directly it used to be a bare 404, which says nothing about what
         // is missing.
         if (! $request->filled('account_id')) {
-            return redirect()->route('admin.accounting-reports.general-ledger')
-                ->with('error', __('Choose an account to see its ledger.'));
+            // Said on the page, beside the account box, not as an error.
+            return redirect()->route('admin.accounting-reports.general-ledger', ['choose' => 1]);
         }
 
         return view('admin.accounting.reports.account-ledger', $this->ledger($request));

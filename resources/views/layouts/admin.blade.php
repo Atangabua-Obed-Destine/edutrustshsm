@@ -23,6 +23,12 @@
         .sidebar-submenu.open { max-height: 1200px; }
         .sidebar-chevron { transition: transform 0.3s ease; }
         .sidebar-chevron.rotated { transform: rotate(90deg); }
+        /* Row actions (View, Edit, Delete) big enough for a finger on a phone. */
+        @media (max-width: 767px), (pointer: coarse) {
+            td:last-child > a, td:last-child > button, td:last-child > form > button, td:last-child > div > a, td:last-child > div > button, td:last-child > div > form > button {
+                display: inline-flex; align-items: center; min-height: 32px; padding-left: 6px; padding-right: 6px;
+            }
+        }
         @media (min-width: 1024px) {
             body.sidebar-closed #sidebar { transform: translateX(-100%) !important; }
             body.sidebar-closed #main-content { margin-left: 0 !important; }
@@ -442,10 +448,15 @@
                         @can('recurring-entry.view')
                         <a href="{{ route('admin.recurring-entries.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.recurring-entries.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Recurring Entries') }}</a>
                         @endcan
-                        <a href="{{ route('admin.accounting-reports.general-ledger') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Reports') }}</a>
+                        {{-- One Reports page (review C1); the three statements straight from the menu. --}}
+                        <a href="{{ route(auth()->user()->can('accounting-report.view') ? 'admin.accounting-reports.index' : 'admin.accounting-reports.general-ledger') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.*') && ! request()->routeIs('admin.accounting-reports.trial-balance', 'admin.accounting-reports.balance-sheet', 'admin.accounting-reports.income-statement') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Reports') }}</a>
+                        @can('general-ledger.view')
+                        <a href="{{ route('admin.accounting-reports.trial-balance') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.trial-balance') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Trial Balance') }}</a>
+                        <a href="{{ route('admin.accounting-reports.balance-sheet') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.balance-sheet') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Balance Sheet') }}</a>
+                        <a href="{{ route('admin.accounting-reports.income-statement') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.income-statement') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Income Statement') }}</a>
+                        @endcan
                         <a href="{{ route('admin.account-mappings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.account-mappings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Transaction Mappings') }}</a>
                         @can('accounting-report.view')
-                        <a href="{{ route('admin.accounting-reports.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.index') || request()->routeIs('admin.accounting-reports.*-aging') || request()->routeIs('admin.accounting-reports.budget-vs-actual') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Accounting Reports') }}</a>
                         <a href="{{ route('admin.financial-health.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.financial-health.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Financial Health') }}</a>
                         @endcan
                         @can('fixed-asset.view')
@@ -797,6 +808,9 @@
     <script>
         window.EDUTRUST_SHELL = {!! json_encode($__shell, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!};
     </script>
+
+    {{-- Type to find in long account lists: any select with data-find (review C2). --}}
+    <script src="{{ asset('js/find-select.js') }}?v=1" data-label="{{ __('Type a code or name to find') }}" defer></script>
 
     <!-- Mobile sidebar overlay -->
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-20 hidden lg:hidden" onclick="closeSidebar()"></div>

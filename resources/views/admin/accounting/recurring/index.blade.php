@@ -23,7 +23,7 @@
             @endif
             @endcan
             @can('recurring-entry.create')
-            <a href="{{ route('admin.recurring-entries.create') }}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('New Recurring Entry') }}</a>
+            <a href="{{ route('admin.recurring-entries.create') }}" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('New Recurring Entry') }}</a>
             @endcan
         </div>
     </div>
@@ -72,7 +72,7 @@
                 @endforeach
             </select>
         </div>
-        <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
+        <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
     </form>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">

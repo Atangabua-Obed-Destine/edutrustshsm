@@ -63,6 +63,11 @@ class AccountingReportsController extends Controller implements HasMiddleware
             'receivables' => $this->aging->ledgerAging('debit')['totals']['total'] ?? 0.0,
             'payables' => $this->aging->ledgerAging('credit')['totals']['total'] ?? 0.0,
             'activeBudgets' => Budget::whereIn('status', ['approved', 'active'])->count(),
+            // One page for the reports (review C1): the account ledger and the
+            // full financial report are here too.
+            'accounts' => \App\Models\ChartOfAccount::postable()->orderBy('account_code')->get(),
+            'fiscalYears' => FiscalYear::orderByDesc('start_date')->get(['id', 'name', 'start_date', 'end_date']),
+            'currentYear' => FiscalYear::forDate($asOf->toDateString()),
         ]);
     }
 

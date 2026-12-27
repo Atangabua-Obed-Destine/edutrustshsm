@@ -69,7 +69,7 @@
         <div class="flex flex-wrap items-center justify-end gap-3 mt-6">
             <span id="balance-flag" class="text-sm font-medium text-red-600">{{ __('Not balanced') }}</span>
             <a href="{{ route('admin.journal-entries.index') }}" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">{{ __('Cancel') }}</a>
-            <button type="submit" id="save-btn" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ $entry ? __('Save Draft') : __('Save Entry') }}</button>
+            <button type="submit" id="save-btn" class="bg-slate-800 hover:bg-slate-900 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ $entry ? __('Save Draft') : __('Save Entry') }}</button>
             @can('journal-entry.post')
             <button type="submit" id="save-post-btn" name="post_now" value="1"
                     data-review="{{ __('I have checked every line of this entry.') }}"
@@ -100,7 +100,7 @@
         const tr = document.createElement('tr');
         tr.className = 'border-b border-gray-100';
         tr.innerHTML = `
-            <td class="px-3 py-2"><select name="lines[${i}][account_id]" style="appearance:auto;-webkit-appearance:menulist;" class="account w-full px-2 py-1.5 border border-gray-300 rounded text-sm">${accountOptions(line.account_id)}</select><p class="box-note hidden text-xs text-amber-700 mt-1"></p></td>
+            <td class="px-3 py-2"><select name="lines[${i}][account_id]" data-find style="appearance:auto;-webkit-appearance:menulist;" class="account w-full px-2 py-1.5 border border-gray-300 rounded text-sm">${accountOptions(line.account_id)}</select><p class="box-note hidden text-xs text-amber-700 mt-1"></p></td>
             <td class="px-3 py-2"><input type="text" name="lines[${i}][description]" maxlength="255" value="${esc(line.description)}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
             <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][debit]" value="${esc(line.debit)}" class="debit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
             <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][credit]" value="${esc(line.credit)}" class="credit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>

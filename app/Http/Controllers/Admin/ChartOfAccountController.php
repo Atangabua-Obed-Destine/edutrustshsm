@@ -35,7 +35,6 @@ class ChartOfAccountController extends Controller implements HasMiddleware
             'total' => ChartOfAccount::count(),
             'active' => ChartOfAccount::where('is_active', true)->count(),
             'detail' => ChartOfAccount::where('account_category', 'detail')->count(),
-            'balance' => ChartOfAccount::sum('current_balance'),
         ];
 
         return view('admin.accounting.chart.index', compact('accounts', 'stats', 'class'));

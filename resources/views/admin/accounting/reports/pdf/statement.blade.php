@@ -162,5 +162,6 @@
     </tbody>
 </table>
 @endif
+@include('admin.accounting.reports.pdf.partials.signatures')
 </body>
 </html>

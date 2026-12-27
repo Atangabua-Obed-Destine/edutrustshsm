@@ -90,5 +90,6 @@
 @unless($current['balanced'])
 <p class="warn">{{ __('The statement is out by :amount. Every non-cash account is included, so this can only come from a posted journal entry whose debits and credits do not match. Check the trial balance.', ['amount' => $money($current['difference'])]) }}</p>
 @endunless
+@include('admin.accounting.reports.pdf.partials.signatures')
 </body>
 </html>

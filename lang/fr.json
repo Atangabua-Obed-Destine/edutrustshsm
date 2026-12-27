@@ -9091,5 +9091,16 @@
     "All dates": "Toutes les dates",
     "Cash at the start includes :amount the school already held, entered as opening balances during this period.": "La trésorerie au début comprend :amount que l'établissement détenait déjà, saisis comme soldes d'ouverture pendant cette période.",
     "The balance sheet has no figure for: :list. If the school has any of these, they are not shown here.": "Le bilan n'a aucun chiffre pour : :list. Si l'établissement en possède, ils ne figurent pas ici.",
-    "The tax and social charges of :month were already paid over (:accounts). Un-paying this salary leaves :amount of that paid in excess. Void the payment over first if it was for this salary, or keep it as paid in advance.": "Les impôts et charges sociales de :month ont déjà été reversés (:accounts). Annuler le paiement de ce salaire laisse :amount reversés en trop. Annulez d'abord le reversement s'il concernait ce salaire, ou gardez-le comme une avance."
+    "The tax and social charges of :month were already paid over (:accounts). Un-paying this salary leaves :amount of that paid in excess. Void the payment over first if it was for this salary, or keep it as paid in advance.": "Les impôts et charges sociales de :month ont déjà été reversés (:accounts). Annuler le paiement de ce salaire laisse :amount reversés en trop. Annulez d'abord le reversement s'il concernait ce salaire, ou gardez-le comme une avance.",
+    "For each row pick a Debit and Credit account, then Save all mappings at the bottom. New income/expense records and fee payments are posted to the ledger automatically using these rules.": "Pour chaque ligne, choisissez un compte au débit et un compte au crédit, puis cliquez sur Enregistrer toutes les correspondances en bas. Les nouvelles recettes, dépenses et paiements de frais sont comptabilisés automatiquement selon ces règles.",
+    "Saves every row on this page. Rows left empty are skipped.": "Enregistre toutes les lignes de cette page. Les lignes laissées vides sont ignorées.",
+    "Save all mappings": "Enregistrer toutes les correspondances",
+    "Type a code or name to find": "Tapez un numéro ou un nom pour chercher",
+    "choose both a debit and a credit account.": "choisissez un compte au débit et un compte au crédit.",
+    "choose a detail account, not a heading.": "choisissez un compte de détail, pas un compte de regroupement.",
+    "the debit and credit accounts must differ.": "le compte au débit et le compte au crédit doivent être différents.",
+    "Nothing was saved.": "Rien n'a été enregistré.",
+    "Nothing had changed.": "Rien n'avait changé.",
+    "{1} :count mapping saved.|[2,*] :count mappings saved.": "{1} :count correspondance enregistrée.|[2,*] :count correspondances enregistrées.",
+    "{1} The month to :date, since the first entry|[2,*] :count months to :date, since the first entry": "{1} Le mois jusqu'au :date, depuis la première écriture|[2,*] :count mois jusqu'au :date, depuis la première écriture"
 }

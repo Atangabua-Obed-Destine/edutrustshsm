@@ -279,6 +279,18 @@ class FinancialHealthTest extends TestCase
         $this->assertEqualsWithDelta(970000, $trend['months'][2]['cash'], 0.001, 'March closes on the cash at 31 March');
     }
 
+    public function test_the_trend_starts_at_the_first_entry_not_with_noughts(): void
+    {
+        $this->book('2026-09-05', [['571', 300000, 0], ['701', 0, 300000]]);
+        $this->book('2026-11-30', [['601', 80000, 0], ['571', 0, 80000]]);
+
+        $trend = app(FinancialHealth::class)->trend('2026-12-31');
+
+        $this->assertSame(['2026-09', '2026-10', '2026-11', '2026-12'], array_column($trend['months'], 'month'));
+        $this->assertEqualsWithDelta(300000, $trend['totals']['income'], 0.001);
+        $this->get(route('admin.financial-health.index', ['as_of' => '2026-12-31']))->assertOk()->assertSee('4 months to', false);
+    }
+
     public function test_the_budget_reconciliation_explains_an_unmapped_expense_and_a_prior_system_receipt(): void
     {
         $supplies = $this->line('E1', BudgetLine::SECTION_EXPENDITURE);

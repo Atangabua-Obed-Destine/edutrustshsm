@@ -138,6 +138,23 @@ class JournalDraftTest extends TestCase
         $this->assertEqualsWithDelta(600, (float) $draft->fresh()->total_debit, 0.01);
     }
 
+    public function test_only_post_now_1_posts_so_nothing_skips_the_review(): void
+    {
+        foreach (['true', 'on', 'yes'] as $word) {
+            $this->post(route('admin.journal-entries.store'), ['entry_date' => '2026-03-10', 'journal_type' => 'general', 'lines' => $this->lines(100), 'post_now' => $word]);
+        }
+        $this->assertSame(3, JournalEntry::where('is_posted', false)->count());
+        $this->assertSame(0, JournalEntry::where('is_posted', true)->count());
+    }
+
+    public function test_a_closed_month_keeps_the_draft_and_says_it_once(): void
+    {
+        AccountingPeriod::query()->update(['is_closed' => true]);
+        $this->post(route('admin.journal-entries.store'), ['entry_date' => '2026-03-10', 'journal_type' => 'general', 'lines' => $this->lines(100), 'post_now' => 1, 'reviewed' => 1])
+            ->assertSessionHas('error', fn ($m) => str_starts_with($m, 'Saved as a draft. It could not be posted: March is closed') && ! str_contains($m, 'Nothing was saved'));
+        $this->assertFalse(JournalEntry::sole()->is_posted);
+    }
+
     public function test_whoever_may_not_post_has_no_save_and_post_and_keeps_a_draft(): void
     {
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);

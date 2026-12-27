@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class AccountMappingController extends Controller implements HasMiddleware
 {
@@ -74,6 +75,9 @@ class AccountMappingController extends Controller implements HasMiddleware
     /** Save one mapping rule (type + optional category → debit/credit accounts). */
     public function save(Request $request)
     {
+        if ($request->has('rows')) {
+            return $this->saveAll($request);
+        }
         $validated = $request->validate([
             'mapping_type' => ['required', 'in:income,expense,fee_payment,student_credit,credit_applied,credit_refund,arrears_collected'],
             // Income, expense and fee rules are per category: no catch-all.
@@ -99,6 +103,77 @@ class AccountMappingController extends Controller implements HasMiddleware
         );
 
         return back()->with('success', __('Mapping saved.'));
+    }
+
+    /**
+     * The whole page with one Save (review C5). Every row is checked first:
+     * if one is refused, nothing is saved, and each refused row says why.
+     * A row left with both accounts empty is skipped; a row that did not
+     * change is left alone.
+     */
+    private function saveAll(Request $request)
+    {
+        $request->validate(['rows' => ['required', 'array']]);
+        $rules = app(\App\Services\Accounting\AccountRules::class);
+        $types = ['income', 'expense', 'fee_payment', 'student_credit', 'credit_applied', 'credit_refund', 'arrears_collected'];
+        $postable = ChartOfAccount::postable()->pluck('id')->map(fn ($id) => (string) $id)->flip();
+        $wanted = [];
+        $problems = [];
+
+        foreach ((array) $request->input('rows') as $row) {
+            $type = (string) ($row['mapping_type'] ?? '');
+            $category = ($row['category_id'] ?? '') !== '' ? (int) $row['category_id'] : null;
+            $debit = (string) ($row['debit_account_id'] ?? '');
+            $credit = (string) ($row['credit_account_id'] ?? '');
+            $name = (string) ($row['name'] ?? $type);
+            if (! in_array($type, $types, true) || (in_array($type, ['income', 'expense', 'fee_payment'], true) && ! $category)) {
+                continue;
+            }
+            if ($debit === '' && $credit === '') {
+                continue;
+            }
+            if ($debit === '' || $credit === '') {
+                $problems[] = $name.': '.__('choose both a debit and a credit account.');
+
+                continue;
+            }
+            if (! isset($postable[$debit]) || ! isset($postable[$credit])) {
+                $problems[] = $name.': '.__('choose a detail account, not a heading.');
+
+                continue;
+            }
+            if ($debit === $credit) {
+                $problems[] = $name.': '.__('the debit and credit accounts must differ.');
+
+                continue;
+            }
+            if ($refusal = $rules->bookingRefusal($type, (int) $debit, (int) $credit)) {
+                $problems[] = $name.': '.$refusal;
+
+                continue;
+            }
+            $wanted[] = [$type, $category, (int) $debit, (int) $credit];
+        }
+
+        if ($problems) {
+            return back()->withInput()->with('error', __('Nothing was saved.').' '.implode(' ', $problems));
+        }
+
+        $changed = 0;
+        DB::transaction(function () use ($wanted, &$changed) {
+            foreach ($wanted as [$type, $category, $debit, $credit]) {
+                $rule = DefaultAccountMapping::firstOrNew(['mapping_type' => $type, 'category_id' => $category]);
+                if ($rule->exists && (int) $rule->debit_account_id === $debit && (int) $rule->credit_account_id === $credit && $rule->status === 'active') {
+                    continue;
+                }
+                $rule->fill(['debit_account_id' => $debit, 'credit_account_id' => $credit, 'status' => 'active'])->save();
+                $changed++;
+            }
+        });
+
+        return back()->with('success', $changed
+            ? trans_choice('{1} :count mapping saved.|[2,*] :count mappings saved.', $changed, ['count' => $changed])
+            : __('Nothing had changed.'));
     }
 
     /** The usual accounts for every blank the standard knows. What is set stays. */

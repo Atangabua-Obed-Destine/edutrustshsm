@@ -54,7 +54,7 @@
                                     <option value="{{ $a->id }}">{{ $a->title }}</option>
                                 @endforeach
                             </select>
-                            <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-xs font-medium whitespace-nowrap">{{ __('Link Account') }}</button>
+                            <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1 rounded text-xs font-medium whitespace-nowrap">{{ __('Link Account') }}</button>
                         </form>
                     </td>
                 </tr>

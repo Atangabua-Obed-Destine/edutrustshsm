@@ -100,7 +100,7 @@
 
     {{-- Twelve months --}}
     <div class="bg-white rounded-lg border border-gray-200 p-5">
-        <h4 class="text-sm font-semibold text-gray-700">{{ __('Twelve months to :date', ['date' => format_date($as_of)]) }}</h4>
+        <h4 class="text-sm font-semibold text-gray-700">{{ count($months) >= 12 ? __('Twelve months to :date', ['date' => format_date($as_of)]) : trans_choice('{1} The month to :date, since the first entry|[2,*] :count months to :date, since the first entry', count($months), ['count' => count($months), 'date' => format_date($as_of)]) }}</h4>
         <p class="text-xs text-gray-500 mt-0.5">{{ __('Income (class 7) and expenses (class 6) per month, the surplus or deficit (classes 6, 7 and 8), and cash at each month end net of overdrafts. Year-end closing entries are left out.') }}</p>
         <div class="mt-3 h-72"><canvas id="chart-trend" role="img" aria-label="{{ __('Twelve months of income, expenses, result and cash') }}"></canvas></div>
         <div class="mt-4 overflow-x-auto">
@@ -127,7 +127,7 @@
                 </tbody>
                 <tfoot class="border-t border-gray-300 font-semibold">
                     <tr>
-                        <td class="py-2 pr-3">{{ __('Twelve months') }}</td>
+                        <td class="py-2 pr-3">{{ count($months) >= 12 ? __('Twelve months') : __('Total') }}</td>
                         <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($trend['totals']['income']) }}</td>
                         <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($trend['totals']['expenses']) }}</td>
                         <td class="py-2 px-3 text-right tabular-nums">{{ format_amount($trend['totals']['result']) }}</td>
@@ -204,8 +204,8 @@
             datasets: [
                 { type: 'bar', label: @json(__('Income')), data: @json(array_column($months, 'income')), backgroundColor: '#10b981', order: 3 },
                 { type: 'bar', label: @json(__('Expenses')), data: @json(array_column($months, 'expenses')), backgroundColor: '#f87171', order: 3 },
-                { type: 'line', label: @json(__('Surplus or deficit')), data: @json(array_column($months, 'result')), borderColor: '#1f3a5f', backgroundColor: '#1f3a5f', tension: 0.2, pointRadius: 3, order: 1 },
-                { type: 'line', label: @json(__('Cash at month end')), data: @json(array_column($months, 'cash')), borderColor: '#94a3b8', backgroundColor: '#94a3b8', borderDash: [5, 4], tension: 0.2, pointRadius: 2, order: 2 },
+                { type: 'line', label: @json(__('Surplus or deficit')), data: @json(array_column($months, 'result')), borderColor: '#1f3a5f', backgroundColor: '#1f3a5f', tension: 0, pointRadius: 3, order: 1 },
+                { type: 'line', label: @json(__('Cash at month end')), data: @json(array_column($months, 'cash')), borderColor: '#94a3b8', backgroundColor: '#94a3b8', borderDash: [5, 4], tension: 0, pointRadius: 2, order: 2 },
             ],
         },
         options: {
