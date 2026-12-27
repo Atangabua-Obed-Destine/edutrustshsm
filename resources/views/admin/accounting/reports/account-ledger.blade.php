@@ -5,9 +5,16 @@
 
 @section('content')
 <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <h3 class="text-lg font-semibold text-gray-700">{{ $account->account_code }} — {{ $account->account_name }}</h3>
-        <a href="{{ route('admin.accounting-reports.general-ledger') }}" class="text-sm text-blue-600 hover:underline">{{ __('← General Ledger') }}</a>
+        <div class="flex flex-wrap items-center gap-3">
+            @can('general-ledger.export')
+            <?php $q = array_filter(['account_id' => $account->id, 'start_date' => $from, 'end_date' => $to]); ?>
+            <a href="{{ route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'pdf']) }}" class="px-3 py-1.5 border border-gray-300 bg-white hover:bg-gray-50 rounded-lg text-sm text-gray-700">PDF</a>
+            <a href="{{ route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'csv']) }}" class="px-3 py-1.5 border border-gray-300 bg-white hover:bg-gray-50 rounded-lg text-sm text-gray-700">CSV</a>
+            @endcan
+            <a href="{{ route('admin.accounting-reports.general-ledger') }}" class="text-sm text-blue-600 hover:underline">{{ __('← General Ledger') }}</a>
+        </div>
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">

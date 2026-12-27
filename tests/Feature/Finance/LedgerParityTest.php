@@ -945,4 +945,19 @@ class LedgerParityTest extends TestCase
         $this->assertStringContainsString(__('Opening Debit'), $csv);
         $this->assertStringContainsString('7000000.00', $csv);
     }
+
+    public function test_one_accounts_ledger_downloads_as_pdf_and_csv(): void
+    {
+        $this->aYearOfBusiness();
+        $q = ['account_id' => $this->a['521']->id, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'];
+
+        $this->get(route('admin.accounting-reports.account-ledger', $q))->assertOk()
+            ->assertSee(route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'pdf']));
+        $this->get(route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'pdf']))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $csv = $this->get(route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'csv']))
+            ->assertDownload('ledger-521-2026-12-31.csv')->streamedContent();
+        $this->assertStringContainsString('7000000.00', $csv, 'the opening balance');
+        $this->assertStringContainsString('-1950000.00', $csv, 'the closing balance: overdrawn');
+    }
 }

@@ -31,7 +31,7 @@ class GeneralLedgerController extends Controller implements HasMiddleware
     {
         return [
             static::can('general-ledger.view', ['index', 'account', 'trialBalance', 'balanceSheet', 'incomeStatement', 'health']),
-            static::can('general-ledger.export', ['export', 'financialReport']),
+            static::can('general-ledger.export', ['export', 'financialReport', 'accountExport']),
         ];
     }
 
@@ -85,6 +85,51 @@ class GeneralLedgerController extends Controller implements HasMiddleware
                 ->with('error', __('Choose an account to see its ledger.'));
         }
 
+        return view('admin.accounting.reports.account-ledger', $this->ledger($request));
+    }
+
+    /** One account's ledger as PDF or CSV: the same figures as its page. */
+    public function accountExport(Request $request)
+    {
+        $request->validate(['account_id' => ['required', 'integer'], 'format' => ['required', 'in:pdf,csv']]);
+        $data = $this->ledger($request);
+        ['account' => $account, 'rows' => $rows, 'opening' => $opening, 'from' => $from, 'to' => $to] = $data;
+        $fmt = fn (?string $d) => \Illuminate\Support\Carbon::parse($d)->format('d/m/Y');
+        $period = match (true) {
+            $from && $to => __(':from to :to', ['from' => $fmt($from), 'to' => $fmt($to)]),
+            (bool) $to => __('Up to :date', ['date' => $fmt($to)]),
+            (bool) $from => __('From :date', ['date' => $fmt($from)]),
+            default => __('All dates'),
+        };
+        $filename = 'ledger-'.$account->account_code.'-'.($to ?: now()->toDateString());
+
+        if ($request->input('format') === 'pdf') {
+            $school = \App\Models\SchoolSetting::current();
+
+            return \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.accounting.reports.pdf.account-ledger', $data + [
+                'period' => $period, 'school' => $school, 'currency' => $school?->money_name ?? 'FCFA',
+            ])->setPaper('a4', 'portrait')->download($filename.'.pdf');
+        }
+
+        $n = fn ($v) => number_format((float) $v, 2, '.', '');
+
+        return response()->streamDownload(function () use ($rows, $opening, $n, $account, $period) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // byte-order mark, so Excel reads the accents
+            SchoolCsv::put($out, [$account->account_code.' '.$account->account_name, $period]);
+            SchoolCsv::put($out, [__('Date'), __('Entry #'), __('Description'), __('Debit'), __('Credit'), __('Balance')]);
+            SchoolCsv::put($out, ['', '', __('Opening Balance'), '', '', $n($opening)]);
+            foreach ($rows as $r) {
+                SchoolCsv::put($out, [$r->date->format('Y-m-d'), $r->entry_number, $r->description, $n($r->debit), $n($r->credit), $n($r->balance)]);
+            }
+            SchoolCsv::put($out, ['', '', __('Closing balance'), $n($rows->sum('debit')), $n($rows->sum('credit')), $n($rows->isEmpty() ? $opening : $rows->last()->balance)]);
+            fclose($out);
+        }, $filename.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** @return array{account: ChartOfAccount, rows: \Illuminate\Support\Collection, opening: string, from: ?string, to: ?string} */
+    private function ledger(Request $request): array
+    {
         $account = ChartOfAccount::findOrFail($request->account_id);
         $from = $request->start_date;
         $to = $request->end_date;
@@ -122,7 +167,7 @@ class GeneralLedgerController extends Controller implements HasMiddleware
             ];
         });
 
-        return view('admin.accounting.reports.account-ledger', compact('account', 'rows', 'opening', 'from', 'to'));
+        return compact('account', 'rows', 'opening', 'from', 'to');
     }
 
     /**

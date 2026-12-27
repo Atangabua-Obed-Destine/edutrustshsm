@@ -9084,5 +9084,9 @@
     "Third parties": "Tiers",
     "Treasury": "Trésorerie",
     "Other income and expenses (HAO)": "Autres charges et produits (HAO)",
-    "Commitments and analytical accounts": "Engagements et comptabilité analytique"
+    "Commitments and analytical accounts": "Engagements et comptabilité analytique",
+    "Balances are debit less credit.": "Les soldes sont le débit moins le crédit.",
+    "Balances are credit less debit.": "Les soldes sont le crédit moins le débit.",
+    "From :date": "À partir du :date",
+    "All dates": "Toutes les dates"
 }

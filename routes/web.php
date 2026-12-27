@@ -1119,6 +1119,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     // Accounting Reports (all summed from posted journal lines)
     Route::get('accounting-reports/general-ledger', [GeneralLedgerController::class, 'index'])->name('accounting-reports.general-ledger');
     Route::get('accounting-reports/account-ledger', [GeneralLedgerController::class, 'account'])->name('accounting-reports.account-ledger');
+    Route::get('accounting-reports/account-ledger/export', [GeneralLedgerController::class, 'accountExport'])->name('accounting-reports.account-ledger-export');
     Route::get('accounting-reports/trial-balance', [GeneralLedgerController::class, 'trialBalance'])->name('accounting-reports.trial-balance');
     Route::get('accounting-reports/balance-sheet', [GeneralLedgerController::class, 'balanceSheet'])->name('accounting-reports.balance-sheet');
     Route::get('accounting-reports/income-statement', [GeneralLedgerController::class, 'incomeStatement'])->name('accounting-reports.income-statement');
