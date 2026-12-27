@@ -12,6 +12,10 @@
     <p style="font-size: 0.85rem; color: #64748b; margin-top: 3px;">{{ __('Select a child to view their academic and financial records.') }}</p>
 </div>
 
+@unless($children->isEmpty())
+    @include('partials.whatsapp-consent', ['person' => $guardian, 'action' => route('parent.whatsapp')])
+@endunless
+
 @if($children->isEmpty())
     <div class="pp-card" style="padding: 40px; text-align: center;">
         <div style="width: 56px; height: 56px; border-radius: 50%; background: #f1f5f9; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;">

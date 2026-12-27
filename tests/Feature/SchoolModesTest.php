@@ -547,7 +547,7 @@ class SchoolModesTest extends TestCase
             'guardian' => $place?->student->guardian_id, 'council' => ClassCouncil::where('class_section_id', $section->id)->value('id'), 'term' => Term::value('id'),
             'studentFee' => StudentFee::where('student_enrollment_id', $place?->id)->value('id'), 'payment' => DB::table('payments')->whereIn('student_enrollment_id', StudentEnrollment::where('class_section_id', $section->id)->select('id'))->value('id'),
             'fee_structure' => DB::table('fee_structures')->where('form_id', $form->id)->value('id'), 'fee_category' => FeeCategory::value('id'),
-            'subject' => Subject::where('school_level', $form->school_level)->value('id'), 'stream' => Stream::value('id'), 'sequence' => DB::table('sequences')->value('id'), 'batch' => Batch::value('id'),
+            'subject' => Subject::where('school_level', $form->school_level)->value('id'), 'stream' => Stream::value('id'), 'sequence' => DB::table('sequences')->value('id'), 'batch' => Batch::value('id'), 'list' => \App\Models\WhatsAppBatch::value('id'),
             'staff' => $this->teacher->id, 'user' => $this->teacher->id, 'journal_entry' => JournalEntry::value('id'), 'payment_account' => PaymentAccount::value('id'),
             'fiscalYear' => DB::table('fiscal_years')->value('id'), 'role' => DB::table('roles')->value('id'), 'chart_of_account' => DB::table('chart_of_accounts')->value('id'),
             'auditLog' => DB::table('audit_logs')->value('id'),

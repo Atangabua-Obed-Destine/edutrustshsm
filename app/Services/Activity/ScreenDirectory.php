@@ -47,6 +47,8 @@ class ScreenDirectory
             'admin.collect-fees.index' => ['Collect Fees', 'Receive a fee payment at the counter and print the receipt.'],
             'admin.payments.index' => ['Payments', 'Every fee payment received; reverse one recorded by mistake.'],
             'admin.parent-payments.index' => ['Payment Submissions', 'Check the receipts parents send in and approve or refuse them.'],
+            'admin.whatsapp.index' => ['WhatsApp messages', 'Lists to check before they go, what became of each message, and what parents wrote back.'],
+            'admin.whatsapp.families' => ['Who agreed to WhatsApp', 'Write down which parents said the school may write to them.'],
             'admin.payment-plans.index' => ['Payment Plans', 'Agree instalments with a family.'],
             'admin.fee-structures.index' => ['Fee Structures', 'What each class pays, and the dates.'],
             'admin.quick-assign.create' => ['Quick Assign', 'Bill one pupil a fee.'],
@@ -88,6 +90,7 @@ class ScreenDirectory
             'admin.settings.index' => ['School Settings', 'The school\'s name, logo, grading and other choices.'],
             'admin.report-card-layout.edit' => ['Arrange the report card', 'What is printed on report cards, where, and in which words, per level or class.'],
             'admin.activity-settings.index' => ['Activity bubble', 'Switch "Ask" on or off and set its limits.'],
+            'admin.whatsapp-settings.show' => ['WhatsApp settings', 'Which messages go to families, when, and the school\'s number.'],
             'admin.backups.index' => ['Backups', 'Copies of the database.'],
             'admin.audit-log.index' => ['Audit Log', 'Who changed what, and when.'],
         ];

@@ -49,6 +49,13 @@ Schedule::command('fees:remind')
     ->withoutOverlapping()
     ->onOneServer();
 
+// The automatic WhatsApp messages: the day's lists, then what is due, a few
+// at a time. Does nothing until the school has connected its number.
+Schedule::command('whatsapp:work')
+    ->everyTwoMinutes()
+    ->withoutOverlapping(10)
+    ->onOneServer();
+
 /*
 |--------------------------------------------------------------------------
 | EdutrustPay reporting

@@ -12,9 +12,14 @@
             <p class="text-sm text-gray-500">{{ $student->student_id }} &mdash; {{ $enrollment?->classSection?->name ?? __('Not enrolled') }}{{ $student->hasLeft() ? ' · '.__('Left the school') : '' }}</p>
         </div>
         @if($enrollment)
+        <div class="flex flex-wrap gap-2">
+        @if($totalBalance + $totalArrears > 0)
+            @include('partials.whatsapp-button', ['kind' => 'reminder', 'id' => $student->id, 'waLabel' => __('Remind the parent on WhatsApp')])
+        @endif
         <a href="{{ route('admin.collect-fees.index', ['pupil' => $student->student_id]) }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium transition">
             {{ __('Record Payment') }}
         </a>
+        </div>
         @endif
     </div>
 
@@ -119,6 +124,9 @@
                     <td class="px-4 py-2">{{ $p->payment_date->format('d/m/Y') }}</td>
                     <td class="px-4 py-2 text-center">
                         <a href="{{ route('admin.payments.show', $p) }}" class="text-blue-600 hover:text-blue-800 text-xs font-medium">{{ __('View') }}</a>
+                        @unless($p->isReversed())
+                            @include('partials.whatsapp-button', ['kind' => 'receipt', 'id' => $p->id, 'waIcon' => true, 'waLabel' => __('Send this receipt on WhatsApp'), 'waClass' => 'ml-3 text-green-700 text-base align-middle'])
+                        @endunless
                     </td>
                 </tr>
                 @empty

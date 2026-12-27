@@ -259,6 +259,7 @@ class FeeReportController extends Controller implements HasMiddleware
             'sectionId' => $sectionId,
             'school' => \App\Models\SchoolSetting::current(),
             'session' => AcademicSession::current(),
+            'mayWrite' => \App\Services\WhatsApp\MessageWriter::allowed($request->user(), 'reminder'),
         ]);
     }
 
@@ -323,6 +324,7 @@ class FeeReportController extends Controller implements HasMiddleware
                 return [
                     'order' => [$e->classSection?->form?->display_order ?? 0, $e->classSection?->name, $s?->last_name, $s?->first_name],
                     'class' => $e->classSection?->name,
+                    'student' => $s?->id,
                     'matricule' => $s?->student_id,
                     'name' => (string) $s?->full_name,
                     'parent' => $g?->guardian_name ?: $g?->mother_name ?: $g?->father_name ?: $g?->emergency_contact_name,

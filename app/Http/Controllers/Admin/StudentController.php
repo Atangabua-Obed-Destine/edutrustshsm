@@ -355,6 +355,11 @@ class StudentController extends Controller implements HasMiddleware
                 $enrollment->syncCoreSubjects();
             }
 
+            // What the parent ticked on the paper form.
+            if ($request->boolean('whatsapp_agreed') && \App\Models\WhatsAppConsent::numbers($guardian) !== []) {
+                \App\Models\WhatsAppConsent::answer($guardian, true, 'form', by: $request->user()?->id);
+            }
+
             return $student;
         }, attempts: 3);
         } catch (\App\Exceptions\GuardianMatchNeedsAnswer $question) {

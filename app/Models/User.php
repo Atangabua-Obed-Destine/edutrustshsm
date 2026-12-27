@@ -292,6 +292,7 @@ class User extends Authenticatable
         'admin.allowance-types.index', 'admin.deduction-types.index', 'admin.tax-groups.index', 'admin.tax-settings.index',
         'admin.tax-report.index', 'admin.tax-remittances.index', 'admin.timetable.teacher-schedule',
         'admin.roles.index', 'admin.settings.index', 'admin.edutrustpay.index', 'admin.activity-settings.index',
+        'admin.whatsapp.index', 'admin.whatsapp-settings.show',
     ];
 
     /**

@@ -118,9 +118,14 @@
 
     <div class="flex justify-between mt-4">
         <a href="{{ route('admin.payments.index') }}" class="text-sm text-gray-600 hover:text-gray-800 transition">{{ __('Back to Payments') }}</a>
+        <div class="flex gap-2">
+        @unless($payment->isReversed())
+            @include('partials.whatsapp-button', ['kind' => 'receipt', 'id' => $payment->id])
+        @endunless
         <button onclick="window.print()" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium transition">
             {{ __('Print Receipt') }}
         </button>
+        </div>
     </div>
 
     @can('payment.reverse')

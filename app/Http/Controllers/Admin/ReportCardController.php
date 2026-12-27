@@ -229,6 +229,8 @@ class ReportCardController extends Controller implements HasMiddleware
         if (! (clone $cards)->exists()) {
             return back()->with('error', $nursery ? __('No reports here yet: fill in the sheet of the class first.') : __('No report cards here yet: press Generate first.'));
         }
+        // Whose families hear that their card is out: not those who had it already.
+        $out = (clone $cards)->where('is_published', false)->pluck('id');
         if ($nursery) {
             // Kept as the parents are given it: the list of competences is
             // edited from year to year (round 4, A13).
@@ -244,6 +246,7 @@ class ReportCardController extends Controller implements HasMiddleware
         } else {
             $count = $cards->update(['is_published' => true]);
         }
+        app(\App\Services\WhatsApp\News::class)->results($out);
 
         AuditLog::log('published', 'report-cards', null, null, [
             'class_section_id' => (int) $request->class_section_id, 'term_id' => (int) $request->term_id, 'count' => $count,
@@ -375,6 +378,8 @@ class ReportCardController extends Controller implements HasMiddleware
             'released_by' => auth()->id(),
             'released_at' => now(),
         ]);
+        app(\App\Services\WhatsApp\News::class)->results(TermResult::where('term_id', $hold->term_id)->where('is_published', true)
+            ->whereHas('enrollment', fn ($q) => $q->where('student_id', $hold->student_id)->where('academic_session_id', $hold->academic_session_id))->pluck('id'));
 
         return back()->with('success', __('Results released: the family can see this report card again.'));
     }

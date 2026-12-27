@@ -322,7 +322,7 @@
                         </span>
                         <svg id="parent-pta-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="parent-pta-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.parent-portal.*', 'admin.parent-payments.*', 'admin.pta.*', 'admin.announcements.*', 'admin.events.*') ? 'open' : '' }}">
+                    <div id="parent-pta-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.parent-portal.*', 'admin.parent-payments.*', 'admin.pta.*', 'admin.announcements.*', 'admin.events.*', 'admin.whatsapp.*') ? 'open' : '' }}">
                         <a href="{{ route('admin.parent-portal.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.parent-portal.index', 'admin.parent-portal.show') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Parent Accounts') }}</a>
                         @can('parent-portal.merge')
                         <a href="{{ route('admin.parent-portal.duplicates') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.parent-portal.duplicates') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Duplicate Parents') }}</a>
@@ -334,6 +334,10 @@
                                 <span class="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold">{{ $pendingPayments }}</span>
                             @endif
                         </a>
+                        @can('whatsapp.view')
+                        <a href="{{ route('admin.whatsapp.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.whatsapp.index', 'admin.whatsapp.batch') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('WhatsApp messages') }}</a>
+                        <a href="{{ route('admin.whatsapp.families') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.whatsapp.families') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Who agreed to WhatsApp') }}</a>
+                        @endcan
                         <a href="{{ route('admin.pta.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.pta.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('PTA Management') }}</a>
                         @can('announcement.view')
                         <a href="{{ route('admin.announcements.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.announcements.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Notice Board') }}</a>
@@ -523,7 +527,7 @@
                         </span>
                         <svg id="system-settings-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*', 'admin.activity-settings.*') ? 'open' : '' }}">
+                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*', 'admin.activity-settings.*', 'admin.whatsapp-settings.*') ? 'open' : '' }}">
                         @can('role-and-permission.view')
                         <a href="{{ route('admin.roles.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.roles.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Roles & Permissions') }}</a>
                         @endcan
@@ -536,6 +540,9 @@
                         @endif
                         @can('edutrustpay-reporting.view')
                         <a href="{{ route('admin.edutrustpay.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.edutrustpay.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('EdutrustPay Reporting') }}</a>
+                        @endcan
+                        @can('whatsapp.setting')
+                        <a href="{{ route('admin.whatsapp-settings.show') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.whatsapp-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('WhatsApp settings') }}</a>
                         @endcan
                         @can('activity-bubble.view')
                         <a href="{{ route('admin.activity-settings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.activity-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Activity bubble') }}</a>
@@ -825,6 +832,7 @@
     @include('partials.confirm-action')
     @include('admin.accounting.partials.review-dialog')
     @include('components.activity-bubble', ['portal' => 'staff'])
+    @include('partials.whatsapp-send')
     @stack('scripts')
 </body>
 </html>

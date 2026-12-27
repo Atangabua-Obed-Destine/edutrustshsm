@@ -25,6 +25,8 @@ use App\Models\SupplierBill;
 use App\Models\Term;
 use App\Models\TimetableEntry;
 use App\Models\User;
+use App\Models\WhatsAppBatch;
+use App\Models\WhatsAppMessage;
 use App\Services\TeacherSubjects;
 use App\Services\TeachingScope;
 use App\Support\LevelContext;
@@ -55,7 +57,7 @@ class StaffActivity
     private const SOURCES = [
         'marks', 'leftOpen', 'marksDeadlines', 'teachingGaps', 'applications', 'marksToApprove', 'pastYears', 'receipts',
         'discounts', 'refunds', 'bills', 'leave', 'payroll', 'budgets', 'journal', 'recurring', 'supplierBills', 'reconciliations',
-        'councils', 'registers', 'today', 'notices',
+        'councils', 'registers', 'whatsapp', 'today', 'notices',
     ];
 
     public function items(User $user): array
@@ -85,6 +87,33 @@ class StaffActivity
     private function may(User $user, string $right, string $screen): bool
     {
         return $user->can($right) && ScreenAccess::may($user, $screen);
+    }
+
+    /* ------------------------------------------------------------ whatsapp */
+
+    /** Lists nobody let go yet, and what parents wrote back. */
+    protected function whatsapp(User $user): array
+    {
+        if (! $this->may($user, 'whatsapp.send', 'admin.whatsapp.index')) {
+            return [];
+        }
+        $items = [];
+        $lists = WhatsAppBatch::toCheck()->withCount('messages')->orderBy('id')->get();
+        if ($n = $lists->count()) {
+            $people = $lists->sum('messages_count');
+            $items[] = Activity::item('whatsapp_lists', 'now', 'megaphone', '#0f7a41',
+                trans_choice('{1} 1 WhatsApp list to check|[2,*] :count WhatsApp lists to check', $n, ['count' => $n]),
+                $n === 1 ? $lists[0]->title : trans_choice('{1} 1 message|[2,*] :count messages', $people, ['count' => $people]),
+                __('Check'), $n === 1 ? route('admin.whatsapp.batch', $lists[0]) : route('admin.whatsapp.index'), $n);
+        }
+        $replies = WhatsAppMessage::where('direction', 'in')->where('kind', 'reply')->whereNull('seen_at')->latest('id')->get();
+        if ($n = $replies->count()) {
+            $items[] = Activity::item('whatsapp_replies', 'now', 'megaphone', '#0f7a41',
+                trans_choice('{1} 1 person wrote back on WhatsApp|[2,*] :count people wrote back on WhatsApp', $n, ['count' => $n]),
+                trim($replies[0]->personName().': '.\Illuminate\Support\Str::limit($replies[0]->body, 60), ': '), __('Read'), route('admin.whatsapp.index').'#replies', $n);
+        }
+
+        return $items;
     }
 
     /* ------------------------------------------------------------ teaching */

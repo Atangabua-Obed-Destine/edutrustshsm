@@ -128,7 +128,8 @@ if (! function_exists('say_code')) {
             return $none;
         }
         $names = ['bank_transfer' => 'Bank Transfer', 'mtn_momo' => 'MTN Mobile Money', 'orange_money' => 'Orange Money', 'edutrustpay' => 'EduTrustPay',
-            'student_credit' => 'Student Credit', 'prior_system' => 'Paid before the switch', 'super_admin' => 'Super Admin'];
+            'student_credit' => 'Student Credit', 'prior_system' => 'Paid before the switch', 'super_admin' => 'Super Admin',
+            'WhatsAppAccount' => 'WhatsApp account', 'WhatsAppBatch' => 'WhatsApp list', 'WhatsAppConsent' => 'WhatsApp answer', 'WhatsAppMessage' => 'WhatsApp message'];
         if (! isset($names[$code]) && preg_match('/^([A-Z][a-z]+){2,}$/', $code)) {
             $code = \Illuminate\Support\Str::snake($code);
         }

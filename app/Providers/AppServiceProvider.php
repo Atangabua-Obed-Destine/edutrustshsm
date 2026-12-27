@@ -33,6 +33,8 @@ class AppServiceProvider extends ServiceProvider
         // request; one instance means one count.
         $this->app->scoped(\App\Services\OutOfScopeService::class);
         $this->app->scoped(\App\Services\TeachingScope::class);
+        // What happened in this request that a family is to hear about.
+        $this->app->scoped(\App\Services\WhatsApp\News::class);
 
         // Lets a school level's word list sit on top of lang/{locale}.json.
         // (extend, not singleton: the translation provider is deferred and
@@ -89,6 +91,25 @@ class AppServiceProvider extends ServiceProvider
         // Fees on accrual (off until php artisan fees:accrual --enable): a
         // fee's billing to 411 follows the fee record.
         \App\Models\StudentFee::observe(\App\Observers\StudentFeeObserver::class);
+
+        $this->tellFamiliesOnWhatsApp();
+    }
+
+    /**
+     * What a family hears about on WhatsApp once the page has gone back to the
+     * browser (App\Services\WhatsApp\News; report cards are noted where they
+     * are published), and a corrected phone box, which takes their answer along.
+     */
+    private function tellFamiliesOnWhatsApp(): void
+    {
+        $news = fn (): \App\Services\WhatsApp\News => app(\App\Services\WhatsApp\News::class);
+        \App\Models\Payment::created(fn ($payment) => $news()->payment($payment));
+        \App\Models\ParentPaymentSubmission::updated(fn ($sent) => $sent->wasChanged('status') && $sent->status === 'rejected' ? $news()->refused($sent) : null);
+        \App\Models\AdmissionApplication::updated(fn ($application) => $application->wasChanged('status') ? $news()->application($application) : null);
+
+        foreach (\App\Models\WhatsAppConsent::PEOPLE as $model) {
+            $model::updated(fn ($person) => \App\Models\WhatsAppConsent::follow($person));
+        }
     }
 
     /**

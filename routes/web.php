@@ -159,6 +159,7 @@ Route::prefix('apply')->name('apply.')->group(function () {
         Route::get('/password', [\App\Http\Controllers\AccountController::class, 'show'])->name('password');
         Route::put('/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
         Route::get('/form-streams/{form}', [ApplicationController::class, 'getFormStreams'])->name('form-streams');
+        Route::post('/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'applicant'])->middleware('throttle:20,1')->name('whatsapp');
         // The activity bubble (App\Services\Activity)
         Route::get('/activity', [\App\Http\Controllers\ActivityController::class, 'index'])->defaults('portal', 'applicant')->middleware(\App\Http\Middleware\LeavesSessionAlone::class)->name('activity');
         Route::post('/activity/ask', [\App\Http\Controllers\ActivityController::class, 'ask'])->defaults('portal', 'applicant')->middleware('throttle:20,1,ask')->name('activity.ask');
@@ -183,6 +184,7 @@ Route::prefix('parent')->name('parent.')->group(function () {
         Route::get('/', [ParentDashboardController::class, 'index'])->name('dashboard');
         Route::get('/password', [\App\Http\Controllers\AccountController::class, 'show'])->name('password');
         Route::put('/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
+        Route::post('/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'parent'])->middleware('throttle:20,1')->name('whatsapp');
         Route::get('/student/{student}', [ParentStudentController::class, 'show'])->name('student.show');
 
         // Per-child read-only records
@@ -246,6 +248,12 @@ Route::get('/verify/receipt/{code?}', [\App\Http\Controllers\ReceiptVerification
 // Public check that a certificate or record was issued by the school.
 Route::get('/verify/document/{code?}', [\App\Http\Controllers\DocumentVerificationController::class, 'show'])
     ->middleware('throttle:30,1')->name('document.verify');
+// Where Meta says what became of the school's WhatsApp messages. No session
+// and no form token: every call is signed with the school's own app secret.
+Route::withoutMiddleware('web')->controller(\App\Http\Controllers\WhatsAppWebhookController::class)->group(function () {
+    Route::get('/whatsapp/webhook', 'verify')->middleware('throttle:30,1')->name('whatsapp.webhook');
+    Route::post('/whatsapp/webhook', 'receive')->name('whatsapp.webhook.receive');
+});
 
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -265,6 +273,7 @@ Route::middleware('auth')->group(function () {
     // Any member of staff: who they are signed in as, and their own password.
     Route::get('/account', [\App\Http\Controllers\AccountController::class, 'show'])->name('account.show');
     Route::put('/account/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('account.password');
+    Route::post('/account/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'staff'])->middleware('throttle:20,1')->name('account.whatsapp');
 
     // Any member of staff: their own paid payslips, when the school allows it.
     Route::get('/admin/my-payslips', [\App\Http\Controllers\Admin\MyPayslipController::class, 'index'])->name('admin.my-payslips.index');
@@ -551,6 +560,24 @@ Route::middleware('auth')->group(function () {
         Route::post('parent-payments/{submission}/approve', [ParentPaymentVerificationController::class, 'approve'])->name('parent-payments.approve');
         Route::post('parent-payments/{submission}/reject', [ParentPaymentVerificationController::class, 'reject'])->name('parent-payments.reject');
 
+        // WhatsApp: the message a member of staff sends from their own phone
+        // (who may is asked in the controller, by the kind of message), and the
+        // ones the school's number sends by itself.
+        Route::controller(\App\Http\Controllers\Admin\WhatsAppSendController::class)->whereNumber('id')->group(function () {
+            Route::get('whatsapp/send/{kind}/{id}', 'show')->name('whatsapp-send.show');
+            Route::post('whatsapp/send/{kind}/{id}', 'opened')->middleware('throttle:60,1')->name('whatsapp-send.opened');
+        });
+        Route::controller(\App\Http\Controllers\Admin\WhatsAppOfficeController::class)->prefix('whatsapp')->name('whatsapp.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('families', 'families')->name('families');
+            Route::post('families', 'record')->name('families.record');
+            Route::get('lists/{list}', 'batch')->name('batch');
+            Route::post('lists/{list}/send', 'letGo')->name('let-go');
+            Route::post('lists/{list}/drop', 'drop')->name('drop');
+            Route::post('replies/{message}', 'reply')->middleware('throttle:30,1')->name('reply');
+            Route::post('replies/{message}/seen', 'seen')->name('seen');
+        });
+
         // Notice board — the school's own announcements, of which PTA is one
         // category. Publishing is gated separately from writing.
         Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
@@ -646,6 +673,16 @@ Route::middleware('auth')->group(function () {
         Route::put('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'update'])->name('report-card-layout.update');
         Route::get('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'index'])->name('activity-settings.index');
         Route::put('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'update'])->name('activity-settings.update');
+        Route::controller(\App\Http\Controllers\Admin\WhatsAppSettingsController::class)->prefix('settings/whatsapp')->name('whatsapp-settings.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'save')->name('save');
+            Route::post('connect', 'connect')->name('connect');
+            Route::post('check', 'check')->name('check');
+            Route::post('register', 'register')->middleware('throttle:10,1')->name('register');
+            Route::post('texts', 'askApproval')->name('texts');
+            Route::post('test', 'test')->middleware('throttle:10,1')->name('test');
+            Route::post('disconnect', 'disconnect')->name('disconnect');
+        });
 
         /*
          * EdutrustPay connection settings.

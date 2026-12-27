@@ -166,11 +166,13 @@
                 <div class="bg-green-50 border border-green-200 rounded-xl p-5">
                     <p class="text-sm text-green-800">{{ __('Approved by') }} {{ $submission->reviewedBy->full_name ?? '—' }} {{ __('on') }} {{ $submission->reviewed_at?->format('d/m/Y H:i') }}.
                     {{ __('Receipt') }}: <a href="{{ route('admin.payments.show', $submission->payment) }}" class="font-mono font-bold underline">{{ $submission->payment->receipt_number }}</a></p>
+                    <div class="mt-3">@include('partials.whatsapp-button', ['kind' => 'answer', 'id' => $submission->id, 'waLabel' => __('Tell the parent on WhatsApp')])</div>
                 </div>
             @elseif($submission->status === 'rejected')
                 <div class="bg-red-50 border border-red-200 rounded-xl p-5">
                     <p class="text-sm text-red-800"><strong>{{ __('Rejected') }}</strong> {{ __('by') }} {{ $submission->reviewedBy->full_name ?? '—' }}.</p>
                     @if($submission->review_notes)<p class="text-sm text-red-700 mt-1">{{ $submission->review_notes }}</p>@endif
+                    <div class="mt-3">@include('partials.whatsapp-button', ['kind' => 'answer', 'id' => $submission->id, 'waLabel' => __('Tell the parent on WhatsApp')])</div>
                 </div>
             @endif
         </div>

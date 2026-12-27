@@ -32,6 +32,7 @@ class RolesAndPermissionsSeeder extends Seeder
     public const DISPLAY_NAMES = [
         'hourly-attendance.mark' => 'Mark lessons',
         'hourly-attendance.report' => 'Monthly report',
+        'whatsapp.setting' => 'Settings',
     ];
 
     public function run(): void
@@ -86,6 +87,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'School Settings' => ['view', 'edit'],
             // "Ask" in the activity bubble: who may use it and how often (migration 2026_12_26_100000).
             'Activity Bubble' => ['view', 'edit'],
+            'WhatsApp' => ['view', 'send', 'setting'],
 
             // ── Finance: Accounts & Treasury ──
             'Income' => ['view', 'create', 'edit', 'delete'],

@@ -22,6 +22,9 @@
                     <input type="text" readonly value="{{ $link }}" id="invite-link" class="flex-1 text-xs bg-white border border-green-300 rounded px-3 py-2 font-mono text-green-900">
                     <button onclick="const box = document.getElementById('invite-link'); box.select(); navigator.clipboard ? navigator.clipboard.writeText(box.value) : document.execCommand('copy'); this.textContent = @js(__('Copied'))" class="text-xs bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700">{{ __('Copy') }}</button>
                 </div>
+                @if($guardian->inviteIsValid())
+                    <div class="mt-3">@include('partials.whatsapp-button', ['kind' => 'invite', 'id' => $guardian->id, 'waLabel' => __('Send this link on WhatsApp')])</div>
+                @endif
             @endif
         </div>
     @endif
@@ -79,6 +82,7 @@
                     <input type="text" readonly value="{{ route('parent.claim', ['token' => $guardian->invite_token]) }}" id="open-invite-link" aria-label="{{ __('Invitation link') }}" class="flex-1 text-xs bg-white border border-gray-300 rounded px-3 py-2 font-mono text-gray-700">
                     <button type="button" onclick="const box = document.getElementById('open-invite-link'); box.select(); navigator.clipboard ? navigator.clipboard.writeText(box.value) : document.execCommand('copy'); this.textContent = @js(__('Copied'))" class="text-xs bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700">{{ __('Copy') }}</button>
                 </div>
+                <div class="mt-3">@include('partials.whatsapp-button', ['kind' => 'invite', 'id' => $guardian->id, 'waLabel' => __('Send this link on WhatsApp')])</div>
             </div>
         @endif
 
@@ -251,6 +255,7 @@
 
         {{-- Contact details (editable) --}}
         <div class="lg:col-span-2">
+            @include('admin.whatsapp._answer')
             <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-sm font-semibold text-gray-800">{{ __('Contact Details') }}</h3>

@@ -579,6 +579,14 @@
                         </div>
                     </div>
                 </fieldset>
+
+                @if(\App\Models\WhatsAppAccount::asks())
+                <label class="flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-gray-700 cursor-pointer">
+                    <input type="checkbox" name="whatsapp_agreed" value="1" @checked(old('whatsapp_agreed')) class="mt-0.5">
+                    <span>{{ __('The parent agreed on the form that the school may write to them on WhatsApp about fees, payments and report cards.') }}
+                        <span class="block text-xs text-gray-500 mt-1">{{ __('It goes to the guardian\'s number, else the father\'s, the mother\'s or the emergency contact\'s.') }}</span></span>
+                </label>
+                @endif
             </div>
         </div>
 

@@ -25,7 +25,7 @@ class ScreenAccess
      * one is already in, or ask for the permission in the controller.
      */
     private const DECIDE_THEMSELVES = [
-        'admin.level-context.switch', 'admin.branch-context.switch', 'admin.files.show', 'admin.review.dry-run', 'admin.edutrustpay.*',
+        'admin.level-context.switch', 'admin.branch-context.switch', 'admin.files.show', 'admin.review.dry-run', 'admin.edutrustpay.*', 'admin.whatsapp-send.*',
     ];
 
     /** @param  array<int, string>  $roles  the roles the route's group admits */
