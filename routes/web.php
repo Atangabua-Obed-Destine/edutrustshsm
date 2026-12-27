@@ -673,6 +673,12 @@ Route::middleware('auth')->group(function () {
         Route::put('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'update'])->name('report-card-layout.update');
         Route::get('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'index'])->name('activity-settings.index');
         Route::put('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'update'])->name('activity-settings.update');
+        // The school's licence. Always open: config('licence.open').
+        Route::controller(\App\Http\Controllers\Admin\LicenceController::class)->prefix('licence')->name('licence.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('code', 'enter')->middleware('throttle:20,1')->name('enter');
+            Route::post('list', 'load')->middleware('throttle:20,1')->name('load');
+        });
         Route::controller(\App\Http\Controllers\Admin\WhatsAppSettingsController::class)->prefix('settings/whatsapp')->name('whatsapp-settings.')->group(function () {
             Route::get('/', 'show')->name('show');
             Route::put('/', 'save')->name('save');

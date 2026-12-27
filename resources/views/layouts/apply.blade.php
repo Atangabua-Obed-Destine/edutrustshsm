@@ -67,6 +67,7 @@
         </div>
         @endif
 
+        @include('partials.licence-notice', ['for' => 'family', 'item' => 'admissions'])
         @yield('content')
     </main>
 

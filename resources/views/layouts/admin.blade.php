@@ -527,7 +527,7 @@
                         </span>
                         <svg id="system-settings-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*', 'admin.activity-settings.*', 'admin.whatsapp-settings.*') ? 'open' : '' }}">
+                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*', 'admin.activity-settings.*', 'admin.whatsapp-settings.*', 'admin.licence.*') ? 'open' : '' }}">
                         @can('role-and-permission.view')
                         <a href="{{ route('admin.roles.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.roles.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Roles & Permissions') }}</a>
                         @endcan
@@ -540,6 +540,9 @@
                         @endif
                         @can('edutrustpay-reporting.view')
                         <a href="{{ route('admin.edutrustpay.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.edutrustpay.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('EdutrustPay Reporting') }}</a>
+                        @endcan
+                        @can('licence.view')
+                        <a href="{{ route('admin.licence.show') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.licence.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Licence') }}</a>
                         @endcan
                         @can('whatsapp.setting')
                         <a href="{{ route('admin.whatsapp-settings.show') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.whatsapp-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('WhatsApp settings') }}</a>
@@ -691,6 +694,8 @@
                         @endif
                     @endforeach
                 </div>
+
+                @include('partials.licence-notice', ['for' => 'staff'])
 
                 @if(\App\Support\BranchContext::isAllBranches())
                     <div class="bg-indigo-50 border border-indigo-200 text-indigo-800 px-4 py-2 rounded-lg mb-4 text-sm flex items-center gap-2">

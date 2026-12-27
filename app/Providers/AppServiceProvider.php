@@ -35,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\TeachingScope::class);
         // What happened in this request that a family is to hear about.
         $this->app->scoped(\App\Services\WhatsApp\News::class);
+        $this->app->scoped(\App\Services\Licence::class);
 
         // Lets a school level's word list sit on top of lang/{locale}.json.
         // (extend, not singleton: the translation provider is deferred and

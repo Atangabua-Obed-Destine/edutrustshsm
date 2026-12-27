@@ -33,6 +33,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'hourly-attendance.mark' => 'Mark lessons',
         'hourly-attendance.report' => 'Monthly report',
         'whatsapp.setting' => 'Settings',
+        'licence.enter' => 'Enter a code',
     ];
 
     public function run(): void
@@ -88,6 +89,7 @@ class RolesAndPermissionsSeeder extends Seeder
             // "Ask" in the activity bubble: who may use it and how often (migration 2026_12_26_100000).
             'Activity Bubble' => ['view', 'edit'],
             'WhatsApp' => ['view', 'send', 'setting'],
+            'Licence' => ['view', 'enter'],
 
             // ── Finance: Accounts & Treasury ──
             'Income' => ['view', 'create', 'edit', 'delete'],

@@ -31,6 +31,17 @@ class Student extends Model
         ];
     }
 
+    /** One more on the roll, new or come back: the school's licence says how many. */
+    protected static function booted(): void
+    {
+        static::saving(function (Student $student) {
+            $here = ['active', 'suspended'];
+            if (in_array($student->status ?? 'active', $here, true) && ! ($student->exists && in_array($student->getOriginal('status'), $here, true))) {
+                app(\App\Services\Licence::class)->roomForOne();
+            }
+        });
+    }
+
     /**
      * The next matricule for a batch: school code + batch shortcode + a
      * four-digit number (e.g. 5SNPS260012). One rule for the registration

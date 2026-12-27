@@ -24,6 +24,8 @@
     $state = fn (string $line) => ($ofPrimary ? setting('letterhead.primary_'.$line) : null) ?: setting('letterhead.'.$line);
     // The orders that authorise one level are never printed for the other.
     $orders = setting($ofPrimary ? 'letterhead.primary_orders' : 'letterhead.orders');
+    // Paper of a school that uses another school's licence says whose it is.
+    $licensedTo = rescue(fn () => app(\App\Services\Licence::class)->otherName($school?->school_name), null, false);
 @endphp
 
 @if($stateBlock)
@@ -69,6 +71,7 @@
             <div style="font-size:9px; color:#444;">
                 {{ collect([$school?->phone, $school?->email])->filter()->join(' · ') }}
             </div>
+            @if($licensedTo)<div style="font-size:7.5px; color:#444; margin-top:2px;">{{ __('EduTrust licensed to :name', ['name' => $licensedTo]) }}</div>@endif
             @if(! $compact && $orders)<div style="font-size:7.5px; color:#444; margin-top:2px;">{{ $orders }}</div>@endif
         </td>
         <td style="width:{{ $compact ? '48px' : '70px' }};"></td>

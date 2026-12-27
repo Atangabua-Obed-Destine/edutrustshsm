@@ -193,6 +193,7 @@
             </div>
             @endif
 
+            @include('partials.licence-notice', ['for' => 'family', 'item' => 'parents'])
             @yield('content')
         </main>
     </div>

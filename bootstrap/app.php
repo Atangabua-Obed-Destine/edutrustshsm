@@ -34,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\TellsFileIsReady::class,
             // A password given by somebody else opens one page: choosing one's own.
             \App\Http\Middleware\OwnPassword::class,
+            // Without a licence everything can be read and nothing changed.
+            \App\Http\Middleware\LicenceKeeps::class,
             // Money moved in the books only after the review dialog (config/review.php).
             \App\Http\Middleware\RequireReview::class,
         ]);
@@ -73,7 +75,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return back()->withInput()->with('error', $e->getMessage());
         });
-        $exceptions->dontReport(\App\Exceptions\ClosedPeriodException::class);
+        $exceptions->render(fn (\App\Exceptions\LicenceRefusal $e, \Illuminate\Http\Request $request) => $request->expectsJson()
+            ? response()->json(['message' => $e->getMessage()], 422) : back()->withInput()->with('error', $e->getMessage()));
+        $exceptions->dontReport([\App\Exceptions\ClosedPeriodException::class, \App\Exceptions\LicenceRefusal::class]);
         // A value the database cannot keep: the form comes back as it was
         // typed, naming the box. It is still written to the log.
         $exceptions->render(fn (\PDOException $e, \Illuminate\Http\Request $request) => \App\Support\Refusal::respond($e, $request));

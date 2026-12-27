@@ -90,6 +90,7 @@ class ScreenDirectory
             'admin.settings.index' => ['School Settings', 'The school\'s name, logo, grading and other choices.'],
             'admin.report-card-layout.edit' => ['Arrange the report card', 'What is printed on report cards, where, and in which words, per level or class.'],
             'admin.activity-settings.index' => ['Activity bubble', 'Switch "Ask" on or off and set its limits.'],
+            'admin.licence.show' => ['Licence', 'Until when the school is licensed, for how many pupils, and where a new code is entered.'],
             'admin.whatsapp-settings.show' => ['WhatsApp settings', 'Which messages go to families, when, and the school\'s number.'],
             'admin.backups.index' => ['Backups', 'Copies of the database.'],
             'admin.audit-log.index' => ['Audit Log', 'Who changed what, and when.'],

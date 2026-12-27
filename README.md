@@ -225,6 +225,18 @@ Under **System Settings → EdutrustPay Reporting**, paste the console address, 
 
 The page should say the scheduler is **Running**. Each night the school then sends the last three complete months and the current month up to that day. The current month is marked provisional until it ends, then sent again as final.
 
+### The licence
+
+A school works for 30 days from the first day EduTrust is opened. After that it needs a code for the school year, and the code works without internet.
+
+1. In EdutrustPay, open **Licences**, then the school, and download its **list of codes**. Bring that file on a USB disk or send it by email.
+2. On the school's EduTrust, sign in as the super admin, open **Settings → Licence** and load the file. This is done once for each computer that runs EduTrust. The same from the command line: `php artisan licence:load "E:\my-school.licence"`.
+3. Type the code of the year on the same page.
+
+The file holds no code that can be read out of it, so it may stay with the school. The codes themselves are only in EdutrustPay.
+
+EduTrust reminds the school 30 days before the end, and goes on working 30 days after it. Then it can only be read: everybody still signs in and sees everything, but nothing can be added or changed until a code is entered. Backups go on.
+
 ### A school reached through a tunnel
 
 If the school is reached from outside through Cloudflare Tunnel or a similar service, the tunnel program normally runs on the server itself. Put the address parents use in `.env`, as `APP_URL=https://school.example.com`: the button in fee reminders leads there. Send parents their invitations while EduTrust is open at that `https` address too, because the link in an invitation is the address you are working at.
