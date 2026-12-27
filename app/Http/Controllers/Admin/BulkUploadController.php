@@ -96,7 +96,7 @@ class BulkUploadController extends Controller implements HasMiddleware
     public function upload(Request $request)
     {
         $request->validate([
-            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'csv_file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120'],
             'class_section_id' => ['required', 'exists:class_sections,id'],
             'batch_id' => ['required', 'exists:batches,id'],
         ]);

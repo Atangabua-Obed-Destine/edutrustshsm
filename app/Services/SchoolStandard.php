@@ -234,7 +234,7 @@ class SchoolStandard
         if (! BudgetLine::exists()) {
             $parts['sheet'] = ['label' => __('Income & Expenditure sheet'), 'adds' => __('The usual lines of the sheet, with the usual kinds of income and expense filed under them.')];
         } elseif (($unfiled = app(BudgetLineTemplate::class)->unfiled())->isNotEmpty()) {
-            $parts['sheet'] = ['label' => __('Income & Expenditure sheet'), 'adds' => __('Files under their usual line: :names', ['names' => $unfiled->map(fn ($row) => $row['category']->title)->implode(', ')])];
+            $parts['sheet'] = ['label' => __('Income & Expenditure sheet'), 'adds' => __('Files under their usual line: :names', ['names' => $unfiled->map(fn ($row) => $row['category']->title ?? $row['category']->name)->implode(', ')])];
         }
 
         return $parts;

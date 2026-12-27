@@ -30,6 +30,9 @@ class RolesAndPermissionsSeeder extends Seeder
      * migration 2026_12_24_250000.
      */
     public const DISPLAY_NAMES = [
+        'data-migration.view' => 'See the data migration steps',
+        'data-migration.import' => 'Import what the school kept on paper',
+        'data-migration.sign-off' => 'Sign that the figures agree',
         'hourly-attendance.mark' => 'Mark lessons',
         'hourly-attendance.report' => 'Monthly report',
         'whatsapp.setting' => 'Settings',
@@ -167,6 +170,9 @@ class RolesAndPermissionsSeeder extends Seeder
             // A school year from before the system: recorded from the paper,
             // and verified against it by someone other than who entered it.
             'Past Year' => ['view', 'record', 'verify'],
+            // Bringing in a school already running: importing what it kept on
+            // paper, and the head's signature that the figures agree.
+            'Data Migration' => ['view', 'import', 'sign-off'],
             // Boarding houses: viewing, setting up houses and rooms, and placing
             // boarders are separate, so a house master can place without redrawing.
             'Boarding' => ['view', 'manage', 'allocate'],

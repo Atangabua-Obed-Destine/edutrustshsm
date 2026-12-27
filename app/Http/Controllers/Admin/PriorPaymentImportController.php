@@ -78,7 +78,7 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
 
     public function upload(Request $request, PaymentRecorder $recorder)
     {
-        $request->validate(['csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120']]);
+        $request->validate(['csv_file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120']]);
 
         $session = AcademicSession::current();
         if (! $session) {

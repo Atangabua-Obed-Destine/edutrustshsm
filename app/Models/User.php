@@ -273,7 +273,7 @@ class User extends Authenticatable
         // Then every other screen of the menu, for a role made around one of them.
         'admin.sessions.index', 'admin.terms.index', 'admin.sequences.index', 'admin.forms.index', 'admin.streams.index',
         'admin.subjects.index', 'admin.class-sections.index', 'admin.rooms.index', 'admin.batches.index',
-        'admin.subject-enrollments.index', 'admin.sequence-enrollments.index', 'admin.past-years.index',
+        'admin.subject-enrollments.index', 'admin.sequence-enrollments.index', 'admin.past-years.index', 'admin.data-migration.index',
         'admin.admissions.id-cards.index', 'admin.students.archive', 'admin.group-enrol.index',
         'admin.subject-add-drop.index', 'admin.bulk-upload.index',
         'admin.exam-schedules.index', 'admin.exam-publishing.index', 'admin.analytics.index', 'admin.councils.index',

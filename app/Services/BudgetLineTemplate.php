@@ -10,6 +10,7 @@ use App\Support\HouseWords;
 use App\Support\LevelContext;
 use App\Support\StockName;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -71,7 +72,50 @@ class BudgetLineTemplate
             }
         }
 
+        // Fees, by what the school calls them. Tuition goes to the line of the
+        // pupil's level whatever its own line (BudgetActualsService); it is filed
+        // too, so a receipt with no level found still lands on the sheet.
+        foreach (\App\Models\FeeCategory::where('is_active', true)->orderBy('id')->get() as $fee) {
+            $line = $lines->get($this->feeLine($fee, $lines));
+            if ($line && ! $filed->has('fee_payment:'.$fee->id)) {
+                $rows->push(['type' => 'fee_payment', 'category' => $fee, 'line' => $line]);
+            }
+        }
+
         return $rows;
+    }
+
+    /** The fee line a fee goes to, by its name: as a bursar files a receipt. */
+    public function feeLine(\App\Models\FeeCategory $fee, Collection $lines): string
+    {
+        $name = ' '.Str::lower(Str::ascii($fee->name.' '.$fee->code)).' ';
+        $has = fn (array $words) => collect($words)->contains(fn ($w) => preg_match('/\b'.preg_quote($w, '/').'/', $name));
+        $tuition = collect(['612', '613', '611', '610'])->first(fn ($code) => $lines->has($code)) ?? '617';
+
+        return match (true) {
+            $has(['pta', 'ape', 'parent']) => '615',
+            $has(['regist', 'inscription', 'admission', 'enrol']) => '600',
+            $has(['exam', 'gce', 'fslc', 'cep', 'bepc', 'probatoire', 'bacc', 'mock', 'test fee']) => '614',
+            $has(['board', 'internat', 'hostel', 'dormit', 'lodging']) => '616',
+            $has(['uniform', 'tenue', 'badge', 'book', 'livre', 'manuel']) => '626',
+            $has(['canteen', 'cantine', 'feeding', 'lunch', 'meal', 'repas']) => '625',
+            $fee->is_tuition, $has(['tuition', 'school fee', 'scolarit', 'pension', 'frais de scol']) => $tuition,
+            default => '617',
+        };
+    }
+
+    /** A fee the school has just made, filed under its line when the school keeps a sheet. */
+    public function fileFee(\App\Models\FeeCategory $fee): void
+    {
+        $lines = BudgetLine::active()->postable()->get()->keyBy('code');
+        $line = $lines->get($this->feeLine($fee, $lines));
+        if (! $line || DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('category_id', $fee->id)->whereNotNull('budget_line_id')->exists()) {
+            return;
+        }
+        $mapping = DefaultAccountMapping::firstOrNew(['mapping_type' => 'fee_payment', 'category_id' => $fee->id]);
+        $mapping->budget_line_id = $line->id;
+        $mapping->status = $mapping->status ?: 'active';
+        $mapping->save();
     }
 
     /** File them. Returns how many. */

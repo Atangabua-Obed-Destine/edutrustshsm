@@ -662,6 +662,26 @@ Route::middleware('auth')->group(function () {
         Route::get('documents/marksheet/pdf', [StudentDocumentController::class, 'marksheetPdf'])->name('documents.marksheet.pdf');
         Route::get('documents/marksheet/csv', [StudentDocumentController::class, 'marksheetCsv'])->name('documents.marksheet.csv');
         Route::get('configuration-health', [ConfigurationHealthController::class, 'index'])->name('configuration-health.index');
+        // Bringing in a school that is already running, in any term.
+        Route::controller(\App\Http\Controllers\Admin\DataMigrationController::class)->prefix('data-migration')->name('data-migration.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('guide', 'guide')->name('guide');
+            Route::get('pack', 'pack')->name('pack');
+            Route::get('marks', 'marks')->name('marks');
+            Route::get('marks/{class}/{sequence}/template', 'marksTemplate')->name('marks.template');
+            Route::post('marks/{class}/{sequence}', 'marksUpload')->name('marks.upload');
+            Route::get('ratings/{class}/{term}/template', 'ratingsTemplate')->name('ratings.template');
+            Route::post('ratings/{class}/{term}', 'ratingsUpload')->name('ratings.upload');
+            Route::post('results/{term}', 'results')->name('results');
+            Route::get('places/template', 'placesTemplate')->name('places.template');
+            Route::post('places', 'placesUpload')->name('places.upload');
+            Route::get('staff', 'staff')->name('staff');
+            Route::get('staff/template', 'staffTemplate')->name('staff.template');
+            Route::post('staff', 'staffUpload')->name('staff.upload');
+            Route::get('parents', 'parents')->name('parents');
+            Route::post('parents/slips', 'slips')->name('slips');
+            Route::post('sign-off', 'signOff')->name('sign-off');
+        });
         Route::get('school-standard', [SchoolStandardController::class, 'index'])->name('school-standard.index');
         Route::post('school-standard', [SchoolStandardController::class, 'store'])->name('school-standard.store');
         Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');

@@ -47,7 +47,8 @@ class FeeCategoryController extends Controller implements HasMiddleware
         $validated['is_boarding'] = $request->boolean('is_boarding');
         $validated['is_active'] = true;
 
-        FeeCategory::create($validated);
+        // On the Income & Expenditure sheet at once, under the line its name says.
+        app(\App\Services\BudgetLineTemplate::class)->fileFee(FeeCategory::create($validated));
 
         return redirect()->route('admin.fee-categories.index')
             ->with('success', __('Fee category created successfully.'));

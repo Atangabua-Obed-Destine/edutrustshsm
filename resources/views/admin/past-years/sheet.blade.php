@@ -53,7 +53,7 @@
                     <span class="block text-gray-700 font-medium mb-1">{{ __('Marks are out of') }}</span>
                     <input type="number" name="out_of" min="1" max="1000" step="1" required value="{{ (int) $sheet->out_of }}" class="w-24 px-3 py-2 border border-gray-300 rounded-lg">
                 </label>
-                <input type="file" name="csv_file" accept=".csv,.txt" required class="text-sm">
+                <input type="file" name="csv_file" accept=".csv,.txt,.xlsx" required class="text-sm">
                 <button class="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700">{{ __('Record this sheet') }}</button>
             </form>
         </div>
