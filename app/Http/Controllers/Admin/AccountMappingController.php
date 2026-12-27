@@ -90,6 +90,12 @@ class AccountMappingController extends Controller implements HasMiddleware
             'credit_account_id' => ['required', ChartOfAccount::postableRule(), 'different:debit_account_id'],
         ]);
 
+        // A category that does not exist (a made-up request) is refused (X3).
+        $category = ! empty($validated['category_id']) ? (int) $validated['category_id'] : null;
+        if (in_array($validated['mapping_type'], ['income', 'expense', 'fee_payment'], true) && ! $this->categoryExists($validated['mapping_type'], $category)) {
+            return back()->withInput()->with('error', __('A category on this page no longer exists: reload the page.'));
+        }
+
         // Canteen money credited to suppliers, rent debited to tuition: refused.
         if ($refusal = app(\App\Services\Accounting\AccountRules::class)->bookingRefusal($validated['mapping_type'], $validated['debit_account_id'], $validated['credit_account_id'])) {
             return back()->withInput()->with('error', $refusal);

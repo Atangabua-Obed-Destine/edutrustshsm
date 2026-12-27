@@ -114,8 +114,13 @@ class AccountRulesTest extends TestCase
         $suppliers = $this->account('401', 4, 'liability', 'credit');
         $tuition = $this->account('7061', 7, 'revenue', 'credit');
         $rent = $this->account('6222', 6, 'expense', 'debit');
+        // Real categories: a category that does not exist is refused first.
+        $categories = [
+            'income' => \App\Models\IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Hall hire', 'slug' => 'hall-hire', 'status' => true])->id,
+            'expense' => \App\Models\ExpenseCategory::create(['branch_id' => $this->branch->id, 'title' => 'Rent', 'slug' => 'rent', 'status' => true])->id,
+        ];
         $save = fn (string $type, $debit, $credit) => $this->post(route('admin.account-mappings.save'),
-            ['mapping_type' => $type, 'category_id' => 5, 'debit_account_id' => $debit->id, 'credit_account_id' => $credit->id]);
+            ['mapping_type' => $type, 'category_id' => $categories[$type], 'debit_account_id' => $debit->id, 'credit_account_id' => $credit->id]);
 
         $save('income', $bank, $suppliers)->assertSessionHas('error', fn ($m) => str_contains($m, 'cannot receive this money'));
         $save('expense', $tuition, $bank)->assertSessionHas('error', fn ($m) => str_contains($m, 'cannot carry this cost'));

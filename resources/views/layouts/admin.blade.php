@@ -878,6 +878,35 @@
                 });
                 stack.style.bottom = top < window.innerHeight ? (window.innerHeight - top + 8) + 'px' : '';
             }
+            // The desktop tabs (shell.js) lay other screens over main, but the
+            // bottom dock is outside main: its bar belongs to this page's own
+            // screen, so it shows only while that screen does (review X1).
+            function follow() {
+                var frames = document.getElementById('app-frames');
+                var main = document.querySelector('#main-content > main');
+                var away = (frames && frames.classList.contains('on')) || !main || main.childElementCount === 0;
+                document.querySelectorAll('[data-bottom-bar]').forEach(function (bar) {
+                    bar.hidden = away;
+                    bar.inert = away;
+                });
+                lift();
+            }
+            var watching = null;
+            function watch() {
+                var frames = document.getElementById('app-frames');
+                if (frames && frames !== watching) {
+                    watching = frames;
+                    new MutationObserver(follow).observe(frames, { attributes: true, attributeFilter: ['class'] });
+                }
+                follow();
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                if (!document.querySelector('[data-bottom-bar]')) return;
+                var main = document.querySelector('#main-content > main');
+                if (main) new MutationObserver(follow).observe(main, { childList: true });
+                new MutationObserver(watch).observe(document.body, { childList: true });
+                watch();
+            });
             window.addEventListener('resize', lift);
             window.addEventListener('scroll', lift, { passive: true });
             document.addEventListener('DOMContentLoaded', lift);

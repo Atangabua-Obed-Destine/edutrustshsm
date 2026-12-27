@@ -1098,6 +1098,10 @@ class LedgerParityTest extends TestCase
         // Save with nothing changed: every row switched off, only bulk sent (W1).
         $this->post(route('admin.account-mappings.save'), ['bulk' => 1])->assertSessionHas('success', 'Nothing had changed.')->assertSessionHasNoErrors();
 
+        // The old single-rule form refuses it too (X3).
+        $this->post(route('admin.account-mappings.save'), ['mapping_type' => 'income', 'category_id' => 99999, 'debit_account_id' => $this->a['571']->id, 'credit_account_id' => $this->a['758']->id])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'no longer exists'));
+
         // A made-up category is refused (W5).
         $this->post(route('admin.account-mappings.save'), ['bulk' => 1, 'rows' => [['mapping_type' => 'income', 'category_id' => 99999, 'debit_account_id' => $this->a['571']->id, 'credit_account_id' => $this->a['758']->id]]])
             ->assertSessionHas('error', fn ($m) => str_contains($m, 'Nothing was saved'));
