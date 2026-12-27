@@ -115,6 +115,17 @@ class SchoolStandardTest extends TestCase
             $this->assertEqualsCanonicalizing($model::pluck('id')->all(), DefaultAccountMapping::where('mapping_type', $type)->pluck('category_id')->all(), $type);
         }
 
+        // Each kind of income on a line of its own, not all on 758.
+        $credit = fn (string $kind) => \App\Models\ChartOfAccount::find(DefaultAccountMapping::where('mapping_type', 'income')
+            ->where('category_id', IncomeCategory::where('title', $kind)->value('id'))->value('credit_account_id'))?->account_code;
+        $this->assertSame('718', $credit('Donations and grants'));
+        $this->assertSame('707', $credit('Canteen'));
+        $this->assertSame('758', $credit('Other income'));
+        $exam = FeeCategory::where('name', 'like', '%xam%')->first();
+        if ($exam) {
+            $this->assertSame('7063', \App\Models\ChartOfAccount::find(DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('category_id', $exam->id)->value('credit_account_id'))?->account_code);
+        }
+
         // The first fee, taken the ordinary way.
         $tuition = FeeCategory::where('code', 'TUI')->first();
         FeeStructure::create(['fee_category_id' => $tuition->id, 'academic_session_id' => $year->id, 'form_id' => Form::where('short_name', 'F1')->value('id'), 'amount' => 60000]);

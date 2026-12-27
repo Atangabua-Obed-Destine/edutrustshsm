@@ -55,12 +55,18 @@ class SchoolStandard
 
     /** Kind of income => the account it is earned on. */
     public const INCOME = [
-        'Donations and grants' => '758',
-        'Canteen' => '758',
-        'Uniforms and badges' => '758',
-        'Hire of the hall and grounds' => '758',
+        'Donations and grants' => '718',
+        'Canteen' => '707',
+        'Uniforms and badges' => '707',
+        'Hire of the hall and grounds' => '707',
         'Other income' => '758',
     ];
+
+    /** Where income goes in a chart that lacks its own account (installed before 707 and 718). */
+    private const OTHER_INCOME = '758';
+
+    /** Exam fees, in a chart on the standard numbering; elsewhere they go with the other fees. */
+    private const EXAM_FEES = '7063';
 
     /** Kind of expense => the account it is spent on. */
     public const EXPENSE = [
@@ -428,6 +434,7 @@ class SchoolStandard
         foreach ([[IncomeCategory::class, 'income', self::INCOME], [ExpenseCategory::class, 'expense', self::EXPENSE]] as [$model, $type, $known]) {
             foreach ($model::where('status', true)->orderBy('id')->get() as $kind) {
                 if ($code = $this->knownAs($kind->title, $known)) {
+                    $code = $type === 'income' && ! $this->account($code) ? self::OTHER_INCOME : $code;
                     $wanted[] = $type === 'income' ? [$type, $kind->id, $kind->title, self::CASH, $code] : [$type, $kind->id, $kind->title, $code, self::CASH];
                 }
             }
@@ -456,6 +463,7 @@ class SchoolStandard
         return match (true) {
             $fee->is_tuition, str_contains($name, 'tuition'), str_contains($name, 'scolarite'), str_contains($name, 'pension') => self::TUITION,
             str_contains($name, 'registration'), str_contains($name, 'inscription'), str_contains($name, 'admission') => self::REGISTRATION,
+            (str_contains($name, 'exam') || str_contains($name, 'examen')) && $this->account(self::EXAM_FEES) => self::EXAM_FEES,
             default => self::OTHER_FEES,
         };
     }

@@ -111,6 +111,11 @@ class OhadaChartOfAccountsSeeder extends Seeder
             ['701', 'Tuition Fees Revenue', 'Frais de scolarité', 7, 'revenue', 'detail', 'credit'],
             ['702', 'Registration Revenue', 'Frais d\'inscription', 7, 'revenue', 'detail', 'credit'],
             ['706', 'Other School Fees', 'Autres frais scolaires', 7, 'revenue', 'detail', 'credit'],
+            // Canteen, uniforms and hire of the hall, and donations, each on
+            // their own line of the income statement from the first day.
+            ['707', 'Ancillary Income (canteen, uniforms, hire)', 'Produits accessoires', 7, 'revenue', 'detail', 'credit'],
+            ['71', 'Operating Grants', "Subventions d'exploitation", 7, 'revenue', 'heading', 'credit'],
+            ['718', 'Grants and Donations Received', "Autres subventions d'exploitation", 7, 'revenue', 'detail', 'credit'],
             ['75', 'Other Income', 'Autres produits', 7, 'revenue', 'heading', 'credit'],
             ['758', 'Miscellaneous Income', 'Produits divers', 7, 'revenue', 'detail', 'credit'],
         ];
