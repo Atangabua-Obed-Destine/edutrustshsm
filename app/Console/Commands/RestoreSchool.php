@@ -292,6 +292,13 @@ class RestoreSchool extends Command
     /** An answer, or null where nobody is at the keyboard. */
     private function said(string $question): ?string
     {
+        // --no-interaction: nobody answers, so nothing is read. Without this a
+        // program that keeps standard input open would wait here for ever.
+        if (! $this->input->isInteractive()) {
+            $this->line($question.': (not asked: --no-interaction)');
+
+            return null;
+        }
         // Looked at once: asked again it would lose the lines still to be read.
         $this->keyboard ??= $this->laravel->runningUnitTests() || stream_isatty(STDIN);
         if (! $this->keyboard) {

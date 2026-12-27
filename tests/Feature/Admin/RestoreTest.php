@@ -126,6 +126,17 @@ class RestoreTest extends TestCase
         $this->assertCount(1, $this->backups()->all(), 'what is left of a database does not count as a backup');
     }
 
+    public function test_no_interaction_asks_nothing_and_still_restores(): void
+    {
+        $good = $this->backUp();
+        $this->travel(1)->hours();
+
+        // Started by a program that keeps standard input open: nothing waits.
+        $this->restore($good['path'], ['--replace' => true, '--no-interaction' => true])
+            ->expectsOutputToContain('not asked: --no-interaction')
+            ->assertSuccessful()->run();
+    }
+
     public function test_a_table_that_cannot_be_counted_does_not_stop_the_way_back(): void
     {
         if (DB::getDriverName() !== 'sqlite') {
