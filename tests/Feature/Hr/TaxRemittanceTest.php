@@ -211,6 +211,21 @@ class TaxRemittanceTest extends TestCase
         $this->assertSame([], $this->rowFor($this->month(2)));
     }
 
+    public function test_unpaying_a_salary_whose_tax_was_paid_over_says_so(): void
+    {
+        $payroll = $this->paidPayroll($this->month(2));
+        $this->pay($this->month(2), 30000);
+
+        $this->post(route('admin.payroll.unpay', $payroll), ['reviewed' => 1])
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'already paid over') && str_contains($m, '30'));
+
+        // No remittance: no warning.
+        $other = $this->paidPayroll($this->month(3));
+        $this->post(route('admin.payroll.unpay', $other), ['reviewed' => 1])
+            ->assertSessionHas('success')->assertSessionMissing('warning');
+    }
+
     // ------------------------------------------------------------ paying
 
     public function test_paying_clears_the_month_and_the_liability(): void

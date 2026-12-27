@@ -545,6 +545,9 @@ class PayrollController extends Controller implements HasMiddleware
 
     public function unpay(Payroll $payroll)
     {
+        // Worked out while the salary is still paid: what it owed each authority.
+        $paidOver = $this->taxAlreadyPaidOver($payroll);
+
         try {
             DB::transaction(function () use (&$payroll) {
                 $payroll = Payroll::lockForUpdate()->findOrFail($payroll->id);
@@ -566,7 +569,34 @@ class PayrollController extends Controller implements HasMiddleware
 
         AuditLog::log('unpaid', Payroll::class, $payroll->id, null, null);
 
-        return back()->with('success', __('Payroll un-paid and reversed in the ledger.'));
+        return back()->with('success', __('Payroll un-paid and reversed in the ledger.'))
+            // Shown in the review before confirming, and after.
+            ->with($paidOver ? ['warning' => $paidOver] : []);
+    }
+
+    /**
+     * When the tax and social charges of this salary's month were already
+     * paid over, un-paying it leaves them paid in excess: said, not refused.
+     */
+    private function taxAlreadyPaidOver(Payroll $payroll): ?string
+    {
+        if (! $payroll->isPaid() || ! $payroll->salary_month) {
+            return null;
+        }
+        $split = $this->gl->authoritySplit($payroll);
+        $remitted = \App\Models\TaxRemittance::live()->where('salary_month', $payroll->salary_month)
+            ->whereIn('liability_account_id', array_keys($split))->with('liabilityAccount')->get();
+        if ($remitted->isEmpty()) {
+            return null;
+        }
+        $accounts = $remitted->pluck('liabilityAccount')->filter()->unique('id');
+        $amount = $accounts->sum(fn ($a) => ($split[$a->id]['employee'] ?? 0) + ($split[$a->id]['employer'] ?? 0));
+
+        return __('The tax and social charges of :month were already paid over (:accounts). Un-paying this salary leaves :amount of that paid in excess. Void the payment over first if it was for this salary, or keep it as paid in advance.', [
+            'month' => $payroll->salary_month,
+            'accounts' => $accounts->map(fn ($a) => $a->account_code.' '.$a->account_name)->implode(', '),
+            'amount' => format_amount($amount, true),
+        ]);
     }
 
     public function report(Request $request)
