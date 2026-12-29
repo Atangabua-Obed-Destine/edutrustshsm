@@ -385,8 +385,9 @@ if (-not $Rehearse) {
     }
     # A tunnel made from a computer has no route on the Cloudflare page: with its key alone it answers 503 to everybody.
     # This file gives the route. A tunnel that has routes on the Cloudflare page uses those instead.
-    $new = With-Route (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Cloudflared' -ErrorAction SilentlyContinue).ImagePath "$cfd\route.yml"
-    if ($new) { Write-Text "$cfd\route.yml" "ingress:`r`n  - service: http://localhost:$WebPort`r`n"; Set-ServiceCommand Cloudflared $new }
+    # Not $new: PowerShell names are not case-sensitive, so that would be the -New switch.
+    $routed = With-Route (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Cloudflared' -ErrorAction SilentlyContinue).ImagePath "$cfd\route.yml"
+    if ($routed) { Write-Text "$cfd\route.yml" "ingress:`r`n  - service: http://localhost:$WebPort`r`n"; Set-ServiceCommand Cloudflared $routed }
     if (Get-Service Cloudflared -ErrorAction SilentlyContinue) {
         Set-Service Cloudflared -StartupType Automatic
         sc.exe failure Cloudflared reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
