@@ -96,7 +96,12 @@ class SchedulerPulse
         $base = base_path();
         $php = self::phpPath(true);
 
-        return 'schtasks /Create /F /SC MINUTE /MO 1 /RU SYSTEM /TN "EdutrustPay scheduler ('.basename($base).')" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"';
+        // A computer set up by install/windows/setup.ps1 already has its task: the same name puts it right, never a second one.
+        $name = basename(dirname($base)) === 'www' && is_file(dirname($base, 2).'/php/php.exe')
+            ? 'EduTrust every minute'
+            : 'EdutrustPay scheduler ('.basename($base).')';
+
+        return 'schtasks /Create /F /SC MINUTE /MO 1 /RU SYSTEM /TN "'.$name.'" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"';
     }
 
     private static function phpPath(bool $windows): string

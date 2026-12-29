@@ -82,6 +82,35 @@ class EdutrustPayDoctorTest extends TestCase
         ]);
     }
 
+    public function test_a_newer_console_that_still_takes_this_version_is_not_a_reason_to_update(): void
+    {
+        $this->configure();
+        $this->beat();
+        Http::fake([
+            '*/api/v1/contract' => Http::response(['contract_version' => '9.9', 'supported_versions' => [ContractVersion::CURRENT, '9.9']]),
+            '*/api/v1/heartbeat' => Http::response(['status' => 'accepted'], 202),
+        ]);
+
+        [$code, $out] = $this->doctor('2026-10');
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString("takes this school's contract v".ContractVersion::CURRENT.' (it speaks up to v9.9)', $out);
+        $this->assertStringNotContainsString('Update EduTrust', $out);
+    }
+
+    public function test_a_console_that_no_longer_takes_this_version_says_update(): void
+    {
+        $this->configure();
+        $this->beat();
+        Http::fake([
+            '*/api/v1/contract' => Http::response(['contract_version' => '9.9', 'supported_versions' => ['9.9']]),
+            '*/api/v1/heartbeat' => Http::response(['status' => 'accepted'], 202),
+        ]);
+        [, $out] = $this->doctor('2026-10');
+
+        $this->assertStringContainsString('no longer takes v'.ContractVersion::CURRENT, $out);
+    }
+
     public function test_a_school_ready_to_report_passes(): void
     {
         $this->configure();

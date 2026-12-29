@@ -391,9 +391,13 @@ class EdutrustPayDoctor extends Command
         }
 
         if ($contract->successful() && ($remote = (string) $contract->json('contract_version')) !== '') {
-            $remote === ContractVersion::CURRENT
-                ? $this->ok('Console', 'reachable, speaks contract v'.$remote)
-                : $this->caution('Console', 'speaks contract v'.$remote.' while this school builds v'.ContractVersion::CURRENT.'. Update EduTrust.');
+            // A console newer than the school is normal: what counts is that it still takes this school's version.
+            $accepted = in_array(ContractVersion::CURRENT, (array) $contract->json('supported_versions', [$remote]), true);
+            match (true) {
+                $remote === ContractVersion::CURRENT => $this->ok('Console', 'reachable, speaks contract v'.$remote),
+                $accepted => $this->ok('Console', 'reachable, takes this school\'s contract v'.ContractVersion::CURRENT.' (it speaks up to v'.$remote.')'),
+                default => $this->caution('Console', 'speaks contract v'.$remote.' and no longer takes v'.ContractVersion::CURRENT.', which this school builds. Update EduTrust.'),
+            };
         } else {
             $this->caution('Console', 'answered HTTP '.$contract->status().' at '.$endpoint.'/api/v1/contract. Is the address right?');
         }

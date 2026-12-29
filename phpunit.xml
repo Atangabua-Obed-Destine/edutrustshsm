@@ -33,5 +33,10 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="EDUTRUSTPAY_ENABLED" value="false"/>
+        <env name="EDUTRUSTPAY_ENDPOINT" value=""/>
+        <env name="EDUTRUSTPAY_INSTITUTION_REF" value=""/>
+        <env name="EDUTRUSTPAY_KEY_ID" value=""/>
+        <env name="EDUTRUSTPAY_SECRET" value=""/>
     </php>
 </phpunit>
