@@ -447,7 +447,7 @@ if ($school) {
     if ($LASTEXITCODE -ne 0) { Write-Host '   Not reporting yet: see "Connect the school to EduTrustPay" in the guide (README, section 2).' -ForegroundColor Yellow }
     Pop-Location
 }
-if (-not $Rehearse) { $ip = Get-Address; Write-Host "`n   In the school:  http://$ip$path" }
+if (-not $Rehearse) { $ip = Get-Address; Write-Host "`n   In the school:  http://$ip$(if ($WebPort -ne 80) { ":$WebPort" })$path" }
 Write-Host "   Address in the settings:  $(EnvOf $envFile 'APP_URL')"
 if ($link) {
     Write-Host "`nLAST STEP: open this link in the browser of this computer, name the school and make its super admin." -ForegroundColor Cyan
