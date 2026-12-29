@@ -16,9 +16,9 @@ This guide is for the technician installing EduTrust on a school's server, from 
 
 ## 1. Choose the server
 
-- **One Windows computer at the school:** use the [Windows installer](#2-windows-run-the-installer). It sets up PHP, Apache and MariaDB as Windows services that start with the computer.
+- **One Windows computer at the school:** use [setup.ps1](#2-windows-run-the-installer). It sets up PHP, Apache and MariaDB as Windows services that start with the computer.
 - **A small computer that does nothing else:** Ubuntu Linux is the steadiest choice. See [Linux](#3-linux).
-- **A demonstration or a training on your own laptop:** the Windows installer with `-Trial`, or [XAMPP](#8-xampp).
+- **A demonstration or a training on your own laptop:** `setup.ps1 -Rehearse`, or [XAMPP](#8-xampp).
 
 Do not run a school on XAMPP. Its makers say it is for development only: anybody at the computer can open the whole database without a password, and when Windows shuts down while MySQL runs from the XAMPP window, the database can be damaged.
 
@@ -34,62 +34,104 @@ It is tested on PHP 8.2 with MariaDB 10.4, and on PHP 8.4 with MariaDB 11.4.
 
 ## 2. Windows: run the installer
 
-> **Not yet proven on a real computer (25 December 2026).** The installer was tested with `-Trial` only: its Windows services, firewall rule and scheduler have not run on a real machine. Try it first on a spare computer without XAMPP, and not yet at a school that depends on it.
+The same way as I-NNOVA POS, which was set up like this on a real computer on 27 December 2026. The database (MariaDB), the web server (Apache with PHP) and the tunnel (cloudflared) run as Windows services: they start with the computer, before anybody signs in.
 
-You need Windows 10 or 11 (64-bit), 4 GB of memory or more, 5 GB of free disk, and an administrator account.
+The computer needs Windows 10 or 11 (64-bit) with its updates, an up-to-date browser, and the internet. No XAMPP, no Git, nothing else. Where the power often goes off, use a laptop: its battery keeps the school running.
 
-1. In the school's router, reserve a fixed address for this computer, for example `192.168.1.10`. Otherwise the address of EduTrust changes one day and nobody can open it.
-2. Install [Git for Windows](https://git-scm.com/download/win), with the choices it proposes.
-3. Open **PowerShell as administrator** (right click → Run as administrator). Make the folder, close it to the other users of the computer, and get the code:
+Open **PowerShell as administrator** for every step (right-click Start → Terminal (Admin)). Copy the lines from this page.
 
-   ```
-   mkdir C:\EduTrust
-   icacls C:\EduTrust /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
-   git clone https://github.com/Atangabua-Obed-Destine/edutrustshsm.git C:\EduTrust\app
-   ```
-4. Run the installer:
+### A new school
 
-   ```
-   powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Install-EduTrust.ps1
-   ```
+```powershell
+cd $env:TEMP
+curl.exe -fLO https://raw.githubusercontent.com/Atangabua-Obed-Destine/edutrustshsm/main/install/windows/setup.ps1
+powershell -ExecutionPolicy Bypass -File setup.ps1 -New
+```
 
-It asks for one thing, the address the school's computers will type, and proposes the one this computer has. It then downloads about 200 MB from the makers of PHP, Apache, MariaDB and Node.js, checks each file against the checksum its maker publishes, installs everything, checks that EduTrust opens and its secrets do not, and prints a private link. Go on with [step 4](#4-create-the-school-and-its-super-admin).
+It takes 15 to 45 minutes, depending on the internet. If the connection drops, run the last line again: it carries on.
 
-If it stops, it says why. Put that right and run the same command again: it goes on where it stopped, also after a power cut, and never touches a school that already has accounts.
+1. If it asks for the **tunnel key**: paste it (see "Remote access" below), or press Enter. Without a tunnel EduTrust works inside the school only; the tunnel can be added any day. With a key it then asks for the school's internet address, for example `st-johns-college.i-nnovapos.uk`.
+2. It ends with a green **READY** and a **link**. Open the link on this computer, name the school and make its super admin ([step 4](#4-create-the-school-and-its-super-admin)). The link works once. If it is lost, run the last line again: it gives a new one, until the school exists.
+3. In the router, reserve this computer's address (DHCP reservation): the other computers use it.
+4. Restart the computer, do not sign in, and open EduTrust from another computer of the school: `http://<this computer's address>/edutrustshsm/public`.
+5. [Connect the school to EduTrustPay](#connect-the-school-to-edutrustpay), then sign in and finish the set-up.
 
-**What it sets up**
+To give another address to the computers, add for example `-Url http://192.168.1.10/edutrustshsm/public`. To give the internet address without being asked, add `-Hostname st-johns-college.i-nnovapos.uk`.
+
+### Remote access
+
+1. On the Cloudflare page: Networking → Tunnels → create a tunnel (Cloudflared), and give it the name of the school. One tunnel for each school; two schools never share one.
+2. In its **Routes**, add a published application: the subdomain (for example `st-johns-college`), the domain, **no path**, service `HTTP`, `localhost:80`.
+3. Copy the command shown for Windows. Paste it when the setup asks for the tunnel key, or run the setup again later and paste it then.
+
+A tunnel that says "locally managed" was made from a computer: it takes no routes on that page. The setup gives it its route by itself.
+
+The school then opens from anywhere at `https://st-johns-college.i-nnovapos.uk/edutrustshsm/public`.
+
+### Connect the school to EduTrustPay
+
+The school sends its reports to its body's EduTrustPay console by itself, over ordinary HTTPS. That does not need the tunnel. The tunnel lets the people of the body (the general bursar) open the school's own pages from the console.
+
+1. **On the console** (whoever manages the body's console): add the school as an institution of the body, system **EduTrust**, how it runs **Installed on a computer at the institution**, and as **Address of its system** the school's internet address, for example `https://st-johns-college.i-nnovapos.uk/edutrustshsm/public`. Issue its key. The page shows four values once (console address, institution reference, key id, secret) with the steps: print it or copy them.
+2. **On the school's EduTrust**, as the super admin: **System Settings → EdutrustPay Reporting**, paste the four values, tick **Send reports for this branch**, **Save**, then **Test connection** and **Send reports now**.
+3. On this computer, in PowerShell: `cd C:\edutrust\www\edutrustshsm` then `php artisan edutrustpay:doctor`. It must end with "All checks passed". See [EdutrustPay](#edutrustpay) for what each line says.
+4. **For the general bursar:** an account on the console for the body, and an account in each school (made by its super admin under User Accounts) to open the school's pages from the console's links.
+
+From then on the school reports by itself every night, and the console shows the general bursar each school's month, fees, daybook and who is behind.
+
+### A school already on XAMPP: move it
+
+On the **old** computer (MySQL running in XAMPP), with a USB disk, here `E:`:
+
+```powershell
+cd $env:TEMP
+curl.exe -fLO https://raw.githubusercontent.com/Atangabua-Obed-Destine/edutrustshsm/main/install/windows/save-old.ps1
+powershell -ExecutionPolicy Bypass -File save-old.ps1 -To E:\edutrust-save
+```
+
+It must end with a green **SAVED**. The old drive is already out of its computer? Connect it to the new one, look up its letter (here `F:`) and add `-Old F:\xampp`: nothing is written on it. Copy `E:\edutrust-save` to a second disk, and keep the old drive untouched for a month.
+
+On the **new** computer:
+
+```powershell
+cd $env:TEMP
+curl.exe -fLO https://raw.githubusercontent.com/Atangabua-Obed-Destine/edutrustshsm/main/install/windows/setup.ps1
+powershell -ExecutionPolicy Bypass -File setup.ps1 -From E:\edutrust-save
+```
+
+It keeps the school's settings (and with them the EduTrustPay key and the tunnel), and must end with a green **READY**. Then check the last receipts and today's totals, restart the computer without signing in, and open the school from a phone on mobile data.
+
+### What it sets up
 
 | | |
 |---|---|
-| Web server | Service `EduTrustWeb`, port 80. Only `C:\EduTrust\app\public` is served |
-| Database | Service `EduTrustDatabase`, port 3306. It answers this computer only, and has a long random password |
-| Daily work | The task `EduTrust scheduler`, every minute, also when nobody is signed in |
-| Backups | `C:\EduTrust\backups` |
-| Passwords of the database | `C:\EduTrust\private` |
-| Messages when something fails | `C:\EduTrust\logs`, and `C:\EduTrust\app\storage\logs` |
-| EduTrust's commands | `C:\EduTrust\edutrust`, for example `C:\EduTrust\edutrust edutrust:backup` |
+| Services | `EduTrustDB` (database, this computer only), `EduTrustWeb` (port 80), `Cloudflared` (the tunnel) |
+| Every minute | The task `EduTrust every minute`: daily backup, reminders, reports to EduTrustPay |
+| The program | `C:\edutrust\www\edutrustshsm` |
+| Backups | `C:\edutrust\backups` (administrators only). Choose a USB disk as second folder under System Settings → Backups |
+| Database password | `C:\edutrust\database-root-password.txt` (administrators only) |
+| When something fails | `C:\edutrust\logs`, `C:\edutrust\data\database.log`, and `storage\logs` in the program |
 
-Only administrators of the computer can open `C:\EduTrust`. Windows no longer puts the computer to sleep on mains power, and its firewall lets the school's network in. There is no phpMyAdmin.
+### If something is wrong
 
-**When other computers cannot open EduTrust:** Windows may take the school's network for a public place. Settings → Network & internet → the network → **Private network**.
+| | |
+|---|---|
+| Error 500 on every page after the first setup | Download setup.ps1 again and run it again: the data is kept |
+| Empty page or 503 from outside, but it works inside | The tunnel has no route: run the setup again |
+| Other computers cannot open it | Settings → Network & internet → the network → **Private network**; and reserve this computer's address in the router |
+| The general bursar's console says the school is not reporting | `php artisan edutrustpay:doctor` in the program's folder says why |
 
-**When the address of this computer has changed:** run the installer again and add the new one, for example `-Address http://192.168.2.10`.
+### Later
 
-**Slow or costly internet at the school:** download the programs elsewhere first, on any Windows computer with the code, and carry the folder on a USB disk. The school's computer then downloads only the libraries of EduTrust itself.
+| | |
+|---|---|
+| Update EduTrust | `cd C:\edutrust\www\edutrustshsm` then `php artisan edutrust:update` |
+| See the services | `Get-Service EduTrustDB, EduTrustWeb, Cloudflared` |
+| Restart them | `Restart-Service EduTrustWeb` (or the other names) |
 
-```
-powershell -ExecutionPolicy Bypass -File .\install\windows\Install-EduTrust.ps1 -DownloadOnly -Downloads E:\edutrust-programs
-```
+**To rehearse on a laptop** without services, in another folder and on other ports: `powershell -ExecutionPolicy Bypass -File setup.ps1 -New -Rehearse -Root C:\edutrust-try -WebPort 8091 -DbPort 3391`.
 
-At the school, add `-Downloads E:\edutrust-programs` to the command of step 4.
-
-**To try EduTrust on a laptop**, without administrator rights and without services. It opens on that laptop only. In the folder of the code:
-
-```
-powershell -ExecutionPolicy Bypass -File .\install\windows\Install-EduTrust.ps1 -Trial -Folder C:\Users\me\edutrust-trial -WebPort 8080 -DatabasePort 3307
-```
-
-The same command starts it again another day, also without internet; `-StopTrial` with the same `-Folder` stops it.
+The older installer (`Install-EduTrust.ps1`, `Update-EduTrust.ps1`, `Install-Tunnel.ps1`) is still in `install\windows` but is no longer used for new schools.
 
 ## 3. Linux
 
@@ -353,42 +395,19 @@ It reads the backup through and loads it into a second database first, so a dama
 
 ## 7. Updating a school
 
-### Windows, with the installer
+### Windows (setup.ps1), XAMPP and Linux
 
-In PowerShell as administrator:
-
-```
-powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Update-EduTrust.ps1
-```
-
-It fetches the new version while the school works, closes EduTrust for a few minutes, makes a backup, puts the new version in place, and opens EduTrust again. If something fails half way, a power cut for example, EduTrust stays closed, so that nobody works on half an update: put right what it names and run it again.
-
-If that cannot be done the same day, go back. The version and the database of before the update return, and EduTrust opens:
+In the program's folder (`C:\edutrust\www\edutrustshsm` with setup.ps1), in PowerShell as administrator:
 
 ```
-powershell -ExecutionPolicy Bypass -File C:\EduTrust\app\install\windows\Update-EduTrust.ps1 -Undo
+php artisan edutrust:update
 ```
 
-If it says that files of EduTrust were changed on the computer, somebody edited them by hand. It names them, and gives the two commands that keep a copy of the changes and take them out.
+It makes a backup first and changes nothing if the backup fails. Then it gets the new code (`git pull`), installs new libraries when they changed, closes EduTrust while the tables are updated, clears what was kept ready, and opens EduTrust again. If the tables cannot be updated, EduTrust stays closed: put right what it names and run it again, or put the backup back with `edutrust:restore`. On Linux, run it as the web server's user: `sudo -u www-data php artisan edutrust:update`.
 
-Two or three times a year add `-Programs`, which also brings PHP, Apache, MariaDB and Node.js to their newest safe release. A program that does not work after its update is put back as it was.
+The screens come built with the code: no Node.js and no `npm run build` at the school. **Once only**, on a school that built its own screens before 29 December 2026, delete the folder `public\build` before the first update, or `git pull` refuses to overwrite it.
 
-### Linux and XAMPP
-
-Back up first, then in the EduTrust folder (on XAMPP in **Command Prompt**: PowerShell may refuse `npm`):
-
-```
-php artisan down
-git pull
-composer install --no-dev
-php artisan migrate --force
-npm ci
-npm run build
-php artisan optimize:clear
-php artisan up
-```
-
-If a line fails, put it right and go on from there: EduTrust stays closed until the last line.
+A school set up with the older installer (`C:\EduTrust\app`) updates with `Update-EduTrust.ps1` in `install\windows`, as before.
 
 ## 8. XAMPP
 

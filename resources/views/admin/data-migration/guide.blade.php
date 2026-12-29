@@ -57,7 +57,7 @@
             __('Open the go-live check on the Data Migration page. Everything should be done or understood.'),
             __('The head and the bursar compare the figures with their registers and books: pupils by class, fees expected, paid and still owed, money owed from past years, cash and bank.'),
             __('When they agree, sign on the Data Migration page, saying who compared them and with what. From that day, everything is entered here and the old books are kept as they are.'),
-            __('Put the school behind its tunnel so it can be reached from outside (Install-Tunnel.ps1 in install\\windows), and run php artisan edutrustpay:doctor if the school reports to the console.'),
+            __('Give the school its tunnel so it can be reached from outside (setup.ps1 asks for the tunnel key), connect it to its body under System Settings, EdutrustPay Reporting, and run php artisan edutrustpay:doctor until it says all checks passed.'),
         ]],
     ];
 ?>
