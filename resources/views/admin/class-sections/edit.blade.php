@@ -15,7 +15,7 @@
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Class') }}</label>
-                        <select name="form_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" required>
+                        <select name="form_id" data-section-form class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" required>
                             @foreach($forms as $form)
                                 <option value="{{ $form->id }}" {{ old('form_id', $classSection->form_id) == $form->id ? 'selected' : '' }}>{{ $form->name }}</option>
                             @endforeach
@@ -29,12 +29,12 @@
                 </div>
 
                 @if($streams->isNotEmpty())
-                <div>
+                <div data-stream-box>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Stream') }}</label>
-                    <select name="stream_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    <select name="stream_id" data-section-stream class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                         <option value="">{{ __('Any stream: chosen for each pupil') }}</option>
                         @foreach($streams as $stream)
-                            <option value="{{ $stream->id }}" {{ (string) old('stream_id', $classSection->stream_id) === (string) $stream->id ? 'selected' : '' }}>{{ $stream->name }}</option>
+                            <option value="{{ $stream->id }}" data-forms="{{ $stream->forms->pluck('id')->join(',') }}" {{ (string) old('stream_id', $classSection->stream_id) === (string) $stream->id ? 'selected' : '' }}>{{ $stream->name }}</option>
                         @endforeach
                     </select>
                     <p class="text-xs text-gray-500 mt-1">{{ __('For a Sixth Form class that is one stream, such as Lower Sixth Science. Every pupil put in the class takes that stream, and with it its subjects and fees.') }}</p>
@@ -85,4 +85,23 @@
         </form>
     </div>
 </div>
+{{-- Only the streams of the chosen class, so a stream it does not have cannot be picked. --}}
+<script>
+(function () {
+    var form = document.querySelector('[data-section-form]'), stream = document.querySelector('[data-section-stream]');
+    if (!form || !stream) return;
+    var box = stream.closest('[data-stream-box]');
+    function fit() {
+        var any = false;
+        Array.prototype.forEach.call(stream.options, function (o) {
+            if (!o.value) return;
+            var ok = o.getAttribute('data-forms').split(',').indexOf(form.value) !== -1;
+            o.hidden = !ok; o.disabled = !ok; any = any || ok;
+            if (!ok && o.selected) stream.value = '';
+        });
+        if (box) box.style.display = any ? '' : 'none';
+    }
+    form.addEventListener('change', fit); fit();
+})();
+</script>
 @endsection

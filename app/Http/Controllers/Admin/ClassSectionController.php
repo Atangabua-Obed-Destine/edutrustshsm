@@ -34,7 +34,7 @@ class ClassSectionController extends Controller implements HasMiddleware
         $forms = Form::forCurrentLevel()->ordered()->get();
         $teachers = User::holdingRole('teacher')->where('is_active', true)->orderBy('first_name')->get();
         $rooms = Room::where('is_active', true)->orderBy('name')->get();
-        $streams = \App\Models\Stream::where('is_active', true)->whereHas('forms', fn ($q) => $q->forCurrentLevel())->orderBy('name')->get();
+        $streams = \App\Models\Stream::where('is_active', true)->whereHas('forms', fn ($q) => $q->forCurrentLevel())->with('forms')->orderBy('name')->get();
 
         return view('admin.class-sections.create', compact('forms', 'teachers', 'rooms', 'streams'));
     }
@@ -60,7 +60,7 @@ class ClassSectionController extends Controller implements HasMiddleware
             'max_students' => ['required', 'integer', 'min:1', 'max:200'],
             // A stream the class's form actually has.
             'stream_id' => ['nullable', \Illuminate\Validation\Rule::exists('form_stream', 'stream_id')->where('form_id', (int) $request->input('form_id'))],
-        ], ['section.unique' => $this->sectionExists($request)]);
+        ], ['section.unique' => $this->sectionExists($request), 'stream_id.exists' => __('This class does not have that stream. Choose one of its own streams, or Any stream.')]);
         $validated['stream_id'] = $validated['stream_id'] ?? null;
 
         ClassSection::create($validated);
@@ -74,7 +74,7 @@ class ClassSectionController extends Controller implements HasMiddleware
         $forms = Form::forCurrentLevel()->ordered()->get();
         $teachers = User::holdingRole('teacher')->where('is_active', true)->orderBy('first_name')->get();
         $rooms = Room::where('is_active', true)->orderBy('name')->get();
-        $streams = \App\Models\Stream::where('is_active', true)->whereHas('forms', fn ($q) => $q->forCurrentLevel())->orderBy('name')->get();
+        $streams = \App\Models\Stream::where('is_active', true)->whereHas('forms', fn ($q) => $q->forCurrentLevel())->with('forms')->orderBy('name')->get();
 
         return view('admin.class-sections.edit', compact('classSection', 'forms', 'teachers', 'rooms', 'streams'));
     }
@@ -90,7 +90,7 @@ class ClassSectionController extends Controller implements HasMiddleware
             'max_students' => ['required', 'integer', 'min:1', 'max:200'],
             // A stream the class's form actually has.
             'stream_id' => ['nullable', \Illuminate\Validation\Rule::exists('form_stream', 'stream_id')->where('form_id', (int) $request->input('form_id'))],
-        ], ['section.unique' => $this->sectionExists($request)]);
+        ], ['section.unique' => $this->sectionExists($request), 'stream_id.exists' => __('This class does not have that stream. Choose one of its own streams, or Any stream.')]);
         $validated['stream_id'] = $validated['stream_id'] ?? null;
 
         // Every subject, coefficient, sequence and fee of a class comes from
