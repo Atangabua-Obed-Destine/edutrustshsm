@@ -65,21 +65,21 @@ class AppShellController extends Controller
         $name = $school->school_name ?? 'EduTrust';
         $short = $school->school_short_name ?: (mb_strlen($name) > 12 ? 'EduTrust' : $name);
 
+        // "Staff" in the name, so that beside the parent app on one phone the two
+        // are told apart (PortalAppController). The id is kept as it was, so a
+        // copy installed before goes on working.
         return response()->json([
-            'name' => $name,
-            'short_name' => $short,
-            'description' => __('School management'),
+            'name' => __(':school Staff', ['school' => $name]),
+            'short_name' => __(':school Staff', ['school' => $short]),
+            'description' => __('The staff portal of :school', ['school' => $name]),
             'id' => route('admin.dashboard', [], false),
             'start_url' => route('admin.dashboard'),
             'scope' => url('/').'/',
             'display' => 'standalone',
             'display_override' => ['window-controls-overlay', 'standalone'],
             'background_color' => '#f3f4f6',
-            'theme_color' => '#1e293b',
-            'icons' => [
-                ['src' => route('app.icon', 192), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-                ['src' => route('app.icon', 512), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-            ],
+            'theme_color' => config('pwa.staff_theme_color'),
+            'icons' => PortalAppController::icons(),
         ], 200, ['Content-Type' => 'application/manifest+json'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 

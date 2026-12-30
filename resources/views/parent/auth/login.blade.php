@@ -24,6 +24,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ __('Parent Login') }} — {{ $schoolShort }}</title>
+    @include('pwa.head', ['portal' => 'parent'])
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen">
@@ -153,6 +154,8 @@
                         </div>
                     </div>
                 </div>
+
+                @include('pwa.install-card', ['portal' => 'parent', 'variant' => 'inline'])
 
                 <div class="flex items-center justify-center gap-6 mt-6 text-sm text-gray-500">
                     <a href="{{ url('/') }}" class="flex items-center gap-1.5 hover:text-slate-700">

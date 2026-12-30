@@ -22,6 +22,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex">
     <title>{{ __('Sign in') }} — {{ $schoolShort }}</title>
+    @include('pwa.head', ['portal' => 'staff'])
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         /* Ruled faintly, like a register page. */
@@ -183,6 +184,8 @@
                     <svg viewBox="0 0 24 24" class="h-4 w-4 transition group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                 </button>
             </form>
+
+            @include('pwa.install-card', ['portal' => 'staff', 'variant' => 'inline'])
 
             <p class="mt-6 text-center text-xs text-[#6f8096]">
                 {{ __('Not staff?') }}

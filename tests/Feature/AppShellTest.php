@@ -40,7 +40,7 @@ class AppShellTest extends TestCase
         $this->get(route('app.manifest'))
             ->assertOk()
             ->assertHeader('Content-Type', 'application/manifest+json')
-            ->assertJsonPath('name', 'Saint Joseph College')
+            ->assertJsonPath('name', 'Saint Joseph College Staff')
             ->assertJsonPath('display', 'standalone')
             ->assertJsonPath('start_url', route('admin.dashboard'))
             ->assertJsonPath('icons.0.src', route('app.icon', 192));

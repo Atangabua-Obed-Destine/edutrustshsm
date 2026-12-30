@@ -17,6 +17,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', __('Parent Portal')) — {{ $schoolName }}</title>
+    @include('pwa.head', ['portal' => 'parent'])
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -211,6 +212,7 @@
     @media (min-width: 640px) { .pp-userinfo { display:block !important; } }
 </style>
 @include('components.activity-bubble', ['portal' => 'parent'])
+@include('pwa.install-card', ['portal' => 'parent', 'variant' => 'floating'])
 @stack('scripts')
 </body>
 </html>

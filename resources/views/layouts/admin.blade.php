@@ -6,10 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard') - {{ $__school->school_name ?? 'EduTrustSchool' }}</title>
-    {{-- Opens in its own window from a desktop or taskbar icon. --}}
-    <link rel="manifest" href="{{ route('app.manifest') }}">
-    <meta name="theme-color" content="#1e293b">
-    <link rel="apple-touch-icon" href="{{ route('app.icon', 180) }}">
+    {{-- Installable, and opens in its own window from a desktop or phone icon. --}}
+    @include('pwa.head', ['portal' => 'staff'])
     {{-- The screen's own name, for its tab in the workspace. --}}
     <meta name="edutrust-page" content="@yield('title', 'Dashboard')">
     {{-- Row density is set before the page draws, so it does not jump; and a
@@ -681,6 +679,15 @@
                                class="px-2 py-1 {{ app()->getLocale() === 'en' ? 'bg-slate-800 text-white' : 'text-gray-600 hover:bg-gray-100' }}">EN</a>
                             <a href="{{ route('lang.switch', 'fr') }}"
                                class="px-2 py-1 {{ app()->getLocale() === 'fr' ? 'bg-slate-800 text-white' : 'text-gray-600 hover:bg-gray-100' }}">FR</a>
+                        </div>
+
+                        {{-- Shown only when this device can install the app (pwa.head). --}}
+                        <div class="relative" data-app-install hidden>
+                            <button type="button" data-app-install-btn class="text-sm border border-gray-200 rounded-lg px-2 py-1 text-gray-700 hover:bg-gray-100 flex items-center gap-1" title="{{ __('Install the app') }}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v12m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+                                <span class="hidden sm:inline">{{ __('Install the app') }}</span>
+                            </button>
+                            <p data-app-install-steps hidden class="absolute right-0 top-full mt-2 w-64 z-50 rounded-lg border border-gray-200 bg-white p-3 text-xs text-gray-600 shadow-lg">{{ __('On an iPhone or iPad: open this page in Safari, tap the Share button, then “Add to Home Screen”.') }}</p>
                         </div>
 
                         <form method="POST" action="{{ route('logout') }}">

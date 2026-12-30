@@ -170,6 +170,12 @@ Route::prefix('apply')->name('apply.')->group(function () {
 // Parent / Guardian Portal
 // ═══════════════════════════════════════════════════════════════
 Route::prefix('parent')->name('parent.')->group(function () {
+    // The parent portal as an installable app (PortalAppController). Open to
+    // everyone: the sign-in page is where it is installed from.
+    Route::get('/manifest.webmanifest', [\App\Http\Controllers\PortalAppController::class, 'parentManifest'])->name('app.manifest');
+    Route::get('/sw.js', [\App\Http\Controllers\PortalAppController::class, 'parentWorker'])->name('app.sw');
+    Route::get('/offline', [\App\Http\Controllers\PortalAppController::class, 'parentOffline'])->name('app.offline');
+
     // Auth (guest only)
     Route::middleware('guest:guardians')->group(function () {
         Route::get('/login', [ParentAuthController::class, 'showLogin'])->name('login');
@@ -231,6 +237,9 @@ Route::prefix('parent')->name('parent.')->group(function () {
 // window from a desktop or taskbar icon. Fetched without the session.
 Route::get('/manifest.webmanifest', [\App\Http\Controllers\AppShellController::class, 'manifest'])->name('app.manifest');
 Route::get('/app-icon-{size}.png', [\App\Http\Controllers\AppShellController::class, 'icon'])->whereNumber('size')->name('app.icon');
+// The staff portal as an installable app: its worker and its page for no connection.
+Route::get('/sw.js', [\App\Http\Controllers\PortalAppController::class, 'staffWorker'])->name('app.sw');
+Route::get('/offline', [\App\Http\Controllers\PortalAppController::class, 'staffOffline'])->name('app.offline');
 
 // Who is signed in now, and the form token that goes with it: asked by the
 // page that keeps a form whose sign-in had run out (App\Support\LostSession).
