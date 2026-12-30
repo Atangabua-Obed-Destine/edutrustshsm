@@ -12,7 +12,7 @@ class MarksSubmission extends Model
 
     protected $fillable = [
         'branch_id',
-        'class_section_id', 'academic_session_id', 'subject_id', 'sequence_id', 'teacher_id', 'status',
+        'class_section_id', 'academic_session_id', 'subject_id', 'sequence_id', 'competence', 'teacher_id', 'status',
         'total_students', 'marks_entered', 'class_average', 'highest_mark',
         'lowest_mark', 'pass_rate', 'submitted_at', 'approved_by', 'approved_at',
         'admin_comment',

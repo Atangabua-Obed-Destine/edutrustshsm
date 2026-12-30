@@ -27,6 +27,7 @@ class DocumentPresentationTest extends TestCase
         'admin/dashboard.blade.php',
         'admin/id-cards/print.blade.php',            // card layout, not a page
         'admin/staff-id-cards/print.blade.php',
+        'admin/data-migration/slips.blade.php',     // cut-out slips, like the cards
         'admin/partials/level-mode-setup.blade.php',
         'admin/settings/index.blade.php',
         'auth/login.blade.php',

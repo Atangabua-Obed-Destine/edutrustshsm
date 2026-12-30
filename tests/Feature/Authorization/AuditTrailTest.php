@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\FeeCategory;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\SchoolCsv;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -141,6 +142,27 @@ class AuditTrailTest extends TestCase
         $this->get(route('admin.audit-log.export'))
             ->assertSuccessful()
             ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+    }
+
+    public function test_an_exported_change_stays_in_its_own_column(): void
+    {
+        // The changes are written as JSON, which marks a quotation mark with a
+        // backslash: Excel used to end the value there and spill the rest.
+        $this->actingAs($this->admin);
+        FeeCategory::create(['name' => 'Tenue "été", garçons', 'code' => 'UNI', 'is_active' => true]);
+
+        $csv = $this->get(route('admin.audit-log.export'))->assertSuccessful()->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+
+        $path = tempnam(sys_get_temp_dir(), 'csv');
+        file_put_contents($path, $csv);
+        [$headers, $rows] = SchoolCsv::read($path);
+        unlink($path);
+
+        $this->assertCount(7, $headers);
+        $created = collect($rows)->filter(fn ($row) => $row[3] === 'FeeCategory')->first();
+        $this->assertCount(7, $created);
+        $this->assertSame('Tenue "été", garçons', json_decode($created[6], true)['name']);
     }
 
     public function test_system_entries_written_without_a_branch_stay_visible(): void

@@ -29,7 +29,7 @@
                         @endforelse
                     </select>
                 </div>
-                <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
+                <button class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
             </form>
             <form method="GET" class="flex items-end gap-2">
                 <div>

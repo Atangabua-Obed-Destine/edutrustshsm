@@ -11,7 +11,7 @@
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Balance Sheet') }} <span class="text-sm text-gray-400">(Bilan)</span></h3>
         <form method="GET" class="flex items-end gap-2">
             <div><label class="block text-xs text-gray-500 mb-1">{{ __('As of') }}</label><input type="date" name="end_date" value="{{ $to }}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
-            <button class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
+            <button class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
         </form>
         @include('admin.accounting.reports.partials.export-links', ['report' => 'balance-sheet'])
     </div>

@@ -862,4 +862,264 @@ class LedgerParityTest extends TestCase
         app(\App\Services\PaymentAccountService::class)->credit($bank, 5000, ['transaction_date' => '2026-03-01', 'title' => 'Typed on the book only']);
         $this->assertSame(1, $this->health()['book_vs_ledger']['count'], 'what happens after the link is still compared');
     }
+
+    // ── Full financial report (paxhitestbed FinancialReport) ───────
+
+    public function test_the_full_report_carries_the_same_figures_as_the_statements_beside_the_year_before(): void
+    {
+        $this->travelTo('2027-02-01');
+        $this->aYearOfBusiness();
+
+        $data = app(\App\Services\Accounting\FinancialReport::class)->build($this->current);
+        $statements = $this->statements();
+
+        $this->assertSame('2026-12-31', $data['to']);
+        $this->assertFalse($data['interim']);
+        $this->assertSame($this->previous->id, $data['previous']->id);
+        $this->assertEqualsWithDelta($statements->incomeStatement('2026-01-01', '2026-12-31')['netResult'], $data['income']['netResult'], 0.01);
+        $this->assertEqualsWithDelta(2000000, $data['incomeBefore']['netResult'], 0.01, 'last year: 3,000,000 fees less 1,000,000 salaries');
+        $this->assertEqualsWithDelta($statements->balanceSheet('2026-12-31')['totalAssets'], $data['sheet']['totalAssets'], 0.01);
+
+        // Fees appear once, this year and last year side by side.
+        $fees = $data['incomeLines']['revenue']->firstWhere(fn ($l) => $l->account->account_code === '706');
+        $this->assertEqualsWithDelta(2800000, $fees->now, 0.01);
+        $this->assertEqualsWithDelta(3000000, $fees->before, 0.01);
+
+        // The detail adds up to the statement it explains.
+        $this->assertCount(12, $data['months']);
+        $this->assertEqualsWithDelta($data['income']['totalRevenue'], collect($data['months'])->sum('income'), 0.01);
+        $this->assertEqualsWithDelta($data['income']['totalExpense'], $data['sources']->filter(fn ($s) => $s->code[0] === '6')->sum('amount'), 0.01);
+        $this->assertEqualsWithDelta($data['trial']['totals']['closing_debit'], $data['trial']['totals']['closing_credit'], 0.01);
+        $this->assertContains(__('Student fees'), array_column($data['notes'], 'title'));
+
+        // A date to come stops at today, and says the year is not finished.
+        $this->travelTo('2026-08-15');
+        $part = app(\App\Services\Accounting\FinancialReport::class)->build($this->current, '2026-12-31');
+        $this->assertSame('2026-08-15', $part['to']);
+        $this->assertTrue($part['interim']);
+
+        $html = view('admin.accounting.reports.pdf.financial-report', $part + ['school' => null, 'currency' => 'FCFA'])->render();
+        $this->assertStringContainsString('FY2026', $html);
+        $this->assertStringContainsString(__('Trial Balance'), $html);
+        $this->assertStringContainsString(__('Interim, the year is not finished'), $html);
+    }
+
+    public function test_the_full_report_downloads_as_one_pdf(): void
+    {
+        $this->travelTo('2027-02-01');
+        $this->aYearOfBusiness();
+
+        $this->get(route('admin.accounting-reports.financial-report', ['fiscal_year_id' => $this->current->id]))
+            ->assertOk()->assertHeader('content-type', 'application/pdf')
+            ->assertDownload('financial-report-fy2026-2026-12-31.pdf');
+        // With no year chosen: the year of today, or the latest.
+        $this->get(route('admin.accounting-reports.financial-report'))->assertOk();
+        // The first year has nothing before it: one column.
+        $this->get(route('admin.accounting-reports.financial-report', ['fiscal_year_id' => $this->previous->id]))->assertOk();
+
+        $this->get(route('admin.accounting-reports.index'))->assertOk()
+            ->assertSee(route('admin.accounting-reports.financial-report'), false);
+    }
+
+    public function test_the_trial_balance_shows_the_opening_and_reads_across_by_class(): void
+    {
+        $this->aYearOfBusiness();
+
+        $tb = $this->statements()->trialBalance('2026-01-01', '2026-12-31');
+        $bank = $tb['rows']->first(fn ($r) => $r->account->account_code === '521');
+        $this->assertEqualsWithDelta(7000000, $bank->opening_debit, 0.01, '5,000,000 + 3,000,000 - 1,000,000 before the year');
+        foreach ($tb['rows'] as $r) {
+            $this->assertEqualsWithDelta(
+                $r->closing_debit - $r->closing_credit,
+                $r->opening_debit - $r->opening_credit + $r->period_debit - $r->period_credit,
+                0.01, 'opening + period = closing for '.$r->account->account_code);
+        }
+        $this->assertEqualsWithDelta($tb['totals']['opening_debit'], $tb['totals']['opening_credit'], 0.01);
+        $this->assertEqualsWithDelta(2000000, $tb['classes'][1]['period_credit'], 0.01, 'the bank loan, class 1');
+
+        $this->get(route('admin.accounting-reports.trial-balance', ['fiscal_year_id' => $this->current->id]))->assertOk()
+            ->assertSee(__('Opening'))
+            ->assertSee(\App\Services\Accounting\FinancialStatements::className(5))
+            ->assertSee(__('Total class :n', ['n' => 5]));
+        $csv = $this->get(route('admin.accounting-reports.statement-export', ['report' => 'trial-balance', 'format' => 'csv', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']))->streamedContent();
+        $this->assertStringContainsString(__('Opening Debit'), $csv);
+        $this->assertStringContainsString('7000000.00', $csv);
+    }
+
+    public function test_one_accounts_ledger_downloads_as_pdf_and_csv(): void
+    {
+        $this->aYearOfBusiness();
+        $q = ['account_id' => $this->a['521']->id, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'];
+
+        $this->get(route('admin.accounting-reports.account-ledger', $q))->assertOk()
+            ->assertSee(route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'pdf']));
+        $this->get(route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'pdf']))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $csv = $this->get(route('admin.accounting-reports.account-ledger-export', $q + ['format' => 'csv']))
+            ->assertDownload('ledger-521-2026-12-31.csv')->streamedContent();
+        $this->assertStringContainsString('7000000.00', $csv, 'the opening balance');
+        $this->assertStringContainsString('-1950000.00', $csv, 'the closing balance: overdrawn');
+    }
+
+    /** A posted opening entry with the lines given as [code, debit, credit]. */
+    private function opening(string $date, array $lines): JournalEntry
+    {
+        $entry = JournalEntry::create(['branch_id' => $this->branch->id, 'entry_number' => JournalEntry::generateEntryNumber($date),
+            'entry_date' => $date, 'fiscal_year_id' => FiscalYear::forDate($date)?->id, 'accounting_period_id' => AccountingPeriod::forDate($date)?->id,
+            'journal_type' => 'opening', 'description' => 'Opening']);
+        foreach ($lines as $i => [$code, $debit, $credit]) {
+            $entry->lines()->create(['account_id' => $this->a[$code]->id, 'line_number' => $i + 1, 'debit' => $debit, 'credit' => $credit]);
+        }
+        $entry->post();
+
+        return $entry;
+    }
+
+    public function test_opening_entries_are_cash_at_the_start_not_movements_of_the_year(): void
+    {
+        // An old bus with its past depreciation, and the bank's balance, both
+        // entered on the first day of the books; then a year's fees.
+        $this->opening('2026-01-01', [['215', 12000000, 0], ['281', 0, 4400000], ['121', 0, 7600000]]);
+        $bank = $this->opening('2026-01-01', [['521', 1000000, 0], ['121', 0, 1000000]]);
+        $this->book('571', '706', 2500000, '2026-02-01');
+
+        $cash = app(\App\Services\CashFlowStatementService::class)->statement('2026-01-01', '2026-12-31');
+        $items = fn ($section) => collect($cash['sections'][$section]['items'])->keyBy('key');
+        $this->assertEqualsWithDelta(2500000, $items('operating')['net_result']['amount'], 0.01, 'the income statement\'s result, nothing of the opening capital');
+        $this->assertArrayNotHasKey('acquisitions', $items('investing')->all(), 'the old bus is no purchase of the year');
+        $this->assertArrayNotHasKey('depreciation', $items('operating')->all());
+        $this->assertEqualsWithDelta(1000000, $cash['opening_cash'], 0.01);
+        $this->assertEqualsWithDelta(1000000, $cash['opening_entries_cash'], 0.01);
+        $this->assertEqualsWithDelta(3500000, $cash['closing_cash'], 0.01);
+        $this->assertTrue($cash['balanced']);
+
+        // The bank's opening taken back: the reversal keeps the type, the two cancel.
+        $reversal = app(\App\Services\Accounting\PeriodControls::class)->reverseEntry($bank, '2026-03-01', null, 'Wrong bank');
+        $this->assertSame('opening', $reversal->journal_type);
+        $cash = app(\App\Services\CashFlowStatementService::class)->statement('2026-01-01', '2026-12-31');
+        $this->assertEqualsWithDelta(0, $cash['opening_entries_cash'], 0.01);
+        $this->assertEqualsWithDelta(2500000, $cash['closing_cash'], 0.01);
+        $this->assertTrue($cash['balanced']);
+
+        // Called "opening" but carrying income: a movement, as the income statement has it.
+        $this->opening('2026-04-01', [['571', 300000, 0], ['758', 0, 300000]]);
+        $cash = app(\App\Services\CashFlowStatementService::class)->statement('2026-01-01', '2026-12-31');
+        $this->assertEqualsWithDelta(2800000, collect($cash['sections']['operating']['items'])->firstWhere('key', 'net_result')['amount'], 0.01);
+        $this->assertTrue($cash['balanced']);
+    }
+
+    public function test_the_full_report_still_names_what_is_missing_once_an_opening_entry_exists(): void
+    {
+        $this->travelTo('2027-02-01');
+        $this->opening('2026-01-01', [['521', 1000000, 0], ['121', 0, 1000000]]);
+
+        $data = app(\App\Services\Accounting\FinancialReport::class)->build($this->current);
+        $note = collect($data['notes'])->firstWhere('title', __('Not in these statements'));
+        $this->assertNotNull($note, 'one opening entry does not mean all were made');
+        $this->assertStringNotContainsString('No balances from before', $note['text']);
+        $this->assertStringContainsString(__('land'), $note['text']);
+        $this->assertEqualsWithDelta(0, $data['income']['netResult'], 0.01);
+        $this->assertEqualsWithDelta(0, collect($data['cash']['sections']['operating']['items'])->firstWhere('key', 'net_result')['amount'], 0.01);
+
+        // On a French page: no "Bilan (Bilan)", and the chart's French names.
+        $this->a['521']->update(['account_name_fr' => 'Banques locales']);
+        app()->setLocale('fr');
+        try {
+            $html = view('admin.accounting.reports.pdf.financial-report', app(\App\Services\Accounting\FinancialReport::class)->build($this->current) + ['school' => null, 'currency' => 'FCFA'])->render();
+        } finally {
+            app()->setLocale('en');
+        }
+        $this->assertStringNotContainsString('(Bilan)', $html);
+        $this->assertStringContainsString('Banques locales', $html);
+    }
+
+    // ── One Reports page and the C items of the 2026-12-27 review ────
+
+    public function test_one_reports_page_holds_the_account_ledger_and_the_menu_names_the_statements(): void
+    {
+        $this->get(route('admin.accounting-reports.general-ledger'))->assertRedirect(route('admin.accounting-reports.index'));
+        $this->get(route('admin.accounting-reports.account-ledger'))->assertRedirect(route('admin.accounting-reports.general-ledger', ['choose' => 1]));
+        $this->get(route('admin.accounting-reports.general-ledger', ['choose' => 1]))->assertRedirect(route('admin.accounting-reports.index', ['choose' => 1]));
+
+        $page = $this->get(route('admin.accounting-reports.index', ['choose' => 1]))->assertOk();
+        $page->assertSee('Choose an account to see its ledger.')->assertSee('name="account_id" data-find', false)
+            ->assertSee(route('admin.accounting-reports.financial-report'))
+            ->assertSee(route('admin.accounting-reports.trial-balance'))
+            ->assertSee(route('admin.accounting-reports.balance-sheet'))
+            ->assertSee(route('admin.accounting-reports.income-statement'))
+            ->assertSee('js/find-select.js', false)
+            ->assertDontSee('>Accounting Reports</a>', false);
+    }
+
+    public function test_the_chart_page_names_the_classes_and_drops_the_meaningless_total(): void
+    {
+        $this->get(route('admin.chart-of-accounts.index'))->assertOk()
+            ->assertSee('1 Capital accounts')->assertSee('7 Revenue')->assertDontSee('Total Balance');
+    }
+
+    public function test_one_save_keeps_every_mapping_or_none(): void
+    {
+        $hall = IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Hall hire', 'slug' => 'hall-hire', 'status' => true]);
+        $gifts = IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Gifts', 'slug' => 'gifts', 'status' => true]);
+        $this->get(route('admin.account-mappings.index'))->assertOk()->assertSee('Save all mappings')->assertSee('data-find', false);
+
+        $row = fn ($cat, $debit, $credit) => ['mapping_type' => 'income', 'category_id' => $cat->id,
+            'debit_account_id' => $debit ? $this->a[$debit]->id : '', 'credit_account_id' => $credit ? $this->a[$credit]->id : ''];
+
+        // One half-filled row: nothing is saved, and the row is named.
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '758'), $row($gifts, '571', null)]])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Nothing was saved') && str_contains($m, 'Gifts'));
+        $this->assertSame(0, DefaultAccountMapping::count());
+
+        // A heading is refused the same way.
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '10')]])->assertSessionHas('error');
+        $this->assertSame(0, DefaultAccountMapping::count());
+
+        // Both filled, one empty row skipped.
+        $empty = IncomeCategory::create(['branch_id' => $this->branch->id, 'title' => 'Later', 'slug' => 'later', 'status' => true]);
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '758'), $row($gifts, '521', '758'), $row($empty, null, null)]])
+            ->assertSessionHas('success', '2 mappings saved.');
+        $this->assertSame(2, DefaultAccountMapping::where('status', 'active')->count());
+        $this->assertSame($this->a['521']->id, (int) DefaultAccountMapping::where('category_id', $gifts->id)->value('debit_account_id'));
+
+        // Saved again unchanged: nothing to do.
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($hall, '571', '758')]])->assertSessionHas('success', 'Nothing had changed.');
+
+        // A saved rule emptied on both sides is kept, and named (V2).
+        $this->post(route('admin.account-mappings.save'), ['rows' => [$row($gifts, null, null)]])
+            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'Gifts'));
+        $this->assertSame(2, DefaultAccountMapping::where('status', 'active')->count());
+
+        // Made-up requests are refused as invalid, not a server error (V4).
+        $this->post(route('admin.account-mappings.save'), ['rows' => ['text']])->assertSessionHasErrors('rows.0');
+        $this->post(route('admin.account-mappings.save'), ['rows' => [['mapping_type' => 'income', 'category_id' => $hall->id, 'debit_account_id' => [1, 2], 'credit_account_id' => $this->a['758']->id]]])
+            ->assertSessionHasErrors('rows.0.debit_account_id');
+
+        // Save with nothing changed: every row switched off, only bulk sent (W1).
+        $this->post(route('admin.account-mappings.save'), ['bulk' => 1])->assertSessionHas('success', 'Nothing had changed.')->assertSessionHasNoErrors();
+
+        // The old single-rule form refuses it too (X3).
+        $this->post(route('admin.account-mappings.save'), ['mapping_type' => 'income', 'category_id' => 99999, 'debit_account_id' => $this->a['571']->id, 'credit_account_id' => $this->a['758']->id])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'no longer exists'));
+
+        // A made-up category is refused (W5).
+        $this->post(route('admin.account-mappings.save'), ['bulk' => 1, 'rows' => [['mapping_type' => 'income', 'category_id' => 99999, 'debit_account_id' => $this->a['571']->id, 'credit_account_id' => $this->a['758']->id]]])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Nothing was saved'));
+        $this->assertSame(0, DefaultAccountMapping::where('category_id', 99999)->count());
+
+        // The page marks changed rows and opens a find box only on request (V1, V3).
+        $this->get(route('admin.account-mappings.index'))->assertOk()
+            ->assertSee('data-find="toggle"', false)->assertSee('data-saved="'.$this->a['521']->id.'"', false)->assertSee('data-changed-count', false)
+            ->assertSee('name="bulk" value="1"', false)->assertSee('form="mappings-form" data-save-all disabled', false)
+            ->assertSee('data-bottom-bar', false)->assertSee('data-find-slot', false);
+    }
+
+    public function test_the_statement_pdfs_carry_the_signature_lines(): void
+    {
+        $pdf = $this->get(route('admin.accounting-reports.statement-export', ['report' => 'trial-balance', 'format' => 'pdf']));
+        $pdf->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $pdf->headers->get('Content-Type'));
+        $html = view('admin.accounting.reports.pdf.partials.signatures')->render();
+        $this->assertStringContainsString('Prepared by', $html);
+    }
 }

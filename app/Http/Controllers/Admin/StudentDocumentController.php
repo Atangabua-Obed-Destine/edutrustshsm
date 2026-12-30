@@ -14,6 +14,7 @@ use App\Models\Student;
 use App\Models\StudentFee;
 use App\Models\Term;
 use App\Services\TermResultCalculator;
+use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -190,7 +191,7 @@ class StudentDocumentController extends Controller implements HasMiddleware
             return back()->with('error', __('Choose a class and term first.'));
         }
 
-        $filename = __('marksheet').'-'.$data['section']->name.'-'.$data['term']->name.'.csv';
+        $filename = $this->slug(str(__('marksheet').'-'.$data['section']->name.'-'.$data['term']->name)->ascii()).'.csv';
 
         return response()->streamDownload(function () use ($data) {
             $out = fopen('php://output', 'w');
@@ -208,7 +209,7 @@ class StudentDocumentController extends Controller implements HasMiddleware
             $header[] = __('Total');
             $header[] = __('Average');
             $header[] = __('Grade');
-            fputcsv($out, $header);
+            SchoolCsv::put($out, $header);
 
             foreach ($data['rows'] as $row) {
                 $line = [$row->rank, $row->student?->student_id, $row->student?->full_name];
@@ -220,7 +221,7 @@ class StudentDocumentController extends Controller implements HasMiddleware
                 $line[] = $row->total_weighted;
                 $line[] = $row->average;
                 $line[] = $row->grade;
-                fputcsv($out, $line);
+                SchoolCsv::put($out, $line);
             }
 
             fclose($out);

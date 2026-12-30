@@ -54,7 +54,7 @@
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('To') }}</label>
             <input type="date" name="end_date" value="{{ request('end_date') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
         </div>
-        <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
+        <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
     </form>
 
     @unless($current['balanced'])
@@ -120,6 +120,9 @@
         </table>
     </div>
 
+    @if(abs($current['opening_entries_cash'] ?? 0) >= 0.01)
+    <p class="text-xs text-gray-500">{{ __('Cash at the start includes :amount the school already held, entered as opening balances during this period.', ['amount' => $money($current['opening_entries_cash']).' '.$currency]) }}</p>
+    @endif
     @if($current['balanced'])
     <p class="text-xs text-gray-400">{{ __('Reconciled: opening cash plus the net change equals the cash accounts at the end of the period.') }}</p>
     @endif

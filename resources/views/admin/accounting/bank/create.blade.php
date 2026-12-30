@@ -31,7 +31,7 @@
         @csrf
         <div>
             <label for="chart_of_account_id" class="block text-sm font-medium text-gray-700 mb-1">{{ __('Account') }} <span class="text-red-600">*</span></label>
-            <select id="chart_of_account_id" name="chart_of_account_id" required x-model="account" @change="pick()" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            <select id="chart_of_account_id" name="chart_of_account_id" required data-find x-model="account" @change="pick()" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                 <option value="">{{ __('Choose an account') }}</option>
                 @foreach($accounts as $account)
                     <option value="{{ $account->id }}">{{ $account->account_code }} {{ $account->account_name }}</option>

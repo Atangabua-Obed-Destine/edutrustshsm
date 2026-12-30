@@ -40,7 +40,7 @@ class PromotionEligibilityService
             ->where('academic_session_id', $sessionId)
             ->latestOfYear()
             ->whereIn('status', $statuses)
-            ->with('student:id,student_id,first_name,other_names,last_name')
+            ->with(['student:id,student_id,first_name,other_names,last_name', 'classSection.form'])
             ->get();
 
         // The class's results and the school's rules read once, not per pupil.
@@ -78,6 +78,10 @@ class PromotionEligibilityService
         $complete = $averages->count() >= $expected;
 
         [$eligible, $recommendation, $reason] = match (true) {
+            // The nursery is rated by competence and has no average: a child
+            // moves up with the class unless the school decides otherwise.
+            // Asked for one, no nursery child could ever be moved up.
+            $enrollment->classSection?->form?->level === 'nursery' => [true, 'promote', null],
             // No results, or not all of them: no decision is suggested. Ticking
             // Repeat for every pupil without results held back a whole nursery
             // (paxhitestbed round 4, A8).

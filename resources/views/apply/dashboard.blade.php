@@ -16,6 +16,10 @@
     </a>
 </div>
 
+@if($applications->count() > 0)
+    @include('partials.whatsapp-consent', ['person' => Auth::guard('applicant')->user(), 'action' => route('apply.whatsapp')])
+@endif
+
 @if($applications->count() === 0)
 {{-- Empty State --}}
 <div style="background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); padding: 60px 28px; text-align: center;">

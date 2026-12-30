@@ -11,6 +11,7 @@ use App\Models\SchoolSetting;
 use App\Services\BookConfidence;
 use App\Services\DaybookService;
 use App\Services\FeeCollectionService;
+use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -143,11 +144,11 @@ class DaybookController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($data) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [__('Date'), __('Reference'), __('Description'), __('Party'), __('Method'), __('Heading'), __('In'), __('Out'), __('Balance')]);
-            fputcsv($out, [$data['month']->copy()->startOfMonth()->toDateString(), '', __('Balance brought forward'), '', '', '', '', '', number_format($data['book']['brought_forward'], 2, '.', '')]);
+            SchoolCsv::put($out, [__('Date'), __('Reference'), __('Description'), __('Party'), __('Method'), __('Heading'), __('In'), __('Out'), __('Balance')]);
+            SchoolCsv::put($out, [$data['month']->copy()->startOfMonth()->toDateString(), '', __('Balance brought forward'), '', '', '', '', '', number_format($data['book']['brought_forward'], 2, '.', '')]);
 
             foreach ($data['book']['rows'] as $row) {
-                fputcsv($out, [
+                SchoolCsv::put($out, [
                     $row['date'], $row['ref'], $row['description'], $row['party'] ?? '', say_code($row['method'] ?? '', ''), $row['heading'],
                     $row['direction'] === DaybookService::IN ? number_format($row['amount'], 2, '.', '') : '',
                     $row['direction'] === DaybookService::OUT ? number_format($row['amount'], 2, '.', '') : '',
@@ -155,7 +156,7 @@ class DaybookController extends Controller implements HasMiddleware
                 ]);
             }
 
-            fputcsv($out, ['', '', __('Totals'), '', '', '', number_format($data['book']['total_in'], 2, '.', ''), number_format($data['book']['total_out'], 2, '.', ''), number_format($data['book']['closing'], 2, '.', '')]);
+            SchoolCsv::put($out, ['', '', __('Totals'), '', '', '', number_format($data['book']['total_in'], 2, '.', ''), number_format($data['book']['total_out'], 2, '.', ''), number_format($data['book']['closing'], 2, '.', '')]);
             fclose($out);
         }, 'cash-book-'.$data['month']->format('Y-m').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }

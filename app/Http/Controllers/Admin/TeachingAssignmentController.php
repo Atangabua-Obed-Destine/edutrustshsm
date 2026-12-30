@@ -37,7 +37,7 @@ class TeachingAssignmentController extends Controller implements HasMiddleware
         ];
     }
 
-    public function index(Request $request)
+    public function index(Request $request, TeachingScope $scope)
     {
         $session = AcademicSession::current();
 
@@ -59,16 +59,7 @@ class TeachingAssignmentController extends Controller implements HasMiddleware
         $teachers = User::where('is_active', true)->holdingRole('teacher', 'admin', 'super_admin')
             ->orderBy('last_name')->orderBy('first_name')->get(['id', 'first_name', 'last_name', 'role']);
 
-        // A class with a subject nobody teaches, at secondary, or with no
-        // class teacher at primary: someone has to type those marks.
-        $gaps = $sections->filter(function ($s) use ($subjectsBySection, $assigned) {
-            if ($s->form->school_level === 'nursery_primary') {
-                return ! $s->class_teacher_id;
-            }
-            $subjects = $subjectsBySection->get($s->id, collect());
-
-            return $subjects->contains(fn ($subj) => ! ($assigned->get($s->id)?->get($subj->id)));
-        })->count();
+        $gaps = $scope->withGaps($sections, $session)->count();
 
         return view('admin.teaching-assignments.index', [
             'session' => $session,

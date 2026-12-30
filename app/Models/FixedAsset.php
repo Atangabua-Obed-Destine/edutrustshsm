@@ -13,7 +13,7 @@ class FixedAsset extends Model
     protected $fillable = [
         'branch_id', 'fixed_asset_category_id', 'code', 'name', 'description',
         'acquisition_date', 'cost', 'salvage_value', 'useful_life_years',
-        'method', 'declining_rate', 'location', 'status',
+        'method', 'declining_rate', 'depreciation_before', 'location', 'status',
         'disposal_date', 'disposal_amount', 'disposal_note', 'created_by',
     ];
 
@@ -27,6 +27,7 @@ class FixedAsset extends Model
             'disposal_amount' => 'decimal:2',
             'useful_life_years' => 'integer',
             'declining_rate' => 'decimal:2',
+            'depreciation_before' => 'decimal:2',
         ];
     }
 
@@ -61,10 +62,30 @@ class FixedAsset extends Model
         return max(0, round((float) $this->cost - (float) $this->salvage_value, 2));
     }
 
-    /** Depreciation posted to the ledger so far. */
+    /**
+     * Depreciation so far: what is posted to the ledger here, and what was
+     * charged before these books began (it reaches the ledger in the
+     * asset's opening entry).
+     */
     public function accumulatedDepreciation(): float
     {
-        return (float) $this->schedules()->where('is_posted', true)->sum('amount');
+        return round((float) $this->schedules()
+            ->where(fn ($q) => $q->where('is_posted', true)->orWhere('before_books', true))
+            ->sum('amount'), 2);
+    }
+
+    /** Depreciation charged before these books began. */
+    public function depreciationBeforeBooks(): float
+    {
+        return round((float) $this->schedules()->where('before_books', true)->sum('amount'), 2);
+    }
+
+    /** True when the asset was bought before the first fiscal year here. */
+    public function boughtBeforeBooks(): bool
+    {
+        $start = \App\Services\DepreciationService::booksStart();
+
+        return $start !== null && $this->acquisition_date !== null && $this->acquisition_date->lt($start);
     }
 
     /**

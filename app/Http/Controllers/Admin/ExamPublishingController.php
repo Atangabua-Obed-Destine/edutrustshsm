@@ -94,6 +94,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
         $previewStudents = [];
         $subjectSummaries = [];
         $previewPassCount = 0;
+        $previewPending = 0;
         $previewFailCount = 0;
 
         if ($classSectionId && $sequenceId && $sessionId) {
@@ -194,7 +195,9 @@ class ExamPublishingController extends Controller implements HasMiddleware
                 // carried its own copy of the arithmetic, which used a different
                 // subject universe, a different coefficient source, and let
                 // subjects a student is NOT registered for change their average.
-                $computed = $calculator->compute($classSection, Term::findOrFail($termId), (int) $sessionId);
+                // With the marks sent for approval: they are read here before they are approved.
+                $computed = $calculator->compute($classSection, Term::findOrFail($termId), (int) $sessionId, true);
+                $previewPending = $computed['students']->sum(fn ($s) => collect($s->subjects)->sum(fn ($subject) => count($subject['pending'] ?? [])));
 
                 $termSequences = $computed['sequences'];
                 $passMark = $computed['pass_mark'];
@@ -208,7 +211,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
                             // Absent only where the pupil was marked absent; a
                             // mark not yet entered is a blank, not an absence.
                             'seq_scores' => collect($subject['scores'])
-                                ->map(fn ($score, $seqId) => ['score' => $score, 'is_absent' => in_array($seqId, $subject['absent'] ?? [], true)])
+                                ->map(fn ($score, $seqId) => ['score' => $score, 'is_absent' => in_array($seqId, $subject['absent'] ?? [], true), 'pending' => in_array($seqId, $subject['pending'] ?? [], true)])
                                 ->all(),
                             'term_avg' => $subject['term_average'],
                             'weighted_score' => $subject['weighted_score'],
@@ -265,7 +268,7 @@ class ExamPublishingController extends Controller implements HasMiddleware
             'classSections', 'terms', 'sequences',
             'filtered', 'subjectRows', 'stats',
             'classSection', 'sequence',
-            'termSequences', 'formSubjects', 'previewStudents',
+            'termSequences', 'formSubjects', 'previewStudents', 'previewPending',
             'subjectSummaries', 'previewPassCount', 'previewFailCount'
         ));
     }

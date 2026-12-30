@@ -27,9 +27,13 @@ Schedule::command('edutrust:backup --if-due')
     ->withoutOverlapping(120)
     ->onOneServer();
 
+// What the system does by itself to the school's books and families stops with
+// its licence (App\Services\Licence); backups and reports go on.
+
 // Late-payment penalties. Accrual is a recompute, so a missed day or a double
 // run costs nothing — the figure is derived from the bands, not accumulated.
 Schedule::command('fees:accrue-fines')
+    ->when(fn () => \App\Services\Licence::allows())
     ->dailyAt('01:00')
     ->withoutOverlapping()
     ->onOneServer();
@@ -37,6 +41,7 @@ Schedule::command('fees:accrue-fines')
 // Recurring journal entries. Generation is idempotent per run date, so a
 // missed day or a repeated run cannot produce duplicates.
 Schedule::command('accounting:recurring-entries')
+    ->when(fn () => \App\Services\Licence::allows())
     ->dailyAt('01:30')
     ->withoutOverlapping()
     ->onOneServer();
@@ -45,8 +50,17 @@ Schedule::command('accounting:recurring-entries')
 // and a fee already chased inside the interval is left alone — a daily run
 // must not mail the same parent every morning.
 Schedule::command('fees:remind')
+    ->when(fn () => \App\Services\Licence::allows())
     ->weeklyOn(1, '07:00')
     ->withoutOverlapping()
+    ->onOneServer();
+
+// The automatic WhatsApp messages: the day's lists, then what is due, a few
+// at a time. Does nothing until the school has connected its number.
+Schedule::command('whatsapp:work')
+    ->when(fn () => \App\Services\Licence::allows('whatsapp'))
+    ->everyTwoMinutes()
+    ->withoutOverlapping(10)
     ->onOneServer();
 
 /*

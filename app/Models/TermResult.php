@@ -15,7 +15,7 @@ class TermResult extends Model
         'student_enrollment_id', 'term_id', 'total_weighted_score', 'total_coefficient',
         'term_average', 'overall_grade', 'class_rank', 'total_students', 'class_average',
         'highest_average', 'lowest_average', 'days_present', 'days_absent',
-        'total_school_days', 'class_teacher_remark', 'principal_remark', 'conduct',
+        'total_school_days', 'class_teacher_remark', 'principal_remark', 'conduct', 'discipline',
         'is_published', 'source', 'recorded_by', 'calculated_at', 'marks_changed_at', 'marks_changed_reason',
         'published_card', 'max_mark', 'pass_mark',
     ];
@@ -54,6 +54,7 @@ class TermResult extends Model
             'lowest_average' => 'decimal:2',
             'is_published' => 'boolean',
             'published_card' => 'array',
+            'discipline' => 'array',
             'calculated_at' => 'datetime',
             'marks_changed_at' => 'datetime',
         ];

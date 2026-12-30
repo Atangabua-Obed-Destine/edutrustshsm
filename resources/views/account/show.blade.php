@@ -20,6 +20,8 @@
         @endif
     </div>
 
+    @include('partials.whatsapp-consent', ['person' => $account, 'action' => route('account.whatsapp'), 'always' => true])
+
     <form method="POST" action="{{ route('account.password') }}" class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
         @csrf @method('PUT')
         <h3 class="text-base font-semibold text-gray-700 mb-4">{{ __('My password') }}</h3>

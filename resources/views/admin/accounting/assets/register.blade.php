@@ -9,7 +9,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">{{ __('Asset Register') }}</h1>
+            <h3 class="text-lg font-semibold text-gray-700">{{ __('Asset Register') }}</h3>
             <p class="mt-1 text-sm text-gray-500">{{ __('Every asset held, with its cost, the depreciation posted to date and its book value.') }}</p>
         </div>
         <div class="flex items-center gap-3">
@@ -50,7 +50,7 @@
                 <tr>
                     <th class="px-5 py-3 text-left">{{ __('Asset') }}</th>
                     <th class="px-5 py-3 text-left">{{ __('Category') }}</th>
-                    <th class="px-5 py-3 text-left">{{ __('Acquired') }}</th>
+                    <th class="px-5 py-3 text-left">{{ __('Acquired on') }}</th>
                     <th class="px-5 py-3 text-center">{{ __('Status') }}</th>
                     <th class="px-5 py-3 text-right">{{ __('Cost') }}</th>
                     <th class="px-5 py-3 text-right">{{ __('Depreciated') }}</th>

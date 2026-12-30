@@ -69,6 +69,7 @@
                     @endforeach
                 </select>
             </div>
+            @if(\App\Support\LevelContext::usesStreams())
             <div style="flex: 1; min-width: 160px;">
                 <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #64748b; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Stream') }}</label>
                 <select name="stream_id" style="width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.82rem; outline: none;">
@@ -78,6 +79,7 @@
                     @endforeach
                 </select>
             </div>
+            @endif
             <div style="flex: 1.5; min-width: 200px;">
                 <label style="display: block; font-size: 0.72rem; font-weight: 600; color: #64748b; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Search') }}</label>
                 <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Application # or name...') }}"
@@ -113,7 +115,7 @@
                         <x-list.th :list="$list" key="name" style="padding: 12px 16px; text-align: left; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;" />
                         <x-list.th :list="$list" key="session" style="padding: 12px 16px; text-align: left; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;" />
                         <x-list.th :list="$list" key="class" style="padding: 12px 16px; text-align: left; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;" />
-                        <x-list.th :list="$list" key="stream" style="padding: 12px 16px; text-align: left; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;" />
+                        @if(\App\Support\LevelContext::usesStreams())<x-list.th :list="$list" key="stream" style="padding: 12px 16px; text-align: left; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;" /> @endif
                         <x-list.th :list="$list" key="status" style="padding: 12px 16px; text-align: center; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;" />
                         <x-list.th :list="$list" key="date" style="padding: 12px 16px; text-align: left; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;" />
                         <th style="padding: 12px 16px; text-align: center; font-weight: 600; color: #475569; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;">{{ __('Action') }}</th>
@@ -131,7 +133,7 @@
                         </td>
                         <td style="padding: 12px 16px; color: #475569; font-size: 0.78rem; white-space: nowrap;">{{ $app->academicSession->name ?? '—' }}</td>
                         <td style="padding: 12px 16px; color: #475569;">{{ $app->form->name ?? '—' }}</td>
-                        <td style="padding: 12px 16px; color: #475569;">{{ $app->stream->name ?? '—' }}</td>
+                        @if(\App\Support\LevelContext::usesStreams())<td style="padding: 12px 16px; color: #475569;">{{ $app->stream->name ?? '—' }}</td> @endif
                         <td style="padding: 12px 16px; text-align: center;">
                             <span style="background: {{ $badge['bg'] }}; color: {{ $badge['color'] }}; padding: 3px 10px; border-radius: 20px; font-size: 0.68rem; font-weight: 600; text-transform: uppercase; white-space: nowrap;">{{ $badge['label'] }}</span>
                         </td>

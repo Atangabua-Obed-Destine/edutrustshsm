@@ -7,13 +7,9 @@
 
 @section('content')
 <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Income Statement') }} <span class="text-sm text-gray-400">(Compte de Résultat)</span></h3>
-        <form method="GET" class="flex items-end gap-2">
-            <div><label class="block text-xs text-gray-500 mb-1">{{ __('From') }}</label><input type="date" name="start_date" value="{{ $from }}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
-            <div><label class="block text-xs text-gray-500 mb-1">{{ __('To') }}</label><input type="date" name="end_date" value="{{ $to }}" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
-            <button class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View') }}</button>
-        </form>
+        @include('admin.accounting.reports.partials.period')
         @include('admin.accounting.reports.partials.export-links', ['report' => 'income-statement'])
     </div>
 

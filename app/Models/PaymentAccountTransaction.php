@@ -70,8 +70,11 @@ class PaymentAccountTransaction extends Model
         // A title such as "Stock" is also the name of a file of words, and
         // then a whole list comes back: the title stands as it was typed.
         $said = $this->reason && $this->title ? __($this->title) : $this->title;
+        $said = is_string($said) ? $said : $this->title;
 
-        return is_string($said) ? $said : $this->title;
+        // Salary payments and other lines written with a description only
+        // used to show a dash.
+        return ($said === null || $said === '') ? ($this->description ?: null) : $said;
     }
 
     /**

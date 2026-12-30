@@ -34,6 +34,12 @@ class FiscalYear extends Model
                 static::where('id', '!=', $fy->id ?? 0)->where('is_active', true)->update(['is_active' => false]);
             }
         });
+
+        // Where the books begin decides which depreciation months were
+        // charged in the old ones: a year added before the first moves it.
+        static::saved(fn (FiscalYear $fy) => $fy->wasChanged('start_date') || $fy->wasRecentlyCreated
+            ? \App\Services\DepreciationService::reflagBeforeBooks() : null);
+        static::deleted(fn () => \App\Services\DepreciationService::reflagBeforeBooks());
     }
 
     public function periods()

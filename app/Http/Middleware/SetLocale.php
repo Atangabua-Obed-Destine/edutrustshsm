@@ -2,6 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\HouseWords;
+use App\Support\LevelContext;
+use App\Support\LevelOfRecord;
+use App\Support\ParentContext;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -29,19 +33,40 @@ class SetLocale
     {
         self::speak($request);
 
-        // A nursery and primary school has pupils and a head teacher, not
-        // students and a principal. When the school runs only that level,
-        // its word list applies on top of the usual one, in either language;
-        // a secondary school keeps its own words.
+        // Nursery and primary have pupils and a head teacher, not students and
+        // a principal: their word list applies on top of the usual one, in
+        // either language. A school that runs both speaks as the child, class
+        // or bill on the page has it, else as the level chosen in the header.
         try {
-            $loader = app('translator')->getLoader();
-            if ($loader instanceof \App\Support\LevelFileLoader && \App\Support\LevelContext::options() === ['nursery_primary']) {
-                $loader->addOverridePath(lang_path('nursery-primary'));
+            if (count(LevelContext::options()) > 1) {
+                LevelContext::followRecord($this->levelOf($request));
             }
+            HouseWords::tune();
         } catch (\Throwable) {
             // No settings table yet (a fresh install): nothing to adjust.
         }
 
         return $next($request);
+    }
+
+    private function levelOf(Request $request): ?string
+    {
+        // Choosing the level is about no record.
+        if ($request->routeIs('admin.level-context.switch')) {
+            return null;
+        }
+
+        // Screens of one level only: opened from the menu while the header said
+        // Secondary, the nursery sheet found no nursery class at all.
+        if ($request->routeIs('admin.nursery.*')) {
+            return 'nursery_primary';
+        }
+        if ($request->routeIs('admin.gce.*', 'admin.streams.*', 'admin.subject-add-drop.*')) {
+            return 'secondary';
+        }
+
+        return LevelOfRecord::onPage($request)
+            // A parent whose children are all in the primary school has pupils.
+            ?? ($request->is('parent', 'parent/*') ? LevelOfRecord::ofAll(ParentContext::children()) : null);
     }
 }

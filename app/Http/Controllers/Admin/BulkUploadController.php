@@ -80,11 +80,17 @@ class BulkUploadController extends Controller implements HasMiddleware
             '', '',
             'Mile 3 Nkwen', 'Little Angels Nursery', 'Nursery 2',
         ];
+        // previous_school and previous_class: where the pupil was before joining this school, as written on their papers.
+        if (\App\Support\LevelContext::current() === 'secondary') {
+            $example[4] = '15/05/2014';
+            $example[20] = 'GS Mile 3 Nkwen';
+            $example[21] = 'Class 6';
+        }
 
         $out = fopen('php://temp', 'w+');
         fwrite($out, "sep=,\n");
-        fputcsv($out, array_map(fn ($c) => rtrim($c, '*'), self::COLUMNS), ',', '"', '');
-        fputcsv($out, $example, ',', '"', '');
+        SchoolCsv::put($out, array_map(fn ($c) => rtrim($c, '*'), self::COLUMNS));
+        SchoolCsv::put($out, $example);
         rewind($out);
 
         return response(stream_get_contents($out), 200, [
@@ -96,7 +102,7 @@ class BulkUploadController extends Controller implements HasMiddleware
     public function upload(Request $request)
     {
         $request->validate([
-            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'csv_file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120'],
             'class_section_id' => ['required', 'exists:class_sections,id'],
             'batch_id' => ['required', 'exists:batches,id'],
         ]);

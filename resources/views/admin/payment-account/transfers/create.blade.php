@@ -57,7 +57,7 @@
         </div>
         <div class="flex justify-end space-x-3">
             <a href="{{ route('admin.payment-account-transfer.index') }}" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">{{ __('Cancel') }}</a>
-            <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ __('Transfer Funds') }}</button>
+            <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ __('Transfer Funds') }}</button>
         </div>
     </form>
 </div>

@@ -109,8 +109,14 @@ class DatabaseDump
     {
         $db = $this->connection();
         $sql = fopen($file, 'rb');
+        // MariaDB writes this line first since 2024. A program from before, such as
+        // that of an older XAMPP, stops at it. The order below says the same.
+        str_contains((string) fgets($sql), '/*M!999999') || rewind($sql);
         try {
-            $this->run($db, $this->tool('mysql', 'mariadb'), ['--default-character-set=utf8mb4', $database], $sql);
+            // The program obeys orders of its own in the file, such as "\! format",
+            // and somebody may have changed the backup. "loose": one too old to
+            // know the word (MariaDB before 2024) goes on without it.
+            $this->run($db, $this->tool('mysql', 'mariadb'), ['--loose-sandbox', '--default-character-set=utf8mb4', $database], $sql);
         } catch (BackupFailed $e) {
             // "Tablespace for table '`edutrust`.`marks`' exists."
             throw preg_match('/ERROR 1813\b.*?`([^`]+)`\W*exists/s', $e->getMessage(), $m)

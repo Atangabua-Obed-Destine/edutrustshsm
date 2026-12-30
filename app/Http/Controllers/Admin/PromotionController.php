@@ -106,11 +106,16 @@ class PromotionController extends Controller implements HasMiddleware
         $nextSession = $fromSession ? $this->eligibility->nextSession($fromSession) : null;
         $councilDecided = isset($council) && $council->isNotEmpty();
 
-        // Sections are session-agnostic, so every active section is a valid
-        // promotion target for the next session.
+        // Sections are session-agnostic, so every active section of the levels
+        // the school runs is a valid promotion target for the next session:
+        // in a school that runs both, Class 6 moves up to Form 1.
         $targetClasses = $nextSession
-            ? ClassSection::with('form')->where('is_active', true)->orderBy('name')->get()
+            ? ClassSection::with('form.streams')->where('is_active', true)
+                ->whereHas('form', fn ($q) => $q->active()->forActiveSchoolLevels())->get()
+                ->sortBy(fn ($c) => [array_search($c->form->school_level, ['nursery_primary', 'secondary'], true), $c->form->display_order, $c->name])->values()
             : collect();
+        // Asked where a class has several: Form 3 goes up to Form 4 Science or Arts.
+        $streams = \App\Models\Stream::whereIn('id', $targetClasses->flatMap(fn ($c) => $c->streamChoices())->unique())->orderBy('name')->get();
 
         // Graduate only from the last class of a level, and decisions already
         // taken listed with an Undo (round 4, A8).
@@ -128,7 +133,7 @@ class PromotionController extends Controller implements HasMiddleware
         return view('admin.promotion.index', compact(
             'sessions', 'fromSessionId', 'classSections', 'classSectionId',
             'students', 'selectedClass', 'threshold', 'nextSession', 'targetClasses', 'councilDecided',
-            'canGraduate', 'decidedPupils'
+            'canGraduate', 'decidedPupils', 'streams'
         ));
     }
 
@@ -166,6 +171,7 @@ class PromotionController extends Controller implements HasMiddleware
             'decisions.*.enrollment_id' => ['required', 'exists:student_enrollments,id'],
             'decisions.*.action' => ['required', 'in:promote,repeat,graduate,skip'],
             'decisions.*.target_class_id' => ['nullable', 'exists:class_sections,id'],
+            'decisions.*.stream_id' => ['nullable', 'exists:streams,id'],
         ]);
 
         // Promote from the year the pupils are in (round 4, A6): one year at a time.
@@ -257,8 +263,14 @@ class PromotionController extends Controller implements HasMiddleware
                             continue 2;
                         }
 
+                        $stream = $this->streamIn((int) $decision['target_class_id'], $decision, $enrollment);
+                        if ($stream === false) {
+                            $refused[] = $this->name($enrollment).' — '.__('no stream was chosen');
+                            continue 2;
+                        }
+
                         $enrollment->update(['status' => 'promoted']);
-                        $this->enroll($enrollment, (int) $decision['target_class_id'], $nextSession, $landingTerm);
+                        $this->enroll($enrollment, (int) $decision['target_class_id'], $stream, $nextSession, $landingTerm);
                         $counts['promoted']++;
                         break;
 
@@ -273,8 +285,14 @@ class PromotionController extends Controller implements HasMiddleware
                             continue 2;
                         }
 
+                        $stream = $this->streamIn((int) $targetId, $decision, $enrollment);
+                        if ($stream === false) {
+                            $refused[] = $this->name($enrollment).' — '.__('no stream was chosen');
+                            continue 2;
+                        }
+
                         $enrollment->update(['status' => 'repeated']);
-                        $this->enroll($enrollment, (int) $targetId, $nextSession, $landingTerm);
+                        $this->enroll($enrollment, (int) $targetId, $stream, $nextSession, $landingTerm);
                         $counts['repeated']++;
                         break;
 
@@ -339,13 +357,20 @@ class PromotionController extends Controller implements HasMiddleware
         return $alreadyThere ? null : __(':class is full: :max places in :year', ['class' => $class->name, 'max' => $class->max_students, 'year' => $nextSession->name]);
     }
 
+    /** The pupil's stream in the class they go to; false when it has to be chosen first. */
+    private function streamIn(int $classId, array $decision, StudentEnrollment $enrollment): int|false|null
+    {
+        return ClassSection::with('form.streams')->findOrFail($classId)
+            ->streamFor((int) ($decision['stream_id'] ?? 0) ?: null, $enrollment->stream_id);
+    }
+
     /**
      * Place a student into the next session's first term.
      *
      * Idempotent: the unique key is (student, session, term), so re-running a
      * promotion returns the existing row rather than failing halfway through.
      */
-    private function enroll(StudentEnrollment $from, int $classSectionId, AcademicSession $session, Term $term): void
+    private function enroll(StudentEnrollment $from, int $classSectionId, ?int $streamId, AcademicSession $session, Term $term): void
     {
         $enrollment = StudentEnrollment::firstOrCreate(
             [
@@ -359,7 +384,7 @@ class PromotionController extends Controller implements HasMiddleware
                 // row from every scoped query.
                 'branch_id' => $from->branch_id,
                 'class_section_id' => $classSectionId,
-                'stream_id' => $from->stream_id,
+                'stream_id' => $streamId,
                 'residence_type' => $from->residence_type,
                 'enrollment_date' => $session->start_date,
                 'status' => 'active',

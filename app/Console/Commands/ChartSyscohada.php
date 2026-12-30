@@ -75,6 +75,7 @@ class ChartSyscohada extends Command
         ['55', 'Electronic Money', 'Instruments de monnaie électronique', 5, 'asset', 'debit', 'heading'],
         ['605', 'Other Purchases', 'Autres achats', 6, 'expense', 'debit', 'heading'],
         ['706', 'Services Sold', 'Services vendus', 7, 'revenue', 'credit', 'heading'],
+        ['7063', 'Exam Fees', "Frais d'examen", 7, 'revenue', 'credit', 'detail'],
     ];
 
     /** Accounts that keep their number but whose standard meaning differs: [code, words now (any), English, French]. */

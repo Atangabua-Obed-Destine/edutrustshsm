@@ -75,6 +75,8 @@ class OutOfScopeTest extends TestCase
         $this->primary3 = $this->form('Primary 3', 'nursery_primary', 'primary', 3);
 
         $this->form5A = $this->section($this->form5, 'A');
+        // Used once, empty now. A class never used is not mentioned (LevelOfPageTest).
+        $this->section($this->upperSixth, 'A');
 
         $this->pupil('Bih', $this->form5A);
         $this->pupil('Che', $this->form5A);

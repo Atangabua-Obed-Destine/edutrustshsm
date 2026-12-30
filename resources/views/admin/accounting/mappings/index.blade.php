@@ -5,6 +5,7 @@
 
 @php
     $acctOptions = function ($selected) use ($accounts) {
+        $selected = is_scalar($selected) ? (string) $selected : '';
         $html = '<option value="">' . __('Select an account') . '</option>';
         foreach ($accounts as $a) {
             $sel = (string) $selected === (string) $a->id ? 'selected' : '';
@@ -25,15 +26,15 @@
             @if($blank > 0 && auth()->user()->can('account-mapping.edit'))
             <form method="POST" action="{{ route('admin.account-mappings.fill-usual') }}">
                 @csrf
-                <button type="submit" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Fill the blanks with the usual accounts') }}</button>
+                <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Fill the blanks with the usual accounts') }}</button>
             </form>
             @endif
-            <a href="{{ route('admin.account-mappings.unmapped') }}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View Unmapped') }}</a>
+            <a href="{{ route('admin.account-mappings.unmapped') }}" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('View Unmapped') }}</a>
         </div>
     </div>
 
     <div class="bg-blue-50 border border-blue-200 text-blue-800 text-sm rounded-lg px-4 py-3">
-        {{ __('For each row pick a Debit and Credit account, then Save. New income/expense records and fee payments are posted to the ledger automatically using these rules.') }}
+        {{ __('For each row pick a Debit and Credit account, then Save all mappings at the bottom. New income/expense records and fee payments are posted to the ledger automatically using these rules.') }}
         {{ __('A category without a rule is not posted: it waits on the Unmapped screen and on Ledger Health until you map it.') }}
     </div>
 
@@ -53,32 +54,90 @@
         ];
     @endphp
 
+    {{-- One form, one Save for the whole page (review C5). --}}
+    <?php $canEdit = auth()->user()->can('account-mapping.edit'); $n = 0; ?>
+    <form method="POST" action="{{ route('admin.account-mappings.save') }}" id="mappings-form" class="space-y-4" data-mappings-form>
+    @csrf
+    {{-- Always sent, so a Save with nothing changed is read as the whole page (W1). --}}
+    <input type="hidden" name="bulk" value="1">
     @foreach($sections as [$type, $heading, $cats, $color])
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="{{ $color }} text-white px-4 py-2.5 font-semibold text-sm">{{ $heading }}</div>
+        <div class="bg-gray-50 border-b border-gray-200 text-gray-800 px-4 py-2.5 font-semibold text-sm">{{ $heading }}</div>
         <div class="divide-y divide-gray-100">
             @foreach($cats as $cat)
-                @php($m = $mappings->get($type . ':' . ($cat->id ?? 'all')))
-                <form method="POST" action="{{ route('admin.account-mappings.save') }}" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end px-4 py-3">
-                    @csrf
-                    <input type="hidden" name="mapping_type" value="{{ $type }}">
-                    <input type="hidden" name="category_id" value="{{ $cat->id }}">
-                    <div class="md:col-span-3"><span class="text-sm font-medium text-gray-700">{{ $cat->title }}</span></div>
-                    <div class="md:col-span-4">
-                        <label class="block text-xs text-gray-500 mb-1">{{ ['expense' => __('Debit (Expense Account)'), 'credit_applied' => __('Debit (Student Advances)'), 'credit_refund' => __('Debit (Student Advances)')][$type] ?? __('Debit (Payment / Asset)') }}</label>
-                        <select name="debit_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions($m?->debit_account_id) !!}</select>
+                <?php $m = $mappings->get($type . ':' . ($cat->id ?? 'all')); $i = $n++; ?>
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end px-4 py-3" data-map-row>
+                    <input type="hidden" name="rows[{{ $i }}][mapping_type]" value="{{ $type }}">
+                    <input type="hidden" name="rows[{{ $i }}][category_id]" value="{{ $cat->id }}">
+                    <div class="md:col-span-4 pb-2">
+                        <span class="text-sm font-medium text-gray-700">{{ $cat->title }}</span>
+                        <span hidden class="ml-2 inline-flex px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800" data-changed-flag>{{ __('Changed') }}</span>
                     </div>
                     <div class="md:col-span-4">
-                        <label class="block text-xs text-gray-500 mb-1">{{ ['expense' => __('Credit (Payment / Asset)'), 'student_credit' => __('Credit (Student Advances)'), 'credit_refund' => __('Credit (Payment / Asset)')][$type] ?? __('Credit (Revenue Account)') }}</label>
-                        <select name="credit_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions($m?->credit_account_id) !!}</select>
+                        <div class="flex items-end justify-between gap-2 mb-1"><label class="block text-xs text-gray-500">{{ ['expense' => __('Debit (Expense Account)'), 'credit_applied' => __('Debit (Student Advances)'), 'credit_refund' => __('Debit (Student Advances)')][$type] ?? __('Debit (Payment / Asset)') }}</label><span data-find-slot></span></div>
+                        <select name="rows[{{ $i }}][debit_account_id]" data-find="toggle" data-saved="{{ $m?->debit_account_id }}" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.debit_account_id", $m?->debit_account_id)) !!}</select>
                     </div>
-                    <div class="md:col-span-1">
-                        <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-medium">{{ __('Save') }}</button>
+                    <div class="md:col-span-4">
+                        <div class="flex items-end justify-between gap-2 mb-1"><label class="block text-xs text-gray-500">{{ ['expense' => __('Credit (Payment / Asset)'), 'student_credit' => __('Credit (Student Advances)'), 'credit_refund' => __('Credit (Payment / Asset)')][$type] ?? __('Credit (Revenue Account)') }}</label><span data-find-slot></span></div>
+                        <select name="rows[{{ $i }}][credit_account_id]" data-find="toggle" data-saved="{{ $m?->credit_account_id }}" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">{!! $acctOptions(old("rows.$i.credit_account_id", $m?->credit_account_id)) !!}</select>
                     </div>
-                </form>
+                </div>
             @endforeach
         </div>
     </div>
     @endforeach
+    </form>
 </div>
+
+@if($canEdit)
+@push('bottom-bar')
+{{-- Below main, so it stays in view on a phone too (W3). --}}
+<div data-bottom-bar class="bg-white border-t border-gray-200 shadow-sm px-4 lg:px-6 py-2 flex flex-wrap items-center justify-end gap-3">
+    <span class="text-xs font-medium text-amber-800" data-changed-count hidden></span>
+    <span class="text-xs text-gray-500" data-changed-none>{{ __('Change a row to save it.') }}</span>
+    <button type="submit" form="mappings-form" data-save-all disabled class="bg-slate-800 hover:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-2 rounded-lg text-sm font-medium">{{ __('Save all mappings') }}</button>
+</div>
+@endpush
+@endif
+
+{{-- Changed rows are marked and counted; only they are sent (review V1). --}}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.querySelector('[data-mappings-form]');
+    if (!form) return;
+    var rows = Array.prototype.slice.call(form.querySelectorAll('[data-map-row]'));
+    var count = document.querySelector('[data-changed-count]');
+    var none = document.querySelector('[data-changed-none]');
+    var save = document.querySelector('[data-save-all]');
+    var one = @json(__('1 row changed')), many = @json(__(':count rows changed'));
+    function changed(row) {
+        return Array.prototype.some.call(row.querySelectorAll('select[data-saved]'), function (s) { return s.value !== s.dataset.saved; });
+    }
+    function mark() {
+        var n = 0;
+        rows.forEach(function (row) {
+            var c = changed(row);
+            if (c) n++;
+            row.classList.toggle('bg-amber-50', c);
+            row.querySelector('[data-changed-flag]').hidden = !c;
+        });
+        if (count) { count.hidden = n === 0; count.textContent = n === 1 ? one : many.replace(':count', n); }
+        if (none) none.hidden = n > 0;
+        // Nothing changed: nothing to save (W1).
+        if (save) save.disabled = n === 0;
+    }
+    form.addEventListener('change', mark);
+    form.addEventListener('submit', function () {
+        rows.forEach(function (row) {
+            if (!changed(row)) row.querySelectorAll('input, select').forEach(function (el) { el.disabled = true; });
+        });
+    });
+    // Back from a refused save, or the browser's Back: nothing stays switched off.
+    window.addEventListener('pageshow', function () {
+        form.querySelectorAll('[disabled]').forEach(function (el) { el.disabled = false; });
+        mark();
+    });
+    mark();
+});
+</script>
 @endsection

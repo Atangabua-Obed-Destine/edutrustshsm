@@ -56,7 +56,7 @@
         @csrf
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('CSV File') }} <span class="text-red-500">*</span></label>
-            <input type="file" name="csv_file" accept=".csv,.txt" required class="w-full rounded-lg border border-gray-300 bg-white shadow-sm text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-slate-100 file:text-slate-700">
+            <input type="file" name="csv_file" accept=".csv,.txt,.xlsx" required class="w-full rounded-lg border border-gray-300 bg-white shadow-sm text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-slate-100 file:text-slate-700">
             @error('csv_file') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
         </div>
         <button type="submit" class="px-6 py-2.5 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700">{{ __('Record these payments') }}</button>

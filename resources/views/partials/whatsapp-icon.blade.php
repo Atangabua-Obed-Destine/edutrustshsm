@@ -1,0 +1,2 @@
+{{-- Drawn once, in partials/whatsapp-symbol: a long list repeats only this line. --}}
+<svg class="wa-ico" viewBox="0 0 448 512" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false"><use href="#waIco"/></svg>

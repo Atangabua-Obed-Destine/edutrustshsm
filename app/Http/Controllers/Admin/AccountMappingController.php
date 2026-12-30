@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class AccountMappingController extends Controller implements HasMiddleware
 {
@@ -74,6 +75,11 @@ class AccountMappingController extends Controller implements HasMiddleware
     /** Save one mapping rule (type + optional category → debit/credit accounts). */
     public function save(Request $request)
     {
+        // The whole page sends bulk=1 even when every row is unchanged and so
+        // switched off: that is "nothing changed", not a half-filled single rule.
+        if ($request->has('rows') || $request->has('bulk')) {
+            return $this->saveAll($request);
+        }
         $validated = $request->validate([
             'mapping_type' => ['required', 'in:income,expense,fee_payment,student_credit,credit_applied,credit_refund,arrears_collected'],
             // Income, expense and fee rules are per category: no catch-all.
@@ -83,6 +89,17 @@ class AccountMappingController extends Controller implements HasMiddleware
             'debit_account_id' => ['required', ChartOfAccount::postableRule()],
             'credit_account_id' => ['required', ChartOfAccount::postableRule(), 'different:debit_account_id'],
         ]);
+
+        // A category that does not exist (a made-up request) is refused (X3).
+        $category = ! empty($validated['category_id']) ? (int) $validated['category_id'] : null;
+        if (in_array($validated['mapping_type'], ['income', 'expense', 'fee_payment'], true) && ! $this->categoryExists($validated['mapping_type'], $category)) {
+            return back()->withInput()->with('error', __('A category on this page no longer exists: reload the page.'));
+        }
+
+        // Canteen money credited to suppliers, rent debited to tuition: refused.
+        if ($refusal = app(\App\Services\Accounting\AccountRules::class)->bookingRefusal($validated['mapping_type'], $validated['debit_account_id'], $validated['credit_account_id'])) {
+            return back()->withInput()->with('error', $refusal);
+        }
 
         DefaultAccountMapping::updateOrCreate(
             ['mapping_type' => $validated['mapping_type'], 'category_id' => $validated['category_id'] ?: null],
@@ -94,6 +111,128 @@ class AccountMappingController extends Controller implements HasMiddleware
         );
 
         return back()->with('success', __('Mapping saved.'));
+    }
+
+    /**
+     * The whole page with one Save (review C5). Every row is checked first:
+     * if one is refused, nothing is saved, and each refused row says why.
+     * A row left with both accounts empty is skipped; a row that did not
+     * change is left alone.
+     */
+    private function saveAll(Request $request)
+    {
+        // Made-up requests (a row as text, an account as a list) are refused
+        // as invalid, not left to break further down (review V4).
+        $request->validate([
+            'rows' => ['nullable', 'array'],
+            'rows.*' => ['array'],
+            'rows.*.mapping_type' => ['nullable', 'string'],
+            'rows.*.category_id' => ['nullable', 'integer'],
+            'rows.*.debit_account_id' => ['nullable', 'integer'],
+            'rows.*.credit_account_id' => ['nullable', 'integer'],
+        ]);
+        $rules = app(\App\Services\Accounting\AccountRules::class);
+        $types = ['income', 'expense', 'fee_payment', 'student_credit', 'credit_applied', 'credit_refund', 'arrears_collected'];
+        $postable = ChartOfAccount::postable()->pluck('id')->map(fn ($id) => (string) $id)->flip();
+        $saved = DefaultAccountMapping::where('status', 'active')->get()->keyBy(fn ($m) => $m->mapping_type.':'.($m->category_id ?? 'all'));
+        $wanted = [];
+        $problems = [];
+        $emptied = [];
+
+        foreach ((array) $request->input('rows') as $row) {
+            $type = (string) ($row['mapping_type'] ?? '');
+            $category = ($row['category_id'] ?? '') !== '' && $row['category_id'] !== null ? (int) $row['category_id'] : null;
+            $debit = (string) ($row['debit_account_id'] ?? '');
+            $credit = (string) ($row['credit_account_id'] ?? '');
+            if (! in_array($type, $types, true) || (in_array($type, ['income', 'expense', 'fee_payment'], true) && ! $category)) {
+                continue;
+            }
+            // A category that does not exist (a made-up request) is refused (W5).
+            if (! $this->categoryExists($type, $category)) {
+                $problems[] = __('A category on this page no longer exists: reload the page.');
+
+                continue;
+            }
+            $name = $this->rowName($type, $category);
+            if ($debit === '' && $credit === '') {
+                // A saved rule cannot be emptied here: say so, do not drop it in silence (V2).
+                if ($saved->has($type.':'.($category ?? 'all'))) {
+                    $emptied[] = $name;
+                }
+
+                continue;
+            }
+            if ($debit === '' || $credit === '') {
+                $problems[] = $name.': '.__('choose both a debit and a credit account.');
+
+                continue;
+            }
+            if (! isset($postable[$debit]) || ! isset($postable[$credit])) {
+                $problems[] = $name.': '.__('choose a detail account, not a heading.');
+
+                continue;
+            }
+            if ($debit === $credit) {
+                $problems[] = $name.': '.__('the debit and credit accounts must differ.');
+
+                continue;
+            }
+            if ($refusal = $rules->bookingRefusal($type, (int) $debit, (int) $credit)) {
+                $problems[] = $name.': '.$refusal;
+
+                continue;
+            }
+            $wanted[] = [$type, $category, (int) $debit, (int) $credit];
+        }
+
+        if ($problems) {
+            return back()->withInput()->with('error', __('Nothing was saved.').' '.implode(' ', $problems));
+        }
+
+        $changed = 0;
+        DB::transaction(function () use ($wanted, &$changed) {
+            foreach ($wanted as [$type, $category, $debit, $credit]) {
+                $rule = DefaultAccountMapping::firstOrNew(['mapping_type' => $type, 'category_id' => $category]);
+                if ($rule->exists && (int) $rule->debit_account_id === $debit && (int) $rule->credit_account_id === $credit && $rule->status === 'active') {
+                    continue;
+                }
+                $rule->fill(['debit_account_id' => $debit, 'credit_account_id' => $credit, 'status' => 'active'])->save();
+                $changed++;
+            }
+        });
+
+        $back = back()->with('success', $changed
+            ? trans_choice('{1} :count mapping saved.|[2,*] :count mappings saved.', $changed, ['count' => $changed])
+            : __('Nothing had changed.'));
+
+        return $emptied
+            ? $back->with('warning', __('Kept as they were, since a saved rule cannot be emptied here: :rows. Choose other accounts to change one.', ['rows' => implode(', ', $emptied)]))
+            : $back;
+    }
+
+    private function categoryExists(string $type, ?int $category): bool
+    {
+        $model = ['income' => IncomeCategory::class, 'expense' => ExpenseCategory::class, 'fee_payment' => FeeCategory::class][$type] ?? null;
+
+        return $model ? $model::whereKey($category)->exists() : $category === null;
+    }
+
+    /** The name a mapping row has on the page, for messages. */
+    private function rowName(string $type, ?int $category): string
+    {
+        $model = ['income' => IncomeCategory::class, 'expense' => ExpenseCategory::class, 'fee_payment' => FeeCategory::class][$type] ?? null;
+        if ($model) {
+            $found = $model::find($category);
+
+            return (string) ($found?->title ?? $found?->name ?? $category);
+        }
+
+        return [
+            'student_credit' => __('Over-payments Held as Credit'),
+            'credit_applied' => __('Credit Applied to Fees'),
+            'arrears_collected' => __('Arrears From Before the System, Collected'),
+            'credit_refund' => __('Credit Refunded to Families'),
+        ][$type] ?? $type;
     }
 
     /** The usual accounts for every blank the standard knows. What is set stays. */

@@ -96,7 +96,7 @@
         <div class="flex items-center justify-end mt-6 space-x-3">
             <span id="balance-flag" class="text-sm font-medium text-red-600">{{ __('Not balanced') }}</span>
             <a href="{{ $template->exists ? route('admin.recurring-entries.show', $template) : route('admin.recurring-entries.index') }}" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">{{ __('Cancel') }}</a>
-            <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ __('Save') }}</button>
+            <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ __('Save') }}</button>
         </div>
     </form>
 </div>
@@ -120,7 +120,7 @@
         const tr = document.createElement('tr');
         tr.className = 'border-b border-gray-100';
         tr.innerHTML = `
-            <td class="px-3 py-2"><select name="lines[${i}][account_id]" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm">${accountOptions(line.account_id)}</select></td>
+            <td class="px-3 py-2"><select name="lines[${i}][account_id]" data-find style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm">${accountOptions(line.account_id)}</select></td>
             <td class="px-3 py-2"><input type="text" name="lines[${i}][description]" maxlength="255" value="${escapeHtml(line.description)}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
             <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][debit]" value="${escapeHtml(line.debit)}" class="debit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
             <td class="px-3 py-2"><input type="number" step="0.01" min="0" name="lines[${i}][credit]" value="${escapeHtml(line.credit)}" class="credit w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>

@@ -10,7 +10,8 @@
         <div>
             <h2 class="text-lg font-semibold text-gray-800">{{ __('Who Teaches What') }}</h2>
             <p class="text-sm text-gray-500 mt-0.5 max-w-3xl">
-                {{ __('The class teacher and a teacher for each subject, for :year. This decides what each teacher sees when they log in: their classes, their subjects, their registers. At nursery and primary the class teacher marks every subject of the class; at secondary each subject teacher marks their own.', ['year' => $session?->name ?? '—']) }}
+                {{ __('The class teacher and a teacher for each subject, for :year. This decides what each teacher sees when they log in: their classes, their subjects, their registers.', ['year' => $session?->name ?? '—']) }}
+                @if(\App\Support\LevelContext::current() === 'nursery_primary') {{ __('The class teacher marks every subject of the class.') }} @else {{ __('Each subject teacher marks their own subject.') }} @endif
             </p>
         </div>
         @if($gaps > 0)

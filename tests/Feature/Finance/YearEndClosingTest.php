@@ -238,6 +238,75 @@ class YearEndClosingTest extends TestCase
         $this->assertFalse($this->year->fresh()->is_closed);
     }
 
+    public function test_a_closing_entry_cannot_be_typed_by_hand(): void
+    {
+        $this->post(route('admin.journal-entries.store'), [
+            'entry_date' => '2026-01-20', 'journal_type' => 'closing', 'description' => 'Typed',
+            'lines' => [
+                ['account_id' => $this->cash->id, 'debit' => 300000, 'credit' => 0],
+                ['account_id' => $this->tuition->id, 'debit' => 0, 'credit' => 300000],
+            ],
+        ])->assertSessionHasErrors('journal_type');
+
+        $this->assertSame(0, JournalEntry::where('journal_type', 'closing')->count());
+    }
+
+    public function test_reopening_and_the_result_take_the_real_closing_entry_not_a_typed_one(): void
+    {
+        $this->postEntry($this->cash, $this->tuition, 100000);
+        $this->postEntry($this->salaries, $this->cash, 60000);
+        $this->closeEverything();
+        $real = $this->service()->close($this->year);
+
+        // One typed as "closing" before the rule, newer than the real one.
+        $typed = JournalEntry::create([
+            'branch_id' => $this->branch->id, 'entry_number' => JournalEntry::generateEntryNumber('2026-12-31'),
+            'entry_date' => '2026-12-31', 'fiscal_year_id' => $this->year->id, 'journal_type' => 'closing',
+            'description' => 'Typed by hand', 'is_posted' => true, 'is_system_generated' => false,
+        ]);
+        $typed->lines()->create(['account_id' => $this->cash->id, 'line_number' => 1, 'debit' => 5000, 'credit' => 0]);
+        $typed->lines()->create(['account_id' => $this->profit->id, 'line_number' => 2, 'debit' => 0, 'credit' => 5000]);
+
+        $this->assertSame($real->id, $this->service()->closingEntry($this->year)->id);
+        $this->assertEqualsWithDelta(40000, app(\App\Services\ResultAllocationService::class)->unallocated($this->year), 0.01, 'the real result, not the typed 5,000');
+
+        $this->service()->reopen($this->year->fresh());
+
+        $this->assertTrue($real->fresh()->is_reversed, 'the real closing entry is the one reversed');
+        $this->assertFalse($typed->fresh()->is_reversed);
+    }
+
+    public function test_the_income_statement_opens_on_the_year_of_its_end_date(): void
+    {
+        $this->postEntry($this->cash, $this->tuition, 100000);
+        $this->postEntry($this->salaries, $this->cash, 60000);
+        $this->closeEverything();
+        $this->service()->close($this->year);
+        $next = FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2027',
+            'start_date' => '2027-01-01', 'end_date' => '2027-12-31', 'is_active' => true, 'is_closed' => false]);
+
+        // First day of the second year: last year's result is not this year's.
+        $this->get(route('admin.accounting-reports.income-statement', ['end_date' => '2027-01-01']))
+            ->assertOk()->assertViewHas('netResult', 0.0)->assertViewHas('from', '2027-01-01')->assertViewHas('choice', (string) $next->id);
+
+        // Last year chosen, and all years, still show it.
+        $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => $this->year->id]))
+            ->assertOk()->assertViewHas('netResult', 40000.0)->assertViewHas('to', '2026-12-31')
+            // Each account opens its ledger for the same dates (review B5).
+            ->assertSee(e(route('admin.accounting-reports.account-ledger', ['account_id' => $this->tuition->id, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'])), false);
+        $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => 'all', 'end_date' => '2027-01-01']))
+            ->assertOk()->assertViewHas('netResult', 40000.0)->assertViewHas('from', null);
+
+        // The trial balance has the same chooser; its period is the year chosen.
+        $this->get(route('admin.accounting-reports.trial-balance', ['end_date' => '2027-01-01']))
+            ->assertOk()->assertSee('FY2027')->assertViewHas('totals', fn ($t) => $t['debit'] == 0);
+        $this->get(route('admin.accounting-reports.statement-export', ['report' => 'income-statement', 'format' => 'csv', 'fiscal_year_id' => $this->year->id]))
+            ->assertOk();
+        // An end before the start is said, not shown as an empty statement.
+        $this->get(route('admin.accounting-reports.income-statement', ['fiscal_year_id' => 'dates', 'start_date' => '2026-06-01', 'end_date' => '2026-01-01']))
+            ->assertSessionHasErrors('end_date');
+    }
+
     public function test_the_preview_screen_renders(): void
     {
         $this->postEntry($this->cash, $this->tuition, 100000);

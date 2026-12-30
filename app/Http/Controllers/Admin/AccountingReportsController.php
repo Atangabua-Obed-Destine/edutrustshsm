@@ -11,6 +11,7 @@ use App\Models\SchoolSetting;
 use App\Models\StudentFee;
 use App\Services\AgingReportService;
 use App\Services\CashFlowStatementService;
+use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -62,6 +63,11 @@ class AccountingReportsController extends Controller implements HasMiddleware
             'receivables' => $this->aging->ledgerAging('debit')['totals']['total'] ?? 0.0,
             'payables' => $this->aging->ledgerAging('credit')['totals']['total'] ?? 0.0,
             'activeBudgets' => Budget::whereIn('status', ['approved', 'active'])->count(),
+            // One page for the reports (review C1): the account ledger and the
+            // full financial report are here too.
+            'accounts' => \App\Models\ChartOfAccount::postable()->orderBy('account_code')->get(),
+            'fiscalYears' => FiscalYear::orderByDesc('start_date')->get(['id', 'name', 'start_date', 'end_date']),
+            'currentYear' => FiscalYear::forDate($asOf->toDateString()),
         ]);
     }
 
@@ -197,25 +203,26 @@ class AccountingReportsController extends Controller implements HasMiddleware
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
 
-            fputcsv($out, $student
+            SchoolCsv::put($out, $student
                 ? [__('Student ID'), __('Student'), __('Class'), __('Fee'), __('Due'), __('Days'), __('Bucket'), __('Balance')]
                 : [__('Account Code'), __('Account'), __('Oldest entry'), __('Days'), __('Bucket'), __('Balance')]);
 
+            $say = fn ($bucket) => $bucket === \App\Services\AgingReportService::NO_DUE ? __('No due date') : $bucket;
             foreach ($data['rows'] as $row) {
-                fputcsv($out, $student
+                SchoolCsv::put($out, $student
                     ? [$row->student?->student_id, trim(($row->student?->first_name ?? '').' '.($row->student?->last_name ?? '')),
-                        $row->class, $row->category, $row->due_date?->format('Y-m-d'), $row->days_overdue, $row->bucket, $row->balance]
+                        $row->class, $row->category, $row->due_date?->format('Y-m-d'), $row->days_overdue, $say($row->bucket), $row->balance]
                     : [$row->account->account_code, $row->account->account_name,
                         $row->oldest_entry?->format('Y-m-d'), $row->days_overdue, $row->bucket, $row->balance]);
             }
 
             foreach ($data['buckets'] as $bucket) {
-                fputcsv($out, $student
-                    ? ['', '', '', '', '', '', $bucket, $data['totals'][$bucket] ?? 0]
+                SchoolCsv::put($out, $student
+                    ? ['', '', '', '', '', '', $say($bucket), $data['totals'][$bucket] ?? 0]
                     : ['', '', '', '', $bucket, $data['totals'][$bucket] ?? 0]);
             }
 
-            fputcsv($out, $student
+            SchoolCsv::put($out, $student
                 ? ['', '', '', '', '', '', __('Total'), $data['totals']['total'] ?? 0]
                 : ['', '', '', '', __('Total'), $data['totals']['total'] ?? 0]);
 
@@ -341,7 +348,7 @@ class AccountingReportsController extends Controller implements HasMiddleware
             $current = $comparative ? $report['current'] : $report;
             $previous = $comparative ? $report['previous'] : null;
 
-            fputcsv($out, $comparative
+            SchoolCsv::put($out, $comparative
                 ? [__('Section'), __('Line'), __('Current'), __('Previous'), __('Variance')]
                 : [__('Section'), __('Line'), __('Amount')]);
 
@@ -349,12 +356,12 @@ class AccountingReportsController extends Controller implements HasMiddleware
                 $prior = $comparative ? collect($previous['sections'][$key]['items'])->keyBy('key') : null;
 
                 foreach ($section['items'] as $item) {
-                    fputcsv($out, $comparative
+                    SchoolCsv::put($out, $comparative
                         ? [$section['title'], $item['label'], $item['amount'], $prior[$item['key']]['amount'] ?? 0, $report['variance'][$key][$item['key']] ?? 0]
                         : [$section['title'], $item['label'], $item['amount']]);
                 }
 
-                fputcsv($out, $comparative
+                SchoolCsv::put($out, $comparative
                     ? [$section['title'], __('Net cash from this activity'), $section['total'], $previous['sections'][$key]['total'], $report['variance'][$key]['_total']]
                     : [$section['title'], __('Net cash from this activity'), $section['total']]);
             }
@@ -364,7 +371,7 @@ class AccountingReportsController extends Controller implements HasMiddleware
                 [__('Cash at the start of the period'), 'opening_cash'],
                 [__('Cash at the end of the period'), 'closing_cash'],
             ] as [$label, $field]) {
-                fputcsv($out, $comparative
+                SchoolCsv::put($out, $comparative
                     ? ['', $label, $current[$field], $previous[$field], round($current[$field] - $previous[$field], 2)]
                     : ['', $label, $current[$field]]);
             }

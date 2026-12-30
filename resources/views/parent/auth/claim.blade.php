@@ -21,6 +21,7 @@
     </style>
 </head>
 <body>
+    @include('partials.going')
     <div style="width: 100%; max-width: 440px;">
         <div style="text-align: center; margin-bottom: 24px;">
             @if($logo)

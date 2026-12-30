@@ -2,6 +2,7 @@
 
 namespace App\Services\EdutrustPay;
 
+use App\Support\WindowsInstaller;
 use Carbon\Carbon;
 
 /**
@@ -160,7 +161,7 @@ class SchedulerPulse
     /**
      * How to start the scheduler on this computer, with its real paths.
      *
-     * @return array{windows: bool, command: string}
+     * @return array{windows: bool, command: string, trial?: bool}
      */
     public static function setup(): array
     {
@@ -168,12 +169,37 @@ class SchedulerPulse
         $php = self::phpPath($windows);
         $base = base_path();
 
+        // Set up by install/windows: it has a task of its own, under an account
+        // that may do little. Running the installer again puts that one right.
+        // A trial never has one, so there is no command that would start it.
+        if (WindowsInstaller::folder() !== null) {
+            return ['windows' => true, 'command' => WindowsInstaller::command(), 'trial' => WindowsInstaller::isTrial()];
+        }
+
         return [
             'windows' => $windows,
             'command' => $windows
-                ? 'schtasks /Create /SC MINUTE /MO 1 /RU SYSTEM /TN "EdutrustPay scheduler ('.basename($base).')" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"'
+                ? self::windowsCommand()
                 : '* * * * * cd '.$base.' && '.$php.' artisan schedule:run >> /dev/null 2>&1',
         ];
+    }
+
+    /**
+     * The Windows Task Scheduler line that runs `schedule:run` every minute, as
+     * SYSTEM, with this computer's PHP and folder. Typed in Command Prompt
+     * opened as administrator.
+     */
+    public static function windowsCommand(): string
+    {
+        $base = base_path();
+        $php = self::phpPath(true);
+
+        // A computer set up by install/windows/setup.ps1 already has its task: the same name puts it right, never a second one.
+        $name = basename(dirname($base)) === 'www' && is_file(dirname($base, 2).'/php/php.exe')
+            ? 'EduTrust every minute'
+            : 'EdutrustPay scheduler ('.basename($base).')';
+
+        return 'schtasks /Create /F /SC MINUTE /MO 1 /RU SYSTEM /TN "'.$name.'" /TR "\"'.$php.'\" \"'.$base.'\\artisan\" schedule:run"';
     }
 
     private static function phpPath(bool $windows): string

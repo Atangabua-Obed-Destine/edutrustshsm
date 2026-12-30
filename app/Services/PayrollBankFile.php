@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Payroll;
+use App\Support\SchoolCsv;
 
 /**
  * The CSV a bank needs to pay the month's salaries by transfer
@@ -85,10 +86,10 @@ class PayrollBankFile
 
         $out = fopen('php://temp', 'r+');
         if (setting('payroll.bank_file_header', true)) {
-            fputcsv($out, array_map(fn ($c) => self::COLUMNS[$c], $columns), $delimiter);
+            SchoolCsv::put($out, array_map(fn ($c) => self::COLUMNS[$c], $columns), $delimiter);
         }
         foreach ($rows as $row) {
-            fputcsv($out, $row, $delimiter);
+            SchoolCsv::put($out, $row, $delimiter);
         }
         rewind($out);
         $csv = stream_get_contents($out);

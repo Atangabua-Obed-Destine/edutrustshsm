@@ -23,6 +23,17 @@
         .sidebar-submenu.open { max-height: 1200px; }
         .sidebar-chevron { transition: transform 0.3s ease; }
         .sidebar-chevron.rotated { transform: rotate(90deg); }
+        /* Row actions (View, Edit, Delete) big enough for a finger on a phone. */
+        @media (max-width: 767px), (pointer: coarse) {
+            td:last-child > a, td:last-child > button, td:last-child > form > button, td:last-child > div > a, td:last-child > div > button, td:last-child > div > form > button {
+                display: inline-flex; align-items: center; min-height: 32px; padding-left: 6px; padding-right: 6px;
+            }
+            /* Closing a message, the list tools (Excel, CSV, PDF, Print) and sort headings (review V6). */
+            .toast-close { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+            [data-list-toolbar] a, [data-list-toolbar] button, [data-list-toolbar] select { min-height: 32px; display: inline-flex; align-items: center; }
+            th > a.group { min-height: 32px; }
+            .find-open { min-height: 32px; display: inline-flex; align-items: center; }
+        }
         @media (min-width: 1024px) {
             body.sidebar-closed #sidebar { transform: translateX(-100%) !important; }
             body.sidebar-closed #main-content { margin-left: 0 !important; }
@@ -30,6 +41,7 @@
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen">
+    @include('partials.going')
     {{-- The sidebar stays as it was left, without sliding on every page. --}}
     <script>try { if (window.innerWidth >= 1024 && localStorage.getItem('edutrust.sidebarClosed') === '1') document.body.classList.add('sidebar-closed'); if (localStorage.getItem('edutrust.sidebarFull') === '1') document.body.classList.add('sidebar-full'); } catch (e) {}</script>
 
@@ -98,6 +110,7 @@
                         <a href="{{ route('admin.sessions.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.sessions.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Sessions') }}</a>
                         <a href="{{ route('admin.terms.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.terms.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Terms') }}</a>
                         @can('past-year.view')<a href="{{ route('admin.past-years.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.past-years.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Past Years') }}</a>@endcan
+                        @can('data-migration.view')<a href="{{ route('admin.data-migration.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.data-migration.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Data Migration') }}</a>@endcan
                         <a href="{{ route('admin.sequences.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.sequences.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Exam Sequences') }}</a>
                         <a href="{{ route('admin.forms.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.forms.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Classes') }}</a>
                         @if(\App\Support\LevelContext::runsSecondary())
@@ -186,6 +199,7 @@
                         <a href="{{ route('admin.report-cards.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.report-cards.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Report Cards') }}</a>
                         @can('academic-analytics.view')
                         <a href="{{ route('admin.analytics.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.analytics.index') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Academic Analytics') }}</a>
+                        <a href="{{ route('admin.analytics.performance') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.analytics.performance') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Performance') }}</a>
                         <a href="{{ route('admin.analytics.readiness') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.analytics.readiness') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Exam Readiness') }}</a>
                         <a href="{{ route('admin.analytics.school-report') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.analytics.school-report') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('State of the School') }}</a>
                         @endcan
@@ -321,7 +335,7 @@
                         </span>
                         <svg id="parent-pta-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="parent-pta-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.parent-portal.*', 'admin.parent-payments.*', 'admin.pta.*', 'admin.announcements.*', 'admin.events.*') ? 'open' : '' }}">
+                    <div id="parent-pta-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.parent-portal.*', 'admin.parent-payments.*', 'admin.pta.*', 'admin.announcements.*', 'admin.events.*', 'admin.whatsapp.*') ? 'open' : '' }}">
                         <a href="{{ route('admin.parent-portal.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.parent-portal.index', 'admin.parent-portal.show') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Parent Accounts') }}</a>
                         @can('parent-portal.merge')
                         <a href="{{ route('admin.parent-portal.duplicates') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.parent-portal.duplicates') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Duplicate Parents') }}</a>
@@ -333,6 +347,10 @@
                                 <span class="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold">{{ $pendingPayments }}</span>
                             @endif
                         </a>
+                        @can('whatsapp.view')
+                        <a href="{{ route('admin.whatsapp.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.whatsapp.index', 'admin.whatsapp.batch') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('WhatsApp messages') }}</a>
+                        <a href="{{ route('admin.whatsapp.families') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.whatsapp.families') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Who agreed to WhatsApp') }}</a>
+                        @endcan
                         <a href="{{ route('admin.pta.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.pta.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('PTA Management') }}</a>
                         @can('announcement.view')
                         <a href="{{ route('admin.announcements.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.announcements.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Notice Board') }}</a>
@@ -435,10 +453,15 @@
                         @can('recurring-entry.view')
                         <a href="{{ route('admin.recurring-entries.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.recurring-entries.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Recurring Entries') }}</a>
                         @endcan
-                        <a href="{{ route('admin.accounting-reports.general-ledger') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Reports') }}</a>
+                        {{-- One Reports page (review C1); the three statements straight from the menu. --}}
+                        <a href="{{ route(auth()->user()->can('accounting-report.view') ? 'admin.accounting-reports.index' : 'admin.accounting-reports.general-ledger') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.*') && ! request()->routeIs('admin.accounting-reports.trial-balance', 'admin.accounting-reports.balance-sheet', 'admin.accounting-reports.income-statement') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Reports') }}</a>
+                        @can('general-ledger.view')
+                        <a href="{{ route('admin.accounting-reports.trial-balance') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.trial-balance') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Trial Balance') }}</a>
+                        <a href="{{ route('admin.accounting-reports.balance-sheet') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.balance-sheet') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Balance Sheet') }}</a>
+                        <a href="{{ route('admin.accounting-reports.income-statement') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.income-statement') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Income Statement') }}</a>
+                        @endcan
                         <a href="{{ route('admin.account-mappings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.account-mappings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Transaction Mappings') }}</a>
                         @can('accounting-report.view')
-                        <a href="{{ route('admin.accounting-reports.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.accounting-reports.index') || request()->routeIs('admin.accounting-reports.*-aging') || request()->routeIs('admin.accounting-reports.budget-vs-actual') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Accounting Reports') }}</a>
                         <a href="{{ route('admin.financial-health.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.financial-health.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Financial Health') }}</a>
                         @endcan
                         @can('fixed-asset.view')
@@ -522,7 +545,7 @@
                         </span>
                         <svg id="system-settings-menu-chevron" class="sidebar-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     </button>
-                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*') ? 'open' : '' }}">
+                    <div id="system-settings-menu" class="sidebar-submenu ml-8 space-y-1 {{ request()->routeIs('admin.roles.*') || request()->routeIs('admin.settings.*') || request()->routeIs('admin.audit-log.*', 'admin.backups.*', 'admin.activity-settings.*', 'admin.whatsapp-settings.*', 'admin.licence.*') ? 'open' : '' }}">
                         @can('role-and-permission.view')
                         <a href="{{ route('admin.roles.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.roles.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Roles & Permissions') }}</a>
                         @endcan
@@ -535,6 +558,15 @@
                         @endif
                         @can('edutrustpay-reporting.view')
                         <a href="{{ route('admin.edutrustpay.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.edutrustpay.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('EdutrustPay Reporting') }}</a>
+                        @endcan
+                        @can('licence.view')
+                        <a href="{{ route('admin.licence.show') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.licence.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Licence') }}</a>
+                        @endcan
+                        @can('whatsapp.setting')
+                        <a href="{{ route('admin.whatsapp-settings.show') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.whatsapp-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('WhatsApp settings') }}</a>
+                        @endcan
+                        @can('activity-bubble.view')
+                        <a href="{{ route('admin.activity-settings.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.activity-settings.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Activity bubble') }}</a>
                         @endcan
 
                         @can('school-settings.view')
@@ -681,6 +713,8 @@
                     @endforeach
                 </div>
 
+                @include('partials.licence-notice', ['for' => 'staff'])
+
                 @if(\App\Support\BranchContext::isAllBranches())
                     <div class="bg-indigo-50 border border-indigo-200 text-indigo-800 px-4 py-2 rounded-lg mb-4 text-sm flex items-center gap-2">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
@@ -699,7 +733,12 @@
                  a php block closed after one would swallow everything between. --}}
             @php($__year = \App\Models\AcademicSession::current())
             @php($__term = \App\Models\Term::current())
-            <footer id="status-bar" class="sticky bottom-0 z-10 flex items-center gap-x-4 gap-y-1 flex-wrap border-t border-gray-200 bg-white/95 px-3 lg:px-6 py-1 text-xs text-gray-600 backdrop-blur">
+            {{-- A page's own bottom bar (Save all...) sits here, outside main:
+                 main scrolls sideways on a phone, which would stop it sticking
+                 (review W3). The status bar stays under it. --}}
+            <div id="bottom-dock" class="sticky bottom-0 z-10">
+            @stack('bottom-bar')
+            <footer id="status-bar" class="flex items-center gap-x-4 gap-y-1 flex-wrap border-t border-gray-200 bg-white/95 px-3 lg:px-6 py-1 text-xs text-gray-600 backdrop-blur">
                 <span id="sb-conn" data-state="online" class="inline-flex items-center gap-1.5" title="{{ __('Connection to the school server') }}">
                     <span class="sb-dot"></span><span data-conn-text>{{ __('Connected') }}</span>
                 </span>
@@ -720,8 +759,10 @@
                         title="{{ __('Go to any screen, or find a pupil') }}"><kbd class="sb-key">Ctrl K</kbd> {{ __('Go to…') }}</button>
                 @can('student.view')<span class="hidden xl:inline"><kbd class="sb-key">/</kbd> {{ __('Find a pupil') }}</span>@endcan
                 <button type="button" id="sb-density" class="rounded px-1.5 py-0.5 hover:bg-gray-100" title="{{ __('Show more or fewer rows on a screen') }}">{{ __('Compact rows') }}</button>
+                <button type="button" id="sb-activity" data-edt-act-toggle hidden class="rounded px-1.5 py-0.5 hover:bg-gray-100" title="{{ __('What needs you, and quick tasks') }}"></button>
                 <span id="sb-clock" class="tabular-nums text-gray-700"></span>
             </footer>
+            </div>
         </div>
     </div>
 
@@ -779,6 +820,9 @@
         window.EDUTRUST_SHELL = {!! json_encode($__shell, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!};
     </script>
 
+    {{-- Type to find in long account lists: any select with data-find (review C2). --}}
+    <script src="{{ asset('js/find-select.js') }}?v=3" data-label="{{ __('Type a code or name to find') }}" data-find="{{ __('Find') }}" data-none="{{ __('No match: the choice is unchanged.') }}" defer></script>
+
     <!-- Mobile sidebar overlay -->
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-20 hidden lg:hidden" onclick="closeSidebar()"></div>
 
@@ -819,6 +863,56 @@
     </script>
     @include('partials.confirm-action')
     @include('admin.accounting.partials.review-dialog')
+    @include('components.activity-bubble', ['portal' => 'staff'])
+    @include('partials.whatsapp-send')
+    {{-- Messages sit above a page's bottom bar, never over its Save button (review W2). --}}
+    <script>
+        (function () {
+            function lift() {
+                var stack = document.getElementById('toast-stack');
+                if (!stack) return;
+                var top = window.innerHeight;
+                document.querySelectorAll('[data-bottom-bar]').forEach(function (bar) {
+                    var r = bar.getBoundingClientRect();
+                    if (r.height > 0 && r.top < top) top = r.top;
+                });
+                stack.style.bottom = top < window.innerHeight ? (window.innerHeight - top + 8) + 'px' : '';
+            }
+            // The desktop tabs (shell.js) lay other screens over main, but the
+            // bottom dock is outside main: its bar belongs to this page's own
+            // screen, so it shows only while that screen does (review X1).
+            function follow() {
+                var frames = document.getElementById('app-frames');
+                var main = document.querySelector('#main-content > main');
+                var away = (frames && frames.classList.contains('on')) || !main || main.childElementCount === 0;
+                document.querySelectorAll('[data-bottom-bar]').forEach(function (bar) {
+                    bar.hidden = away;
+                    bar.inert = away;
+                });
+                lift();
+            }
+            var watching = null;
+            function watch() {
+                var frames = document.getElementById('app-frames');
+                if (frames && frames !== watching) {
+                    watching = frames;
+                    new MutationObserver(follow).observe(frames, { attributes: true, attributeFilter: ['class'] });
+                }
+                follow();
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                if (!document.querySelector('[data-bottom-bar]')) return;
+                var main = document.querySelector('#main-content > main');
+                if (main) new MutationObserver(follow).observe(main, { childList: true });
+                new MutationObserver(watch).observe(document.body, { childList: true });
+                watch();
+            });
+            window.addEventListener('resize', lift);
+            window.addEventListener('scroll', lift, { passive: true });
+            document.addEventListener('DOMContentLoaded', lift);
+            lift();
+        })();
+    </script>
     @stack('scripts')
 </body>
 </html>

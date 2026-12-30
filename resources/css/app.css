@@ -77,7 +77,9 @@ kbd.sb-key {
     html .desk-only { display: flex !important; }
     html .desk-hide { display: none !important; }
 
-    html body {
+    /* Only pages that have the workspace: the welcome form, the parent and applicant pages and the error pages
+       scroll as pages do. */
+    html body:has(> #app-frame) {
         font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
         background: #dfe3e8; height: 100vh; overflow: hidden;
     }

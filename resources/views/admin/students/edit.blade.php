@@ -163,7 +163,7 @@
             <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b border-gray-200 pb-2">{{ __('Photo and papers') }}</h3>
             <p class="text-sm text-gray-500 mb-4">{{ __('Choose a file only for what has come. What is on file stays until another takes its place.') }}</p>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                @foreach(['photo' => __('Passport Photo')] + \App\Models\Student::paperLabels() + ['transfer_certificate' => __('Transfer Certificate'), 'medical_certificate' => __('Medical Certificate')] as $paper => $label)
+                @foreach(['photo' => __('Passport Photo')] + \App\Models\Student::paperLabelsHere() + ['transfer_certificate' => __('Transfer Certificate'), 'medical_certificate' => __('Medical Certificate')] as $paper => $label)
                     <div class="p-3 bg-gray-50 rounded-lg">
                         <label class="block text-sm font-medium text-gray-700" for="{{ $paper }}_file">{{ $label }}
                             @if($student->$paper)
@@ -192,12 +192,34 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Class') }}</label>
-                    <select name="class_section_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    <select name="class_section_id" onchange="window.offerStreams?.()" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                         @foreach($classSections as $cs)
-                            <option value="{{ $cs->id }}" {{ old('class_section_id', $student->currentEnrollment->class_section_id) == $cs->id ? 'selected' : '' }}>{{ $cs->name }}</option>
+                            <option value="{{ $cs->id }}" data-streams="{{ implode(',', $cs->streamChoices()) }}" {{ old('class_section_id', $student->currentEnrollment->class_section_id) == $cs->id ? 'selected' : '' }}>{{ $cs->name }}</option>
                         @endforeach
                     </select>
                 </div>
+                @if($streams->isNotEmpty())
+                {{-- Only for a class with several streams (offerStreams below). --}}
+                <div id="stream-of-class" @if(! $classSections->firstWhere('id', old('class_section_id', $student->currentEnrollment->class_section_id))?->streamChoices()) style="display:none" @endif>
+                    <label for="stream_id" class="block text-sm font-medium text-gray-700 mb-1">{{ __('Stream') }}</label>
+                    <select name="stream_id" id="stream_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        <option value="">{{ __('Which stream?') }}</option>
+                        @foreach($streams as $stream)
+                            <option value="{{ $stream->id }}" @selected((int) old('stream_id', $student->currentEnrollment->stream_id) === $stream->id)>{{ $stream->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('stream_id') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <script>
+                function offerStreams() {
+                    const stream = document.getElementById('stream_id');
+                    const has = (document.querySelector('select[name="class_section_id"]').selectedOptions[0]?.dataset.streams || '').split(',').filter(Boolean);
+                    document.getElementById('stream-of-class').style.display = has.length ? '' : 'none';
+                    Array.from(stream.options).forEach((o) => { o.hidden = o.disabled = o.value !== '' && !has.includes(o.value); });
+                    if (stream.selectedOptions[0]?.disabled) stream.value = '';
+                }
+                </script>
+                @endif
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Residence Type') }}</label>
                     <select name="residence_type" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">

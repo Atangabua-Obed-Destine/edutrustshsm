@@ -129,15 +129,22 @@ class AgingReportTest extends TestCase
         $this->assertSame(0, $report['rows']->first()->days_overdue);
     }
 
-    public function test_a_fee_with_no_due_date_is_treated_as_current(): void
+    public function test_a_fee_with_no_due_date_is_shown_on_its_own(): void
     {
-        // Rather than guessing an age from created_at.
+        // Not guessed from created_at, and not "0-30 days" either (review B8):
+        // a September fee with no date looked current.
         $this->fee(5000, null);
 
         $report = app(AgingReportService::class)->studentFees('2026-06-01');
 
-        $this->assertEquals(5000, $report['totals']['0-30']);
-        $this->assertSame(0, $report['rows']->first()->days_overdue);
+        $this->assertEquals(0, $report['totals']['0-30']);
+        $this->assertEquals(5000, $report['totals'][AgingReportService::NO_DUE]);
+        $this->assertContains(AgingReportService::NO_DUE, $report['buckets']);
+        $this->assertNull($report['rows']->first()->days_overdue);
+        $this->assertEquals(5000, $report['totals']['total']);
+
+        $this->get(route('admin.accounting-reports.student-fee-aging'))->assertOk()
+            ->assertSee('No due date')->assertSee('Set when each fee is due on the fee structure');
     }
 
     public function test_settled_fees_are_excluded(): void

@@ -53,13 +53,13 @@ class SubjectAddDropController extends Controller implements HasMiddleware
     {
         $currentSession = AcademicSession::where('is_current', true)->first();
         if (!$currentSession) {
-            return response()->json(['error' => 'No active academic session found.'], 422);
+            return response()->json(['error' => __('No active academic session found.')], 422);
         }
 
         $enrollment = $student->currentEnrollment()->with(['classSection', 'stream', 'term'])->first();
 
         if (!$enrollment) {
-            return response()->json(['error' => 'Student has no active enrollment for the current session.'], 422);
+            return response()->json(['error' => __('Student has no active enrollment for the current session.')], 422);
         }
         if ($closed = $enrollment->closedReason()) {
             return response()->json(['error' => $closed], 422);
@@ -187,7 +187,7 @@ class SubjectAddDropController extends Controller implements HasMiddleware
             ->first();
 
         if (!$formSubject) {
-            return response()->json(['error' => 'This subject is not an available elective for this student.'], 422);
+            return response()->json(['error' => __('This subject is not an available elective for this student.')], 422);
         }
 
         // Check if already enrolled
@@ -196,7 +196,7 @@ class SubjectAddDropController extends Controller implements HasMiddleware
             ->exists();
 
         if ($exists) {
-            return response()->json(['error' => 'Student is already enrolled in this subject.'], 422);
+            return response()->json(['error' => __('Student is already enrolled in this subject.')], 422);
         }
 
         StudentSubject::create([
@@ -233,7 +233,7 @@ class SubjectAddDropController extends Controller implements HasMiddleware
             ->first();
 
         if ($formSubject && $formSubject->type === 'core') {
-            return response()->json(['error' => 'Core subjects cannot be dropped.'], 422);
+            return response()->json(['error' => __('Core subjects cannot be dropped.')], 422);
         }
 
         $deleted = StudentSubject::where('student_enrollment_id', $enrollment->id)
@@ -241,7 +241,7 @@ class SubjectAddDropController extends Controller implements HasMiddleware
             ->delete();
 
         if (!$deleted) {
-            return response()->json(['error' => 'Subject enrollment not found.'], 422);
+            return response()->json(['error' => __('Subject enrollment not found.')], 422);
         }
 
         \App\Support\ResultsOutOfDate::forEnrolment($enrollment->id, __(':subject dropped for this pupil', ['subject' => \App\Models\Subject::whereKey($request->subject_id)->value('name')]));   // round 4, A1

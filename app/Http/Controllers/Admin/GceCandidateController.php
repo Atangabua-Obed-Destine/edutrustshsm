@@ -12,6 +12,7 @@ use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Services\GceRegistrationService;
+use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -194,14 +195,14 @@ class GceCandidateController extends Controller implements HasMiddleware
             // Excel reads UTF-8 as Latin-1 without this, mangling accented names.
             fwrite($out, "\xEF\xBB\xBF");
 
-            fputcsv($out, [
+            SchoolCsv::put($out, [
                 __('Centre Number'), __('Candidate Number'), __('Student ID'),
                 __('Surname'), __('Other Names'), __('Date of Birth'), __('Gender'),
                 __('Class'), __('Subject Count'), __('Subject Codes'), __('Status'),
             ]);
 
             foreach ($candidates as $candidate) {
-                fputcsv($out, [
+                SchoolCsv::put($out, [
                     $session->centre_number,
                     $candidate->candidate_number,
                     $candidate->student?->student_id,
@@ -231,7 +232,7 @@ class GceCandidateController extends Controller implements HasMiddleware
             'candidate' => $candidate,
             'session' => $candidate->registrationSession,
             'school' => SchoolSetting::current(),
-        ])->setPaper('a4', 'portrait')->stream('gce-entry-'.$candidate->candidate_number.'.pdf');
+        ])->setPaper('a4', 'portrait')->stream('gce-entry-'.str($candidate->candidate_number)->replace('/', '-')->slug().'.pdf');
     }
 
     /** The full entry list, for the file copy and the noticeboard. */

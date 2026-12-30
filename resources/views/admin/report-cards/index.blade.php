@@ -180,6 +180,18 @@
                         <span id="bulkSelectedCount">0</span> {{ __('selected') }}
                     </span>
                 </p>
+                @if($unwritten->isNotEmpty())
+                <p style="font-size: 0.8rem; color: #92400e; margin-top: 4px; max-width: 640px;">
+                    {{ trans_choice('{1} :count marks sheet has no competency written, so its box on the card is empty: :list.|[2,*] :count marks sheets have no competency written, so their boxes on the card are empty: :list.', $unwritten->count(), ['count' => $unwritten->count(), 'list' => $unwritten->take(8)->join(', ').($unwritten->count() > 8 ? '…' : '')]) }}
+                    {{ __('The teacher writes it on the Marks Entry screen.') }}
+                </p>
+                @endif
+                @if(($cardPaper = \App\Support\ReportPaper::of($selectedClass?->form)) !== 'white')
+                <p style="font-size: 0.8rem; color: #374151; margin-top: 4px; display: flex; align-items: center; gap: 6px;">
+                    <span aria-hidden="true" style="width: 18px; height: 13px; border: 1px solid #9ca3af; background: {{ \App\Support\ReportPaper::look($cardPaper)['sheet'] }};"></span>
+                    {{ __('Paper: :colour. Put it in the printer before you print these cards.', ['colour' => \App\Support\ReportPaper::label($cardPaper)]) }}
+                </p>
+                @endif
             </div>
             <div style="display: flex; align-items: center; gap: 12px;">
                 {{-- Bulk download button --}}

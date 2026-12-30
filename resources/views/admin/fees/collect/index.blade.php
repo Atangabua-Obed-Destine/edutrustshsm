@@ -770,6 +770,7 @@ const fmtXaf = (n) => Math.round(n).toLocaleString('fr-FR') + ' FCFA';
         'waiting' => __('A parent has already sent in proof of :amount for this pupil, and it is waiting to be checked. If this is the same money, approve that proof instead of recording it here.'),
         'recorded' => __('Payment recorded'),
         'already' => __('Already recorded the first time: this is its receipt.'),
+        'whatsapp' => \App\Services\WhatsApp\MessageWriter::allowed(auth()->user(), 'receipt') ? __('Send the receipt on WhatsApp') : null,
     ];
 @endphp
 const CONFIRM_T = {!! json_encode([
@@ -1131,8 +1132,18 @@ document.getElementById('paymentForm').addEventListener('submit', async function
     again.style.cssText = 'color: #0ea5e9; text-decoration: underline; font-weight: 600;';
     again.onclick = (e) => { e.preventDefault(); printReceipt(data.payment_id); };
     document.getElementById('toastReceipt').replaceChildren(PAY_T.receipt + ': ' + data.receipt_number + ' ', again);
+    // The window that opens is partials/whatsapp-send.
+    if (PAY_T.whatsapp) {
+        const wa = document.createElement('button');
+        wa.type = 'button';
+        wa.dataset.wa = 'receipt';
+        wa.dataset.waId = data.payment_id;
+        wa.textContent = PAY_T.whatsapp;
+        wa.style.cssText = 'display: block; margin-top: 8px; padding: 8px 14px; border: 0; border-radius: 8px; background: #0f7a41; color: #fff; font-weight: 600; cursor: pointer;';
+        document.getElementById('toastReceipt').append(wa);
+    }
     toast.style.display = 'block';
-    setTimeout(() => { toast.style.display = 'none'; }, 8000);
+    setTimeout(() => { toast.style.display = 'none'; }, PAY_T.whatsapp ? 20000 : 8000);
     try {
         updateFeeRow(feeRowId, data);
         // A lump sum also paid the pupil's other fees: redraw those rows too,

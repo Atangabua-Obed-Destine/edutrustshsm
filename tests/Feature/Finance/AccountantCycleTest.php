@@ -137,6 +137,8 @@ class AccountantCycleTest extends TestCase
             'expense' => (float) $is['totalExpense'],
             'cash_end' => (float) $cash['closing_cash'],
             'cash_net' => (float) $cash['net_change'],
+            // Opening entries are cash at the start, not movements (paxhitestbed 87320f7).
+            'cash_opening_entries' => (float) $cash['opening_entries_cash'],
         ];
     }
 
@@ -187,7 +189,7 @@ class AccountantCycleTest extends TestCase
         $this->assertEqualsWithDelta($revenue, $afterR['revenue'] - $beforeR['revenue'], 0.01, "$name: income statement revenue");
         $this->assertEqualsWithDelta($expense, $afterR['expense'] - $beforeR['expense'], 0.01, "$name: income statement expenses");
         $this->assertEqualsWithDelta($cash, $afterR['cash_end'] - $beforeR['cash_end'], 0.01, "$name: cash flow ending cash");
-        $this->assertEqualsWithDelta($cash, $afterR['cash_net'] - $beforeR['cash_net'], 0.01, "$name: cash flow sections explain the change");
+        $this->assertEqualsWithDelta($cash, $afterR['cash_net'] - $beforeR['cash_net'] + $afterR['cash_opening_entries'] - $beforeR['cash_opening_entries'], 0.01, "$name: cash flow sections and opening balances explain the change");
 
         $this->assertBooksHold($name);
     }
@@ -385,7 +387,7 @@ class AccountantCycleTest extends TestCase
         // ── Every report opens ──
         foreach ([
             route('admin.accounting-reports.trial-balance'), route('admin.accounting-reports.balance-sheet'),
-            route('admin.accounting-reports.income-statement'), route('admin.accounting-reports.general-ledger'),
+            route('admin.accounting-reports.income-statement'),
             route('admin.accounting-reports.account-ledger', ['account_id' => $this->a['521']->id]),
             route('admin.accounting-reports.ledger-health'), route('admin.accounting-reports.index'),
             route('admin.accounting-reports.cash-flow-statement'), route('admin.accounting-reports.payables-aging'),

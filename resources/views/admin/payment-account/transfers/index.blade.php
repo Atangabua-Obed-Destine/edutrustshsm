@@ -9,7 +9,7 @@
 <div class="space-y-4">
     <div class="flex items-center justify-between">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Fund Transfers') }}</h3>
-        <a href="{{ route('admin.payment-account-transfer.create') }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('New Transfer') }}</a>
+        <a href="{{ route('admin.payment-account-transfer.create') }}" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('New Transfer') }}</a>
     </div>
 
     {{-- Sorting and paging redraw only this part (data-list-region). --}}

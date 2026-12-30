@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\ParentPaymentSubmission;
+use App\Services\ParentReceiptDecision;
 use App\Services\PaymentRecorder;
 use App\Exceptions\AlreadyReviewed;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Validation\ValidationException;
 
 class ParentPaymentVerificationController extends Controller implements HasMiddleware
 {
@@ -71,7 +72,7 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
         ], default: 'submitted', defaultDir: 'desc');
     }
 
-    public function show(ParentPaymentSubmission $submission)
+    public function show(ParentPaymentSubmission $submission, ParentReceiptDecision $decision)
     {
         $submission->load([
             'guardian',
@@ -91,24 +92,20 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
             ? \App\Models\StudentFee::owedOn($owing)->with(['feeCategory', 'enrollment.academicSession'])->get()
             : collect();
 
-        $sameReference = $this->sameReference($submission);
+        $sameReference = $decision->sameReference($submission);
 
         // The bank or mobile-money account the transfer arrived in.
         $paymentAccounts = \App\Models\PaymentAccount::active()->orderBy('title')->get(['id', 'title']);
 
         // What approving it now would leave as credit: the reviewer says the
         // family agrees before it is kept.
-        $creditIfApproved = $submission->isPending() && $submission->enrollment
-            ? app(\App\Services\PaymentRecorder::class)->plan(
-                $submission->student_enrollment_id, (float) $submission->amount, $submission->student_fee_id
-            )['credit']
-            : 0.0;
+        $creditIfApproved = $decision->plan($submission)['credit'];
 
         return view('admin.parent-payments.show', compact('submission', 'fees', 'sameReference', 'paymentAccounts', 'creditIfApproved'));
     }
 
-    /** Approve a submission → record the official Payment + allocate it. */
-    public function approve(Request $request, ParentPaymentSubmission $submission, PaymentRecorder $recorder)
+    /** Approve a submission → record the official Payment + allocate it (App\Services\ParentReceiptDecision). */
+    public function approve(Request $request, ParentPaymentSubmission $submission, ParentReceiptDecision $decision)
     {
         if (! $submission->enrollment) {
             return back()->with('error', __('The related enrollment no longer exists.'));
@@ -120,81 +117,28 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
             'payment_account_id.required' => __('Choose the cash box or bank account the money was paid into.'),
         ])['payment_account_id'] ?? null;
 
-        \App\Support\MoneyPlace::check($submission->payment_method, $accountId, $request->boolean('place_checked'));
-
-        // The same bank or mobile-money reference already paid for something:
-        // most often one transfer sent in twice. The reviewer checks the
-        // statement and says so before it can count again.
-        if ($this->sameReference($submission)->isNotEmpty() && ! $request->boolean('reference_checked')) {
-            return back()->with('error', __('This reference has already been used. Check the bank or mobile-money statement, then tick the box to confirm it is a different payment.'));
-        }
-
-        // One transaction, with the pending check re-read under a row lock. The
-        // payment used to be created in its own transaction and the submission
-        // updated outside it, so a failure there left an orphaned receipt on a
-        // still-pending submission, and a double-click recorded it twice.
         try {
-            $acceptCredit = $request->boolean('accept_credit');
-            $payment = DB::transaction(function () use ($submission, $recorder, $accountId, $acceptCredit) {
-                $locked = ParentPaymentSubmission::whereKey($submission->getKey())
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                if (! $locked->isPending()) {
-                    throw new AlreadyReviewed();
-                }
-
-                // Sent in for a month that has been closed since: the money is
-                // recorded today, and the date on the proof stays in words.
-                $closed = \App\Support\ClosedMonth::of($locked->payment_date);
-                $payment = $recorder->record([
-                    'branch_id'             => $locked->branch_id,
-                    'student_enrollment_id' => $locked->student_enrollment_id,
-                    'target_fee_id'         => $locked->student_fee_id,
-                    'amount'                => $locked->amount,
-                    'payment_method'        => $locked->payment_method,
-                    'payment_date'          => $closed ? now()->toDateString() : $locked->payment_date,
-                    'payer_name'            => $locked->guardian->display_name,
-                    'payer_phone'           => $locked->guardian->primary_phone,
-                    'bank_name'             => $locked->bank_name,
-                    'transaction_ref'       => $locked->transaction_ref,
-                    'proof_document'        => $locked->receipt_path,
-                    'received_by'           => auth()->id(),
-                    'notes'                 => __('Approved from parent portal submission #:id', ['id' => $locked->id])
-                        .($closed ? '. '.__('Paid on :date; :month is closed.', ['date' => format_date($locked->payment_date), 'month' => $closed]) : ''),
-                    'payment_account_id'    => $accountId,
-                    'accept_credit'         => $acceptCredit,
-                ]);
-
-                $locked->update([
-                    'status'      => 'approved',
-                    'reviewed_by' => auth()->id(),
-                    'reviewed_at' => now(),
-                    'payment_id'  => $payment->id,
-                ]);
-
-                return $payment;
-            });
+            $payment = $decision->approve($submission, [
+                'payment_account_id' => $accountId,
+                'accept_credit' => $request->boolean('accept_credit'),
+                'reference_checked' => $request->boolean('reference_checked'),
+                'place_checked' => $request->boolean('place_checked'),
+            ], (int) auth()->id());
         } catch (AlreadyReviewed) {
             return back()->with('error', __('This submission has already been reviewed.'));
+        } catch (ValidationException $e) {
+            // The box to tick is not beside a field on this screen: said at the top.
+            if ($why = $e->errors()['reference_checked'][0] ?? null) {
+                return back()->with('error', $why);
+            }
+            throw $e;
         }
 
         return redirect()->route('admin.parent-payments.show', $submission)
             ->with('success', __('Payment approved and recorded. Receipt: :r', ['r' => $payment->receipt_number]));
     }
 
-    /**
-     * Receipts and other parent submissions carrying the same transaction
-     * reference. Short references ("1", "ok") say nothing and are ignored.
-     *
-     * @return \Illuminate\Support\Collection<int, string> one line per earlier use
-     */
-    private function sameReference(ParentPaymentSubmission $submission)
-    {
-        return \App\Support\PaymentReference::uses($submission->transaction_ref, $submission->payment_id, $submission->id)->pluck('text');
-    }
-
-    public function reject(Request $request, ParentPaymentSubmission $submission)
+    public function reject(Request $request, ParentPaymentSubmission $submission, ParentReceiptDecision $decision)
     {
         if (! $submission->isPending()) {
             return back()->with('error', __('This submission has already been reviewed.'));
@@ -204,12 +148,11 @@ class ParentPaymentVerificationController extends Controller implements HasMiddl
             'review_notes' => ['required', 'string', 'max:500'],
         ]);
 
-        $submission->update([
-            'status'       => 'rejected',
-            'reviewed_by'  => auth()->id(),
-            'reviewed_at'  => now(),
-            'review_notes' => $validated['review_notes'],
-        ]);
+        try {
+            $decision->reject($submission, $validated['review_notes'], (int) auth()->id());
+        } catch (AlreadyReviewed) {
+            return back()->with('error', __('This submission has already been reviewed.'));
+        }
 
         return redirect()->route('admin.parent-payments.index')
             ->with('success', __('Submission rejected. The parent will see your note.'));

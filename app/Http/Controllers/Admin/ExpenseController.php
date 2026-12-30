@@ -10,6 +10,8 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
+use App\Services\Accounting\BudgetLineChoices;
+use App\Services\Accounting\TransactionReport;
 use App\Services\BudgetMatcher;
 use App\Services\IncomeExpenseRecorder;
 use App\Services\PaymentAccountService;
@@ -27,75 +29,85 @@ class ExpenseController extends Controller implements HasMiddleware
     protected static string $access = 'expense';
 
     public function __construct(private PaymentAccountService $accounts, private BudgetMatcher $budgets,
-        private IncomeExpenseRecorder $recorder)
+        private IncomeExpenseRecorder $recorder,
+        private TransactionReport $report)
     {
+    }
+
+    /** Who may see the list may take its report. */
+    protected static function extraMiddleware(): array
+    {
+        return [static::can('expense.view|expense.create|expense.edit|expense.delete', ['report'])];
     }
 
     public function index(Request $request)
     {
+        $filter = $this->report->filter($request);
+        $query = $this->report->query('expense', $filter);
         $categories = ExpenseCategory::where('status', true)->orderBy('title')->get();
 
-        $from = $request->input('from_date', now()->subYear()->toDateString());
-        $to = $request->input('to_date', now()->toDateString());
-
-        $query = Expense::with(['category', 'paymentAccount'])
-            ->whereBetween('date', [$from, $to]);
-
-        if ($title = $request->input('title')) {
-            \App\Support\Search::apply($query, $title, ['title', 'reference', 'note']);
-        }
-        if ($categoryId = $request->input('category_id')) {
-            $query->where('category_id', $categoryId);
-        }
-
-        $total = (clone $query)->sum('amount');
-
         $list = $this->expenseList($request)->filters([
-            __('Title') => $title ?: null,
-            __('Category') => $categoryId ? $categories->firstWhere('id', (int) $categoryId)?->title : null,
-            __('From Date') => $from,
-            __('To Date') => $to,
+            __('Title') => $filter['title'],
+            __('Category') => ExpenseCategory::whereIn('id', $filter['categories'])->get()->pluck('title')->implode(', '),
+            __('Period') => $filter['window']['label'],
         ]);
 
         if ($download = $list->export($query)) {
             return $download;
         }
 
-        $expenses = $list->paginate($query);
+        // Before the page is cut from it: the band is for every record the filter selects.
+        $summary = $this->report->summary($query);
 
-        return view('admin.account.expense.index', compact('expenses', 'categories', 'from', 'to', 'total', 'list'));
+        return view('admin.account.expense.index', [
+            'expenses' => $list->paginate($query),
+            'categories' => $categories,
+            'filter' => $filter,
+            'address' => $this->report->address($filter),
+            'summary' => $summary,
+            'total' => $summary['total'],
+            'list' => $list,
+        ]);
+    }
+
+    /** The filtered list as a report under the letterhead. */
+    public function report(Request $request)
+    {
+        return $this->report->download('expense', $request);
     }
 
     /** The expense list's columns: what sorts, and what an export writes. */
     private function expenseList(Request $request): \App\Support\Listing
     {
         return new \App\Support\Listing($request, 'expenses', __('Expense List'), [
+            'date' => ['label' => __('Date'), 'sort' => 'expenses.date', 'value' => fn ($e) => $e->date],
             'title' => ['label' => __('Title'), 'sort' => 'expenses.title', 'value' => fn ($e) => $e->title],
             'category' => ['label' => __('Category'),
                 'sort' => fn ($q, $dir) => $q->orderBy(ExpenseCategory::select('title')->whereColumn('expense_categories.id', 'expenses.category_id')->limit(1), $dir),
                 'value' => fn ($e) => $e->category?->title],
+            'method' => ['label' => __('Method'), 'sort' => 'expenses.payment_method', 'value' => fn ($e) => say_code($e->payment_method, '')],
             'invoice_id' => ['label' => __('Invoice ID'), 'sort' => 'expenses.invoice_id', 'value' => fn ($e) => $e->invoice_id],
             'amount' => ['label' => __('Amount'), 'sort' => 'expenses.amount', 'money' => true, 'value' => fn ($e) => $e->amount],
-            'date' => ['label' => __('Date'), 'sort' => 'expenses.date', 'value' => fn ($e) => $e->date],
-            // Newest entered first, as before: a back-dated entry still shows at the top just after it is saved. Sort only, never exported.
-            'added' => ['label' => __('Date'), 'sort' => 'expenses.id'],
-            'method' => ['label' => __('Method'), 'sort' => 'expenses.payment_method', 'value' => fn ($e) => say_code($e->payment_method, '')],
-            'account' => ['label' => __('Account'),
-                'sort' => fn ($q, $dir) => $q->orderBy(PaymentAccount::select('title')->whereColumn('payment_accounts.id', 'expenses.payment_account_id')->limit(1), $dir),
-                'value' => fn ($e) => $e->paymentAccount?->title ?? __('Unlinked')],
-        ], default: 'added', defaultDir: 'desc');
+            // On screen it is in the record itself, opened from its row.
+            'account' => ['label' => __('Account'), 'value' => fn ($e) => $e->paymentAccount?->title ?? __('Unlinked')],
+        ], default: 'date', defaultDir: 'desc');
     }
 
     public function create()
     {
-        $categories = ExpenseCategory::where('status', true)->orderBy('title')->get();
-        $accounts = PaymentAccount::active()->orderBy('title')->get();
-        $methods = IncomeController::METHODS;
-        $budgets = Budget::where('status', 'active')->orderBy('title')->get();
+        // No budget here, as on paxhitestbed: the heading and the category
+        // settle where the money lands, and asking twice helped nobody.
+        return view('admin.account.expense.create', $this->formData());
+    }
 
-        $budgetLines = \App\Models\BudgetLine::active()->postable()->whereIn('section', ['expenditure', 'capital'])->orderBy('code')->get();
-
-        return view('admin.account.expense.create', compact('categories', 'accounts', 'methods', 'budgets', 'budgetLines'));
+    /** What the form needs, for a new entry or a correction. */
+    private function formData(?Expense $expense = null): array
+    {
+        return [
+            'choices' => app(BudgetLineChoices::class)->formData('expense', $expense?->category_id),
+            'accounts' => PaymentAccount::active()->orderBy('title')->get(),
+            'methods' => IncomeController::METHODS,
+        ];
     }
 
     public function store(Request $request)
@@ -119,17 +131,16 @@ class ExpenseController extends Controller implements HasMiddleware
 
     public function edit(Expense $expense)
     {
-        $categories = ExpenseCategory::where('status', true)->orderBy('title')->get();
-        $accounts = PaymentAccount::active()->orderBy('title')->get();
-        $methods = IncomeController::METHODS;
-        $budgets = Budget::where('status', 'active')->orderBy('title')->get();
+        // Departmental budgets only. The Income & Expenditure sheet reads
+        // spending through the categories, so charging an expense straight to
+        // it would count that spending twice. The one already on it stays.
+        $budgets = Budget::where(fn ($q) => $q->where('status', 'active')->where('is_institutional', false))
+            ->when($expense->budget_id, fn ($q, $id) => $q->orWhere('id', $id))->orderBy('title')->get();
         $allocations = $expense->budget_id
             ? BudgetAllocation::with('expenseCategory')->where('budget_id', $expense->budget_id)->get()
             : collect();
 
-        $budgetLines = \App\Models\BudgetLine::active()->postable()->whereIn('section', ['expenditure', 'capital'])->orderBy('code')->get();
-
-        return view('admin.account.expense.edit', compact('expense', 'categories', 'accounts', 'methods', 'budgets', 'allocations', 'budgetLines'));
+        return view('admin.account.expense.edit', $this->formData($expense) + compact('expense', 'budgets', 'allocations'));
     }
 
     public function update(Request $request, Expense $expense)
@@ -225,13 +236,17 @@ class ExpenseController extends Controller implements HasMiddleware
             'payment_method'     => ['nullable', 'string', 'max:191'],
             // One recorded without an account before now stays as it is: it is on the Unlinked screen.
             'payment_account_id' => $expense && ! $expense->payment_account_id ? ['nullable', 'exists:payment_accounts,id'] : \App\Services\PaymentRecorder::accountRules(),
-            'budget_line_id'     => ['nullable', 'exists:budget_lines,id'],
             'budget_id'          => ['nullable', 'exists:budgets,id'],
             'budget_allocation_id' => ['nullable', 'exists:budget_allocations,id'],
             'note'               => ['nullable', 'string', 'max:5000'],
             'attach'             => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,csv,zip', 'max:20480'],
             'salary_expense_checked' => ['nullable', 'boolean'],
         ], ['payment_account_id.required' => __('Choose the cash box or bank account it was paid from.')]);
+        app(BudgetLineChoices::class)->refuseUnfiled('expense', $data['category_id'], $expense?->category_id);
+        // A line set by hand on an older entry stays until its category changes.
+        if ($expense?->budget_line_id && (int) $data['category_id'] !== (int) $expense->category_id) {
+            $data['budget_line_id'] = null;
+        }
         $this->checkPlace($request, $data, $expense);
 
         return $data;

@@ -40,6 +40,7 @@ class DatabaseDown
         return response()->view('errors.database', [
             'again' => $asked ? $request->fullUrl() : (LostSession::cameFrom($request) ?? url('/')),
             'typed' => ! $asked,
+            'service' => WindowsInstaller::folder() !== null,
         ], 503)->header('Retry-After', '60');
     }
 }

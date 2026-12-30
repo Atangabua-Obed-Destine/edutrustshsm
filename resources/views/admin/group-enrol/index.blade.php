@@ -129,7 +129,7 @@
                             <th style="padding: 10px 16px; text-align: left; font-weight: 600; color: #374151;">{{ __('Student ID') }}</th>
                             <th style="padding: 10px 16px; text-align: left; font-weight: 600; color: #374151;">{{ __('Name') }}</th>
                             <th style="padding: 10px 16px; text-align: center; font-weight: 600; color: #374151;">{{ __('Sex') }}</th>
-                            <th style="padding: 10px 16px; text-align: center; font-weight: 600; color: #374151;">{{ __('Stream') }}</th>
+                            @if(\App\Support\LevelContext::usesStreams())<th style="padding: 10px 16px; text-align: center; font-weight: 600; color: #374151;">{{ __('Stream') }}</th> @endif
                             @foreach($sequences as $seq)
                             <th style="padding: 10px 16px; text-align: center; font-weight: 600; color: #374151;">{{ $seq->name }}</th>
                             @endforeach
@@ -162,6 +162,7 @@
                                     {{ say_code($enr->student->gender) }}
                                 </span>
                             </td>
+                            @if(\App\Support\LevelContext::usesStreams())
                             <td style="padding: 10px 16px; text-align: center;">
                                 @if($enr->stream)
                                 <span style="padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; background: #fef3c7; color: #92400e;">
@@ -171,6 +172,7 @@
                                 <span style="color: #9ca3af;">—</span>
                                 @endif
                             </td>
+                            @endif
                             @foreach($sequences as $sIdx => $seq)
                             @php
                                 $seqAvg = $enr->_seq_averages[$sIdx + 1] ?? null;

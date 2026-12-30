@@ -8,7 +8,7 @@ class DepreciationSchedule extends Model
 {
     protected $fillable = [
         'fixed_asset_id', 'period_number', 'period_date',
-        'amount', 'accumulated', 'book_value', 'is_posted', 'journal_entry_id',
+        'amount', 'accumulated', 'book_value', 'is_posted', 'before_books', 'journal_entry_id',
     ];
 
     protected function casts(): array
@@ -19,6 +19,7 @@ class DepreciationSchedule extends Model
             'accumulated' => 'decimal:2',
             'book_value' => 'decimal:2',
             'is_posted' => 'boolean',
+            'before_books' => 'boolean',
         ];
     }
 
@@ -34,10 +35,13 @@ class DepreciationSchedule extends Model
 
     public function scopeUnposted($query)
     {
-        return $query->where('is_posted', false);
+        return $query->where('is_posted', false)->where('before_books', false);
     }
 
-    /** Periods that have come due but are not yet in the ledger. */
+    /**
+     * Periods that have come due but are not yet in the ledger. Never a
+     * period from before these books began: it was charged in the old ones.
+     */
     public function scopeDue($query, ?string $asOf = null)
     {
         return $query->unposted()->whereDate('period_date', '<=', $asOf ?: now()->toDateString());

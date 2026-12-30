@@ -73,6 +73,15 @@
                     @endforeach
                 </div>
             </fieldset>
+
+            <label class="mt-4 flex items-start gap-2 text-sm text-gray-700">
+                <input type="hidden" name="technical" value="0">
+                <input type="checkbox" name="technical" value="1" class="mt-1" @checked(old('technical') === '1')>
+                <span>
+                    <span class="block font-semibold text-gray-800">{{ __('It teaches commercial or technical trades') }}</span>
+                    <span class="block text-xs text-gray-500">{{ __('Accountancy, secretarial studies, marketing, electricity, building, motor mechanics, clothing; the séries ACA, ACC, CG and F; their subjects and a practicals fee.') }}</span>
+                </span>
+            </label>
         </section>
 
         <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">

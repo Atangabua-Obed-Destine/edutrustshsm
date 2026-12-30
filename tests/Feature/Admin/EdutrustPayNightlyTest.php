@@ -785,18 +785,18 @@ class EdutrustPayNightlyTest extends TestCase
         $this->playSeptember();
         $this->on('2026-10-20');
         Http::swap(new \Illuminate\Http\Client\Factory);
-        Http::fake(['*/api/v1/heartbeat' => Http::response(['status' => 'ok', 'institution' => ['name' => 'Test School', 'ref' => '11111111-1111-4111-8111-111111111111']])]);
+        Http::fake(['*/api/v1/contract' => Http::response(['contract_version' => \EdutrustPay\Contract\ContractVersion::CURRENT]), '*/api/v1/heartbeat' => Http::response(['status' => 'ok', 'institution' => ['name' => 'Test School', 'ref' => '11111111-1111-4111-8111-111111111111']])]);
 
         \Illuminate\Support\Facades\Artisan::call('edutrustpay:doctor', ['period' => '2026-09']);
         $said = \Illuminate\Support\Facades\Artisan::output();
 
-        foreach (['published examples give the same signature', 'Scheduler', 'Connected as Test School.', '2026-09 builds and follows', '+ Income, spending and cash, from the books',
-            'Staff pay, and tax and social insurance still to pay over: not sent. No salary', '3 line(s), 1060000.00 in and 25000.00 out', 'no school budget covers 2026-09', 'nothing is refused'] as $words) {
+        foreach (['published examples sign the same here', 'Scheduler', 'Connected as Test School.', '2026-09 builds and follows', '+ Income, spending and cash, from the books',
+            'Staff pay, and tax and social insurance still to pay over: not sent. No salary', '3 line(s), 1060000.00 in and 25000.00 out', 'no school budget covers 2026-09', '0 waiting, 0 refused'] as $words) {
             $this->assertStringContainsString($words, $said);
         }
 
         $this->assertSame(0, EdutrustPayOutbox::count(), 'nothing is queued');
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);  // is the console there, and is the key good
         $this->artisan('edutrustpay:doctor September')->assertFailed();
     }
 
@@ -854,7 +854,7 @@ class EdutrustPayNightlyTest extends TestCase
         \Illuminate\Support\Facades\Artisan::call('edutrustpay:doctor --offline');
         $said = \Illuminate\Support\Facades\Artisan::output();
         $this->assertStringContainsString($fromTheDoctor, $said);
-        $state === 'running' ? $this->assertStringContainsString('All good.', $said) : $this->assertStringNotContainsString('All good.', $said);
+        $state === 'running' ? $this->assertStringContainsString('All checks passed.', $said) : $this->assertStringNotContainsString('All checks passed.', $said);
     }
 
     public function test_reports_started_by_tasks_of_their_own_count_as_automatic_sending(): void
@@ -863,7 +863,7 @@ class EdutrustPayNightlyTest extends TestCase
         $starts = fn (string $command, bool $fromAWebPage = false) => SchedulerPulse::commandStarting($command, $fromAWebPage);
 
         $this->withNoMarks(function () use ($starts) {
-            $this->assertSending('never', 'scheduler', 'Not set up on this computer', 'nothing on this computer starts the reports');
+            $this->assertSending('never', 'scheduler', 'Not set up on this computer', 'has never run on this computer');
 
             // Pressing "Send reports now" is not automatic, however regularly it is done.
             $starts('edutrustpay:flush', true);
@@ -888,7 +888,7 @@ class EdutrustPayNightlyTest extends TestCase
             $this->assertSame('never', SchedulerPulse::state(), 'backups still wait for the scheduler');
 
             $this->travel(3)->hours();
-            $this->assertSending('stopped', 'tasks', 'Stopped', 'it stopped: last seen 3 hours ago');
+            $this->assertSending('stopped', 'tasks', 'Stopped', '(3 hours ago). Reports wait');
 
             // The computer was off for the night. There is no hour to wait for each morning.
             $this->travel(12)->hours();
@@ -920,11 +920,11 @@ class EdutrustPayNightlyTest extends TestCase
             $this->assertSending('running', 'scheduler', 'Running', 'running, last seen');
 
             $this->travel(1)->hours();
-            $this->assertSending('stopped', 'scheduler', 'Stopped', 'it stopped: last seen 1 hour ago');
+            $this->assertSending('stopped', 'scheduler', 'Stopped', '(1 hour ago). Reports wait');
 
             // It stopped, and sending by hand does not make it run.
             $starts('edutrustpay:flush');
-            $this->assertSending('stopped', 'scheduler', 'Stopped', 'it stopped: last seen 1 hour ago');
+            $this->assertSending('stopped', 'scheduler', 'Stopped', '(1 hour ago). Reports wait');
 
             // Switched on in the morning.
             $this->travel(14)->hours();

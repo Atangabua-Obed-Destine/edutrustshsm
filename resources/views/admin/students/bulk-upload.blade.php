@@ -108,7 +108,7 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('CSV File') }} <span class="text-red-500">*</span></label>
                     <div class="relative">
-                        <input type="file" name="csv_file" accept=".csv,.txt" required
+                        <input type="file" name="csv_file" accept=".csv,.txt,.xlsx" required
                                class="w-full rounded-lg border border-gray-300 bg-white shadow-sm text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200">
                     </div>
                     <p class="text-xs text-gray-400 mt-1">{{ __('Max file size: 5MB. Only .csv files.') }}</p>

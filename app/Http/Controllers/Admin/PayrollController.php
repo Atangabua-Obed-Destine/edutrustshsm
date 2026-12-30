@@ -306,14 +306,15 @@ class PayrollController extends Controller implements HasMiddleware
     {
         $own = \App\Models\TimetableEntry::where('teacher_id', $staff->id)->distinct()->pluck('subject_id')
             ->merge(\App\Models\TeacherSubjectAssignment::where('user_id', $staff->id)->distinct()->pluck('subject_id'))->unique();
-        $subjects = \App\Models\Subject::where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_filter(array_column($rows, 'subject_id'))))
+        $subjects = \App\Models\Subject::where(fn ($q) => $q->where(fn ($s) => $s->where('is_active', true)->where(fn ($l) => $l->whereNull('school_level')->orWhereIn('school_level', \App\Support\LevelContext::options())))
+                ->orWhereIn('id', array_filter(array_column($rows, 'subject_id'))))
             ->orderBy('name')->get(['id', 'name', 'code']);
         [$theirs, $others] = $subjects->partition(fn ($s) => $own->contains($s->id));
 
         return [
             'hourActivities' => \App\Models\HourlyRate::ACTIVITIES,
             'hourSubjects' => ['own' => $theirs->values(), 'other' => $others->values()],
-            'hourForms' => \App\Models\Form::where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_filter(array_column($rows, 'form_id'))))
+            'hourForms' => \App\Models\Form::where(fn ($q) => $q->where(fn ($f) => $f->active()->forActiveSchoolLevels())->orWhereIn('id', array_filter(array_column($rows, 'form_id'))))
                 ->ordered()->get(['id', 'name']),
             'hourSubjectForms' => DB::table('form_subject')->get(['form_id', 'subject_id'])->groupBy('subject_id')
                 ->map(fn ($rows) => $rows->pluck('form_id')->unique()->values()),
@@ -544,6 +545,9 @@ class PayrollController extends Controller implements HasMiddleware
 
     public function unpay(Payroll $payroll)
     {
+        // Worked out while the salary is still paid: what it owed each authority.
+        $paidOver = $this->taxAlreadyPaidOver($payroll);
+
         try {
             DB::transaction(function () use (&$payroll) {
                 $payroll = Payroll::lockForUpdate()->findOrFail($payroll->id);
@@ -565,7 +569,34 @@ class PayrollController extends Controller implements HasMiddleware
 
         AuditLog::log('unpaid', Payroll::class, $payroll->id, null, null);
 
-        return back()->with('success', __('Payroll un-paid and reversed in the ledger.'));
+        return back()->with('success', __('Payroll un-paid and reversed in the ledger.'))
+            // Shown in the review before confirming, and after.
+            ->with($paidOver ? ['warning' => $paidOver] : []);
+    }
+
+    /**
+     * When the tax and social charges of this salary's month were already
+     * paid over, un-paying it leaves them paid in excess: said, not refused.
+     */
+    private function taxAlreadyPaidOver(Payroll $payroll): ?string
+    {
+        if (! $payroll->isPaid() || ! $payroll->salary_month) {
+            return null;
+        }
+        $split = $this->gl->authoritySplit($payroll);
+        $remitted = \App\Models\TaxRemittance::live()->where('salary_month', $payroll->salary_month)
+            ->whereIn('liability_account_id', array_keys($split))->with('liabilityAccount')->get();
+        if ($remitted->isEmpty()) {
+            return null;
+        }
+        $accounts = $remitted->pluck('liabilityAccount')->filter()->unique('id');
+        $amount = $accounts->sum(fn ($a) => ($split[$a->id]['employee'] ?? 0) + ($split[$a->id]['employer'] ?? 0));
+
+        return __('The tax and social charges of :month were already paid over (:accounts). Un-paying this salary leaves :amount of that paid in excess. Void the payment over first if it was for this salary, or keep it as paid in advance.', [
+            'month' => $payroll->salary_month,
+            'accounts' => $accounts->map(fn ($a) => $a->account_code.' '.$a->account_name)->implode(', '),
+            'amount' => format_amount($amount, true),
+        ]);
     }
 
     public function report(Request $request)
@@ -587,7 +618,7 @@ class PayrollController extends Controller implements HasMiddleware
     public function payslip(Payroll $payroll)
     {
         return $this->payslipPdf(collect([$payroll]))
-            ->stream('payslip-'.$payroll->salary_month.'-'.($payroll->user?->staff_id ?? $payroll->id).'.pdf');
+            ->stream('payslip-'.$payroll->salary_month.'-'.(str($payroll->user?->staff_id)->replace('/', '-')->slug()->value() ?: $payroll->id).'.pdf');
     }
 
     /** Every payslip for a month, one page each, for printing in one go. */

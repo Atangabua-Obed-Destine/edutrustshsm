@@ -19,7 +19,7 @@
             <input type="date" name="date_to" value="{{ $to }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
         </div>
         <div>
-            <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
+            <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
         </div>
     </form>
 

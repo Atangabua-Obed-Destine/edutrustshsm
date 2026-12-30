@@ -83,7 +83,7 @@ class SupplierController extends Controller implements HasMiddleware
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
         ]);
-        $from = $data['from'] ?? now()->startOfYear()->toDateString();
+        $from = $data['from'] ?? (\App\Models\FiscalYear::forDate(now()->toDateString())?->start_date?->toDateString() ?? now()->startOfYear()->toDateString());
         $to = $data['to'] ?? now()->toDateString();
 
         $view = $request->boolean('print') ? 'admin.accounting.payables.suppliers.statement-print' : 'admin.accounting.payables.suppliers.statement';

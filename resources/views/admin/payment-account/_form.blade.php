@@ -46,6 +46,12 @@
                 <input type="number" step="0.01" min="0" name="opening_balance" value="{{ old('opening_balance', 0) }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
                 @error('opening_balance') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Balance on') }}</label>
+                <input type="date" name="opening_date" value="{{ old('opening_date', today()->toDateString()) }}" max="{{ today()->toDateString() }}" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                <p class="text-xs text-gray-500 mt-1">{{ __('The day the balance was counted. The account book starts there.') }}</p>
+                @error('opening_date') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+            </div>
             @endif
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ __('Status') }} <span class="text-red-500">*</span></label>
@@ -64,6 +70,6 @@
 
     <div class="flex items-center justify-end mt-6 space-x-3">
         <a href="{{ route('admin.payment-account.index') }}" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">{{ __('Cancel') }}</a>
-        <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ __('Save') }}</button>
+        <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-6 py-2 rounded-lg text-sm font-medium">{{ __('Save') }}</button>
     </div>
 </form>

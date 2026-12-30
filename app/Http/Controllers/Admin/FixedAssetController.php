@@ -11,6 +11,7 @@ use App\Models\FixedAssetCategory;
 use App\Models\PaymentAccount;
 use App\Services\DepreciationService;
 use App\Models\FiscalYear;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Carbon;
@@ -30,7 +31,7 @@ class FixedAssetController extends Controller implements HasMiddleware
     {
         return [
             static::can('fixed-asset.view', ['schedule', 'categories', 'register', 'depreciationReport']),
-            static::can('fixed-asset.depreciate', ['generate', 'postPeriod', 'postDue', 'reversePeriod']),
+            static::can('fixed-asset.depreciate', ['generate', 'postPeriod', 'postDue', 'reversePeriod', 'reverseAll', 'prepareEntry']),
             static::can('fixed-asset.dispose', ['dispose']),
             static::can('fixed-asset.create', ['storeCategory']),
         ];
@@ -51,7 +52,7 @@ class FixedAssetController extends Controller implements HasMiddleware
             'category' => ['label' => __('Category'),
                 'sort' => fn ($q, $dir) => $q->orderBy(FixedAssetCategory::select('name')->whereColumn('fixed_asset_categories.id', 'fixed_assets.fixed_asset_category_id')->limit(1), $dir),
                 'value' => fn ($a) => $a->category?->name],
-            'acquired' => ['label' => __('Acquired'), 'sort' => 'fixed_assets.acquisition_date', 'value' => fn ($a) => $a->acquisition_date],
+            'acquired' => ['label' => __('Acquired on'), 'sort' => 'fixed_assets.acquisition_date', 'value' => fn ($a) => $a->acquisition_date],
             'cost' => ['label' => __('Cost'), 'sort' => 'fixed_assets.cost', 'money' => true, 'value' => fn ($a) => $a->cost],
             'depreciated' => ['label' => __('Depreciated'), 'money' => true, 'value' => fn ($a) => $a->accumulatedDepreciation()],
             'book_value' => ['label' => __('Book Value'), 'money' => true, 'value' => fn ($a) => $a->bookValue()],
@@ -93,29 +94,66 @@ class FixedAssetController extends Controller implements HasMiddleware
             'code' => ['required', 'string', 'max:40', 'unique:fixed_assets,code'],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:255'],
-            'acquisition_date' => ['required', 'date'],
+            // Not a day that has not come yet: depreciation would be booked
+            // for an asset the school does not have.
+            'acquisition_date' => ['required', 'date', 'before_or_equal:today'],
             'cost' => ['required', 'numeric', 'min:0.01'],
             // Salvage must stay below cost or there is nothing to depreciate.
             'salvage_value' => ['nullable', 'numeric', 'min:0', 'lt:cost'],
             'useful_life_years' => ['required', 'integer', 'min:1', 'max:100'],
             'method' => ['required', 'in:straight_line,declining'],
             'declining_rate' => ['nullable', 'numeric', 'min:0.01', 'max:100', 'required_if:method,declining'],
+            'depreciation_before' => ['nullable', 'numeric', 'min:0'],
             'location' => ['nullable', 'string', 'max:150'],
+        ], [
+            'acquisition_date.before_or_equal' => __('The date it was acquired cannot be in the future.'),
         ]);
 
-        $asset = FixedAsset::create([
-            'salvage_value' => $validated['salvage_value'] ?? 0,   // an emptied box is nothing
-            'status' => 'active',
-            'created_by' => auth()->id(),
-        ] + $validated);
+        try {
+            $asset = DB::transaction(function () use ($validated, $depreciation) {
+                $asset = FixedAsset::create([
+                    'salvage_value' => $validated['salvage_value'] ?? 0,   // an emptied box is nothing
+                    'status' => 'active',
+                    'created_by' => auth()->id(),
+                ] + $validated);
+                $depreciation->generateSchedule($asset);
+
+                return $asset;
+            });
+        } catch (RuntimeException $e) {
+            return back()->withInput()->with('error', \App\Support\Refusal::says($e));
+        }
+
+        return redirect()->route('admin.fixed-assets.schedule', $asset)->with('success',
+            __('Asset registered and its depreciation schedule generated.').' '.__('Its cost is not in the books yet: prepare its entry below.'));
+    }
+
+    /** Undo every posted period of an asset at once, for a batch that went in wrong. */
+    public function reverseAll(Request $request, FixedAsset $fixedAsset, DepreciationService $depreciation)
+    {
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:200']]);
 
         try {
-            $depreciation->generateSchedule($asset);
+            $count = $depreciation->reverseAll($fixedAsset, $validated['reason']);
         } catch (RuntimeException $e) {
             return back()->with('error', \App\Support\Refusal::says($e));
         }
 
-        return back()->with('success', __('Asset registered and its depreciation schedule generated.'));
+        return back()->with('success', trans_choice(':count period reversed. It can be posted again.|:count periods reversed. They can be posted again.', $count, ['count' => $count]));
+    }
+
+    /** Prepare, as a draft, the entry that puts the asset's cost in the books. */
+    public function prepareEntry(FixedAsset $fixedAsset, DepreciationService $depreciation)
+    {
+        try {
+            $entry = $depreciation->prepareEntry($fixedAsset);
+        } catch (RuntimeException $e) {
+            return back()->with('error', \App\Support\Refusal::says($e));
+        }
+
+        return redirect()->route('admin.journal-entries.show', $entry)->with('success', $entry->is_posted
+            ? __('This asset\'s entry is already in the books.')
+            : __('Draft entry prepared. Check the accounts, then post it.'));
     }
 
     public function schedule(FixedAsset $fixedAsset)
@@ -123,6 +161,9 @@ class FixedAssetController extends Controller implements HasMiddleware
         return view('admin.accounting.assets.schedule', [
             'asset' => $fixedAsset->load('category', 'schedules.journalEntry'),
             'accounts' => PaymentAccount::active()->orderBy('title')->get(['id', 'title', 'current_balance']),
+            // The entry that put its cost in the books, if one was prepared here.
+            'assetEntry' => \App\Models\JournalEntry::where('reference_type', DepreciationService::REF_ASSET_ENTRY)
+                ->where('reference_id', $fixedAsset->id)->where('is_reversed', false)->first(),
         ]);
     }
 
@@ -254,7 +295,8 @@ class FixedAssetController extends Controller implements HasMiddleware
         return view('admin.accounting.assets.edit', [
             'asset' => $fixedAsset,
             'categories' => FixedAssetCategory::orderBy('name')->get(),
-            'posted' => $fixedAsset->schedules()->where('is_posted', true)->exists(),
+            // Fixed once depreciation or the asset's own entry is in the ledger.
+            'posted' => $fixedAsset->schedules()->where('is_posted', true)->exists() || $this->assetEntry($fixedAsset)?->is_posted,
         ]);
     }
 
@@ -278,17 +320,28 @@ class FixedAssetController extends Controller implements HasMiddleware
             'code' => ['required', 'string', 'max:40', 'unique:fixed_assets,code,'.$fixedAsset->id],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:255'],
-            'acquisition_date' => ['required', 'date'],
+            'acquisition_date' => ['required', 'date', 'before_or_equal:today'],
             'cost' => ['required', 'numeric', 'min:0.01'],
             'salvage_value' => ['nullable', 'numeric', 'min:0', 'lt:cost'],
             'useful_life_years' => ['required', 'integer', 'min:1', 'max:100'],
             'method' => ['required', 'in:straight_line,declining'],
             'declining_rate' => ['nullable', 'numeric', 'min:0.01', 'max:100', 'required_if:method,declining'],
+            'depreciation_before' => ['nullable', 'numeric', 'min:0'],
             'location' => ['nullable', 'string', 'max:150'],
+        ], [
+            'acquisition_date.before_or_equal' => __('The date it was acquired cannot be in the future.'),
         ]);
 
         $validated['salvage_value'] = $validated['salvage_value'] ?? 0;
+        $validated['depreciation_before'] = $validated['depreciation_before'] ?? null;
         $changed = $this->changedTerms($fixedAsset, $validated);
+        $entry = $this->assetEntry($fixedAsset);
+        if ($entry?->is_posted && $changed !== []) {
+            return back()->withInput()->with('error', __('The asset\'s entry :n is posted, so these can no longer change: :fields. Reverse that entry first.', [
+                'n' => $entry->entry_number,
+                'fields' => implode(', ', array_map(fn ($f) => __(ucfirst(str_replace('_', ' ', $f))), $changed)),
+            ]));
+        }
         $posted = $fixedAsset->schedules()->where('is_posted', true)->exists();
 
         if ($posted && $changed !== []) {
@@ -303,6 +356,8 @@ class FixedAssetController extends Controller implements HasMiddleware
 
                 if ($changed !== []) {
                     $depreciation->generateSchedule($fixedAsset->fresh());
+                    // A draft made from the old figures would put them in the books.
+                    $this->dropDraft($fixedAsset);
                 }
             });
         } catch (\RuntimeException $e) {
@@ -325,8 +380,16 @@ class FixedAssetController extends Controller implements HasMiddleware
         if ($fixedAsset->isDisposed() || $fixedAsset->schedules()->where('is_posted', true)->exists()) {
             return back()->with('error', __('This asset has entries in the ledger, so it cannot be deleted. Dispose of it instead.'));
         }
+        if ($entry = $this->assetEntry($fixedAsset)) {
+            if ($entry->is_posted) {
+                return back()->with('error', __('The asset\'s cost is in the ledger through entry :n. Reverse that entry first, or dispose of the asset.', ['n' => $entry->entry_number]));
+            }
+        }
 
-        $fixedAsset->delete();
+        DB::transaction(function () use ($fixedAsset) {
+            $this->dropDraft($fixedAsset);
+            $fixedAsset->delete();
+        });
 
         return redirect()->route('admin.fixed-assets.index')->with('success', __('Asset deleted.'));
     }
@@ -346,7 +409,9 @@ class FixedAssetController extends Controller implements HasMiddleware
             ->whereDate('acquisition_date', '<=', $asOf)
             ->when($validated['category_id'] ?? null, fn ($q, $v) => $q->where('fixed_asset_category_id', $v))
             ->when($validated['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
-            ->withSum(['schedules as posted_to_date' => fn ($q) => $q->where('is_posted', true)->whereDate('period_date', '<=', $asOf)], 'amount')
+            // Charged before these books began counts too: it is in the
+            // asset's opening entry.
+            ->withSum(['schedules as posted_to_date' => fn ($q) => $q->where(fn ($w) => $w->where('is_posted', true)->orWhere('before_books', true))->whereDate('period_date', '<=', $asOf)], 'amount')
             ->orderBy('code')
             ->get()
             ->map(function (FixedAsset $asset) {
@@ -368,7 +433,7 @@ class FixedAssetController extends Controller implements HasMiddleware
 
         if ($request->input('export') === 'csv') {
             return $this->csv('asset-register-'.$asOf.'.csv',
-                [__('Code'), __('Asset'), __('Category'), __('Acquired'), __('Status'), __('Cost'), __('Depreciated'), __('Book Value')],
+                [__('Code'), __('Asset'), __('Category'), __('Acquired on'), __('Status'), __('Cost'), __('Depreciated'), __('Book Value')],
                 $rows->map(fn ($r) => [$r->asset->code, $r->asset->name, $r->asset->category?->name, $r->asset->acquisition_date?->format('Y-m-d'),
                     $r->asset->status, $r->cost, $r->accumulated, $r->book_value])->all(),
                 ['', __('Total'), '', '', '', $totals['cost'], $totals['accumulated'], $totals['book_value']]);
@@ -395,7 +460,9 @@ class FixedAssetController extends Controller implements HasMiddleware
         $from = $validated['from'] ?? ($fiscalYear?->start_date?->toDateString() ?? Carbon::today()->startOfYear()->toDateString());
         $to = $validated['to'] ?? ($fiscalYear?->end_date?->toDateString() ?? Carbon::today()->endOfYear()->toDateString());
 
+        // Periods charged before these books began are not this ledger's.
         $lines = DepreciationSchedule::with(['asset.category:id,name', 'journalEntry:id,entry_number'])
+            ->where('before_books', false)
             ->whereDate('period_date', '>=', $from)
             ->whereDate('period_date', '<=', $to)
             ->whereHas('asset', fn ($q) => $q->when($validated['category_id'] ?? null, fn ($a, $v) => $a->where('fixed_asset_category_id', $v)))
@@ -438,6 +505,23 @@ class FixedAssetController extends Controller implements HasMiddleware
         ]);
     }
 
+    /** The entry that put the asset's cost in the books, prepared here and not reversed. */
+    private function assetEntry(FixedAsset $asset): ?\App\Models\JournalEntry
+    {
+        return \App\Models\JournalEntry::where('reference_type', DepreciationService::REF_ASSET_ENTRY)
+            ->where('reference_id', $asset->id)->where('is_reversed', false)->first();
+    }
+
+    /** Remove the asset's entry while it is still only a draft. */
+    private function dropDraft(FixedAsset $asset): void
+    {
+        $entry = $this->assetEntry($asset);
+        if ($entry && ! $entry->is_posted) {
+            $entry->lines()->delete();
+            $entry->delete();
+        }
+    }
+
     /**
      * The financial terms that differ between an asset and submitted values.
      *
@@ -448,12 +532,13 @@ class FixedAssetController extends Controller implements HasMiddleware
     {
         $changed = [];
 
-        foreach (['fixed_asset_category_id', 'acquisition_date', 'cost', 'salvage_value', 'useful_life_years', 'method', 'declining_rate'] as $field) {
+        foreach (['fixed_asset_category_id', 'acquisition_date', 'cost', 'salvage_value', 'useful_life_years', 'method', 'declining_rate', 'depreciation_before'] as $field) {
             $before = $asset->{$field};
             $after = $input[$field] ?? null;
 
             $same = match ($field) {
                 'acquisition_date' => $before?->toDateString() === Carbon::parse($after)->toDateString(),
+                'depreciation_before' => ($before === null) === ($after === null) && abs((float) $before - (float) $after) < 0.005,
                 'cost', 'salvage_value', 'declining_rate' => abs((float) $before - (float) $after) < 0.005,
                 'method' => (string) $before === (string) $after,
                 default => (int) $before === (int) $after,
@@ -477,13 +562,13 @@ class FixedAssetController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($header, $rows, $footer) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, $header);
+            SchoolCsv::put($out, $header);
 
             foreach ($rows as $row) {
-                fputcsv($out, $row);
+                SchoolCsv::put($out, $row);
             }
 
-            fputcsv($out, $footer);
+            SchoolCsv::put($out, $footer);
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }

@@ -7,7 +7,7 @@
 <div class="space-y-4">
     <div class="flex items-center justify-between">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Journal Entries') }} <span class="text-sm text-gray-400">(Écritures Comptables)</span></h3>
-        <a href="{{ route('admin.journal-entries.create') }}" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Journal Entry') }}</a>
+        <a href="{{ route('admin.journal-entries.create') }}" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Journal Entry') }}</a>
     </div>
 
     {{-- Filters, sorting and paging redraw only this part (data-list-region). --}}
@@ -36,7 +36,7 @@
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('End Date') }}</label>
             <input type="date" name="end_date" value="{{ request('end_date') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
         </div>
-        <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
+        <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
     </form>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">

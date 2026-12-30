@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ChartOfAccount;
 use App\Models\JournalEntryLine;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The OHADA cash flow statement (tableau des flux de trésorerie), indirect
@@ -29,6 +30,11 @@ use Illuminate\Support\Collection;
  *                class 3 (inventories); class 4 (third parties)
  *   investing    class 2, except 28 and 29
  *   financing    10, 11, 14, 15 (equity, grants); 16, 17, 18 (borrowings)
+ *
+ * Opening entries are not movements: they write down what the school already
+ * had, so their cash is cash at the start, whatever day they carry. Counted,
+ * an old bus became a purchase and the opening capital part of the result
+ * (paxhitestbed 87320f7).
  */
 class CashFlowStatementService
 {
@@ -56,7 +62,9 @@ class CashFlowStatementService
         // The result comes first on the statement even when it is zero.
         $add('operating', 'net_result', __('Net result for the period'), 0.0);
 
-        foreach ($this->movements($from, $to) as $m) {
+        $openingIds = $this->openingEntries($from, $to);
+
+        foreach ($this->movements($from, $to, $openingIds) as $m) {
             $code = $m->code;
             $net = $m->credit - $m->debit;   // this account's contribution to cash
 
@@ -117,7 +125,9 @@ class CashFlowStatementService
             ];
         }
 
-        $opening = $this->cashAt(date('Y-m-d', strtotime($from.' -1 day')));
+        // Cash already held, entered by opening entries dated in the period.
+        $openingEntriesCash = $this->cashIn($openingIds);
+        $opening = round($this->cashAt(date('Y-m-d', strtotime($from.' -1 day'))) + $openingEntriesCash, 2);
         $closing = $this->cashAt($to);
         $netChange = round(array_sum(array_column($sections, 'total')), 2);
         $difference = round($closing - ($opening + $netChange), 2);
@@ -126,6 +136,7 @@ class CashFlowStatementService
             'from' => $from,
             'to' => $to,
             'opening_cash' => $opening,
+            'opening_entries_cash' => $openingEntriesCash,
             'closing_cash' => $closing,
             'sections' => $sections,
             'net_change' => $netChange,
@@ -180,7 +191,45 @@ class CashFlowStatementService
      *
      * @return Collection<int, object{code: string, debit: float, credit: float}>
      */
-    private function movements(string $from, string $to): Collection
+    /**
+     * Posted opening entries dated in the period, and their reversals (which
+     * keep the type, so the two cancel). One that carries income or expenses
+     * is no opening balance, whatever it is called: it stays a movement, or
+     * the result here would not be the income statement's.
+     *
+     * @return array<int, int>
+     */
+    public function openingEntries(string $from, string $to): array
+    {
+        $opening = fn ($q) => $q->where('e.journal_type', 'opening')
+            ->orWhereIn('e.reversed_entry_id', DB::table('journal_entries')->where('journal_type', 'opening')->select('id'));
+
+        return DB::table('journal_entries as e')
+            ->where($opening)
+            ->where('e.is_posted', true)->whereNull('e.deleted_at')
+            ->whereDate('e.entry_date', '>=', $from)->whereDate('e.entry_date', '<=', $to)
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('journal_entry_lines as l')
+                ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
+                ->whereColumn('l.journal_entry_id', 'e.id')
+                ->whereIn(DB::raw('SUBSTR(a.account_code, 1, 1)'), ['6', '7', '8']))
+            ->pluck('e.id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** Debit less credit on the cash accounts in these entries. */
+    private function cashIn(array $entryIds): float
+    {
+        if ($entryIds === []) {
+            return 0.0;
+        }
+
+        return round((float) DB::table('journal_entry_lines as l')
+            ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
+            ->whereIn('l.journal_entry_id', $entryIds)
+            ->where('a.account_code', 'like', '5%')->where('a.account_code', 'not like', '59%')
+            ->sum(DB::raw('l.debit - l.credit')), 2);
+    }
+
+    private function movements(string $from, string $to, array $leaveOut = []): Collection
     {
         // The year-end closing entry moves no cash; it only carries the
         // result from classes 6-8 into equity. Counted, it would cancel the
@@ -193,6 +242,7 @@ class CashFlowStatementService
                 ->where(fn ($r) => $r->whereNull('reference_type')->orWhere('reference_type', '!=', \App\Services\ResultAllocationService::REFERENCE))
                 ->whereDate('entry_date', '>=', $from)
                 ->whereDate('entry_date', '<=', $to))
+            ->when($leaveOut !== [], fn ($q) => $q->whereNotIn('journal_entry_id', $leaveOut))
             ->selectRaw('account_id, SUM(debit) as debit_total, SUM(credit) as credit_total')
             ->groupBy('account_id')
             ->get();

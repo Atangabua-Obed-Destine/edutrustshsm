@@ -82,6 +82,12 @@ trait PostsJournalEntries
             $original->lines->map(fn ($l) => [$l->account_id, $l->credit, $l->debit, __('Reversal').': '.$l->description])->all(),
             $userId, $moveFromClosed, $original->id);
 
+        // An opening balance taken back is still an opening balance: with the
+        // same type the two cancel wherever opening entries are set apart
+        // (the cash flow statement).
+        if ($original->journal_type === 'opening') {
+            $reversal->forceFill(['journal_type' => 'opening'])->save();
+        }
         $original->forceFill(['is_reversed' => true])->save();
 
         return $reversal;

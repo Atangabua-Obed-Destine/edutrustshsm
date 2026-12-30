@@ -7,6 +7,18 @@
 
 @section('content')
 <div class="space-y-4">
+    @if(session('opening_entry_for') && ($opened = $accounts->firstWhere('id', (int) session('opening_entry_for'))))
+    <div class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <span>{{ __(':account opened with :amount. That is in its account book, not yet in the ledger: the ledger needs an opening entry.', ['account' => $opened->title, 'amount' => format_amount($opened->opening_balance).' '.$currency]) }}</span>
+        @can('journal-entry.create')
+        <form method="POST" action="{{ route('admin.payment-account.prepare-opening', $opened) }}" class="shrink-0">
+            @csrf
+            <button type="submit" class="text-sm bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg">{{ __('Prepare the opening entry') }}</button>
+        </form>
+        @endcan
+    </div>
+    @endif
+
     @if($unlinkedCount > 0)
     <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg flex items-center justify-between">
         <span>{{ __('Total :count records not linked with any account.', ['count' => $unlinkedCount]) }}</span>
@@ -16,7 +28,7 @@
 
     <div class="flex items-center justify-between">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('Payment Accounts') }}</h3>
-        <a href="{{ route('admin.payment-account.create') }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Payment Account') }}</a>
+        <a href="{{ route('admin.payment-account.create') }}" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Payment Account') }}</a>
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">

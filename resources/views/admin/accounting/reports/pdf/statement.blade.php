@@ -42,32 +42,49 @@
 <div class="sub">{{ $period }} · {{ $currency }}</div>
 
 @if($report === 'trial-balance')
-<table>
+@php $cell = fn ($v) => $v ? $money($v) : ''; @endphp
+<table style="font-size: 8.5px;">
     <thead>
         <tr>
-            <th class="l">{{ __('Code') }}</th>
-            <th class="l">{{ __('Account Name') }}</th>
-            <th>{{ __('Period Debit') }}</th>
-            <th>{{ __('Period Credit') }}</th>
-            <th>{{ __('Closing Debit') }}</th>
-            <th>{{ __('Closing Credit') }}</th>
+            <th class="l" rowspan="2">{{ __('Account') }}</th>
+            <th colspan="2" style="text-align: center;">{{ __('Opening') }}</th>
+            <th colspan="2" style="text-align: center;">{{ __('Period') }}</th>
+            <th colspan="2" style="text-align: center;">{{ __('Closing') }}</th>
+        </tr>
+        <tr>
+            <th>{{ __('Debit') }}</th><th>{{ __('Credit') }}</th>
+            <th>{{ __('Debit') }}</th><th>{{ __('Credit') }}</th>
+            <th>{{ __('Debit') }}</th><th>{{ __('Credit') }}</th>
         </tr>
     </thead>
     <tbody>
-        @foreach($data['rows'] as $r)
-        <tr>
-            <td>{{ $r->account->account_code }}</td>
-            <td>{{ $r->account->account_name }} @if($r->flag)<span class="flag">({{ $flagText($r->flag) }})</span>@endif</td>
+        @foreach($data['rows']->groupBy('class') as $class => $group)
+        <tr class="section"><td colspan="7">{{ __('Class') }} {{ \App\Services\Accounting\FinancialStatements::className((int) $class) }}</td></tr>
+        @foreach($group as $r)
+        <tr class="item">
+            <td>{{ $r->account->account_code }} {{ $r->account->account_name }} @if($r->flag)<span class="flag">({{ $flagText($r->flag) }})</span>@endif</td>
+            <td class="num">{{ $cell($r->opening_debit) }}</td>
+            <td class="num">{{ $cell($r->opening_credit) }}</td>
             <td class="num">{{ $money($r->period_debit) }}</td>
             <td class="num">{{ $money($r->period_credit) }}</td>
-            <td class="num">{{ $r->closing_debit ? $money($r->closing_debit) : '' }}</td>
-            <td class="num">{{ $r->closing_credit ? $money($r->closing_credit) : '' }}</td>
+            <td class="num">{{ $cell($r->closing_debit) }}</td>
+            <td class="num">{{ $cell($r->closing_credit) }}</td>
+        </tr>
+        @endforeach
+        @php $c = $data['classes'][$class]; @endphp
+        <tr class="total">
+            <td>{{ __('Total class :n', ['n' => $class]) }}</td>
+            <td class="num">{{ $cell($c['opening_debit']) }}</td><td class="num">{{ $cell($c['opening_credit']) }}</td>
+            <td class="num">{{ $money($c['period_debit']) }}</td><td class="num">{{ $money($c['period_credit']) }}</td>
+            <td class="num">{{ $cell($c['closing_debit']) }}</td><td class="num">{{ $cell($c['closing_credit']) }}</td>
         </tr>
         @endforeach
     </tbody>
     <tfoot>
         <tr class="grand">
-            <td colspan="2">{{ __('Total') }}</td>
+            <td>{{ __('Total') }}</td>
+            <td class="num">{{ $money($data['totals']['opening_debit']) }}</td>
+            <td class="num">{{ $money($data['totals']['opening_credit']) }}</td>
             <td class="num">{{ $money($data['totals']['debit']) }}</td>
             <td class="num">{{ $money($data['totals']['credit']) }}</td>
             <td class="num">{{ $money($data['totals']['closing_debit']) }}</td>
@@ -145,5 +162,6 @@
     </tbody>
 </table>
 @endif
+@include('admin.accounting.reports.pdf.partials.signatures')
 </body>
 </html>

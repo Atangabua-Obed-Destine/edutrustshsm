@@ -11,7 +11,7 @@
 <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">{{ $asset->name }}</h1>
+            <h3 class="text-lg font-semibold text-gray-700">{{ $asset->name }}</h3>
             <p class="mt-1 text-sm text-gray-500">
                 {{ $asset->code }} · {{ $asset->category?->name }} ·
                 {{ $asset->method === 'declining' ? __('Declining balance') : __('Straight line') }}
@@ -57,7 +57,7 @@
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Depreciated') }}</p>
             <p class="text-xl font-bold text-gray-900 mt-1">{{ format_amount($asset->accumulatedDepreciation()) }}</p>
-            <p class="text-xs text-gray-400 mt-1">{{ __('posted only') }}</p>
+            <p class="text-xs text-gray-400 mt-1">{{ $asset->schedules->contains('before_books', true) ? __('posted, and charged before these books') : __('posted only') }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">{{ __('Book Value') }}</p>
@@ -65,6 +65,45 @@
             <p class="text-xs text-gray-400 mt-1">{{ $currency }}</p>
         </div>
     </div>
+
+    @if(! $assetEntry || ! $assetEntry->is_posted)
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+            {{ __('Registering an asset does not put its cost in the books.') }}
+            {{ $asset->boughtBeforeBooks()
+                ? __('It was bought before these books began, so it needs an opening entry: the asset at cost, what was charged before, and the rest to opening capital.')
+                : __('It needs an entry: the asset at cost, against what is owed for it or the money paid.') }}
+            @unless($asset->boughtBeforeBooks())
+            <span class="block mt-1">{{ __('The draft credits suppliers of fixed assets (481, else 401). If the asset was already entered as a supplier bill or an expense, its cost is in the books already: delete the draft instead of posting it.') }}</span>
+            @endunless
+            @if($assetEntry)
+            <span class="block mt-1">{{ __('A draft is ready: :n. Check it and post it.', ['n' => $assetEntry->entry_number]) }}</span>
+            @endif
+        </div>
+        @can('fixed-asset.depreciate')
+        @if($assetEntry)
+        <a href="{{ route('admin.journal-entries.show', $assetEntry) }}" class="shrink-0 text-center px-3 py-1.5 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-500">{{ __('Open the draft') }}</a>
+        @else
+        <form method="POST" action="{{ route('admin.fixed-assets.prepare-entry', $asset) }}" class="shrink-0">
+            @csrf
+            <button type="submit" class="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-500">{{ __('Prepare the entry') }}</button>
+        </form>
+        @endif
+        @endcan
+    </div>
+    @endif
+
+    @if(! $asset->isDisposed() && $asset->schedules->where('is_posted', true)->count() > 1)
+    @can('fixed-asset.depreciate')
+    <form method="POST" action="{{ route('admin.fixed-assets.reverse-all', $asset) }}" class="flex flex-wrap items-center justify-end gap-2"
+          data-review="{{ __('I have checked the depreciation to be reversed.') }}">
+        @csrf
+        <input type="text" name="reason" required minlength="5" maxlength="200" placeholder="{{ __('Why reverse it?') }}"
+               class="w-64 px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
+        <button type="submit" class="border border-red-200 text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg text-sm">{{ __('Reverse all posted periods') }}</button>
+    </form>
+    @endcan
+    @endif
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
         <table class="w-full text-sm">
@@ -81,14 +120,18 @@
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse($asset->schedules as $row)
-                <tr class="hover:bg-gray-50 {{ $row->is_posted ? '' : 'bg-amber-50/40' }}">
+                <tr class="hover:bg-gray-50 {{ $row->is_posted || $row->before_books ? '' : 'bg-amber-50/40' }}">
                     <td class="px-6 py-3 text-gray-600">{{ $row->period_number }}</td>
-                    <td class="px-6 py-3 text-gray-600">{{ $row->period_date?->format('m/Y') }}</td>
+                    <td class="px-6 py-3 text-gray-600">{{ $row->before_books && $asset->depreciation_before !== null ? __('Up to :date', ['date' => $row->period_date?->format('d/m/Y')]) : $row->period_date?->format('m/Y') }}</td>
                     <td class="px-6 py-3 text-right text-gray-900">{{ format_amount((float) $row->amount) }}</td>
                     <td class="px-6 py-3 text-right text-gray-600">{{ format_amount((float) $row->accumulated) }}</td>
                     <td class="px-6 py-3 text-right text-gray-600">{{ format_amount((float) $row->book_value) }}</td>
                     <td class="px-6 py-3 text-center">
-                        @if($row->is_posted)
+                        @if($row->before_books)
+                        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
+                            {{ __('Before these books') }}
+                        </span>
+                        @elseif($row->is_posted)
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
                             {{ __('Posted') }}
                         </span>
@@ -102,7 +145,8 @@
                         @endif
                     </td>
                     <td class="px-6 py-3 text-right">
-                        @if(! $row->is_posted && ! $asset->isDisposed())
+                        @if($row->before_books)
+                        @elseif(! $row->is_posted && ! $asset->isDisposed())
                         @can('fixed-asset.depreciate')
                         <form method="POST" action="{{ route('admin.depreciation.post', $row) }}" class="inline"
                               data-review="{{ __('I have checked the depreciation to be posted.') }}">
@@ -140,6 +184,14 @@
             {{ __('Proceeds above book value are a gain, below it a loss. Unposted periods are voided.') }}
             {{ __('Money received goes into the cash box or bank chosen, in its book and in the ledger.') }}
         </p>
+        @if((! $assetEntry || ! $assetEntry->is_posted) && $asset->depreciationBeforeBooks() > 0)
+        <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">
+            {{ __('This asset\'s entry was not posted from this page. The disposal takes :amount of depreciation charged before these books out of :account: check that the ledger holds it (an opening entry typed by hand may carry the cost only).', [
+                'amount' => format_amount($asset->depreciationBeforeBooks(), true),
+                'account' => trim(($asset->category?->accumulatedAccount?->account_code ?? '').' '.($asset->category?->accumulatedAccount?->account_name ?? '')),
+            ]) }}
+        </p>
+        @endif
         <form method="POST" action="{{ route('admin.fixed-assets.dispose', $asset) }}"
               data-review="{{ __('I have checked the disposal entry to be posted.') }}">
             @csrf

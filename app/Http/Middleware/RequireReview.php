@@ -59,7 +59,9 @@ class RequireReview
         if (is_array($when) && count($when) === 2) {
             [$field, $value] = array_values($when);
 
-            return (string) $request->input($field) === (string) $value;
+            $sent = $request->input($field);
+
+            return is_scalar($sent) && (string) $sent === (string) $value;
         }
 
         return true;

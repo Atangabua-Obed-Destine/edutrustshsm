@@ -14,6 +14,7 @@ use App\Models\Term;
 use App\Models\TermResult;
 use App\Services\PastYearRecorder;
 use App\Services\RecordedResults;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Storage;
@@ -261,9 +262,9 @@ class PastYearController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($headers, $rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "sep=,\n");
-            fputcsv($out, $headers);
+            SchoolCsv::put($out, $headers);
             foreach ($rows as $row) {
-                fputcsv($out, $row);
+                SchoolCsv::put($out, $row);
             }
             fclose($out);
         }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);

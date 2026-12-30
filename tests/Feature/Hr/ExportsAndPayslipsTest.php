@@ -66,10 +66,13 @@ class ExportsAndPayslipsTest extends TestCase
     public function test_a_payslip_renders_as_a_pdf(): void
     {
         $payroll = $this->payroll();
+        // A number the school gave itself: a file name cannot hold its bars.
+        $payroll->user->update(['staff_id' => 'STF/2024/001']);
 
-        $this->get(route('admin.payroll.payslip', $payroll))
+        $answer = $this->get(route('admin.payroll.payslip', $payroll))
             ->assertSuccessful()
             ->assertHeader('content-type', 'application/pdf');
+        $this->assertStringContainsString('stf-2024-001.pdf', $answer->headers->get('content-disposition'));
     }
 
     public function test_the_payslip_itemises_taxes_only_when_they_match_what_was_withheld(): void

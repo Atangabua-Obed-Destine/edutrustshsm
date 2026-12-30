@@ -121,7 +121,7 @@
     @endif
 
     {{-- Always within reach --}}
-    <div class="fixed bottom-0 left-0 right-0 lg:left-64 bg-white/95 backdrop-blur border-t border-gray-200 px-4 sm:px-6 py-3 z-20">
+    <div data-bottom-bar class="fixed bottom-0 left-0 right-0 lg:left-64 bg-white/95 backdrop-blur border-t border-gray-200 px-4 sm:px-6 py-3 z-20">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <p class="text-xs text-gray-500">
                 <span x-show="rated < total" x-cloak>{{ __('Competences left blank stay blank; you can come back to them.') }}</span>

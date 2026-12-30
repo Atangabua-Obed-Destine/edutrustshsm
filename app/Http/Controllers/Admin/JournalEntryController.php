@@ -27,6 +27,8 @@ class JournalEntryController extends Controller implements HasMiddleware
         return [
             static::can('journal-entry.post', ['post']),
             static::can('journal-entry.unpost', ['unpost']),
+            // No right of its own: whoever may write an entry may correct a draft.
+            static::can('journal-entry.create', ['edit', 'update']),
         ];
     }
 
@@ -69,17 +71,172 @@ class JournalEntryController extends Controller implements HasMiddleware
         return view('admin.accounting.journal.index', compact('entries', 'fiscalYears', 'list'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        $accounts = ChartOfAccount::postable()->orderBy('account_code')->get();
-        return view('admin.accounting.journal.create', compact('accounts'));
+        // Duplicate: a new draft from an entry's lines.
+        $copy = $request->filled('copy') ? JournalEntry::with('lines')->find((int) $request->input('copy')) : null;
+
+        return view('admin.accounting.journal.create', $this->formData() + ['entry' => null, 'copy' => $copy]);
     }
 
     public function store(Request $request)
     {
+        $checked = $this->checked($request);
+        if (! is_array($checked)) {
+            return $checked;
+        }
+        [$validated, $fy, $period, $totalDebit, $totalCredit] = $checked;
+
+        $entry = DB::transaction(function () use ($validated, $fy, $period, $totalDebit, $totalCredit) {
+            $entry = JournalEntry::create([
+                'entry_number' => JournalEntry::generateEntryNumber($validated['entry_date']),
+                'entry_date' => $validated['entry_date'],
+                'fiscal_year_id' => $fy?->id,
+                'accounting_period_id' => $period?->id,
+                'journal_type' => $validated['journal_type'],
+                'description' => $validated['description'] ?? null,
+                'total_debit' => $totalDebit,
+                'total_credit' => $totalCredit,
+                'created_by' => auth()->id(),
+            ]);
+            $this->writeLines($entry, $validated['lines']);
+
+            return $entry;
+        });
+
+        return $this->postIfAsked($request, $entry) ?? redirect()->route('admin.journal-entries.show', $entry)->with('success', __('Journal entry created.'));
+    }
+
+    /**
+     * "Save and post": the entry is saved, then posted at once, for whoever
+     * may post. It went through the review dialog like Post does
+     * (config/review.php, only when post_now is sent). If the posting is
+     * refused, the draft stays, with the reason.
+     */
+    private function postIfAsked(Request $request, JournalEntry $entry): ?\Illuminate\Http\RedirectResponse
+    {
+        // Exactly '1', as the review gate checks it (config/review.php):
+        // "true", "on" or "yes" must not post without the review.
+        $asked = $request->input('post_now');
+        if (! is_scalar($asked) || (string) $asked !== '1') {
+            return null;
+        }
+        $show = redirect()->route('admin.journal-entries.show', $entry);
+        if (! $request->user()?->can('journal-entry.post')) {
+            return $show->with('error', __('Saved as a draft. You may not post entries: someone who may will post it.'));
+        }
+        try {
+            $entry->fresh()->post(auth()->id());
+        } catch (RuntimeException $e) {
+            // The draft was saved: drop a leading "Nothing was saved:" from the reason.
+            $why = preg_replace('/^(Nothing was saved|Rien n\'a été enregistré)\s*:\s*/u', '', \App\Support\Refusal::says($e));
+            $why = mb_strtoupper(mb_substr($why, 0, 1)).mb_substr($why, 1);
+
+            return $show->with('error', __('Saved as a draft. It could not be posted: :why', ['why' => $why]));
+        }
+        AuditLog::log('posted', JournalEntry::class, $entry->id, null, null);
+
+        return $show->with('success', __('Journal entry saved and posted.'));
+    }
+
+    /** A draft can be corrected; a posted entry is un-posted first, or reversed. */
+    public function edit(JournalEntry $journal_entry)
+    {
+        if ($refusal = $this->notEditable($journal_entry)) {
+            return redirect()->route('admin.journal-entries.show', $journal_entry)->with('error', $refusal);
+        }
+
+        return view('admin.accounting.journal.create', $this->formData() + ['entry' => $journal_entry->load('lines'), 'copy' => null]);
+    }
+
+    public function update(Request $request, JournalEntry $journal_entry)
+    {
+        if ($refusal = $this->notEditable($journal_entry)) {
+            return redirect()->route('admin.journal-entries.show', $journal_entry)->with('error', $refusal);
+        }
+        $checked = $this->checked($request);
+        if (! is_array($checked)) {
+            return $checked;
+        }
+        [$validated, $fy, $period, $totalDebit, $totalCredit] = $checked;
+
+        DB::transaction(function () use ($journal_entry, $validated, $fy, $period, $totalDebit, $totalCredit) {
+            $entry = JournalEntry::whereKey($journal_entry->id)->lockForUpdate()->firstOrFail();
+            if ($entry->is_posted) {
+                throw new RuntimeException(__('This entry has been posted meanwhile. Un-post it first.'));
+            }
+            $old = $entry->load('lines')->toArray();
+            // A plain date: toArray() gives it as a UTC time, a day early here.
+            $oldDate = $entry->entry_date?->toDateString();
+            $sameYear = $entry->entry_date->year === \Illuminate\Support\Carbon::parse($validated['entry_date'])->year;
+            $entry->update([
+                // The number carries the year of the date.
+                'entry_number' => $sameYear ? $entry->entry_number : JournalEntry::generateEntryNumber($validated['entry_date']),
+                'entry_date' => $validated['entry_date'],
+                'fiscal_year_id' => $fy?->id,
+                'accounting_period_id' => $period?->id,
+                'journal_type' => $validated['journal_type'],
+                'description' => $validated['description'] ?? null,
+                'total_debit' => $totalDebit,
+                'total_credit' => $totalCredit,
+            ]);
+            $entry->lines()->delete();
+            $this->writeLines($entry, $validated['lines']);
+            // Every line before and after: an account or an amount changed
+            // with the total unchanged is still on the trail.
+            $codes = \App\Models\ChartOfAccount::withTrashed()
+                ->whereIn('id', collect($old['lines'] ?? [])->pluck('account_id')->merge(collect($validated['lines'])->pluck('account_id')))
+                ->pluck('account_code', 'id');
+            $said = fn (array $lines) => collect($lines)->values()->map(fn ($l) => [
+                'account' => $codes[$l['account_id']] ?? $l['account_id'],
+                'debit' => round((float) ($l['debit'] ?? 0), 2),
+                'credit' => round((float) ($l['credit'] ?? 0), 2),
+            ])->all();
+            AuditLog::log('draft_edited', JournalEntry::class, $entry->id,
+                ['entry_date' => $oldDate, 'journal_type' => $old['journal_type'] ?? null, 'description' => $old['description'] ?? null, 'lines' => $said($old['lines'] ?? [])],
+                ['entry_date' => $validated['entry_date'], 'journal_type' => $validated['journal_type'], 'description' => $validated['description'] ?? null, 'lines' => $said($validated['lines'])]);
+        });
+
+        return $this->postIfAsked($request, $journal_entry) ?? redirect()->route('admin.journal-entries.show', $journal_entry)->with('success', __('Draft entry saved.'));
+    }
+
+    private function notEditable(JournalEntry $entry): ?string
+    {
+        if ($entry->is_posted) {
+            return __('A posted entry cannot be edited. Un-post it first, or reverse it.');
+        }
+        if ($entry->is_system_generated) {
+            return __('This entry was made by the system from its record. Correct the record instead.');
+        }
+
+        return null;
+    }
+
+    /** What the entry form needs: the accounts, and which belong to a cash box or bank. */
+    private function formData(): array
+    {
+        return [
+            'accounts' => ChartOfAccount::postable()->orderBy('account_code')->get(),
+            // Money in or out of these is recorded on their own screens; an
+            // entry typed here does not reach their account book.
+            'boxes' => \App\Models\PaymentAccount::whereNotNull('chart_of_account_id')->get(['title', 'chart_of_account_id'])
+                ->groupBy('chart_of_account_id')->map(fn ($g) => $g->pluck('title')->join(', ')),
+        ];
+    }
+
+    /**
+     * The form, checked: balanced, every line one side only, in an open year.
+     *
+     * @return array{0: array, 1: ?FiscalYear, 2: ?AccountingPeriod, 3: float, 4: float}|\Illuminate\Http\RedirectResponse
+     */
+    private function checked(Request $request)
+    {
         $validated = $request->validate([
             'entry_date' => ['required', 'date'],
-            'journal_type' => ['required', 'in:general,sales,purchase,cash,bank,adjustment,opening,closing'],
+            // Never "closing": that entry is posted by closing the year. One
+            // typed by hand fell out of the income statement but stayed on
+            // the balance sheet, and reopening the year could take it.
+            'journal_type' => ['required', 'in:general,sales,purchase,cash,bank,adjustment,opening'],
             'description' => ['nullable', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:2'],
             // Only detail accounts take postings. A heading (10, 41, 52...)
@@ -90,6 +247,8 @@ class JournalEntryController extends Controller implements HasMiddleware
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
             // Without its rule, what was typed beside a line was thrown away.
             'lines.*.description' => ['nullable', 'string', 'max:255'],
+        ], [
+            'journal_type.in' => __('A closing entry is posted by closing the fiscal year, not typed. Choose another type.'),
         ]);
 
         // Each line must be debit XOR credit; debits must equal credits.
@@ -116,37 +275,22 @@ class JournalEntryController extends Controller implements HasMiddleware
         if ($fy?->is_closed) {
             return back()->withInput()->with('error', __('The fiscal year :year is closed. Entries can no longer be added to it.', ['year' => $fy->name]));
         }
-        $period = AccountingPeriod::forDate($validated['entry_date']);
 
-        $entry = DB::transaction(function () use ($validated, $fy, $period, $totalDebit, $totalCredit) {
-            $entry = JournalEntry::create([
-                'entry_number' => JournalEntry::generateEntryNumber($validated['entry_date']),
-                'entry_date' => $validated['entry_date'],
-                'fiscal_year_id' => $fy?->id,
-                'accounting_period_id' => $period?->id,
-                'journal_type' => $validated['journal_type'],
-                'description' => $validated['description'] ?? null,
-                'total_debit' => $totalDebit,
-                'total_credit' => $totalCredit,
-                'created_by' => auth()->id(),
+        return [$validated, $fy, AccountingPeriod::forDate($validated['entry_date']), $totalDebit, $totalCredit];
+    }
+
+    private function writeLines(JournalEntry $entry, array $lines): void
+    {
+        $n = 1;
+        foreach ($lines as $line) {
+            $entry->lines()->create([
+                'account_id' => $line['account_id'],
+                'line_number' => $n++,
+                'debit' => $line['debit'] ?? 0,
+                'credit' => $line['credit'] ?? 0,
+                'description' => $line['description'] ?? null,
             ]);
-
-            $n = 1;
-            foreach ($validated['lines'] as $line) {
-                $entry->lines()->create([
-                    'account_id' => $line['account_id'],
-                    'line_number' => $n++,
-                    'debit' => $line['debit'] ?? 0,
-                    'credit' => $line['credit'] ?? 0,
-                    'description' => $line['description'] ?? null,
-                ]);
-            }
-
-            return $entry;
-        });
-
-
-        return redirect()->route('admin.journal-entries.show', $entry)->with('success', __('Journal entry created.'));
+        }
     }
 
     public function show(JournalEntry $journal_entry)

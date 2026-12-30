@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Form;
 use App\Models\SchoolSetting;
+use App\Services\TeachingScope;
 
 /**
  * Manages the admin's currently-active "school level" working context
@@ -13,6 +14,9 @@ use App\Models\SchoolSetting;
 class LevelContext
 {
     public const SESSION_KEY = 'active_school_level';
+
+    /** Where the level of the record on this page is kept, for this request only. */
+    private const PAGE = 'level-of-page';
 
     /**
      * Human-readable labels for each school level.
@@ -35,8 +39,27 @@ class LevelContext
      */
     public static function options(): array
     {
+        // Not array_keys(labels()): those are words, and the words ask here.
         return SchoolSetting::current()?->activeSchoolLevels()
-            ?? array_keys(self::labels());
+            ?? ['nursery_primary', 'secondary'];
+    }
+
+    /**
+     * The levels this person works in: the school's, and for a teacher only
+     * those they teach at. A teacher of Class 2 opened on an empty Secondary.
+     *
+     * @return array<int, string>
+     */
+    public static function choices(): array
+    {
+        $options = self::options();
+        $user = count($options) > 1 ? auth('web')->user() : null;
+        $scope = app(TeachingScope::class);
+        if (! $user || ! $scope->restricted($user)) {
+            return $options;
+        }
+
+        return array_values(array_intersect($options, $scope->levels($user))) ?: $options;
     }
 
     /**
@@ -76,11 +99,11 @@ class LevelContext
 
     /**
      * Whether the header level switcher should be shown — only when the school
-     * runs more than one level (mode = Both).
+     * runs more than one level (mode = Both), and this person works in both.
      */
     public static function showSwitcher(): bool
     {
-        return self::isConfigured() && count(self::options()) > 1;
+        return self::isConfigured() && count(self::choices()) > 1;
     }
 
     /**
@@ -93,24 +116,72 @@ class LevelContext
 
     /**
      * The currently-active school level, clamped to the modes this school runs.
+     * A page about one record is in that record's level (followRecord).
      * Falls back to the first allowed level (which, in single-level mode, is the
      * only one).
      */
     public static function current(): string
     {
         $options = self::options();
+        if (count($options) === 1) {
+            return $options[0];
+        }
+        $page = request()->attributes->get(self::PAGE);
+        if ($page && in_array($page, $options, true)) {
+            return $page;
+        }
+        $options = self::choices();
         $level = session(self::SESSION_KEY);
 
         if ($level && in_array($level, $options, true)) {
             return $level;
         }
 
-        $fromData = Form::query()->distinct()->pluck('school_level')->first();
+        // Every word on the page asks: read once per request.
+        $kept = request()->attributes;
+        if (! $kept->has('level-from-data')) {
+            $kept->set('level-from-data', Form::query()->distinct()->pluck('school_level')->first());
+        }
+        $fromData = $kept->get('level-from-data');
         if ($fromData && in_array($fromData, $options, true)) {
             return $fromData;
         }
 
         return $options[0] ?? 'secondary';
+    }
+
+    /**
+     * Work in the level of the record this page is about, whatever the header
+     * says; the choice in the header stays for the next page.
+     */
+    public static function followRecord(?string $level): void
+    {
+        request()->attributes->set(self::PAGE, $level);
+    }
+
+    /** The level of the record this page is about, in a school that runs both; null when it is about none. */
+    public static function ofPage(): ?string
+    {
+        return count(self::options()) > 1 ? request()->attributes->get(self::PAGE) : null;
+    }
+
+    /**
+     * Whether the children are pupils here. A nursery and primary school has
+     * pupils, a secondary and high school has students; a school that runs
+     * both says it as the page has it.
+     */
+    public static function hasPupils(): bool
+    {
+        $options = self::options();
+        if (count($options) === 1) {
+            return $options === ['nursery_primary'];
+        }
+        if ($page = self::ofPage()) {
+            return $page === 'nursery_primary';
+        }
+
+        // Parents, applicants and the sign-in page have chosen no level.
+        return auth('web')->check() && ! request()->is('parent', 'parent/*', 'apply', 'apply/*') && self::current() === 'nursery_primary';
     }
 
     /**
@@ -120,11 +191,14 @@ class LevelContext
      */
     public static function usesStreams(): bool
     {
-        return Form::query()
-            ->where('school_level', self::current())
-            ->where('is_active', true)
-            ->where('has_streams', true)
-            ->exists();
+        // Asked on every row of a list: read once per request.
+        $level = self::current();
+        $kept = request()->attributes;
+        if (! $kept->has($key = 'uses-streams:'.$level)) {
+            $kept->set($key, Form::query()->where('school_level', $level)->where('is_active', true)->where('has_streams', true)->exists());
+        }
+
+        return $kept->get($key);
     }
 
     /**

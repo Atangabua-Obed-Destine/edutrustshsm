@@ -11,7 +11,7 @@
 <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">{{ $title }}</h1>
+            <h3 class="text-lg font-semibold text-gray-700">{{ $title }}</h3>
             <p class="mt-1 text-sm text-gray-500">
                 {{ __('Outstanding balances grouped by how long they have been due.') }}
             </p>
@@ -50,12 +50,21 @@
         </div>
     </form>
 
+    @if(in_array(\App\Services\AgingReportService::NO_DUE, $buckets, true))
+    <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-4 py-3 text-sm">
+        {{ __('Some fees have no due date, so they cannot be aged. Set when each fee is due on the fee structure.') }}
+        @if(\Illuminate\Support\Facades\Route::has('admin.fee-structures.index'))
+        <a href="{{ route('admin.fee-structures.index') }}" class="underline font-medium">{{ __('Open the fee structure') }}</a>
+        @endif
+    </div>
+    @endif
+
     {{-- Bucket summary --}}
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+    <div class="grid grid-cols-2 {{ count($buckets) > 4 ? 'md:grid-cols-6' : 'md:grid-cols-5' }} gap-4">
         @foreach($buckets as $bucket)
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 text-center">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">
-                {{ $bucket }} {{ __('days') }}
+                {{ $bucket === \App\Services\AgingReportService::NO_DUE ? __('No due date') : $bucket.' '.__('days') }}
             </p>
             <p class="text-lg font-bold mt-1 {{ str_ends_with($bucket, '+') && ($totals[$bucket] ?? 0) > 0 ? 'text-red-600' : 'text-gray-900' }}">
                 {{ format_amount($totals[$bucket] ?? 0) }}
@@ -104,12 +113,12 @@
                         {{ $d ? \Illuminate\Support\Carbon::parse($d)->format('d/m/Y') : '—' }}
                     </td>
                     <td class="px-6 py-3 text-center {{ $row->days_overdue > 90 ? 'text-red-600 font-semibold' : 'text-gray-600' }}">
-                        {{ $row->days_overdue }}
+                        {{ $row->days_overdue ?? '—' }}
                     </td>
                     <td class="px-6 py-3 text-center">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold
                             {{ str_ends_with($row->bucket, '+') ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700' }}">
-                            {{ $row->bucket }}
+                            {{ $row->bucket === \App\Services\AgingReportService::NO_DUE ? __('No due date') : $row->bucket }}
                         </span>
                     </td>
                     <td class="px-6 py-3 text-right font-medium text-gray-900">{{ format_amount($row->balance) }}</td>

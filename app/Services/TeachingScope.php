@@ -30,6 +30,9 @@ class TeachingScope
     /** @var array<int, array{sections: array<int, int>, class_teacher_of: array<int, int>, subjects: array<int, array<int, int>>}> */
     private array $memo = [];
 
+    /** @var array<int, array<int, string>> */
+    private array $levels = [];
+
     public function restricted(?User $user): bool
     {
         // A teacher sees their own classes. A head teacher or administrator
@@ -47,6 +50,13 @@ class TeachingScope
     public function classTeacherOf(?User $user): array
     {
         return $this->load($user)['class_teacher_of'];
+    }
+
+    /** @return array<int, string> the school levels of the teacher's classes */
+    public function levels(?User $user): array
+    {
+        return $this->levels[$user?->id ?? 0] ??= DB::table('class_sections')->join('forms', 'forms.id', '=', 'class_sections.form_id')
+            ->whereIn('class_sections.id', $this->sectionIds($user))->distinct()->pluck('forms.school_level')->all();
     }
 
     public function canUseSection(?User $user, int $sectionId): bool
@@ -125,9 +135,27 @@ class TeachingScope
         ])->values();
     }
 
+    /**
+     * The classes with a subject nobody teaches, at secondary, or with no
+     * class teacher at primary: someone has to type those marks. Asked by
+     * "Who Teaches What" and by the activity bubble.
+     *
+     * @param  Collection<int, ClassSection>  $sections
+     */
+    public function withGaps(Collection $sections, ?AcademicSession $session): Collection
+    {
+        $assigned = $session
+            ? TeacherSubjectAssignment::where('academic_session_id', $session->id)->get()->groupBy('class_section_id')->map(fn ($rows) => $rows->pluck('user_id', 'subject_id'))
+            : collect();
+
+        return $sections->filter(fn (ClassSection $s) => $s->form->school_level === 'nursery_primary'
+            ? ! $s->class_teacher_id
+            : $s->curriculum()->contains(fn ($subject) => ! $assigned->get($s->id)?->get($subject->id)))->values();
+    }
+
     public function forget(): void
     {
-        $this->memo = [];
+        $this->memo = $this->levels = [];
     }
 
     private function load(?User $user): array

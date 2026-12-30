@@ -154,12 +154,7 @@ class YearEndClosingService
             throw new RuntimeException(__('Reopen :year first: fiscal years are reopened newest first.', ['year' => $later->name]));
         }
 
-        $entry = JournalEntry::where('fiscal_year_id', $year->id)
-            ->where('journal_type', 'closing')
-            ->where('is_posted', true)
-            ->where('is_reversed', false)
-            ->latest('id')
-            ->first();
+        $entry = $this->closingEntry($year);
 
         if (! $entry) {
             throw new RuntimeException(__('No posted closing entry was found for this year.'));
@@ -176,6 +171,27 @@ class YearEndClosingService
             $entry->unpost(bySystem: true);
             $entry->update(['is_reversed' => true]);
         });
+    }
+
+    /**
+     * The entry that closed the year: the one its closing record names, or,
+     * for a year closed without one, the closing entry this service posted.
+     * Never an entry typed by hand with the "closing" type.
+     */
+    public function closingEntry(FiscalYear $year): ?JournalEntry
+    {
+        $live = fn ($q) => $q->where('fiscal_year_id', $year->id)->where('is_posted', true)->where('is_reversed', false);
+
+        $recorded = \App\Models\YearEndClosing::where('fiscal_year_id', $year->id)
+            ->where('status', \App\Models\YearEndClosing::STATUS_CLOSED)
+            ->whereNotNull('closing_entry_id')->latest('id')->value('closing_entry_id');
+        if ($recorded && ($entry = $live(JournalEntry::whereKey($recorded))->first())) {
+            return $entry;
+        }
+
+        return $live(JournalEntry::query())->where('journal_type', 'closing')
+            ->where('is_system_generated', true)->whereNull('reference_type')
+            ->latest('id')->first();
     }
 
     private function assertClosable(FiscalYear $year): void

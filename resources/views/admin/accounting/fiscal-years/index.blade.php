@@ -23,7 +23,7 @@
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('End Date') }}</label>
                 <input type="date" name="end_date" value="{{ old('end_date') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" required>
             </div>
-            <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Fiscal Year') }}</button>
+            <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">+ {{ __('Add Fiscal Year') }}</button>
         </form>
         @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         @error('end_date') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror

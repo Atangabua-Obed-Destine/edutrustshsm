@@ -15,7 +15,7 @@
         @if(request('sort'))<input type="hidden" name="sort" value="{{ request('sort') }}"><input type="hidden" name="dir" value="{{ request('dir') }}">@endif
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Account') }}</label>
-            <select name="account_id" style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            <select name="account_id" data-find style="appearance:auto;-webkit-appearance:menulist;" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
                 <option value="">{{ __('All Accounts') }}</option>
                 @foreach($accounts as $a)
                     <option value="{{ $a->id }}" {{ (string) request('account_id') === (string) $a->id ? 'selected' : '' }}>{{ $a->title }}</option>
@@ -43,31 +43,16 @@
             <input type="text" name="payment_method" value="{{ request('payment_method') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
         </div>
         <div>
-            <button type="submit" class="w-full bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
+            <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Filter') }}</button>
         </div>
     </form>
 
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div class="bg-green-600 text-white rounded-xl p-5">
-            <p class="text-sm opacity-90">{{ __('Total Credit') }}</p>
-            <p class="text-2xl font-bold">{{ format_amount($summary['total_credit']) }}</p>
-            <p class="text-xs opacity-75">{{ __('Money In') }}</p>
-        </div>
-        <div class="bg-red-500 text-white rounded-xl p-5">
-            <p class="text-sm opacity-90">{{ __('Total Debit') }}</p>
-            <p class="text-2xl font-bold">{{ format_amount($summary['total_debit']) }}</p>
-            <p class="text-xs opacity-75">{{ __('Money Out') }}</p>
-        </div>
-        <div class="bg-cyan-500 text-white rounded-xl p-5">
-            <p class="text-sm opacity-90">{{ __('Net Flow') }}</p>
-            <p class="text-2xl font-bold">{{ format_amount($summary['net_flow']) }}</p>
-            <p class="text-xs opacity-75">{{ __('Credit - Debit') }}</p>
-        </div>
-        <div class="bg-blue-600 text-white rounded-xl p-5">
-            <p class="text-sm opacity-90">{{ __('Total Balance') }}</p>
-            <p class="text-2xl font-bold">{{ format_amount($summary['total_balance']) }}</p>
-            <p class="text-xs opacity-75">{{ __('All Accounts') }}</p>
-        </div>
+    {{-- The look of Supplier Bills and Financial Health (review C5). --}}
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <x-stat :label="__('Total Credit')" :value="format_amount($summary['total_credit'])" tone="green" :hint="__('Money In')" />
+        <x-stat :label="__('Total Debit')" :value="format_amount($summary['total_debit'])" tone="red" :hint="__('Money Out')" />
+        <x-stat :label="__('Net Flow')" :value="format_amount($summary['net_flow'])" :tone="$summary['net_flow'] < 0 ? 'red' : 'slate'" :hint="__('Credit - Debit')" />
+        <x-stat :label="__('Total Balance')" :value="format_amount($summary['total_balance'])" tone="blue" :hint="__('All Accounts')" />
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">

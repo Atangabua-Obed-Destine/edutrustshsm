@@ -253,7 +253,7 @@ class ResultsAreSoundTest extends TestCase
         DB::table('form_sequence')->where('sequence_id', $this->seqs[1]->id)->delete();
 
         $this->get(route('admin.report-cards.show', $this->card($row)))->assertSuccessful()
-            ->assertViewHas('sequences', fn ($s) => $s->pluck('name')->all() === ['Sequence 1', 'Sequence 2']);
+            ->assertSeeInOrder(['>Sequence 1</th>', '>Sequence 2</th>'], false);
     }
 
     // ── A5: one year's marks stay in that year ────────────────────────────
@@ -488,7 +488,7 @@ class ResultsAreSoundTest extends TestCase
         $card = $this->card($row);
 
         $this->get(route('admin.report-cards.show', $card))->assertSee('45.00/100')->assertDontSee('/20')->assertDontSee('/ 20')
-            ->assertSee('color:#dc2626', false);
+            ->assertSee('<span class="fail">45.00 / 100</span>', false);
         $list = ['academic_session_id' => $this->year->id, 'form_id' => $this->form->id, 'class_section_id' => $this->f1->id, 'term_id' => $this->terms[1]->id];
         $this->get(route('admin.report-cards.index', $list))->assertSee('45.00/100')->assertDontSee('45.00/20');
         $this->get(route('admin.exam-publishing.index', $list + ['sequence_id' => $this->seqs[1]->id]))->assertSuccessful()->assertDontSee('/20')

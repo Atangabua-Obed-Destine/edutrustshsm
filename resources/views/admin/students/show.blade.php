@@ -121,10 +121,12 @@
                     <p class="text-gray-400 text-xs">{{ __('Class / Section') }}</p>
                     <p class="font-medium">{{ $enrollment->classSection->name }}</p>
                 </div>
+                @if($enrollment->stream || $enrollment->classSection->form->has_streams)
                 <div>
                     <p class="text-gray-400 text-xs">{{ __('Stream') }}</p>
                     <p class="font-medium">{{ $enrollment->stream->name ?? '—' }}</p>
                 </div>
+                @endif
                 <div>
                     <p class="text-gray-400 text-xs">{{ __('Residence Type') }}</p>
                     <p class="font-medium capitalize">{{ say_code($enrollment->residence_type) }}</p>
@@ -332,8 +334,8 @@
                  'url' => private_file_url('student', $student, 'birth_certificate')],
                 ['label' => $papers['primary_certificate'], 'field' => $student->primary_certificate, 'isImage' => false,
                  'url' => private_file_url('student', $student, 'primary_certificate')],
-                ['label' => $papers['gce_ol_certificate'], 'field' => $student->gce_ol_certificate, 'isImage' => false,
-                 'url' => private_file_url('student', $student, 'gce_ol_certificate')],
+                ...(\App\Support\LevelContext::current() === 'secondary' || $student->gce_ol_certificate ? [['label' => $papers['gce_ol_certificate'], 'field' => $student->gce_ol_certificate, 'isImage' => false,
+                 'url' => private_file_url('student', $student, 'gce_ol_certificate')]] : []),
                 ['label' => __('Transfer Certificate'), 'field' => $student->transfer_certificate, 'isImage' => false,
                  'url' => private_file_url('student', $student, 'transfer_certificate')],
                 ['label' => __('Medical Certificate'), 'field' => $student->medical_certificate, 'isImage' => false,
@@ -388,7 +390,7 @@
                             <th class="px-3 py-2 text-left">{{ __('Session') }}</th>
                             <th class="px-3 py-2 text-left">{{ __('Term') }}</th>
                             <th class="px-3 py-2 text-left">{{ __('Class Section') }}</th>
-                            <th class="px-3 py-2 text-left">{{ __('Stream') }}</th>
+                            @if($student->enrollments->contains('stream_id'))<th class="px-3 py-2 text-left">{{ __('Stream') }}</th> @endif
                             <th class="px-3 py-2 text-center">{{ __('Status') }}</th>
                             <th class="px-3 py-2 text-center">{{ __('Average') }}</th>
                             <th class="px-3 py-2 text-center">{{ __('Rank') }}</th>
@@ -400,7 +402,7 @@
                             <td class="px-3 py-2">{{ $e->academicSession->name }}</td>
                             <td class="px-3 py-2">{{ $e->term->name ?? '—' }}</td>
                             <td class="px-3 py-2">{{ $e->classSection->name }}</td>
-                            <td class="px-3 py-2">{{ $e->stream->name ?? '—' }}</td>
+                            @if($student->enrollments->contains('stream_id'))<td class="px-3 py-2">{{ $e->stream->name ?? '—' }}</td> @endif
                             <td class="px-3 py-2 text-center">
                                 <span class="px-2 py-0.5 text-xs rounded-full capitalize
                                     {{ $e->status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600' }}">

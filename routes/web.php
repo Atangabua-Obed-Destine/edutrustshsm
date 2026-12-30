@@ -159,6 +159,10 @@ Route::prefix('apply')->name('apply.')->group(function () {
         Route::get('/password', [\App\Http\Controllers\AccountController::class, 'show'])->name('password');
         Route::put('/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
         Route::get('/form-streams/{form}', [ApplicationController::class, 'getFormStreams'])->name('form-streams');
+        Route::post('/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'applicant'])->middleware('throttle:20,1')->name('whatsapp');
+        // The activity bubble (App\Services\Activity)
+        Route::get('/activity', [\App\Http\Controllers\ActivityController::class, 'index'])->defaults('portal', 'applicant')->middleware(\App\Http\Middleware\LeavesSessionAlone::class)->name('activity');
+        Route::post('/activity/ask', [\App\Http\Controllers\ActivityController::class, 'ask'])->defaults('portal', 'applicant')->middleware('throttle:20,1,ask')->name('activity.ask');
     });
 });
 
@@ -174,12 +178,15 @@ Route::prefix('parent')->name('parent.')->group(function () {
         Route::post('/claim', [ParentAuthController::class, 'claim'])->middleware('throttle:login')->name('claim.submit');
     });
     Route::post('/logout', [ParentAuthController::class, 'logout'])->name('logout');
+    // Outside the parent's own middleware: staff must always be able to leave (StaffAsParent).
+    Route::get('/leave-impersonation', [\App\Http\Controllers\ParentPortal\StaffAsParentController::class, 'leave'])->name('leave-impersonation');
 
     // Protected (guardian must be logged in)
     Route::middleware(['auth:guardians', \App\Http\Middleware\PortalAccess::class])->group(function () {
         Route::get('/', [ParentDashboardController::class, 'index'])->name('dashboard');
         Route::get('/password', [\App\Http\Controllers\AccountController::class, 'show'])->name('password');
         Route::put('/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
+        Route::post('/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'parent'])->middleware('throttle:20,1')->name('whatsapp');
         Route::get('/student/{student}', [ParentStudentController::class, 'show'])->name('student.show');
 
         // Per-child read-only records
@@ -195,6 +202,12 @@ Route::prefix('parent')->name('parent.')->group(function () {
         Route::get('/payments/submit', [ParentPaymentController::class, 'create'])->name('payments.create');
         Route::post('/payments/submit', [ParentPaymentController::class, 'store'])->name('payments.store');
         Route::get('/payments/{submission}', [ParentPaymentController::class, 'show'])->name('payments.show');
+
+        // The activity bubble (App\Services\Activity), and its quick task
+        Route::get('/activity', [\App\Http\Controllers\ActivityController::class, 'index'])->defaults('portal', 'parent')->middleware(\App\Http\Middleware\LeavesSessionAlone::class)->name('activity');
+        Route::post('/activity/ask', [\App\Http\Controllers\ActivityController::class, 'ask'])->defaults('portal', 'parent')->middleware('throttle:20,1,ask')->name('activity.ask');
+        Route::get('/activity/receipt', [\App\Http\Controllers\ActivityTaskController::class, 'parentReceipt'])->name('activity.receipt');
+        Route::post('/activity/receipt', [\App\Http\Controllers\ActivityTaskController::class, 'parentReceiptSend'])->middleware('throttle:20,1,receipt')->name('activity.receipt.send');
 
         // Notices and the school calendar
         Route::get('/notices', [ParentNoticeController::class, 'index'])->name('notices.index');
@@ -237,6 +250,12 @@ Route::get('/verify/receipt/{code?}', [\App\Http\Controllers\ReceiptVerification
 // Public check that a certificate or record was issued by the school.
 Route::get('/verify/document/{code?}', [\App\Http\Controllers\DocumentVerificationController::class, 'show'])
     ->middleware('throttle:30,1')->name('document.verify');
+// Where Meta says what became of the school's WhatsApp messages. No session
+// and no form token: every call is signed with the school's own app secret.
+Route::withoutMiddleware('web')->controller(\App\Http\Controllers\WhatsAppWebhookController::class)->group(function () {
+    Route::get('/whatsapp/webhook', 'verify')->middleware('throttle:30,1')->name('whatsapp.webhook');
+    Route::post('/whatsapp/webhook', 'receive')->name('whatsapp.webhook.receive');
+});
 
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -249,9 +268,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/palette/pupils', [\App\Http\Controllers\AppShellController::class, 'pupils'])
         ->middleware('throttle:120,1')->name('admin.palette.pupils');
 
+    // Any member of staff: their activity bubble (App\Services\Activity).
+    Route::get('/admin/activity', [\App\Http\Controllers\ActivityController::class, 'index'])->defaults('portal', 'staff')->middleware(\App\Http\Middleware\LeavesSessionAlone::class)->name('admin.activity');
+    Route::post('/admin/activity/ask', [\App\Http\Controllers\ActivityController::class, 'ask'])->defaults('portal', 'staff')->middleware('throttle:20,1,ask')->name('admin.activity.ask');
+
     // Any member of staff: who they are signed in as, and their own password.
     Route::get('/account', [\App\Http\Controllers\AccountController::class, 'show'])->name('account.show');
     Route::put('/account/password', [\App\Http\Controllers\AccountController::class, 'update'])->middleware('throttle:10,1')->name('account.password');
+    Route::post('/account/whatsapp', [\App\Http\Controllers\WhatsAppConsentController::class, 'staff'])->middleware('throttle:20,1')->name('account.whatsapp');
 
     // Any member of staff: their own paid payslips, when the school allows it.
     Route::get('/admin/my-payslips', [\App\Http\Controllers\Admin\MyPayslipController::class, 'index'])->name('admin.my-payslips.index');
@@ -275,6 +299,7 @@ Route::middleware('auth')->group(function () {
         Route::get('marks/sequences-by-form-term/{form}/{term}', [MarksController::class, 'sequencesByFormTerm'])->name('marks.sequencesByFormTerm');
         Route::post('marks/save', [MarksController::class, 'save'])->name('marks.save');
         Route::post('marks/{submission}/submit', [MarksController::class, 'submit'])->name('marks.submit');
+        Route::put('marks/{submission}/competence', [MarksController::class, 'competence'])->name('marks.competence');
 
         Route::middleware('school-level:nursery_primary')->group(function () {
             Route::get('nursery-assessment', [NurseryAssessmentController::class, 'index'])->name('nursery.index');
@@ -478,6 +503,13 @@ Route::middleware('auth')->group(function () {
         Route::get('analytics/subjects.csv', [AcademicAnalyticsController::class, 'export'])->name('analytics.export');
         Route::get('analytics/readiness', [ExamReadinessController::class, 'index'])->name('analytics.readiness');
 
+        // Performance: how the marks come out, what needs looking at, and what is done about it.
+        Route::get('analytics/performance', [\App\Http\Controllers\Admin\PerformanceController::class, 'index'])->name('analytics.performance');
+        Route::get('analytics/performance.pdf', [\App\Http\Controllers\Admin\PerformanceController::class, 'pdf'])->name('analytics.performance.pdf');
+        Route::get('analytics/performance.csv', [\App\Http\Controllers\Admin\PerformanceController::class, 'csv'])->name('analytics.performance.csv');
+        Route::post('analytics/performance/follow-ups', [\App\Http\Controllers\Admin\PerformanceController::class, 'storeFollowUp'])->name('analytics.performance.follow-ups.store');
+        Route::post('analytics/performance/follow-ups/{followUp}/close', [\App\Http\Controllers\Admin\PerformanceController::class, 'closeFollowUp'])->name('analytics.performance.follow-ups.close');
+
         // The school's own report card, once a term.
         Route::get('analytics/state-of-the-school', [SchoolReportController::class, 'index'])->name('analytics.school-report');
         Route::get('analytics/state-of-the-school.pdf', [SchoolReportController::class, 'download'])->name('analytics.school-report.pdf');
@@ -518,6 +550,7 @@ Route::middleware('auth')->group(function () {
         Route::post('parent-portal/{guardian}/set-password', [ParentPortalController::class, 'setPassword'])->name('parent-portal.set-password');
         Route::post('parent-portal/{guardian}/disable', [ParentPortalController::class, 'disable'])->name('parent-portal.disable');
         Route::post('parent-portal/{guardian}/reset-password', [ParentPortalController::class, 'resetPassword'])->name('parent-portal.reset-password');
+        Route::post('parent-portal/{guardian}/impersonate', [\App\Http\Controllers\ParentPortal\StaffAsParentController::class, 'enter'])->middleware('permission:parent-portal.impersonate')->name('parent-portal.impersonate');
 
         // Who belongs to whom.
         Route::post('parent-portal/{guardian}/students', [ParentPortalController::class, 'attachStudent'])->name('parent-portal.students.attach');
@@ -536,6 +569,24 @@ Route::middleware('auth')->group(function () {
         Route::get('parent-payments/{submission}', [ParentPaymentVerificationController::class, 'show'])->name('parent-payments.show');
         Route::post('parent-payments/{submission}/approve', [ParentPaymentVerificationController::class, 'approve'])->name('parent-payments.approve');
         Route::post('parent-payments/{submission}/reject', [ParentPaymentVerificationController::class, 'reject'])->name('parent-payments.reject');
+
+        // WhatsApp: the message a member of staff sends from their own phone
+        // (who may is asked in the controller, by the kind of message), and the
+        // ones the school's number sends by itself.
+        Route::controller(\App\Http\Controllers\Admin\WhatsAppSendController::class)->whereNumber('id')->group(function () {
+            Route::get('whatsapp/send/{kind}/{id}', 'show')->name('whatsapp-send.show');
+            Route::post('whatsapp/send/{kind}/{id}', 'opened')->middleware('throttle:60,1')->name('whatsapp-send.opened');
+        });
+        Route::controller(\App\Http\Controllers\Admin\WhatsAppOfficeController::class)->prefix('whatsapp')->name('whatsapp.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('families', 'families')->name('families');
+            Route::post('families', 'record')->name('families.record');
+            Route::get('lists/{list}', 'batch')->name('batch');
+            Route::post('lists/{list}/send', 'letGo')->name('let-go');
+            Route::post('lists/{list}/drop', 'drop')->name('drop');
+            Route::post('replies/{message}', 'reply')->middleware('throttle:30,1')->name('reply');
+            Route::post('replies/{message}/seen', 'seen')->name('seen');
+        });
 
         // Notice board — the school's own announcements, of which PTA is one
         // category. Publishing is gated separately from writing.
@@ -618,13 +669,56 @@ Route::middleware('auth')->group(function () {
         Route::get('documents/marksheet/pdf', [StudentDocumentController::class, 'marksheetPdf'])->name('documents.marksheet.pdf');
         Route::get('documents/marksheet/csv', [StudentDocumentController::class, 'marksheetCsv'])->name('documents.marksheet.csv');
         Route::get('configuration-health', [ConfigurationHealthController::class, 'index'])->name('configuration-health.index');
+        // Bringing in a school that is already running, in any term.
+        Route::controller(\App\Http\Controllers\Admin\DataMigrationController::class)->prefix('data-migration')->name('data-migration.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('guide', 'guide')->name('guide');
+            Route::get('pack', 'pack')->name('pack');
+            Route::get('marks', 'marks')->name('marks');
+            Route::get('marks/{class}/{sequence}/template', 'marksTemplate')->name('marks.template');
+            Route::post('marks/{class}/{sequence}', 'marksUpload')->name('marks.upload');
+            Route::get('ratings/{class}/{term}/template', 'ratingsTemplate')->name('ratings.template');
+            Route::post('ratings/{class}/{term}', 'ratingsUpload')->name('ratings.upload');
+            Route::post('results/{term}', 'results')->name('results');
+            Route::get('places/template', 'placesTemplate')->name('places.template');
+            Route::post('places', 'placesUpload')->name('places.upload');
+            Route::get('staff', 'staff')->name('staff');
+            Route::get('staff/template', 'staffTemplate')->name('staff.template');
+            Route::post('staff', 'staffUpload')->name('staff.upload');
+            Route::get('parents', 'parents')->name('parents');
+            Route::post('parents/slips', 'slips')->name('slips');
+            Route::post('sign-off', 'signOff')->name('sign-off');
+        });
         Route::get('school-standard', [SchoolStandardController::class, 'index'])->name('school-standard.index');
         Route::post('school-standard', [SchoolStandardController::class, 'store'])->name('school-standard.store');
         Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('settings/grade-scale', [SettingsController::class, 'updateGradeScale'])->name('settings.grade-scale');
+        Route::put('settings/competence-scale', [SettingsController::class, 'updateCompetenceScale'])->name('settings.competence-scale');
         Route::post('settings/level-mode', [SettingsController::class, 'setLevelMode'])->name('settings.level-mode');
         Route::put('settings/group/{group}', [SettingsController::class, 'updateGroup'])->name('settings.group.update');
+        // What is on a report card and where, as the school arranges it.
+        Route::get('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'edit'])->name('report-card-layout.edit');
+        Route::post('settings/report-card-layout/sample', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'sample'])->name('report-card-layout.sample');
+        Route::put('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'update'])->name('report-card-layout.update');
+        Route::get('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'index'])->name('activity-settings.index');
+        Route::put('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'update'])->name('activity-settings.update');
+        // The school's licence. Always open: config('licence.open').
+        Route::controller(\App\Http\Controllers\Admin\LicenceController::class)->prefix('licence')->name('licence.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('code', 'enter')->middleware('throttle:20,1')->name('enter');
+            Route::post('list', 'load')->middleware('throttle:20,1')->name('load');
+        });
+        Route::controller(\App\Http\Controllers\Admin\WhatsAppSettingsController::class)->prefix('settings/whatsapp')->name('whatsapp-settings.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'save')->name('save');
+            Route::post('connect', 'connect')->name('connect');
+            Route::post('check', 'check')->name('check');
+            Route::post('register', 'register')->middleware('throttle:10,1')->name('register');
+            Route::post('texts', 'askApproval')->name('texts');
+            Route::post('test', 'test')->middleware('throttle:10,1')->name('test');
+            Route::post('disconnect', 'disconnect')->name('disconnect');
+        });
 
         /*
          * EdutrustPay connection settings.
@@ -660,6 +754,23 @@ Route::middleware('auth')->group(function () {
         Route::get('collect-fees/receipt/{payment}', [FeeCollectionController::class, 'receipt'])->name('collect-fees.receipt');
         Route::get('collect-fees/receipts', [FeeCollectionController::class, 'receipts'])->name('collect-fees.receipts');
         Route::get('collect-fees/split-preview', [FeeCollectionController::class, 'splitPreview'])->name('collect-fees.split-preview');
+
+        // The activity bubble's quick tasks: each carries the right of the
+        // screen it saves through.
+        Route::controller(\App\Http\Controllers\ActivityTaskController::class)->prefix('activity/task')->name('activity.task.')->group(function () {
+            Route::middleware('permission:fee-collection.collect')->group(function () {
+                Route::get('payment/students', 'paymentStudents')->name('payment.students');
+                Route::get('payment/student/{student}', 'paymentStudent')->name('payment.student');
+                Route::get('payment/spread', 'paymentSpread')->name('payment.spread');
+                Route::post('payment', 'paymentSave')->middleware('throttle:30,1,pay')->name('payment.save');
+            });
+            Route::middleware('permission:parent-payment.view')->group(function () {
+                Route::get('receipts', 'receipts')->middleware('permission:parent-payment.approve')->name('receipts');
+                Route::get('receipts/{submission}', 'receipt')->middleware('permission:parent-payment.approve')->name('receipt');
+                Route::post('receipts/{submission}/approve', 'receiptApprove')->middleware('permission:parent-payment.approve')->name('receipt.approve');
+                Route::post('receipts/{submission}/reject', 'receiptReject')->middleware('permission:parent-payment.reject')->name('receipt.reject');
+            });
+        });
         Route::get('prior-payments', [\App\Http\Controllers\Admin\PriorPaymentImportController::class, 'index'])->name('prior-payments.index');
         Route::get('prior-payments/template', [\App\Http\Controllers\Admin\PriorPaymentImportController::class, 'template'])->name('prior-payments.template');
         Route::post('prior-payments', [\App\Http\Controllers\Admin\PriorPaymentImportController::class, 'upload'])->name('prior-payments.upload');
@@ -788,6 +899,9 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin')->name('admin.')->group(function () {
 
     // Income & Expense
+    Route::get('account/entry-check', [\App\Http\Controllers\Admin\EntryCheckController::class, 'show'])->name('account.entry-check');
+    Route::get('account/income/report', [IncomeController::class, 'report'])->name('account.income.report');
+    Route::get('account/expense/report', [ExpenseController::class, 'report'])->name('account.expense.report');
     Route::resource('account/income', IncomeController::class)->except(['show'])->names('account.income');
     Route::resource('account/income-category', IncomeCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->names('account.income-category');
     Route::resource('account/expense', ExpenseController::class)->except(['show'])->names('account.expense');
@@ -802,6 +916,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('payment-account/{payment_account}/withdraw', [PaymentAccountController::class, 'withdrawForm'])->name('payment-account.withdraw-form');
     Route::post('payment-account/{payment_account}/withdraw', [PaymentAccountController::class, 'withdraw'])->name('payment-account.withdraw');
     Route::post('payment-account/{payment_account}/recompute', [PaymentAccountController::class, 'recompute'])->name('payment-account.recompute');
+    Route::post('payment-account/{payment_account}/prepare-opening', [PaymentAccountController::class, 'prepareOpening'])->name('payment-account.prepare-opening');
     Route::delete('payment-account/transaction/{transaction}', [PaymentAccountController::class, 'destroyTransaction'])->name('payment-account.transaction.destroy');
 
     // Transfers
@@ -912,7 +1027,7 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
 
     Route::post('journal-entries/{journal_entry}/post', [JournalEntryController::class, 'post'])->name('journal-entries.post');
     Route::post('journal-entries/{journal_entry}/unpost', [JournalEntryController::class, 'unpost'])->name('journal-entries.unpost');
-    Route::resource('journal-entries', JournalEntryController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
+    Route::resource('journal-entries', JournalEntryController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update', 'destroy']);
 
     // Month controls, supplier bills, bank reconciliation, financial health
     // (paxhitestbed parity, 2026-11-24). One file each.
@@ -977,6 +1092,8 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     Route::get('fixed-assets/{fixedAsset}/schedule', [FixedAssetController::class, 'schedule'])->name('fixed-assets.schedule');
     Route::post('fixed-assets/{fixedAsset}/generate', [FixedAssetController::class, 'generate'])->name('fixed-assets.generate');
     Route::post('fixed-assets/{fixedAsset}/dispose', [FixedAssetController::class, 'dispose'])->name('fixed-assets.dispose');
+    Route::post('fixed-assets/{fixedAsset}/reverse-all', [FixedAssetController::class, 'reverseAll'])->name('fixed-assets.reverse-all');
+    Route::post('fixed-assets/{fixedAsset}/prepare-entry', [FixedAssetController::class, 'prepareEntry'])->name('fixed-assets.prepare-entry');
     Route::post('depreciation/{schedule}/post', [FixedAssetController::class, 'postPeriod'])->name('depreciation.post');
     Route::post('depreciation/{schedule}/reverse', [FixedAssetController::class, 'reversePeriod'])->name('depreciation.reverse');
 
@@ -1002,12 +1119,14 @@ Route::middleware(['auth', 'role:super_admin,admin,accountant'])->prefix('admin'
     // Accounting Reports (all summed from posted journal lines)
     Route::get('accounting-reports/general-ledger', [GeneralLedgerController::class, 'index'])->name('accounting-reports.general-ledger');
     Route::get('accounting-reports/account-ledger', [GeneralLedgerController::class, 'account'])->name('accounting-reports.account-ledger');
+    Route::get('accounting-reports/account-ledger/export', [GeneralLedgerController::class, 'accountExport'])->name('accounting-reports.account-ledger-export');
     Route::get('accounting-reports/trial-balance', [GeneralLedgerController::class, 'trialBalance'])->name('accounting-reports.trial-balance');
     Route::get('accounting-reports/balance-sheet', [GeneralLedgerController::class, 'balanceSheet'])->name('accounting-reports.balance-sheet');
     Route::get('accounting-reports/income-statement', [GeneralLedgerController::class, 'incomeStatement'])->name('accounting-reports.income-statement');
     Route::get('accounting-reports/ledger-health', [GeneralLedgerController::class, 'health'])->name('accounting-reports.ledger-health');
     Route::get('accounting-reports/statements/{report}/export', [GeneralLedgerController::class, 'export'])
         ->whereIn('report', ['trial-balance', 'balance-sheet', 'income-statement'])->name('accounting-reports.statement-export');
+    Route::get('accounting-reports/financial-report', [GeneralLedgerController::class, 'financialReport'])->name('accounting-reports.financial-report');
 
     // ═══════════════════════════════════════════════════════════════
     // Human Resources (Staff + Payroll + Tax)

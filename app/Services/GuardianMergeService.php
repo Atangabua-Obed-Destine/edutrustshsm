@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Guardian;
 use App\Models\ParentPaymentSubmission;
 use App\Models\Student;
+use App\Models\WhatsAppConsent;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -111,6 +112,8 @@ class GuardianMergeService
 
                 // What they did in the portal stays under their name, not "System".
                 AuditLog::where('guardian_id', $other->id)->update(['guardian_id' => $keeper->id]);
+
+                WhatsAppConsent::join($keeper, $other);
 
                 if (DB::getSchemaBuilder()->hasTable('pta_levy_payments')) {
                     DB::table('pta_levy_payments')

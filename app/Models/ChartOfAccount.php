@@ -33,6 +33,27 @@ class ChartOfAccount extends Model
         ];
     }
 
+    /**
+     * The chart comes with "Student Fees Receivable"; a nursery and primary
+     * school has pupils. In a school that runs both, the books are of the
+     * whole school and keep the name as it is.
+     */
+    public function getAccountNameAttribute(?string $value): ?string
+    {
+        return $value !== null && ! \App\Support\LevelContext::runsSecondary() ? \App\Support\HouseWords::say($value) : $value;
+    }
+
+    /**
+     * The name to print on a report: the French one on a French page when the
+     * chart has it. Not the attribute itself, which forms edit.
+     */
+    public function shownName(): string
+    {
+        $fr = app()->getLocale() === 'fr' ? trim((string) $this->account_name_fr) : '';
+
+        return $fr !== '' ? $fr : (string) $this->account_name;
+    }
+
     public function parent()
     {
         return $this->belongsTo(ChartOfAccount::class, 'parent_id');

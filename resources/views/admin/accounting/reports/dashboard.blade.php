@@ -63,7 +63,7 @@
 
 <div class="space-y-6">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900">{{ __('Accounting Reports') }}</h1>
+        <h3 class="text-lg font-semibold text-gray-700">{{ __('Accounting Reports') }}</h3>
         <p class="mt-1 text-sm text-gray-500">{{ __('As of') }} {{ $asOf->format('d/m/Y') }}</p>
     </div>
 
@@ -88,6 +88,10 @@
             <p class="text-xs text-gray-400 mt-1">{{ __('posted ledger') }}</p>
         </div>
     </div>
+
+    @can('general-ledger.view')
+    @include('admin.accounting.reports.partials.ledger-tools')
+    @endcan
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         @foreach($reports as $report)

@@ -4,7 +4,6 @@
 
 @section('content')
 @php
-    use Illuminate\Support\Number;
     $currency = (\App\Models\SchoolSetting::current()->money_name ?? 'FCFA');
 @endphp
 
@@ -12,6 +11,10 @@
     <h2 style="font-size: 1.15rem; font-weight: 700; color: #0f172a;">{{ __('Welcome, :name', ['name' => $guardian->display_name]) }}</h2>
     <p style="font-size: 0.85rem; color: #64748b; margin-top: 3px;">{{ __('Select a child to view their academic and financial records.') }}</p>
 </div>
+
+@unless($children->isEmpty())
+    @include('partials.whatsapp-consent', ['person' => $guardian, 'action' => route('parent.whatsapp')])
+@endunless
 
 @if($children->isEmpty())
     <div class="pp-card" style="padding: 40px; text-align: center;">

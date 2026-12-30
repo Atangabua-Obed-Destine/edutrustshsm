@@ -78,6 +78,10 @@ class PayrollTreasuryTest extends TestCase
             ->where('reference_id', $payroll->id)->first();
         $this->assertNotNull($txn);
         $this->assertTrue($txn->isLinked(), 'payroll transactions must not be hand-deletable');
+        // Written with a description only, the line still has words in the account book.
+        $this->assertSame('Salary payment', $txn->title);
+        $txn->forceFill(['title' => null])->save();
+        $this->assertSame('Salary payment', $txn->fresh()->shown_title, 'older lines show their description');
 
         // Un-paying puts the cash back.
         $service->reverseFor(PaymentAccountTransaction::REF_PAYROLL, $payroll->id);

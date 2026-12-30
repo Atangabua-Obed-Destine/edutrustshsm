@@ -19,6 +19,16 @@ class LevelContextController extends Controller
 
         LevelContext::set($validated['school_level']);
 
-        return redirect()->back();
+        // The same screen again, without what was picked on it: a class of the
+        // other level would take the screen back to that level. A page about
+        // one child or class has no other level to show.
+        $back = strtok(url()->previous(), '?');
+        try {
+            $record = app('router')->getRoutes()->match(Request::create($back))->parameters() !== [];
+        } catch (\Throwable) {
+            $record = true;
+        }
+
+        return redirect()->to($record ? route($request->user()->homeRoute() ?? 'account.show') : $back);
     }
 }

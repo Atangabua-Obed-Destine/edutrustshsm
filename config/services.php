@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    // "Ask" in the activity bubble (App\Services\Activity\AskService). With no
+    // key here, Ask stays hidden and nothing leaves the school's server.
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash'),
+    ],
+
 ];

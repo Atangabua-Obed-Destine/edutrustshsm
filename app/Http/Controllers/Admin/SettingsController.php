@@ -7,6 +7,9 @@ use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\GradeScale;
 use App\Models\SchoolSetting;
 use App\Models\Setting;
+use App\Services\CompetenceCard;
+use App\Support\CompetenceScale;
+use App\Support\ReportPaper;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -23,7 +26,7 @@ class SettingsController extends Controller implements HasMiddleware
     {
         return [
             static::can('school-settings.view', ['index']),
-            static::can('school-settings.edit', ['update', 'updateGradeScale', 'setLevelMode', 'updateGroup']),
+            static::can('school-settings.edit', ['update', 'updateGradeScale', 'updateCompetenceScale', 'setLevelMode', 'updateGroup']),
         ];
     }
 
@@ -63,6 +66,9 @@ class SettingsController extends Controller implements HasMiddleware
 
             if ($type === 'bool') {
                 $value = (bool) $value;
+            }
+            if ($type === 'json') {
+                $value = array_filter((array) $value);
             }
 
             Setting::put($key, $value, $group, $type, $schema[$group]['encrypted'][$key] ?? false);
@@ -113,6 +119,16 @@ class SettingsController extends Controller implements HasMiddleware
                 'fields' => [\App\Support\ResultsWhenOwing::SETTING => 'string'],
                 'rules' => ['results_when_owing' => ['required', 'in:show,hold']],
             ],
+            // Which report card, and the colour of its paper: for each part
+            // of the school, and for a class that has its own.
+            'report-paper' => [
+                'fields' => array_fill_keys(array_map(ReportPaper::setting(...), ReportPaper::LEVELS), 'string') + ['report_paper.classes' => 'json', CompetenceCard::CLASSES => 'json']
+                    + array_fill_keys(array_map(CompetenceCard::setting(...), CompetenceCard::LEVELS), 'string'),
+                'rules' => array_fill_keys(array_map(fn ($l) => 'report_paper_'.$l, ReportPaper::LEVELS), ['nullable', \Illuminate\Validation\Rule::in(ReportPaper::colours())])
+                    + array_fill_keys([...array_map(fn ($l) => 'report_card_design_'.$l, CompetenceCard::LEVELS), 'report_card_design_classes.*'], ['nullable', 'in:marks,competence'])
+                    + ['report_card_design_classes' => ['nullable', 'array']]
+                    + ['report_paper_classes' => ['nullable', 'array'], 'report_paper_classes.*' => ['nullable', \Illuminate\Validation\Rule::in(ReportPaper::colours())]],
+            ],
             // Whole marks, halves, quarters or any two decimals.
             'marks' => [
                 'fields' => [\App\Support\MarkStep::SETTING => 'string'],
@@ -128,6 +144,13 @@ class SettingsController extends Controller implements HasMiddleware
                     'letterhead.ministry_fr' => 'string',
                     'letterhead.delegation_en' => 'string',
                     'letterhead.delegation_fr' => 'string',
+                    // A school that runs both levels: its primary school's own.
+                    'letterhead.orders' => 'string',
+                    'letterhead.primary_orders' => 'string',
+                    'letterhead.primary_ministry_en' => 'string',
+                    'letterhead.primary_ministry_fr' => 'string',
+                    'letterhead.primary_delegation_en' => 'string',
+                    'letterhead.primary_delegation_fr' => 'string',
                 ],
                 'rules' => [
                     'letterhead_state_block' => ['nullable', 'boolean'],
@@ -135,6 +158,12 @@ class SettingsController extends Controller implements HasMiddleware
                     'letterhead_ministry_fr' => ['nullable', 'string', 'max:150'],
                     'letterhead_delegation_en' => ['nullable', 'string', 'max:150'],
                     'letterhead_delegation_fr' => ['nullable', 'string', 'max:150'],
+                    'letterhead_orders' => ['nullable', 'string', 'max:300'],
+                    'letterhead_primary_orders' => ['nullable', 'string', 'max:300'],
+                    'letterhead_primary_ministry_en' => ['nullable', 'string', 'max:150'],
+                    'letterhead_primary_ministry_fr' => ['nullable', 'string', 'max:150'],
+                    'letterhead_primary_delegation_en' => ['nullable', 'string', 'max:150'],
+                    'letterhead_primary_delegation_fr' => ['nullable', 'string', 'max:150'],
                 ],
             ],
             'mail' => [
@@ -282,6 +311,41 @@ class SettingsController extends Controller implements HasMiddleware
 
         return redirect()->route('admin.settings.index')
             ->with('success', __('Grade scale updated successfully.'));
+    }
+
+    /** The grades of the competency report card, and the codes and words of its levels. */
+    public function updateCompetenceScale(Request $request)
+    {
+        $back = redirect()->to(route('admin.settings.index').'#competence-scale');
+        if ($request->boolean('original')) {
+            CompetenceScale::keep(null);
+
+            return $back->with('success', __('The grades of the competency card are as they were at the start.'));
+        }
+
+        $data = $request->validate([
+            'cba' => ['required', 'array', 'min:1', 'max:15'],
+            'cba.*.grade' => ['required', 'string', 'max:5', 'distinct:ignore_case'],
+            'cba.*.from' => ['required', 'numeric', 'min:0', 'lt:'.(float) SchoolSetting::outOf()],
+            'cba.*.level' => ['required', \Illuminate\Validation\Rule::in(CompetenceScale::LEVELS)],
+            'wording' => ['nullable', 'array:en,fr'],
+            'wording.*' => ['array:'.implode(',', CompetenceScale::LEVELS)],
+            'wording.*.*' => ['array:0,1'],
+            'wording.*.*.0' => ['nullable', 'string', 'max:8'],
+            'wording.*.*.1' => ['nullable', 'string', 'max:60'],
+        ], [
+            'cba.required' => __('Write at least one grade.'),
+            'cba.*.grade.distinct' => __('The same grade is written twice.'),
+            'cba.*.from.lt' => __('A grade must start below :max, the highest mark.', ['max' => SchoolSetting::writeMax(SchoolSetting::outOf())]),
+        ]);
+
+        $grades = collect($data['cba'])->sortByDesc(fn ($g) => (float) $g['from'])->values();
+        if ($wrong = CompetenceScale::error($grades)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['cba' => $wrong]);
+        }
+        CompetenceScale::keep($grades, $data['wording'] ?? []);
+
+        return $back->with('success', __('The grades of the competency card are saved.'));
     }
 
     /**

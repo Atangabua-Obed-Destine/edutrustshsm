@@ -13,9 +13,9 @@
 <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">
+            <h3 class="text-lg font-semibold text-gray-700">
                 {{ __('Year-End Closing') }} <span class="text-gray-400">{{ $fiscalYear->name }}</span>
-            </h1>
+            </h3>
             <p class="mt-1 text-sm text-gray-500">
                 {{ __('Closing zeroes every revenue and expense account into equity, in one balanced entry.') }}
             </p>

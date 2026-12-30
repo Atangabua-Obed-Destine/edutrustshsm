@@ -8,6 +8,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-gray-50">
+    @include('partials.going', ['mark' => false])
     <header class="text-white" style="background:linear-gradient(160deg,#0b2a6b 0%,#13439e 45%,#1d4ed8 100%);">
         <div class="max-w-3xl mx-auto px-4 sm:px-6 py-8 flex items-start justify-between gap-4">
             <div>

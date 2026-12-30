@@ -9,7 +9,7 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">{{ __('Depreciation Report') }}</h1>
+            <h3 class="text-lg font-semibold text-gray-700">{{ __('Depreciation Report') }}</h3>
             <p class="mt-1 text-sm text-gray-500">{{ __('Depreciation charged over a period, posted and still pending.') }}</p>
         </div>
         <div class="flex items-center gap-3">

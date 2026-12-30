@@ -2,6 +2,7 @@
 
 namespace App\Services\Accounting;
 
+use App\Support\WindowsInstaller;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,10 @@ class LedgerHealth
                 __('Run php artisan accounting:refile to file them in the right year and period. It shows what it would change first.')),
             $this->check('heading_money', __('No money sits on heading or inactive accounts'), 'warn', $this->headingMoney(),
                 __('Headings only total their detail accounts. Move the balance to a detail account with a journal entry.')),
+            $this->check('mapping_sense', __('Every account mapping points at the right kind of account'), 'warn', $this->mappingsOutsideTheRule(),
+                __('Fees credit class 7 (or 4); income credits class 7, 1 or 4 but not suppliers (40); expenses debit class 6, 2, 3 or 4. Choose the right account on Account mappings. What was already posted stays where it went: move it with a journal entry.')),
+            $this->check('assets_below_zero', __('No fixed-asset account is below zero'), 'warn', $this->assetsBelowZero(),
+                __('More was taken out of the account than was ever put in: an asset disposed of that was never entered, or whose entry was taken back afterwards. Open the asset register and the account ledger; post the missing entry with a journal entry.')),
             $this->check('reversal_orphans', __('Every reversal points at a real entry'), 'warn', $this->reversalOrphans(),
                 __('A reversal whose original is gone, or an entry marked reversed with no reversal, cannot be traced. Check it against the record it came from.')),
             $this->check('book_vs_ledger', __('Each cash and bank book agrees with its ledger account'), 'warn', $this->bookVsLedger(),
@@ -84,7 +89,7 @@ class LedgerHealth
             'label' => $label,
             'severity' => $severity,
             'count' => $rows->count(),
-            'advice' => $advice,
+            'advice' => WindowsInstaller::say($advice),
             'rows' => $rows->take(self::SAMPLE)->values(),
         ];
     }
@@ -349,6 +354,47 @@ class LedgerHealth
             ->get()
             ->map(fn ($r) => (object) ['id' => null, 'entry_number' => $r->account_code, 'entry_date' => null,
                 'detail' => $r->account_name.': '.number_format((float) $r->net, 2)]);
+    }
+
+    /**
+     * Fixed-asset accounts below zero: more taken out (a disposal) than was
+     * ever put in. An asset disposed of that was never entered, or whose
+     * entry was taken back afterwards.
+     */
+    private function assetsBelowZero(): Collection
+    {
+        $accounts = DB::table('fixed_asset_categories')->whereNotNull('asset_account_id')->pluck('asset_account_id')->unique();
+        if ($accounts->isEmpty()) {
+            return collect();
+        }
+
+        return DB::table('journal_entry_lines as l')
+            ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
+            ->join('chart_of_accounts as a', 'a.id', '=', 'l.account_id')
+            ->where('e.is_posted', true)->whereNull('e.deleted_at')
+            ->whereIn('a.id', $accounts)
+            ->groupBy('a.id', 'a.account_code', 'a.account_name')
+            ->havingRaw('SUM(l.debit) - SUM(l.credit) < -0.01')
+            ->selectRaw('a.account_code, a.account_name, SUM(l.debit) - SUM(l.credit) as net')
+            ->orderBy('a.account_code')
+            ->get()
+            ->map(fn ($r) => (object) ['id' => null, 'entry_number' => $r->account_code, 'entry_date' => null,
+                'detail' => $r->account_name.': '.number_format((float) $r->net, 2)]);
+    }
+
+    /** Mappings that book a fee, income or expense to an account of the wrong kind (AccountRules). */
+    private function mappingsOutsideTheRule(): Collection
+    {
+        $rules = app(AccountRules::class);
+
+        return \App\Models\DefaultAccountMapping::where('status', 'active')
+            ->whereIn('mapping_type', ['fee_payment', 'income', 'expense'])
+            ->with(['debitAccount', 'creditAccount'])->orderBy('mapping_type')->get()
+            ->map(fn ($m) => [$m, $rules->bookingRefusal($m->mapping_type, $m->debit_account_id, $m->credit_account_id)])
+            ->filter(fn ($pair) => $pair[1] !== null)
+            ->map(fn ($pair) => (object) ['id' => null, 'entry_number' => __(ucfirst(str_replace('_', ' ', $pair[0]->mapping_type))), 'entry_date' => null,
+                'detail' => $pair[1]])
+            ->values();
     }
 
     /**

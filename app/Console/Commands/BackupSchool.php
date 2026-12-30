@@ -5,8 +5,8 @@ namespace App\Console\Commands;
 use App\Services\Backup\BackupFailed;
 use App\Services\Backup\CannotTry;
 use App\Services\Backup\SchoolBackup;
+use App\Support\FileSize;
 use Illuminate\Console\Command;
-use Illuminate\Support\Number;
 
 /**
  * Makes the school's backup (round 4 review, P1). The scheduler calls it every
@@ -26,7 +26,7 @@ class BackupSchool extends Command
         try {
             if (! $this->option('if-due') || $backup->due()) {
                 $made = $backup->make();
-                $this->info("{$made['name']} (".Number::fileSize($made['size'], 1).')');
+                $this->info("{$made['name']} (".FileSize::of($made['size']).')');
             } elseif ($backup->copyDue()) {
                 $backup->copy();
             } else {

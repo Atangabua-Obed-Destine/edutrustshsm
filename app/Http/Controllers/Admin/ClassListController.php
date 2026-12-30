@@ -9,6 +9,7 @@ use App\Models\ClassSection;
 use App\Models\SchoolSetting;
 use App\Models\StudentEnrollment;
 use App\Services\TeachingScope;
+use App\Support\SchoolCsv;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -55,9 +56,9 @@ class ClassListController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [__('No.'), __('Matricule'), __('Name'), __('Sex'), __('Date of Birth'), __('Place of Birth'), __('Repeater'), __('Parent / Guardian'), __('Phone')]);
+            SchoolCsv::put($out, [__('No.'), __('Matricule'), __('Name'), __('Sex'), __('Date of Birth'), __('Place of Birth'), __('Repeater'), __('Parent / Guardian'), __('Phone')]);
             foreach ($rows as $i => $r) {
-                fputcsv($out, [$i + 1, $r['matricule'], $r['name'], $r['sex'], $r['dob'], $r['pob'], $r['repeater'] ? __('Yes') : __('No'), $r['parent'], $r['phone']]);
+                SchoolCsv::put($out, [$i + 1, $r['matricule'], $r['name'], $r['sex'], $r['dob'], $r['pob'], $r['repeater'] ? __('Yes') : __('No'), $r['parent'], $r['phone']]);
             }
             fclose($out);
         }, 'class-list-'.str($section->name)->slug().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

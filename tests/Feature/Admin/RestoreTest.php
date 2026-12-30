@@ -126,6 +126,54 @@ class RestoreTest extends TestCase
         $this->assertCount(1, $this->backups()->all(), 'what is left of a database does not count as a backup');
     }
 
+    public function test_what_was_saved_from_a_dead_computer_is_packed_and_put_back(): void
+    {
+        // What Save-OldSchool.ps1 leaves: the database and storage\app.
+        $save = $this->usb.DIRECTORY_SEPARATOR.'save';
+        $this->dump->sql = "INSERT INTO students;\n-- Dump completed on 2026-09-30 17:45:10\n";
+        File::ensureDirectoryExists($save);
+        file_put_contents("{$save}/database.sql", $this->dump->sql);
+        foreach (['public/photos/ada.jpg', 'private/receipts/r1.pdf', 'documents/old-style.pdf', 'backups/old.zip'] as $file) {
+            File::ensureDirectoryExists(dirname("{$save}/storage-app/{$file}"));
+            file_put_contents("{$save}/storage-app/{$file}", 'x');
+        }
+
+        $this->artisan('edutrust:pack-old', ['sql' => "{$save}/database.sql", '--files' => "{$save}/storage-app", '--school' => 'Collège Test'])
+            ->expectsOutputToContain('Backup made')->assertSuccessful()->run();
+        $made = glob("{$save}/edutrust_college-test_2026-09-30_174510_moved.zip");
+        $this->assertCount(1, $made);
+
+        $zip = new ZipArchive;
+        $zip->open($made[0]);
+        foreach (['database.sql', 'about.json', 'files/public/photos/ada.jpg', 'files/private/receipts/r1.pdf', 'files/private/documents/old-style.pdf'] as $name) {
+            $this->assertNotFalse($zip->locateName($name), $name);
+        }
+        $this->assertFalse($zip->locateName('files/private/backups/old.zip'), 'old backups are not school files');
+        $zip->close();
+
+        $this->restore($made[0])->expectsOutputToContain('made 30/09/2026 17:45')->assertSuccessful()->run();
+        Storage::disk('public')->assertExists('photos/ada.jpg');
+        Storage::disk('local')->assertExists('documents/old-style.pdf');
+    }
+
+    public function test_a_half_saved_database_is_not_packed(): void
+    {
+        file_put_contents($sql = $this->usb.DIRECTORY_SEPARATOR.'cut.sql', "INSERT INTO students;\n");
+        $this->artisan('edutrust:pack-old', ['sql' => $sql])->expectsOutputToContain('stops before the end')->assertFailed()->run();
+        $this->assertSame([], glob($this->usb.DIRECTORY_SEPARATOR.'*.zip'));
+    }
+
+    public function test_no_interaction_asks_nothing_and_still_restores(): void
+    {
+        $good = $this->backUp();
+        $this->travel(1)->hours();
+
+        // Started by a program that keeps standard input open: nothing waits.
+        $this->restore($good['path'], ['--replace' => true, '--no-interaction' => true])
+            ->expectsOutputToContain('not asked: --no-interaction')
+            ->assertSuccessful()->run();
+    }
+
     public function test_a_table_that_cannot_be_counted_does_not_stop_the_way_back(): void
     {
         if (DB::getDriverName() !== 'sqlite') {
@@ -322,6 +370,69 @@ class RestoreTest extends TestCase
         $this->artisan('edutrust:backup')->assertSuccessful()->run();
     }
 
+    public function test_half_a_database_is_not_opened_because_somebody_said_no(): void
+    {
+        $made = $this->backUp();
+        $this->cutOff($made['path']);
+
+        $this->restore($made['path'])
+            ->expectsQuestion('Type replace to go on without it', 'no')
+            ->expectsOutputToContain('Nothing was changed.')->assertFailed()->run();
+        $this->assertTrue($this->app->isDownForMaintenance());
+    }
+
+    public function test_an_update_is_taken_back_with_nobody_to_answer_and_leaves_the_school_closed(): void
+    {
+        // Update-EduTrust.ps1 -Undo: it opens the school itself, when the
+        // screens of the version before are there again.
+        $undo = ['--replace' => true, '--half-update' => true, '--no-interaction' => true];
+        $made = $this->backUp();
+        $this->artisan('down')->run();
+
+        // Half an update took a table away, or the disk is full: no copy of that.
+        $this->dump->broken = ['payments'];
+        $this->restore($made['path'], $undo)->expectsOutputToContain('could not be backed up')
+            ->doesntExpectOutputToContain('has to be recorded again')->assertSuccessful()->run();
+        $this->assertCount(1, $this->dump->replaced);
+        $this->assertTrue($this->app->isDownForMaintenance());
+        $this->assertSame($made['name'], AuditLog::where('action', 'backup_restored')->sole()->new_values['file']);
+
+        // The power went in the middle of it: the second time it goes through.
+        $this->dump->broken = $this->dump->replaced = [];
+        $this->cutOff($made['path'], $undo);
+        $this->restore($made['path'], $undo)->assertSuccessful()->run();
+        $this->assertCount(1, $this->dump->replaced);
+        $this->assertTrue($this->app->isDownForMaintenance());
+        $this->assertFalse($this->backups()->remembered()['restore_unfinished']);
+    }
+
+    public function test_an_update_is_taken_back_although_its_change_to_the_database_never_works(): void
+    {
+        // Brought by hand, or a second try: the code of before is the code of
+        // now, and bringing the backup up to date would fail like the update.
+        $made = $this->backUp();
+        $this->artisan('down')->run();
+        File::makeDirectory($this->root.'/stops');
+        File::put($this->root.'/stops/2099_01_01_000000_stops.php', '<?php return new class extends \Illuminate\Database\Migrations\Migration { public function up(): void { throw new \RuntimeException("two pupils with one number"); } };');
+        $this->app->make('migrator')->path($this->root.'/stops');
+
+        $this->restore($made['path'], ['--replace' => true, '--half-update' => true, '--no-interaction' => true])->assertSuccessful()->run();
+        $this->assertFalse($this->backups()->remembered()['restore_unfinished']);
+        $this->assertTrue($this->app->isDownForMaintenance());
+        // Put back by hand it has to follow the code, and says when it cannot.
+        $this->restore($made['path'])->expectsOutputToContain('two pupils with one number')->assertFailed()->run();
+    }
+
+    /** As a power cut leaves it: the database emptied, and nothing to say so but the note. */
+    private function cutOff(string $file, array $options = ['--replace' => true, '--last-receipt' => '']): void
+    {
+        $this->dump->whileReplacing = fn () => throw new BackupFailed('the power went');
+        $this->restore($file, $options)->expectsOutputToContain('stays closed')->assertFailed()->run();
+        $this->dump->whileReplacing = null;
+        $this->assertTrue($this->backups()->remembered()['restore_unfinished']);
+        $this->assertTrue($this->app->isDownForMaintenance());
+    }
+
     public function test_a_database_that_lost_a_table_is_not_saved_as_the_backup_of_the_day(): void
     {
         $this->backUp();
@@ -354,7 +465,7 @@ class RestoreTest extends TestCase
 
     public function test_the_tables_of_edutrust_are_known_from_its_updates(): void
     {
-        $there = collect(\Illuminate\Support\Facades\Schema::getTables())->pluck('name')->reject(fn ($t) => str_starts_with($t, 'sqlite_'));
+        $there = collect(\Illuminate\Support\Facades\Schema::getTables(\Illuminate\Support\Facades\Schema::getCurrentSchemaListing()))->pluck('name')->reject(fn ($t) => str_starts_with($t, 'sqlite_'));
         $this->assertSame([], $there->diff(SchoolBackup::ownTables())->values()->all());
     }
 

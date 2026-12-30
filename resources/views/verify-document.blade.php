@@ -27,6 +27,7 @@
     </style>
 </head>
 <body>
+    @include('partials.going')
 <main class="card">
     <div class="head">
         <h1>{{ $settings->school_name ?? config('app.name') }}</h1>

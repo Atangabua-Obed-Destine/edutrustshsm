@@ -28,9 +28,10 @@ use RuntimeException;
  *   class 4 liability account — not from the payroll rows. The ledger is what
  *   has to be cleared; paying a figure worked out elsewhere could clear the
  *   month on screen and leave the account permanently non-zero.
- * - The authority is the liability account payroll credited. Today payroll
- *   posts both employee and employer tax to one account; if it is ever split
- *   into State (443) and CNPS (431), this separates them with no change.
+ * - The authority is the liability account payroll credited: each tax
+ *   setting names its own (State 447, CNPS 431...). The employee and
+ *   employer parts shown are that authority's, month by month, as
+ *   paxhitestbed groups its tax lines.
  * - A remittance is DR liability → CR cash or bank. Neither side is an expense:
  *   the cost was recognised when the salary was paid.
  * - Voiding posts a reversing entry and keeps the row. Nothing is deleted.
@@ -75,14 +76,21 @@ class TaxRemittanceService
             ->get()
             ->keyBy(fn ($r) => $r->account_id.'|'.$r->month);
 
-        // What each month is made of, for the declaration form. Payroll rows
-        // carry the split between employee and employer tax.
-        $composition = DB::table('payrolls')
-            ->where('status', 1)
-            ->groupBy('salary_month')
-            ->selectRaw('salary_month as month, SUM(tax) as employee, SUM(employer_tax) as employer, COUNT(*) as staff_count')
-            ->get()
-            ->keyBy('month');
+        // What each authority's month is made of, for the declaration form:
+        // employee and employer tax per authority, as each payslip's entry
+        // credited them (the CNPS is not owed the State's income tax).
+        $split = app(PayrollAccountingService::class);
+        $composition = [];
+        \App\Models\Payroll::where('status', 1)->with('taxLines')->get()
+            ->each(function ($payroll) use ($split, &$composition) {
+                foreach ($split->authoritySplit($payroll) as $accountId => $parts) {
+                    $key = $accountId.'|'.$payroll->salary_month;
+                    $composition[$key] ??= ['employee' => 0.0, 'employer' => 0.0, 'staff_count' => 0];
+                    $composition[$key]['employee'] += $parts['employee'];
+                    $composition[$key]['employer'] += $parts['employer'];
+                    $composition[$key]['staff_count']++;
+                }
+            });
 
         $keys = $withheld->keys()->merge($paid->keys())->unique();
         $accounts = ChartOfAccount::withTrashed()
@@ -103,7 +111,7 @@ class TaxRemittanceService
             }
 
             $account = $accounts->get((int) $accountId);
-            $parts = $composition->get($month);
+            $parts = $composition[$key] ?? null;
 
             $rows[] = [
                 'account_id' => (int) $accountId,
@@ -111,9 +119,9 @@ class TaxRemittanceService
                 'account_name' => $account?->account_name ?? __('Unknown account'),
                 'month' => $month,
                 'month_label' => $this->monthLabel($month),
-                'employee' => round((float) ($parts->employee ?? 0), 2),
-                'employer' => round((float) ($parts->employer ?? 0), 2),
-                'staff_count' => (int) ($parts->staff_count ?? 0),
+                'employee' => round((float) ($parts['employee'] ?? 0), 2),
+                'employer' => round((float) ($parts['employer'] ?? 0), 2),
+                'staff_count' => (int) ($parts['staff_count'] ?? 0),
                 'due' => $due,
                 'paid' => $settled,
                 'outstanding' => round($due - $settled, 2),

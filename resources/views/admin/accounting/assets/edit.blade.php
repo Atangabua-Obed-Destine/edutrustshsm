@@ -7,7 +7,7 @@
 <div class="space-y-6 max-w-5xl">
     <div class="flex items-center justify-between">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">{{ __('Edit Asset') }}</h1>
+            <h3 class="text-lg font-semibold text-gray-700">{{ __('Edit Asset') }}</h3>
             <p class="mt-1 text-sm text-gray-500">{{ $asset->code }} · {{ $asset->name }}</p>
         </div>
         <a href="{{ route('admin.fixed-assets.schedule', $asset) }}" class="text-sm text-blue-600 hover:underline">{{ __('Back to schedule') }}</a>
@@ -24,7 +24,7 @@
 
     <div class="{{ $posted ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-200 text-blue-800' }} border rounded-xl p-4 text-sm">
         {{ $posted
-            ? __('Depreciation has been posted for this asset, so its category, acquisition date, cost, salvage value, life and method are fixed. The name, code, description and location can still change.')
+            ? __('Depreciation or the asset\'s own entry has been posted, so its category, acquisition date, cost, salvage value, life, method and earlier depreciation are fixed. The name, code, description and location can still change.')
             : __('Nothing has been posted yet. Changing the cost, life, method or category rebuilds the depreciation schedule.') }}
     </div>
 
@@ -54,8 +54,8 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
-                <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired') }}</label>
-                <input type="date" name="acquisition_date" value="{{ old('acquisition_date', $asset->acquisition_date?->toDateString()) }}" required {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
+                <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Acquired on') }}</label>
+                <input type="date" name="acquisition_date" value="{{ old('acquisition_date', $asset->acquisition_date?->toDateString()) }}" required max="{{ today()->toDateString() }}" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Cost') }}</label>
@@ -78,10 +78,14 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Declining Rate (%)') }}</label>
                 <input type="number" step="0.01" name="declining_rate" value="{{ old('declining_rate', $asset->declining_rate !== null ? (float) $asset->declining_rate : '') }}" min="0.01" max="100" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Depreciation already charged before this system') }}</label>
+                <input type="number" step="0.01" name="depreciation_before" value="{{ old('depreciation_before', $asset->depreciation_before !== null ? (float) $asset->depreciation_before : '') }}" min="0" {{ $locked }} class="w-full rounded-lg border border-gray-300 text-sm {{ $posted ? 'bg-gray-100' : '' }} px-3 py-2">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Location') }}</label>

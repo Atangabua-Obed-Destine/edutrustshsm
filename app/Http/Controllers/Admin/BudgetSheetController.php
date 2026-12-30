@@ -12,6 +12,7 @@ use App\Models\BudgetLineForecast;
 use App\Models\SchoolSetting;
 use App\Services\BudgetActualsService;
 use App\Services\TuitionForecastService;
+use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -124,7 +125,8 @@ class BudgetSheetController extends Controller implements HasMiddleware
         $data = $this->sheetData($budget) + ['pdfMode' => true];
 
         return Pdf::loadView('admin.budget-sheet.pdf', $data)->setPaper('a4', 'portrait')
-            ->download('income-expenditure-'.$budget->fiscal_year.'.pdf');
+            // The year is written 2026/2027, and a file name cannot hold the bar.
+            ->download('income-expenditure-'.str($budget->fiscal_year)->replace('/', '-')->slug().'.pdf');
     }
 
     /** The sheet as CSV, to work in. */
@@ -133,11 +135,11 @@ class BudgetSheetController extends Controller implements HasMiddleware
         $data = $this->sheetData($budget);
         $out = fopen('php://temp', 'r+');
         fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, [__('Code'), __('Description'), __('Last year'), __('Budget'), __('Actual'), __('Variance')]);
+        SchoolCsv::put($out, [__('Code'), __('Description'), __('Last year'), __('Budget'), __('Actual'), __('Variance')]);
 
         foreach ($data['lines'] as $line) {
             $id = $line->id;
-            fputcsv($out, [
+            SchoolCsv::put($out, [
                 $line->code,
                 ($line->is_header ? strtoupper($line->displayName()) : $line->displayName()),
                 $data['priorActual'][$id] ?? 0,
@@ -147,7 +149,7 @@ class BudgetSheetController extends Controller implements HasMiddleware
             ]);
         }
         foreach (['opening', 'income', 'expenditure', 'closing', 'capital'] as $key) {
-            fputcsv($out, ['', strtoupper(__($this->totalLabel($key))), $data['priorTotals'][$key] ?? 0, $data['totals']['budget'][$key], $data['totals']['actual'][$key], $data['totals']['budget'][$key] - $data['totals']['actual'][$key]]);
+            SchoolCsv::put($out, ['', strtoupper(__($this->totalLabel($key))), $data['priorTotals'][$key] ?? 0, $data['totals']['budget'][$key], $data['totals']['actual'][$key], $data['totals']['budget'][$key] - $data['totals']['actual'][$key]]);
         }
         rewind($out);
         $content = stream_get_contents($out);
@@ -155,7 +157,7 @@ class BudgetSheetController extends Controller implements HasMiddleware
 
         return response($content, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="income-expenditure-'.$budget->fiscal_year.'.csv"',
+            'Content-Disposition' => 'attachment; filename="income-expenditure-'.str($budget->fiscal_year)->replace('/', '-')->slug().'.csv"',
         ]);
     }
 

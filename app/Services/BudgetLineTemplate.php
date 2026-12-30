@@ -3,10 +3,19 @@
 namespace App\Services;
 
 use App\Models\BudgetLine;
+use App\Models\DefaultAccountMapping;
+use App\Models\ExpenseCategory;
+use App\Models\IncomeCategory;
+use App\Support\HouseWords;
+use App\Support\LevelContext;
+use App\Support\StockName;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The standard Income & Expenditure sheet for a nursery and primary school.
+ * The standard Income & Expenditure sheet for a school, with the tuition
+ * lines of the levels it runs.
  *
  * Numbered the way the printed sheet is: income in the 600s, expenditure in
  * the 400s and 500s, capital in the 540s, headings on round numbers with
@@ -18,6 +27,111 @@ use Illuminate\Support\Facades\DB;
  */
 class BudgetLineTemplate
 {
+    /**
+     * The usual kinds of income and expense (SchoolStandard) => the line each
+     * is filed under. An income or expense can only be recorded against a
+     * category that has one, so a school that starts with the usual kinds can
+     * record from its first day.
+     */
+    public const KINDS = [
+        'income' => [
+            'Donations and grants' => '621', 'Canteen' => '625', 'Uniforms and badges' => '626',
+            'Hire of the hall and grounds' => '624', 'Other income' => '624',
+        ],
+        'expense' => [
+            'Office supplies' => '404', 'Teaching materials' => '411', 'Water and electricity' => '421', 'Transport and fuel' => '461',
+            'Telephone and internet' => '403', 'Repairs and maintenance' => '511', 'Cleaning and security' => '452', 'Rent' => '592',
+            'Sports and culture' => '414', 'Bank charges' => '590', 'Taxes and licences' => '592', 'Other expenses' => '592',
+        ],
+    ];
+
+    /**
+     * The usual kinds that are on no line yet, and the line each would go to.
+     * One the school named itself is left for it to file: a guess would put
+     * its money on the wrong line and nobody would look.
+     *
+     * @return Collection<int, array{type: string, category: IncomeCategory|ExpenseCategory, line: BudgetLine}>
+     */
+    public function unfiled(): Collection
+    {
+        $lines = BudgetLine::active()->postable()->get()->keyBy('code');
+        if ($lines->isEmpty()) {
+            return collect();
+        }
+        $filed = DefaultAccountMapping::whereNotNull('category_id')->whereNotNull('budget_line_id')->get()
+            ->map(fn ($m) => $m->mapping_type.':'.$m->category_id)->flip();
+
+        $rows = collect();
+        foreach (['income' => IncomeCategory::class, 'expense' => ExpenseCategory::class] as $type => $model) {
+            $known = array_change_key_case(self::KINDS[$type]);
+            foreach ($model::where('status', true)->orderBy('id')->get() as $category) {
+                $line = $lines->get($known[mb_strtolower(trim((string) StockName::keep($category->title)))] ?? '');
+                if ($line && ($type === 'income') === ($line->section === BudgetLine::SECTION_INCOME) && ! $filed->has($type.':'.$category->id)) {
+                    $rows->push(['type' => $type, 'category' => $category, 'line' => $line]);
+                }
+            }
+        }
+
+        // Fees, by what the school calls them. Tuition goes to the line of the
+        // pupil's level whatever its own line (BudgetActualsService); it is filed
+        // too, so a receipt with no level found still lands on the sheet.
+        foreach (\App\Models\FeeCategory::where('is_active', true)->orderBy('id')->get() as $fee) {
+            $line = $lines->get($this->feeLine($fee, $lines));
+            if ($line && ! $filed->has('fee_payment:'.$fee->id)) {
+                $rows->push(['type' => 'fee_payment', 'category' => $fee, 'line' => $line]);
+            }
+        }
+
+        return $rows;
+    }
+
+    /** The fee line a fee goes to, by its name: as a bursar files a receipt. */
+    public function feeLine(\App\Models\FeeCategory $fee, Collection $lines): string
+    {
+        $name = ' '.Str::lower(Str::ascii($fee->name.' '.$fee->code)).' ';
+        $has = fn (array $words) => collect($words)->contains(fn ($w) => preg_match('/\b'.preg_quote($w, '/').'/', $name));
+        $tuition = collect(['612', '613', '611', '610'])->first(fn ($code) => $lines->has($code)) ?? '617';
+
+        return match (true) {
+            $has(['pta', 'ape', 'parent']) => '615',
+            $has(['regist', 'inscription', 'admission', 'enrol']) => '600',
+            $has(['exam', 'gce', 'fslc', 'cep', 'bepc', 'probatoire', 'bacc', 'mock', 'test fee']) => '614',
+            $has(['board', 'internat', 'hostel', 'dormit', 'lodging']) => '616',
+            $has(['uniform', 'tenue', 'badge', 'book', 'livre', 'manuel']) => '626',
+            $has(['canteen', 'cantine', 'feeding', 'lunch', 'meal', 'repas']) => '625',
+            $fee->is_tuition, $has(['tuition', 'school fee', 'scolarit', 'pension', 'frais de scol']) => $tuition,
+            default => '617',
+        };
+    }
+
+    /** A fee the school has just made, filed under its line when the school keeps a sheet. */
+    public function fileFee(\App\Models\FeeCategory $fee): void
+    {
+        $lines = BudgetLine::active()->postable()->get()->keyBy('code');
+        $line = $lines->get($this->feeLine($fee, $lines));
+        if (! $line || DefaultAccountMapping::where('mapping_type', 'fee_payment')->where('category_id', $fee->id)->whereNotNull('budget_line_id')->exists()) {
+            return;
+        }
+        $mapping = DefaultAccountMapping::firstOrNew(['mapping_type' => 'fee_payment', 'category_id' => $fee->id]);
+        $mapping->budget_line_id = $line->id;
+        $mapping->status = $mapping->status ?: 'active';
+        $mapping->save();
+    }
+
+    /** File them. Returns how many. */
+    public function fileKinds(): int
+    {
+        $rows = $this->unfiled();
+        foreach ($rows as $row) {
+            $mapping = DefaultAccountMapping::firstOrNew(['mapping_type' => $row['type'], 'category_id' => $row['category']->id]);
+            $mapping->budget_line_id = $row['line']->id;
+            $mapping->status = $mapping->status ?: 'active';
+            $mapping->save();
+        }
+
+        return $rows->count();
+    }
+
     /** @return array{created: int, present: int} */
     public function load(): array
     {
@@ -32,6 +146,11 @@ class BudgetLineTemplate
                 [$section, $code, $name, $nameFr, $isHeader] = $row;
                 $extra = $row[5] ?? [];
                 $order += 10;
+                if (isset($extra['level']) && ! LevelContext::runs(in_array($extra['level'], ['nursery', 'primary'], true) ? 'nursery_primary' : 'secondary')) {
+                    continue;
+                }
+                // Written once, in the school's own word: pupils or students.
+                $name = count(LevelContext::options()) === 1 ? HouseWords::say($name) : $name;
 
                 $existing = BudgetLine::withoutGlobalScopes()->where('code', $code)->first();
 

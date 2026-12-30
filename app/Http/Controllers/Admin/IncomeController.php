@@ -9,6 +9,8 @@ use App\Models\IncomeCategory;
 use App\Models\PaymentAccount;
 use App\Models\PaymentAccountTransaction;
 use App\Models\PtaLevyPayment;
+use App\Services\Accounting\BudgetLineChoices;
+use App\Services\Accounting\TransactionReport;
 use App\Services\IncomeExpenseRecorder;
 use App\Services\PaymentAccountService;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -27,74 +29,85 @@ class IncomeController extends Controller implements HasMiddleware
     /** Payment method options shared across finance forms. */
     public const METHODS = ['Cash', 'Bank', 'MTN Mobile Money', 'Orange Money', 'Cheque', 'Other'];
 
-    public function __construct(private PaymentAccountService $accounts, private IncomeExpenseRecorder $recorder)
+    public function __construct(private PaymentAccountService $accounts, private IncomeExpenseRecorder $recorder,
+        private TransactionReport $report)
     {
+    }
+
+    /** Who may see the list may take its report. */
+    protected static function extraMiddleware(): array
+    {
+        return [static::can('income.view|income.create|income.edit|income.delete', ['report'])];
     }
 
     public function index(Request $request)
     {
+        $filter = $this->report->filter($request);
+        $query = $this->report->query('income', $filter);
         $categories = IncomeCategory::where('status', true)->orderBy('title')->get();
 
-        $from = $request->input('from_date', now()->subYear()->toDateString());
-        $to = $request->input('to_date', now()->toDateString());
-
-        $query = Income::with(['category', 'paymentAccount'])
-            ->whereBetween('date', [$from, $to]);
-
-        if ($title = $request->input('title')) {
-            \App\Support\Search::apply($query, $title, ['title', 'reference', 'note']);
-        }
-        if ($categoryId = $request->input('category_id')) {
-            $query->where('category_id', $categoryId);
-        }
-
-        $total = (clone $query)->sum('amount');
-
         $list = $this->incomeList($request)->filters([
-            __('Title') => $title ?: null,
-            __('Category') => $categoryId ? $categories->firstWhere('id', (int) $categoryId)?->title : null,
-            __('From Date') => $from,
-            __('To Date') => $to,
+            __('Title') => $filter['title'],
+            __('Category') => IncomeCategory::whereIn('id', $filter['categories'])->get()->pluck('title')->implode(', '),
+            __('Period') => $filter['window']['label'],
         ]);
 
         if ($download = $list->export($query)) {
             return $download;
         }
 
-        $incomes = $list->paginate($query);
+        // Before the page is cut from it: the band is for every record the filter selects.
+        $summary = $this->report->summary($query);
 
-        return view('admin.account.income.index', compact('incomes', 'categories', 'from', 'to', 'total', 'list'));
+        return view('admin.account.income.index', [
+            'incomes' => $list->paginate($query),
+            'categories' => $categories,
+            'filter' => $filter,
+            'address' => $this->report->address($filter),
+            'summary' => $summary,
+            'total' => $summary['total'],
+            'list' => $list,
+        ]);
+    }
+
+    /** The filtered list as a report under the letterhead. */
+    public function report(Request $request)
+    {
+        return $this->report->download('income', $request);
     }
 
     /** The income list's columns: what sorts, and what an export writes. */
     private function incomeList(Request $request): \App\Support\Listing
     {
         return new \App\Support\Listing($request, 'incomes', __('Income List'), [
+            'date' => ['label' => __('Date'), 'sort' => 'incomes.date', 'value' => fn ($i) => $i->date],
             'title' => ['label' => __('Title'), 'sort' => 'incomes.title', 'value' => fn ($i) => $i->title],
             'category' => ['label' => __('Category'),
                 'sort' => fn ($q, $dir) => $q->orderBy(IncomeCategory::select('title')->whereColumn('income_categories.id', 'incomes.category_id')->limit(1), $dir),
                 'value' => fn ($i) => $i->category?->title],
+            'method' => ['label' => __('Method'), 'sort' => 'incomes.payment_method', 'value' => fn ($i) => say_code($i->payment_method, '')],
             'invoice_id' => ['label' => __('Invoice ID'), 'sort' => 'incomes.invoice_id', 'value' => fn ($i) => $i->invoice_id],
             'amount' => ['label' => __('Amount'), 'sort' => 'incomes.amount', 'money' => true, 'value' => fn ($i) => $i->amount],
-            'date' => ['label' => __('Date'), 'sort' => 'incomes.date', 'value' => fn ($i) => $i->date],
-            // Newest entered first, as before: a back-dated entry still shows at the top just after it is saved. Sort only, never exported.
-            'added' => ['label' => __('Date'), 'sort' => 'incomes.id'],
-            'method' => ['label' => __('Method'), 'sort' => 'incomes.payment_method', 'value' => fn ($i) => say_code($i->payment_method, '')],
-            'account' => ['label' => __('Account'),
-                'sort' => fn ($q, $dir) => $q->orderBy(PaymentAccount::select('title')->whereColumn('payment_accounts.id', 'incomes.payment_account_id')->limit(1), $dir),
-                'value' => fn ($i) => $i->paymentAccount?->title ?? __('Unlinked')],
-        ], default: 'added', defaultDir: 'desc');
+            // On screen it is in the record itself, opened from its row.
+            'account' => ['label' => __('Account'), 'value' => fn ($i) => $i->paymentAccount?->title ?? __('Unlinked')],
+        ], default: 'date', defaultDir: 'desc');
     }
 
     public function create()
     {
-        $categories = IncomeCategory::where('status', true)->orderBy('title')->get();
-        $accounts = PaymentAccount::active()->orderBy('title')->get();
-        $methods = self::METHODS;
+        // No budget here, as on paxhitestbed: the heading and the category
+        // settle where the money lands, and asking twice helped nobody.
+        return view('admin.account.income.create', $this->formData());
+    }
 
-        $budgetLines = \App\Models\BudgetLine::active()->postable()->where('section', 'income')->orderBy('code')->get();
-
-        return view('admin.account.income.create', compact('categories', 'accounts', 'methods', 'budgetLines'));
+    /** What the form needs, for a new entry or a correction. */
+    private function formData(?Income $income = null): array
+    {
+        return [
+            'choices' => app(BudgetLineChoices::class)->formData('income', $income?->category_id),
+            'accounts' => PaymentAccount::active()->orderBy('title')->get(),
+            'methods' => self::METHODS,
+        ];
     }
 
     public function store(Request $request)
@@ -113,13 +126,7 @@ class IncomeController extends Controller implements HasMiddleware
 
     public function edit(Income $income)
     {
-        $categories = IncomeCategory::where('status', true)->orderBy('title')->get();
-        $accounts = PaymentAccount::active()->orderBy('title')->get();
-        $methods = self::METHODS;
-
-        $budgetLines = \App\Models\BudgetLine::active()->postable()->where('section', 'income')->orderBy('code')->get();
-
-        return view('admin.account.income.edit', compact('income', 'categories', 'accounts', 'methods', 'budgetLines'));
+        return view('admin.account.income.edit', $this->formData($income) + ['income' => $income]);
     }
 
     public function update(Request $request, Income $income)
@@ -190,7 +197,6 @@ class IncomeController extends Controller implements HasMiddleware
     {
         $data = $request->validate([
             'category_id'        => ['required', 'exists:income_categories,id'],
-            'budget_line_id'     => ['nullable', 'exists:budget_lines,id'],
             'title'              => ['required', 'string', 'max:191'],
             'invoice_id'         => ['nullable', 'string', 'max:191'],
             'amount'             => ['required', 'numeric', 'min:0.01'],
@@ -203,6 +209,11 @@ class IncomeController extends Controller implements HasMiddleware
             'attach'             => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx,csv,zip', 'max:20480'],
         ], ['payment_account_id.required' => __('Choose the cash box or bank account the money went into.')]);
 
+        app(BudgetLineChoices::class)->refuseUnfiled('income', $data['category_id'], $income?->category_id);
+        // A line set by hand on an older entry stays until its category changes.
+        if ($income?->budget_line_id && (int) $data['category_id'] !== (int) $income->category_id) {
+            $data['budget_line_id'] = null;
+        }
         // Asked again only when the method or the account changes.
         $method = $data['payment_method'] ?? null;
         $account = $data['payment_account_id'] ?? null;

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\ParentPortal;
 use App\Http\Controllers\Controller;
 use App\Models\ParentPaymentSubmission;
 use App\Models\StudentFee;
+use App\Services\ParentReceiptSubmission;
 use App\Support\ParentContext;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ParentPaymentController extends Controller
 {
@@ -87,55 +89,15 @@ class ParentPaymentController extends Controller
         return view('parent.payments.create', compact('children', 'selectedStudent', 'fees', 'selectedFee', 'thisYear'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, ParentReceiptSubmission $receipts)
     {
-        $guardian = ParentContext::guardian();
+        $validated = $request->validate(ParentReceiptSubmission::rules());
 
-        $validated = $request->validate([
-            'student_id'      => ['required', 'integer'],
-            'fee_id'          => ['nullable', 'integer'],
-            'amount'          => ['required', 'numeric', 'min:1', 'max:100000000'],
-            'payment_method'  => ['required', 'in:bank_transfer,mtn_momo,orange_money,cash'],
-            'bank_name'       => ['nullable', 'string', 'max:120'],
-            'transaction_ref' => ['nullable', 'string', 'max:120'],
-            'payment_date'    => ['required', 'date', 'before_or_equal:today'],
-            'receipt'         => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'notes'           => ['nullable', 'string', 'max:500'],
-        ]);
-
-        // Security: the student must belong to this guardian.
-        $student = ParentContext::authorizeStudent((int) $validated['student_id']);
-        $enrollment = $student->payingEnrollment();
-
-        if (! $enrollment) {
-            return back()->with('error', __('This student has no active enrollment to pay against.'))->withInput();
+        try {
+            $receipts->send(ParentContext::guardian(), $validated, $request->file('receipt'));
+        } catch (ValidationException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
         }
-
-        // If a fee was targeted, confirm it belongs to this student's enrollment.
-        $feeId = null;
-        if (! empty($validated['fee_id'])) {
-            $fee = StudentFee::owedOn($enrollment)
-                ->where('student_fees.id', $validated['fee_id'])
-                ->first();
-            $feeId = $fee?->id;
-        }
-
-        $path = $request->file('receipt')->store('parent-receipts', 'local');
-
-        ParentPaymentSubmission::create([
-            'branch_id'             => $student->branch_id,
-            'guardian_id'           => $guardian->id,
-            'student_enrollment_id' => $enrollment->id,
-            'student_fee_id'        => $feeId,
-            'amount'                => $validated['amount'],
-            'payment_method'        => $validated['payment_method'],
-            'bank_name'             => $validated['bank_name'] ?? null,
-            'transaction_ref'       => $validated['transaction_ref'] ?? null,
-            'payment_date'          => $validated['payment_date'],
-            'receipt_path'          => $path,
-            'notes'                 => $validated['notes'] ?? null,
-            'status'                => 'pending',
-        ]);
 
         return redirect()->route('parent.payments.index')
             ->with('success', __('Your payment receipt has been submitted. The school will verify and record it shortly.'));

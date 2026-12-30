@@ -30,8 +30,15 @@ class RolesAndPermissionsSeeder extends Seeder
      * migration 2026_12_24_250000.
      */
     public const DISPLAY_NAMES = [
+        'data-migration.view' => 'See the data migration steps',
+        'data-migration.import' => 'Import what the school kept on paper',
+        'data-migration.sign-off' => 'Sign that the figures agree',
         'hourly-attendance.mark' => 'Mark lessons',
         'hourly-attendance.report' => 'Monthly report',
+        'whatsapp.setting' => 'Settings',
+        'licence.enter' => 'Enter a code',
+        'parent-portal.impersonate' => 'See the portal as the parent',
+        'academic-analytics.follow-up' => 'Follow up',
     ];
 
     public function run(): void
@@ -84,6 +91,10 @@ class RolesAndPermissionsSeeder extends Seeder
             'Staff' => ['view', 'create', 'edit', 'delete'],
             'Role & Permission' => ['view', 'create', 'edit', 'delete'],
             'School Settings' => ['view', 'edit'],
+            // "Ask" in the activity bubble: who may use it and how often (migration 2026_12_26_100000).
+            'Activity Bubble' => ['view', 'edit'],
+            'WhatsApp' => ['view', 'send', 'setting'],
+            'Licence' => ['view', 'enter'],
 
             // ── Finance: Accounts & Treasury ──
             'Income' => ['view', 'create', 'edit', 'delete'],
@@ -139,7 +150,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'Branch' => ['view', 'create', 'edit', 'assign'],
             // `link` moves a child between parents and `merge` folds two
             // parent records into one; neither is an ordinary edit.
-            'Parent Portal' => ['view', 'invite', 'password', 'revoke', 'edit', 'link', 'merge'],
+            // `impersonate` sees the portal as one parent sees it, read only.
+            'Parent Portal' => ['view', 'invite', 'password', 'revoke', 'edit', 'link', 'merge', 'impersonate'],
             'Parent Payment' => ['view', 'approve', 'reject'],
             'PTA' => ['view', 'create', 'edit', 'delete'],
             // Writing a notice and putting it in front of every parent in the
@@ -149,7 +161,9 @@ class RolesAndPermissionsSeeder extends Seeder
             // Reading the school's own results back to it. Separate from
             // marks entry: a head of department should see the picture
             // without being able to change a mark.
-            'Academic Analytics' => ['view', 'export'],
+            // `follow-up` records what the school does about a finding of the
+            // Performance page (migration 2026_12_29_100000).
+            'Academic Analytics' => ['view', 'export', 'follow-up'],
             // Filling in the awards is the work of the meeting; closing it
             // freezes the figures onto the record and is the head's act.
             'Class Council' => ['view', 'create', 'edit', 'conclude', 'delete'],
@@ -159,6 +173,9 @@ class RolesAndPermissionsSeeder extends Seeder
             // A school year from before the system: recorded from the paper,
             // and verified against it by someone other than who entered it.
             'Past Year' => ['view', 'record', 'verify'],
+            // Bringing in a school already running: importing what it kept on
+            // paper, and the head's signature that the figures agree.
+            'Data Migration' => ['view', 'import', 'sign-off'],
             // Boarding houses: viewing, setting up houses and rooms, and placing
             // boarders are separate, so a house master can place without redrawing.
             'Boarding' => ['view', 'manage', 'allocate'],

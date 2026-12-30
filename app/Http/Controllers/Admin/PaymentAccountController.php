@@ -41,6 +41,7 @@ class PaymentAccountController extends Controller implements HasMiddleware
             static::can('payment-account.withdraw', ['withdrawForm', 'withdraw']),
             static::can('payment-account.recompute', ['recompute']),
             static::can('payment-account.delete', ['destroyTransaction']),
+            static::can('journal-entry.create', ['prepareOpening']),
         ];
     }
 
@@ -72,12 +73,17 @@ class PaymentAccountController extends Controller implements HasMiddleware
             'account_type_id' => ['required', 'exists:payment_account_types,id'],
             'chart_of_account_id' => $this->ledgerRule(),
             'opening_balance' => ['required', 'numeric', 'min:0'],
+            // The day the balance was counted: the cash book starts there,
+            // not on the day it was typed.
+            'opening_date'    => ['nullable', 'date', 'before_or_equal:today'],
             'description'     => ['nullable', 'string', 'max:5000'],
             'status'          => ['required', 'boolean'],
+        ], [
+            'opening_date.before_or_equal' => __('The balance cannot be dated in the future.'),
         ]);
         $this->checkLedger($validated);
 
-        DB::transaction(function () use ($validated) {
+        $account = DB::transaction(function () use ($validated) {
             $account = PaymentAccount::create([
                 'title'           => $validated['title'],
                 'account_number'  => $validated['account_number'] ?? null,
@@ -93,16 +99,34 @@ class PaymentAccountController extends Controller implements HasMiddleware
             // Seed an opening-balance credit so the ledger reconciles from day one.
             if ((float) $validated['opening_balance'] > 0) {
                 $this->accounts->credit($account, $validated['opening_balance'], [
-                    'transaction_date' => now()->toDateString(),
+                    'transaction_date' => $validated['opening_date'] ?? now()->toDateString(),
                     'title'            => PaymentAccountTransaction::OPENING_TITLE,
                     'reference_type'   => PaymentAccountTransaction::REF_DEPOSIT,
                 ]);
             }
 
+            return $account;
         });
 
-        return redirect()->route('admin.payment-account.index')
+        $done = redirect()->route('admin.payment-account.index')
             ->with('success', __('Payment account created successfully.'));
+
+        // The cash book has the balance; the ledger does not yet.
+        return (float) $account->opening_balance > 0 ? $done->with('opening_entry_for', $account->id) : $done;
+    }
+
+    /** Prepare, as a draft, the entry that puts a box's opening balance in the ledger. */
+    public function prepareOpening(PaymentAccount $payment_account, \App\Services\Accounting\OpeningEntries $openings)
+    {
+        try {
+            $entry = $openings->preparePaymentAccount($payment_account);
+        } catch (RuntimeException $e) {
+            return back()->with('error', \App\Support\Refusal::says($e));
+        }
+
+        return redirect()->route('admin.journal-entries.show', $entry)->with('success', $entry->is_posted
+            ? __('This account\'s opening balance is already in the books.')
+            : __('Draft entry prepared. Check the accounts, then post it.'));
     }
 
     public function edit(PaymentAccount $payment_account)
@@ -302,6 +326,14 @@ class PaymentAccountController extends Controller implements HasMiddleware
     {
         if ($transaction->isLinked()) {
             return back()->with('error', __('This transaction is owned by its source record and cannot be deleted here.'));
+        }
+
+        // The opening line stands behind the opening entry made from it.
+        if ($transaction->title === PaymentAccountTransaction::OPENING_TITLE && $transaction->reference_type === PaymentAccountTransaction::REF_DEPOSIT
+            && ($opening = app(\App\Services\Accounting\OpeningEntries::class)->forPaymentAccount($transaction->paymentAccount))) {
+            return back()->with('error', $opening->is_posted
+                ? __('This opening balance is in the ledger through entry :n. Reverse that entry first.', ['n' => $opening->entry_number])
+                : __('A draft opening entry, :n, was prepared from this balance. Delete that draft first.', ['n' => $opening->entry_number]));
         }
 
         \App\Support\ClosedMonth::keep($transaction->transaction_date);

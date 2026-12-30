@@ -66,8 +66,8 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
     {
         $out = fopen('php://temp', 'w+');
         fwrite($out, "sep=,\n");
-        fputcsv($out, ['matricule', 'amount', 'date', 'old_receipt', 'payer_name'], ',', '"', '');
-        fputcsv($out, ['5SNPS260001', '50000', '08/09/2026', '0457', 'Ngwa Peter'], ',', '"', '');
+        SchoolCsv::put($out, ['matricule', 'amount', 'date', 'old_receipt', 'payer_name']);
+        SchoolCsv::put($out, ['5SNPS260001', '50000', '08/09/2026', '0457', 'Ngwa Peter']);
         rewind($out);
 
         return response(stream_get_contents($out), 200, [
@@ -78,7 +78,7 @@ class PriorPaymentImportController extends Controller implements HasMiddleware
 
     public function upload(Request $request, PaymentRecorder $recorder)
     {
-        $request->validate(['csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120']]);
+        $request->validate(['csv_file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:5120']]);
 
         $session = AcademicSession::current();
         if (! $session) {

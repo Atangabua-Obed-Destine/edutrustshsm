@@ -116,7 +116,7 @@
             <p class="md:col-span-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">{{ __('An opening balance is what the school already owed this supplier on the day it started using this screen. It is paid and aged like any bill, but it was an earlier year\'s cost: it is set against an equity account and never touches this year\'s budget.') }}</p>
             <div class="md:col-span-2">
                 <label for="opening_account_id" class="block text-sm font-medium text-gray-700 mb-1">{{ __('Set against') }} <span class="text-red-600">*</span></label>
-                <select id="opening_account_id" name="opening_account_id" style="appearance:auto;-webkit-appearance:menulist;" class="{{ $inputClass }}">
+                <select id="opening_account_id" name="opening_account_id" data-find style="appearance:auto;-webkit-appearance:menulist;" class="{{ $inputClass }}">
                     <option value="">{{ __('Select') }}</option>
                     @foreach($openingAccounts as $acc)
                         <option value="{{ $acc->id }}" @selected(old('opening_account_id', $openingLine->account_id ?? $defaultOpeningAccountId) == $acc->id)>{{ $acc->account_code }} {{ $acc->account_name }}</option>

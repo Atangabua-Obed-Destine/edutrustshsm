@@ -70,7 +70,7 @@
     "No students found matching your filters.": "No pupils found matching your filters.",
     "No students with approved marks were found for this class and term.": "No pupils with approved marks were found for this class and term.",
     "No subjects are assigned to :names. Students there cannot be given marks and their report cards will be empty.": "No subjects are assigned to :names. Pupils there cannot be given marks and their report cards will be empty.",
-    "No subjects have been configured for this student's form and stream.": "No subjects have been configured for this pupil's form and stream.",
+    "No subjects have been configured for this student's form and stream.": "No subjects are set for this pupil's class.",
     "No subjects registered for this student yet.": "No subjects registered for this pupil yet.",
     "No term results have been recorded for this student yet.": "No term results have been recorded for this pupil yet.",
     "No terms are configured, so promoted students cannot be placed. Set up the academic terms first.": "No terms are configured, so promoted pupils cannot be placed. Set up the academic terms first.",
@@ -148,7 +148,7 @@
     "Students Owing": "Pupils Owing",
     "Students Results Preview": "Pupils Results Preview",
     "Students are enrolled per term, so with no terms nobody can be enrolled at all.": "Pupils are enrolled per term, so with no terms nobody can be enrolled at all.",
-    "The amount is auto-filled from the fee structure if one exists for the student's form/stream.": "The amount is auto-filled from the fee structure if one exists for the pupil's form/stream.",
+    "The amount is auto-filled from the fee structure if one exists for the student's form/stream.": "The amount is filled in from the fee structure, when there is one for the pupil's class.",
     "The boarding houses, their rooms and beds, and who sleeps where. A student is a boarder when their enrolment says so; that is also what charges the boarding fee.": "The boarding houses, their rooms and beds, and who sleeps where. A pupil is a boarder when their enrolment says so; that is also what charges the boarding fee.",
     "These students will not appear in marks entry or on any report card, because both look up students by term.": "These pupils will not appear in marks entry or on any report card, because both look up pupils by term.",
     "They may have become day students or not be enrolled this year. The bed stays theirs until the house master frees it.": "They may have become day pupils or not be enrolled this year. The bed stays theirs until the house master frees it.",
@@ -187,5 +187,14 @@
     "Principal's Signature & Stamp": "Head Teacher's Signature & Stamp",
     "Vice Principal": "Deputy Head Teacher",
     "Bursar / Principal": "Bursar / Head Teacher",
-    "Students > Class List": "Pupils > Class List"
+    "Students > Class List": "Pupils > Class List",
+    "Select Class & Stream": "Select Class",
+    "Select Class & Stream, then load fee categories to define amounts and breakdowns.": "Select a class, then load fee categories to define amounts and breakdowns.",
+    "Manage fee amounts and breakdowns per form and stream.": "Manage fee amounts and breakdowns per class.",
+    "Select a Class and Stream above, or click \"Add Fee Structure\" to get started.": "Select a class above, or click \"Add Fee Structure\" to get started.",
+    "Assign subjects to forms and configure coefficients per stream": "Give each class its subjects and their coefficients",
+    "Class / Stream": "Class",
+    "e.g., Form 3A": "e.g., Class 3A",
+    "e.g., Form 1": "e.g., Class 1",
+    "e.g., Class 6 or Form 5": "e.g., Nursery 3 or Class 2"
 }
