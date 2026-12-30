@@ -48,12 +48,21 @@ class SchedulerPulse
 
     public static function path(): string
     {
-        return storage_path('app/edutrustpay-scheduler-pulse');
+        return storage_path('app/edutrustpay-scheduler-pulse'.self::underTest());
     }
 
     public static function tasksPath(): string
     {
-        return storage_path('app/edutrustpay-tasks-pulse');
+        return storage_path('app/edutrustpay-tasks-pulse'.self::underTest());
+    }
+
+    /**
+     * Tests start the delivery themselves, under a moved clock: their marks must
+     * not reach this computer's own, nor another test process running alongside.
+     */
+    private static function underTest(): string
+    {
+        return app()->runningUnitTests() ? '-test'.(\Illuminate\Support\Facades\ParallelTesting::token() ?: '0') : '';
     }
 
     /**
