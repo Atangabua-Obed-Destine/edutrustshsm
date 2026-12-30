@@ -52,6 +52,20 @@ class ScreensSayWhatIsTrueTest extends TestCase
         $this->assertSame([], $found, 'Serve scripts and styles from public/: many schools have no internet.');
     }
 
+    public function test_no_blade_directive_is_glued_to_a_word(): void
+    {
+        // Blade reads "Fee@include(...)" as text, like an e-mail address: the parents' fees page printed
+        // "@include('partials.fee-days', ...)" after every fee. A space or a new line before the @ is enough.
+        $found = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views'))) as $file) {
+            if (str_ends_with($file->getFilename(), '.blade.php')
+                && preg_match('/\w@(include|if|elseif|else|endif|foreach|endforeach|forelse|empty|endforelse|for|endfor|can|endcan|unless|endunless|isset|endisset|php|endphp|error|enderror|auth|endauth)(?=[\s(]|$)/m', file_get_contents($file->getPathname()))) {
+                $found[] = $file->getFilename();
+            }
+        }
+        $this->assertSame([], $found, 'Put a space or a new line before the @: Blade leaves a directive glued to a word as text.');
+    }
+
     public function test_success_is_said_once(): void
     {
         $said = 'Saved, and said once.';
