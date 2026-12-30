@@ -205,123 +205,12 @@ class GroupEnrolController extends Controller implements HasMiddleware
             return back()->with('error', __('The selected section does not belong to the target form.'));
         }
 
-        $created = 0;
-        $skipped = 0;
-        $notMoved = [];   // "Name (why)": left exactly where they were
-
         DB::beginTransaction();
         try {
-            foreach ($validated['student_ids'] as $studentId) {
-                // Check if student already has an active enrollment in the exact same target (session + section + term)
-                $exists = StudentEnrollment::where('student_id', $studentId)
-                    ->where('academic_session_id', $validated['target_session_id'])
-                    ->where('class_section_id', $validated['target_section_id'])
-                    ->where('term_id', $validated['target_term_id'])
-                    ->exists();
-
-                if ($exists) {
-                    $skipped++;
-                    continue;
-                }
-
-                $student = \App\Models\Student::find($studentId);
-                $name = $student?->full_name ?? '#'.$studentId;
-
-                // Left since this page was opened: coming back is a decision
-                // of its own, with their fees looked at (round 4, P3).
-                if ($student?->hasLeft()) {
-                    $notMoved[] = __(':name (has left the school: open their page and choose ":button")', ['name' => $name, 'button' => __('Bring back into a class')]);
-                    continue;
-                }
-
-                // Already enrolled for this very term in another class: one
-                // enrolment per pupil, year and term (the unique key). Said in
-                // words, never as a database error (paxhitestbed round 4, U5).
-                $sameTerm = StudentEnrollment::with('classSection')->where('student_id', $studentId)
-                    ->where('academic_session_id', $validated['target_session_id'])
-                    ->where('term_id', $validated['target_term_id'])
-                    ->first();
-                if ($sameTerm) {
-                    $notMoved[] = __(':name (already enrolled for this term in :class)', ['name' => $name, 'class' => $sameTerm->classSection?->name ?? '?']);
-                    continue;
-                }
-
-                // The enrolment they leave: completed only once the new one
-                // exists, so a pupil who cannot be moved keeps their class.
-                $previousEnrollment = StudentEnrollment::where('student_id', $studentId)
-                    ->where('academic_session_id', $validated['target_session_id'])
-                    ->where('status', 'active')
-                    ->first();
-
-                // Promoted, repeating or graduated already: a new row this
-                // year would reopen a year that is decided (round 4).
-                if (! $previousEnrollment && ($decided = StudentEnrollment::where('student_id', $studentId)
-                    ->onRoll((int) $validated['target_session_id'])->first())) {
-                    $notMoved[] = $name.' ('.$decided->closedReason().')';
-                    continue;
-                }
-
-                // Room in the class, before anything changes.
-                if ($targetSection->max_students) {
-                    $currentCount = StudentEnrollment::where('class_section_id', $validated['target_section_id'])
-                        ->onRoll((int) $validated['target_session_id'])
-                        ->when($previousEnrollment, fn ($q) => $q->where('id', '!=', $previousEnrollment->id))
-                        ->count();
-
-                    if ($currentCount >= $targetSection->max_students) {
-                        $notMoved[] = __(':name (:class is full: :max places)', ['name' => $name, 'class' => $targetSection->name, 'max' => $targetSection->max_students]);
-                        continue;
-                    }
-                }
-
-                $enrollment = StudentEnrollment::create([
-                    'student_id'          => $studentId,
-                    'academic_session_id' => $validated['target_session_id'],
-                    'term_id'             => $validated['target_term_id'],
-                    'class_section_id'    => $validated['target_section_id'],
-                    'stream_id'           => $validated['target_stream_id'] ?? null,
-                    // A boarder stays a boarder from one term to the next.
-                    'residence_type'      => $previousEnrollment?->residence_type ?? 'day',
-                    'enrollment_date'     => now()->toDateString(),
-                    'status'              => 'active',
-                ]);
-
-                // Kept for the marks and report history of the term it covers.
-                $previousEnrollment?->update(['status' => 'completed']);
-
-                // Auto-sync subjects: if same class (only term changed), carry over all subjects from previous enrollment
-                if ($previousEnrollment && (int) $previousEnrollment->class_section_id === (int) $validated['target_section_id']) {
-                    $prevSubjects = DB::table('student_subjects')
-                        ->where('student_enrollment_id', $previousEnrollment->id)
-                        ->get(['subject_id', 'coefficient']);
-
-                    if ($prevSubjects->isNotEmpty()) {
-                        $now = now();
-                        $toInsert = [];
-                        foreach ($prevSubjects as $ps) {
-                            // With its branch: a row without one is invisible to
-                            // every branch-scoped query, so the marks grid saw no
-                            // subjects, added them again and hit the unique key.
-                            $toInsert[] = [
-                                'branch_id'             => $enrollment->branch_id,
-                                'student_enrollment_id' => $enrollment->id,
-                                'subject_id'            => $ps->subject_id,
-                                'coefficient'           => $ps->coefficient,
-                                'created_at'            => $now,
-                                'updated_at'            => $now,
-                            ];
-                        }
-                        DB::table('student_subjects')->insert($toInsert);
-                    } else {
-                        $enrollment->syncCoreSubjects();
-                    }
-                } else {
-                    // Different class or no previous enrollment — sync core subjects from curriculum
-                    $enrollment->syncCoreSubjects();
-                }
-
-                $created++;
-            }
+            ['created' => $created, 'skipped' => $skipped, 'notMoved' => $notMoved] = app(\App\Services\MoveIntoTerm::class)->move(
+                array_map('intval', $validated['student_ids']), (int) $validated['target_session_id'], $targetSection,
+                isset($validated['target_stream_id']) ? (int) $validated['target_stream_id'] : null, (int) $validated['target_term_id'],
+            );
 
             DB::commit();
         } catch (\Exception $e) {
@@ -331,6 +220,12 @@ class GroupEnrolController extends Controller implements HasMiddleware
             return back()->with('error', __('Enrolment failed, and nothing was changed. The details are in the log.'));
         }
 
+        return $this->said($created, $skipped, $notMoved);
+    }
+
+    /** @param  array<int, string>  $notMoved */
+    private function said(int $created, int $skipped, array $notMoved)
+    {
         $message = __(':count student(s) enrolled successfully.', ['count' => $created]);
         if ($skipped > 0) {
             $message .= ' ' . __(':count skipped (already enrolled).', ['count' => $skipped]);

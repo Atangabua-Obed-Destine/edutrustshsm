@@ -45,6 +45,16 @@
 
 <div class="et-dash">
 
+    {{-- The change of term or year, near or overdue (TermChange::reminder). --}}
+    @if($termReminder ?? null)
+        <a href="{{ route('admin.term-change.index') }}" id="term-reminder"
+           style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; padding:12px 16px; border-radius:10px; text-decoration:none; font-size:0.875rem;
+                  {{ $termReminder['tone'] === 'due' ? 'background:#fff7ed; border:1px solid #fdba74; color:#9a3412;' : 'background:#f0f9ff; border:1px solid #bae6fd; color:#075985;' }}">
+            <span>{{ $termReminder['text'] }}</span>
+            <span style="white-space:nowrap; font-weight:600; text-decoration:underline;">{{ $termReminder['kind'] === 'year' ? __('Change of school year') : __('Change of term') }} →</span>
+        </a>
+    @endif
+
     {{-- ══ Masthead ══ --}}
     <header id="welcome-card" class="et-mast">
         <div class="et-date" aria-hidden="true">

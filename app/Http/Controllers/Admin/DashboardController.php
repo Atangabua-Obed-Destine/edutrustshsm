@@ -85,7 +85,14 @@ class DashboardController extends Controller implements HasMiddleware
 
         $glance = $currentSession ? $this->glance($currentSession) : null;
 
-        return view('admin.dashboard', compact('school', 'currentSession', 'stats', 'notices', 'events', 'glance'));
+        // The change of term or of year, when it is near or overdue: only for
+        // whoever may make it.
+        $termReminder = app(\App\Services\Academic\TermChange::class)->reminder();
+        if ($termReminder && ! auth()->user()->can($termReminder['kind'] === 'year' ? 'academic-session.edit' : 'term.edit')) {
+            $termReminder = null;
+        }
+
+        return view('admin.dashboard', compact('school', 'currentSession', 'stats', 'notices', 'events', 'glance', 'termReminder'));
     }
 
     /**

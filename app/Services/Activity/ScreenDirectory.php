@@ -85,6 +85,7 @@ class ScreenDirectory
             'admin.roles.index' => ['Roles & Permissions', 'What each role may do.'],
             'admin.sessions.index' => ['Sessions', 'School years, and which one is current.'],
             'admin.terms.index' => ['Terms', 'Terms and their dates.'],
+            'admin.term-change.index' => ['Change of term', 'What is left before the next term or year, and the change itself.'],
             'admin.class-sections.index' => ['Class Sections', 'Classes and their class teachers.'],
             'admin.subjects.index' => ['Subjects', 'Subjects and their coefficients.'],
             'admin.settings.index' => ['School Settings', 'The school\'s name, logo, grading and other choices.'],

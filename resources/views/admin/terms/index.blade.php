@@ -7,6 +7,9 @@
 <div class="space-y-4">
     <div class="flex items-center justify-between">
         <h3 class="text-lg font-semibold text-gray-700">{{ __('All Terms') }}</h3>
+        @can('term.edit')
+            <a href="{{ route('admin.term-change.index') }}" class="ml-auto mr-3 text-sm text-teal-700 underline">{{ __('Change of term checklist') }}</a>
+        @endcan
         <a href="{{ route('admin.terms.create') }}" class="bg-[#1e293b] hover:bg-[#334155] text-white px-4 py-2 rounded-lg text-sm font-medium transition">
             + {{ __('New Term') }}
         </a>

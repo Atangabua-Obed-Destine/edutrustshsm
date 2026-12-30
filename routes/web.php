@@ -395,6 +395,9 @@ Route::middleware('auth')->group(function () {
         // Terms
         Route::resource('terms', TermController::class)->except(['show']);
         Route::patch('terms/{term}/set-current', [TermController::class, 'setCurrent'])->name('terms.set-current');
+        Route::get('term-change', [\App\Http\Controllers\Admin\TermChangeController::class, 'index'])->name('term-change.index');
+        Route::post('term-change/switch', [\App\Http\Controllers\Admin\TermChangeController::class, 'switchTerm'])->name('term-change.switch');
+        Route::post('term-change/move', [\App\Http\Controllers\Admin\TermChangeController::class, 'moveStudents'])->name('term-change.move');
 
         // Exam Sequences
         Route::resource('sequences', SequenceController::class)->except(['show']);
