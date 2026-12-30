@@ -427,7 +427,8 @@ Route::middleware('auth')->group(function () {
         // Class Sections
         Route::resource('class-sections', ClassSectionController::class)->except(['show']);
         Route::get('teaching-assignments', [\App\Http\Controllers\Admin\TeachingAssignmentController::class, 'index'])->name('teaching-assignments.index');
-        Route::put('teaching-assignments/{classSection}', [\App\Http\Controllers\Admin\TeachingAssignmentController::class, 'update'])->name('teaching-assignments.update');
+        Route::post('teaching-assignments/fill-from-timetable', [\App\Http\Controllers\Admin\TeachingAssignmentController::class, 'fillFromTimetable'])->name('teaching-assignments.fill-from-timetable');
+        Route::put('teaching-assignments/{classSection}',[\App\Http\Controllers\Admin\TeachingAssignmentController::class, 'update'])->name('teaching-assignments.update');
 
         // Batches
         Route::resource('batches', BatchController::class)->except(['show']);

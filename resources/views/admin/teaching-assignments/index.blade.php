@@ -14,13 +14,22 @@
                 @if(\App\Support\LevelContext::current() === 'nursery_primary') {{ __('The class teacher marks every subject of the class.') }} @else {{ __('Each subject teacher marks their own subject.') }} @endif
             </p>
         </div>
-        @if($gaps > 0)
-            <span class="shrink-0 text-sm px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
-                {{ trans_choice('{1} :count class still has work nobody is assigned to.|[2,*] :count classes still have work nobody is assigned to.', $gaps, ['count' => $gaps]) }}
-            </span>
-        @else
-            <span class="shrink-0 text-sm px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">{{ __('Every class is covered.') }}</span>
-        @endif
+        <div class="shrink-0 flex flex-col items-end gap-2">
+            @if($gaps > 0)
+                <span class="text-sm px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+                    {{ trans_choice('{1} :count class still has work nobody is assigned to.|[2,*] :count classes still have work nobody is assigned to.', $gaps, ['count' => $gaps]) }}
+                </span>
+            @else
+                <span class="text-sm px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">{{ __('Every class is covered.') }}</span>
+            @endif
+            @if($canEdit && $canFill)
+                <form method="POST" action="{{ route('admin.teaching-assignments.fill-from-timetable') }}"
+                      data-ask="{{ __('Fill every empty subject from the class schedule? Subjects that already name a teacher stay as they are.') }}">
+                    @csrf
+                    <button type="submit" class="text-sm px-3 py-1.5 rounded-lg border border-teal-600 text-teal-700 bg-white hover:bg-teal-50 font-medium">{{ __('Fill empty subjects from the class schedule') }}</button>
+                </form>
+            @endif
+        </div>
     </div>
 
     @if(! $session)
@@ -41,6 +50,10 @@
                 $primary = $section->form->school_level === 'nursery_primary';
                 $covered = $primary ? (bool) $section->class_teacher_id : $subjects->every(fn ($s) => $mine->get($s->id));
                 $teacherName = fn ($id) => optional($teachers->firstWhere('id', $id), fn ($t) => $t->first_name.' '.$t->last_name);
+                // Who the class schedule names for each subject, and where it does not agree with this page.
+                $onSchedule = $timetable[$section->id] ?? [];
+                $here = fn ($subjectId) => (int) ($mine->get($subjectId) ?: ($primary ? $section->class_teacher_id : 0));
+                $differs = $subjects->filter(fn ($s) => $here($s->id) && collect(array_keys($onSchedule[$s->id] ?? []))->contains(fn ($id) => $id !== $here($s->id)));
             @endphp
             <div class="bg-white rounded-xl shadow-sm border {{ $covered ? 'border-gray-200' : 'border-amber-300' }} overflow-hidden">
                 <button type="button" @click="open = open === {{ $section->id }} ? null : {{ $section->id }}"
@@ -54,7 +67,12 @@
                             @endunless
                         </span>
                     </div>
-                    <span class="text-xs {{ $covered ? 'text-emerald-700' : 'text-amber-700' }} font-medium">{{ $covered ? __('Covered') : __('Needs a teacher') }}</span>
+                    <span class="flex flex-col sm:items-end gap-0.5">
+                        <span class="text-xs {{ $covered ? 'text-emerald-700' : 'text-amber-700' }} font-medium">{{ $covered ? __('Covered') : __('Needs a teacher') }}</span>
+                        @if($differs->isNotEmpty())
+                            <span class="text-xs text-orange-700">{{ trans_choice('{1} The class schedule names someone else for :count subject|[2,*] The class schedule names someone else for :count subjects', $differs->count(), ['count' => $differs->count()]) }}</span>
+                        @endif
+                    </span>
                 </button>
 
                 <form x-show="open === {{ $section->id }}" x-cloak method="POST" action="{{ route('admin.teaching-assignments.update', $section) }}" class="border-t border-gray-100 px-5 py-4 space-y-4">
@@ -89,6 +107,13 @@
                                             <option value="{{ $t->id }}" @selected((int) $mine->get($subject->id) === $t->id)>{{ $t->full_name }}</option>
                                         @endforeach
                                     </select>
+                                    @if($scheduled = $onSchedule[$subject->id] ?? [])
+                                        @php $isDiff = $differs->contains('id', $subject->id); @endphp
+                                        <p class="text-xs mt-1 {{ $isDiff ? 'text-orange-700' : 'text-gray-400' }}">
+                                            {{ __('Class schedule') }}:
+                                            {{ collect($scheduled)->map(fn ($n, $id) => ($teacherName($id) ?? '?').' ('.trans_choice('{1} :count period|[2,*] :count periods', $n, ['count' => $n]).')')->join(', ') }}
+                                        </p>
+                                    @endif
                                 </div>
                             @endforeach
                         </div>

@@ -94,6 +94,10 @@
             <div>
                 <h3 style="font-size: 1.05rem; font-weight: 600; color: #1e293b;">{{ $selectedSection->name }}</h3>
                 <p style="font-size: 0.8rem; color: #64748b;">{{ $selectedSection->form->name ?? '' }} &middot; {{ $sessions->firstWhere('id', $sessionId)->name ?? '' }}</p>
+                <p style="font-size: 0.75rem; color: #64748b; margin-top: 4px;">
+                    {{ __('Choosing a subject fills in its teacher from') }}
+                    <a href="{{ route('admin.teaching-assignments.index', ['section' => $selectedSection->id]) }}" style="color: #0d9488; text-decoration: underline;">{{ __('Who Teaches What') }}</a>.
+                </p>
             </div>
             <div style="text-align: right;">
                 @php
@@ -191,6 +195,45 @@
     const subjectOptions = @json($subjects->map(fn($s) => ['id' => $s->id, 'label' => $s->name . ' (' . $s->code . ')']));
     const teacherOptions = @json($teachers->map(fn($t) => ['id' => $t->id, 'label' => $t->full_name]));
     const roomOptions = @json($rooms->map(fn($r) => ['id' => $r->id, 'label' => $r->name]));
+
+    // Who Teaches What for this class (subject id => teacher id). Choosing a
+    // subject fills in its teacher; a different teacher is allowed (a stand-in)
+    // but is pointed out under the period.
+    const assignedTeachers = @json((object) $assignedTeachers);
+    const differsText = @json(__('Who Teaches What names :name for this subject.'));
+
+    function checkRow(row) {
+        const subject = row.querySelector('select[name$="[subject_id]"]');
+        const teacher = row.querySelector('select[name$="[teacher_id]"]');
+        if (!subject || !teacher) return;
+        let note = row.querySelector('.assign-note');
+        if (!note) {
+            note = document.createElement('div');
+            note.className = 'assign-note';
+            note.style.cssText = 'grid-column:1 / -1; font-size:0.75rem; color:#c2410c; display:none;';
+            row.appendChild(note);
+        }
+        const expected = assignedTeachers[subject.value];
+        if (expected && teacher.value && String(teacher.value) !== String(expected)) {
+            const who = teacherOptions.find(t => String(t.id) === String(expected));
+            note.textContent = differsText.replace(':name', who ? who.label : '?');
+            note.style.display = '';
+        } else {
+            note.style.display = 'none';
+        }
+    }
+
+    document.addEventListener('change', function (e) {
+        const row = e.target.closest && e.target.closest('.entry-row');
+        if (!row) return;
+        if (e.target.name && e.target.name.endsWith('[subject_id]')) {
+            const expected = assignedTeachers[e.target.value];
+            const teacher = row.querySelector('select[name$="[teacher_id]"]');
+            if (expected && teacher && teacher.querySelector('option[value="' + expected + '"]')) teacher.value = String(expected);
+        }
+        checkRow(row);
+    });
+    document.querySelectorAll('.entry-row').forEach(checkRow);
 
     function getNextIndex(day) {
         const container = document.getElementById('entries-' + day);
