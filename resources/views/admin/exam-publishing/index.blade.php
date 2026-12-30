@@ -479,6 +479,11 @@
             <span style="color: #92400e; font-size: 13px;">
                 ⚠ <strong>{{ __('DRAFT PREVIEW') }}</strong> — {{ __('This shows all results regardless of publishing status. Marks may change before final publication.') }}
             </span>
+            @if($previewPending > 0)
+                <p style="color: #c2410c; font-size: 13px; margin-top: 4px;">
+                    {{ trans_choice(':count mark shown in orange is sent for approval and not yet approved: it counts here, but not on report cards until it is approved.|:count marks shown in orange are sent for approval and not yet approved: they count here, but not on report cards until they are approved.', $previewPending, ['count' => $previewPending]) }}
+                </p>
+            @endif
         </div>
 
         {{-- Scrollable table (both directions, sticky header + frozen left columns) --}}
@@ -546,8 +551,9 @@
                                         $seqData = $sd['seq_scores'][$seq->id] ?? null;
                                         $score = $seqData['score'] ?? null;
                                         $absent = $seqData['is_absent'] ?? false;
+                                        $pendingMark = $seqData['pending'] ?? false;
                                     @endphp
-                                    <td data-seq-col style="padding: 5px 3px; text-align: center; {{ $sIdx === 0 ? 'border-left: 2px solid #e2e8f0;' : '' }} {{ $scoreColor($score) }}">
+                                    <td data-seq-col style="padding: 5px 3px; text-align: center; {{ $sIdx === 0 ? 'border-left: 2px solid #e2e8f0;' : '' }} {{ $pendingMark ? 'color: #c2410c; font-style: italic; background-color: #fff7ed;' : $scoreColor($score) }}" @if($pendingMark) title="{{ __('Not yet approved') }}" @endif>
                                         @if($absent)
                                             <span style="background-color: #1e293b; color: white; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: 700;">ABS</span>
                                         @elseif($score !== null)
@@ -639,7 +645,9 @@
                 <span style="background-color: #059669; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">A+</span> {{ __('Pass (≥:mark)', ['mark' => \App\Models\SchoolSetting::writeMark(\App\Models\SchoolSetting::passMark())]) }} |
                 <span style="background-color: #dc2626; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">F</span> {{ __('Fail (<:mark)', ['mark' => \App\Models\SchoolSetting::writeMark(\App\Models\SchoolSetting::passMark())]) }} |
                 <span style="background-color: #1e293b; color: white; padding: 1px 6px; border-radius: 3px; font-weight: 600;">ABS</span> {{ __('Absent') }} |
-                <span style="color: #cbd5e1; font-weight: 600;">-</span> {{ __('Not Registered') }}
+                <span style="color: #c2410c; font-style: italic; background-color: #fff7ed; padding: 1px 6px; border-radius: 3px;">12.5</span> {{ __('Not yet approved') }} |
+                <span style="color: #cbd5e1; font-weight: 600;">-</span> {{ __('No mark') }} |
+                <span style="color: #cbd5e1; font-weight: 600; background-color: #f1f5f9; padding: 1px 6px; border-radius: 3px;">-</span> {{ __('Not Registered') }}
             </div>
         </div>
         </div>{{-- /previewBody --}}

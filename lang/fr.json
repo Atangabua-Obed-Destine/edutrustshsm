@@ -9116,5 +9116,8 @@
     "Commercial and technical section": "Section commerciale et technique",
     "Only if the school teaches trades: accountancy, secretarial studies, marketing, electricity, building, motor mechanics and clothing as streams; the séries ACA, ACC, CG, F2, F3, F4 and IH in a French-speaking section; their subjects and a practicals fee.": "Seulement si l'établissement enseigne des métiers : comptabilité, secrétariat, marketing, électricité, bâtiment, mécanique automobile et habillement comme filières ; les séries ACA, ACC, CG, F2, F3, F4 et IH dans une section francophone ; leurs matières et des frais de travaux pratiques.",
     "The trades begin in the first class (Form 1, 6e), not in Form 4 and Seconde": "Les métiers commencent dès la première classe (Form 1, 6e), et non en Form 4 et en Seconde",
-    "This class does not have that stream. Choose one of its own streams, or Any stream.": "Cette classe n'a pas cette série. Choisissez l'une de ses propres séries, ou Toute série."
+    "This class does not have that stream. Choose one of its own streams, or Any stream.": "Cette classe n'a pas cette série. Choisissez l'une de ses propres séries, ou Toute série.",
+    ":count mark shown in orange is sent for approval and not yet approved: it counts here, but not on report cards until it is approved.|:count marks shown in orange are sent for approval and not yet approved: they count here, but not on report cards until they are approved.": ":count note en orange est envoyée pour approbation et pas encore approuvée : elle compte ici, mais pas sur les bulletins tant qu'elle n'est pas approuvée.|:count notes en orange sont envoyées pour approbation et pas encore approuvées : elles comptent ici, mais pas sur les bulletins tant qu'elles ne sont pas approuvées.",
+    "Not yet approved": "Pas encore approuvée",
+    "No mark": "Pas de note"
 }

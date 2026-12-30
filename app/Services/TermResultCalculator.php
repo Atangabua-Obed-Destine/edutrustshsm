@@ -46,8 +46,11 @@ class TermResultCalculator
      *     class: array{average: float, highest: float, lowest: float, count: int},
      *     pass_mark: float
      * }
+     *
+     * $withSubmitted: the results preview also shows marks sent for approval and not yet approved,
+     * so they can be read before they are approved. Report cards (persist) never count them.
      */
-    public function compute(ClassSection $classSection, Term $term, int $sessionId): array
+    public function compute(ClassSection $classSection, Term $term, int $sessionId, bool $withSubmitted = false): array
     {
         $sequences = $this->sequencesFor($classSection->form_id, $term->id);
         $passMark = (float) (SchoolSetting::current()?->pass_mark ?? 10);
@@ -69,7 +72,7 @@ class TermResultCalculator
         // One query for every mark in scope, rather than one per
         // (student x subject x sequence) — that was ~1,800 queries for a class
         // of 60 with 10 subjects.
-        $marks = $this->marksFor($enrollments->pluck('id'), $sequences->pluck('id'), $passMark);
+        $marks = $this->marksFor($enrollments->pluck('id'), $sequences->pluck('id'), $passMark, $withSubmitted);
 
         $grades = GradeScale::orderByDesc('min_mark')->get();
         $teachers = $this->teacherNames($classSection, $sessionId);
@@ -178,7 +181,7 @@ class TermResultCalculator
      * the draft -> submitted -> approved -> published pipeline has no effect on
      * results at all.
      */
-    private function marksFor(Collection $enrollmentIds, Collection $sequenceIds, float $passMark): Collection
+    private function marksFor(Collection $enrollmentIds, Collection $sequenceIds, float $passMark, bool $withSubmitted = false): Collection
     {
         if ($enrollmentIds->isEmpty() || $sequenceIds->isEmpty()) {
             return collect();
@@ -186,8 +189,8 @@ class TermResultCalculator
 
         return Mark::whereIn('student_enrollment_id', $enrollmentIds)
             ->whereIn('sequence_id', $sequenceIds)
-            ->whereIn('status', Mark::REPORTABLE_STATUSES)
-            ->get(['student_enrollment_id', 'subject_id', 'sequence_id', 'score', 'is_absent'])
+            ->whereIn('status', $withSubmitted ? [...Mark::REPORTABLE_STATUSES, 'submitted'] : Mark::REPORTABLE_STATUSES)
+            ->get(['student_enrollment_id', 'subject_id', 'sequence_id', 'score', 'is_absent', 'status'])
             ->groupBy('student_enrollment_id')
             ->map(fn ($rows) => $rows->keyBy(fn ($m) => $m->subject_id.':'.$m->sequence_id));
     }
@@ -243,6 +246,7 @@ class TermResultCalculator
             $scores = [];
             $weights = [];
             $absent = [];
+            $pending = [];   // sequences whose mark is sent for approval, not yet approved (preview only)
             $sat = false;
             $weightedSum = 0.0;
             $totalWeight = 0.0;
@@ -259,6 +263,9 @@ class TermResultCalculator
                 $mark = $marks->get($subject->id.':'.$sequence->id);
                 $weight = (float) ($sequence->weight ?: 1);
                 $weights[$sequence->id] = $weight;
+                if ($mark && $mark->status === 'submitted') {
+                    $pending[] = $sequence->id;
+                }
 
                 if ($mark && $mark->is_absent) {
                     $absent[] = $sequence->id;
@@ -298,6 +305,7 @@ class TermResultCalculator
                 'scores' => $scores,
                 'weights' => $weights,
                 'absent' => $absent,
+                'pending' => $pending,
                 'term_average' => $average,
                 'weighted_score' => $weightedScore,
                 'grade' => $absentThroughout ? 'ABS' : ($average !== null ? $this->gradeFor($average, $grades) : '-'),
