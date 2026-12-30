@@ -64,13 +64,12 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAuthorization();
         $this->registerRateLimiters();
 
-        // Every scheduler run leaves a timestamp, so the EdutrustPay screen can
-        // say whether reports go out on their own or the scheduler was never
-        // set up on this computer. See App\Services\EdutrustPay\SchedulerPulse.
+        // Every scheduler run, and every reporting command started by a task of
+        // its own, leaves a timestamp, so the EdutrustPay screen can say whether
+        // reports go out on their own or nothing was ever set up on this
+        // computer. See App\Services\EdutrustPay\SchedulerPulse.
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Console\Events\CommandStarting::class, function ($event) {
-            if ($event->command === 'schedule:run') {
-                \App\Services\EdutrustPay\SchedulerPulse::beat();
-            }
+            \App\Services\EdutrustPay\SchedulerPulse::commandStarting($event->command, ! $this->app->runningInConsole() || $this->app->runningUnitTests());
         });
 
         $this->recordSignIns();

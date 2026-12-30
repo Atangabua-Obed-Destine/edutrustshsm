@@ -7,6 +7,7 @@ use App\Models\EdutrustPaySetting;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\EdutrustPay\ConsoleAnswer;
 use App\Services\EdutrustPay\SettingsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -220,6 +221,80 @@ class EdutrustPaySettingsTest extends TestCase
         $setting = EdutrustPaySetting::where('branch_id', $this->branch->id)->firstOrFail();
         $this->assertTrue($setting->last_test_ok);
         $this->assertNotNull($setting->last_tested_at);
+    }
+
+    public function test_the_test_says_which_school_the_key_belongs_to(): void
+    {
+        $this->actingAs($this->editor());
+        $this->saveValidSettings();
+        $said = function (int $status, array $answer) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake(['*/api/v1/heartbeat' => Http::response($answer, $status)]);
+            $this->post(route('admin.edutrustpay.test', $this->branch));
+            Http::assertSent(fn ($request) => $request->data()['institution_ref'] === '11111111-2222-3333-4444-555555555555');
+            $setting = EdutrustPaySetting::where('branch_id', $this->branch->id)->firstOrFail();
+
+            return [$setting->last_test_ok, $setting->last_test_message];
+        };
+
+        [$ok, $message] = $said(200, ['status' => 'ok', 'institution' => ['name' => 'Test College', 'ref' => '11111111-2222-3333-4444-555555555555']]);
+        $this->assertTrue($ok);
+        $this->assertStringStartsWith('Connected as Test College.', $message);
+
+        // A console that says whose key it is and leaves the comparison to us.
+        [$ok, $message] = $said(200, ['status' => 'ok', 'institution' => ['name' => 'Another College', 'ref' => '99999999-2222-3333-4444-555555555555']]);
+        $this->assertFalse($ok);
+        $this->assertStringContainsString('it belongs to Another College', $message);
+
+        // One that refuses, with the name and without it.
+        [$ok, $message] = $said(422, ['error' => 'institution_mismatch', 'institution' => ['name' => 'Another College', 'ref' => '99999999-2222-3333-4444-555555555555']]);
+        $this->assertFalse($ok);
+        $this->assertStringContainsString('it belongs to Another College', $message);
+        [$ok, $message] = $said(422, ['error' => 'institution_mismatch']);
+        $this->assertFalse($ok);
+        $this->assertStringContainsString('not the one the key was given for', $message);
+
+        // An older one, that does neither.
+        [$ok, $message] = $said(200, ['status' => 'ok', 'contract_version' => '1.11.0']);
+        $this->assertTrue($ok);
+        $this->assertStringContainsString('does not say which school', $message);
+
+        // Another website at that address is not a console.
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response('<html>Welcome</html>', 200)]);
+        $this->post(route('admin.edutrustpay.test', $this->branch))->assertSessionHas('error');
+    }
+
+    public function test_a_school_switched_off_on_the_console_is_not_told_that_its_key_is_wrong(): void
+    {
+        $this->actingAs($this->editor());
+        $this->saveValidSettings();
+        $said = function (int $status, array|string $answer) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake(['*/api/v1/heartbeat' => Http::response($answer, $status)]);
+            $this->post(route('admin.edutrustpay.test', $this->branch))->assertSessionHas('error');
+
+            return EdutrustPaySetting::where('branch_id', $this->branch->id)->firstOrFail()->last_test_message;
+        };
+        $kept = ' What this school has to send stays here and goes by itself once it is switched on, so nothing is lost.';
+
+        $this->assertSame('This school is switched off on the console. Ask the administrator to switch it on.'.$kept,
+            $said(403, ['error' => 'institution_inactive', 'message' => 'This school is switched off on the console. Ask the administrator to switch it on.']));
+
+        // An older console says it with the number it uses for a wrong key.
+        $this->assertSame('This institution is not currently active.'.$kept,
+            $said(401, ['error' => 'institution_inactive', 'message' => 'This institution is not currently active.']));
+        $usual = "This school is switched off on the console. Ask the console's administrator to switch it on.";
+        $this->assertSame($usual.$kept, $said(403, ['error' => 'institution_inactive']));
+        app()->setLocale('fr');
+        $this->assertStringStartsWith('Cette école est désactivée sur la console.', (new ConsoleAnswer(403, json_encode(['error' => 'institution_inactive', 'message' => $usual])))->whyNothingIsTaken());
+        app()->setLocale('en');
+
+        // Any other no of the console, in its own words; a page of something else has none.
+        $this->assertSame('Not from this address.', $said(403, ['error' => 'forbidden', 'message' => 'Not from this address.']));
+        $this->assertStringStartsWith('Unexpected response (HTTP 403)', $said(403, '<html>Forbidden</html>'));
+        $this->assertStringStartsWith('Another page answered in place of the EdutrustPay console.', $said(200, '<html>Welcome</html>'));
+        $this->assertStringStartsWith('Another page answered in place of the EdutrustPay console.', $said(200, ['hello' => 'world']));
     }
 
     public function test_a_rejected_credential_says_what_to_do_about_it(): void

@@ -4,7 +4,6 @@ namespace App\Services\EdutrustPay;
 
 use Carbon\Carbon;
 use EdutrustPay\Contract\Money;
-use Illuminate\Support\Facades\DB;
 
 /**
  * One branch's fee position for the school year a month falls in, as at the
@@ -25,12 +24,15 @@ use Illuminate\Support\Facades\DB;
  * Collected is what VERIFIED payments dated by month end allocated to the fee:
  * this system records which payment paid which fee and when, so the month-end
  * position is exact, and a payment still awaiting verification is a claim,
- * not money. Owed and overpaid are worked out fee by fee, so one pupil paying
- * too much never hides another's debt.
+ * not money. Both come from FeesAtMonthEnd, which the amounts owed and the
+ * rate of collection are read from too, so the parts of a report agree: they
+ * differ from this one only by the fees of earlier years. The amount collected
+ * so far is more than this by the money set against no fee. Owed and overpaid
+ * are worked out fee by fee, so one pupil paying too much never hides
+ * another's debt.
  *
  * Amounts are worked in cents (integers) and only turned into Money at the
- * end, so no sum drifts. Queried by branch directly: the branch scope is
- * inactive when this runs from the scheduler.
+ * end, so no sum drifts.
  */
 class FeeYearService
 {
@@ -57,22 +59,11 @@ class FeeYearService
             return null;
         }
 
-        $paidByMonthEnd = DB::table('payment_allocations as pa')
-            ->join('payments as p', 'p.id', '=', 'pa.payment_id')
-            ->where('p.verification_status', 'verified')
-            ->whereDate('p.payment_date', '<=', $this->end)
-            ->groupBy('pa.student_fee_id')
-            ->selectRaw('pa.student_fee_id, SUM(pa.amount) as paid');
-
-        $fees = DB::table('student_fees as sf')
-            ->join('student_enrollments as e', 'e.id', '=', 'sf.student_enrollment_id')
+        $fees = (new FeesAtMonthEnd($this->branchId, $this->end))->billed()
             ->leftJoin('class_sections as cs', 'cs.id', '=', 'e.class_section_id')
             ->leftJoin('forms as f', 'f.id', '=', 'cs.form_id')
             ->leftJoin('fee_categories as c', 'c.id', '=', 'sf.fee_category_id')
-            ->leftJoinSub($paidByMonthEnd, 'paid', 'paid.student_fee_id', '=', 'sf.id')
-            ->where('sf.branch_id', $this->branchId)
             ->where('e.academic_session_id', $session->id)
-            ->whereDate('sf.created_at', '<=', $this->end)
             ->orderBy('sf.id')
             ->get(['sf.id', 'e.student_id', 'f.name as level', 'c.name as category', 'sf.net_amount as expected', 'paid.paid as collected']);
 
@@ -80,8 +71,8 @@ class FeeYearService
         $students = [];
 
         foreach ($fees as $fee) {
-            $expected = max(0, self::cents($fee->expected));
-            $collected = max(0, self::cents($fee->collected ?? 0));
+            $expected = max(0, FeesAtMonthEnd::cents($fee->expected));
+            $collected = max(0, FeesAtMonthEnd::cents($fee->collected ?? 0));
             $owed = max(0, $expected - $collected);
             $overpaid = max(0, $collected - $expected);
 
@@ -114,22 +105,12 @@ class FeeYearService
             'rows' => array_values(array_map(fn (array $row) => [
                 'level' => $row['level'],
                 'category' => $row['category'],
-                'expected' => self::money($row['expected']),
-                'collected' => self::money($row['collected']),
-                'owed' => self::money($row['owed']),
-                'overpaid' => self::money($row['overpaid']),
+                'expected' => FeesAtMonthEnd::money($row['expected']),
+                'collected' => FeesAtMonthEnd::money($row['collected']),
+                'owed' => FeesAtMonthEnd::money($row['owed']),
+                'overpaid' => FeesAtMonthEnd::money($row['overpaid']),
             ], $rows)),
             'students' => $counts,
         ];
-    }
-
-    private static function cents($amount): int
-    {
-        return (int) round(((float) $amount) * 100);
-    }
-
-    private static function money(int $cents): Money
-    {
-        return Money::of(sprintf('%s%d.%02d', $cents < 0 ? '-' : '', intdiv(abs($cents), 100), abs($cents) % 100));
     }
 }

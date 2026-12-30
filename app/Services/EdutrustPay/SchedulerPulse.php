@@ -17,33 +17,96 @@ use Carbon\Carbon;
  * So every `schedule:run` leaves a timestamp in a small file, and the
  * EdutrustPay settings screen reads it back. A file rather than the cache, so
  * the answer does not depend on which cache driver this install uses.
+ *
+ * Some computers start the reporting commands themselves, each from a task of
+ * its own, and never `schedule:run`, which would send fee reminders and apply
+ * fines too. The hourly delivery leaves a mark of its own for them, for the
+ * reporting page only: backups and everything else still need the scheduler, so
+ * state() goes on answering for that alone.
+ *
+ * A technician runs the same commands by hand. So reporting() says "running"
+ * only for what has come back in its own time, the scheduler within minutes and
+ * the delivery an hour later: a school where nothing is set up must not look
+ * fine because somebody tried it once.
  */
 class SchedulerPulse
 {
     /** Minutes without a run before the scheduler counts as stopped. */
     public const STALE_AFTER_MINUTES = 10;
 
+    /** The same for the reporting commands started from their own tasks: delivery is hourly. */
+    public const TASKS_STALE_AFTER_MINUTES = 130;
+
+    /** The one of those that tells: it comes every hour, the others once a day. */
+    private const HOURLY = 'edutrustpay:flush';
+
+    /** An hour, give or take the minutes a busy computer needs. */
+    private const AN_HOUR_IN_MINUTES = [55, 65];
+
+    /** How long what has come regularly is still believed after a night, a weekend or a week without power. */
+    private const BELIEVED_FOR_DAYS = 7;
+
     public static function path(): string
     {
         return storage_path('app/edutrustpay-scheduler-pulse');
     }
 
+    public static function tasksPath(): string
+    {
+        return storage_path('app/edutrustpay-tasks-pulse');
+    }
+
+    /**
+     * Called for every command this system starts.
+     *
+     * The delivery counts only when it was not started from a web page, or
+     * pressing "Send reports now" would look like a scheduler; and not when the
+     * scheduler has just run, since it is then the one that started it.
+     */
+    public static function commandStarting(?string $command, bool $fromAWebPage): void
+    {
+        if ($command === 'schedule:run') {
+            self::beat();
+        } elseif (! $fromAWebPage && $command === self::HOURLY && self::state() !== 'running') {
+            self::mark(self::tasksPath(), ...self::AN_HOUR_IN_MINUTES);
+        }
+    }
+
     public static function beat(): void
     {
-        @file_put_contents(self::path(), (string) time());
+        self::mark(self::path(), 0.5, self::STALE_AFTER_MINUTES);
+    }
+
+    /** Write down that it came now, and whether that is as long after the last time as it should be. */
+    private static function mark(string $path, float $atLeast, float $atMost): void
+    {
+        [$last, $regular] = self::marksIn($path);
+        $minutes = $last?->diffInMinutes(now());
+
+        if ($minutes !== null && $minutes >= $atLeast && $minutes <= $atMost) {
+            $regular = now();
+        }
+
+        @file_put_contents($path, now()->getTimestamp().' '.($regular?->getTimestamp() ?? 0));
     }
 
     public static function lastSeen(): ?Carbon
     {
-        $path = self::path();
+        return self::marksIn(self::path())[0];
+    }
 
+    /** @return array{?Carbon, ?Carbon} when it last came, and when it last came in its own time */
+    private static function marksIn(string $path): array
+    {
         if (! is_file($path)) {
-            return null;
+            return [null, null];
         }
 
-        $time = (int) trim((string) @file_get_contents($path));
+        $times = array_map('intval', explode(' ', trim((string) @file_get_contents($path))));
+        // Earlier versions wrote the first time only, and every minute for the scheduler.
+        $times[1] ??= $path === self::path() ? $times[0] : 0;
 
-        return $time > 0 ? Carbon::createFromTimestamp($time) : null;
+        return array_map(fn (int $time) => $time > 0 ? Carbon::createFromTimestamp($time) : null, array_slice($times, 0, 2));
     }
 
     /**
@@ -58,6 +121,41 @@ class SchedulerPulse
         }
 
         return $seen->gt(now()->subMinutes(self::STALE_AFTER_MINUTES)) ? 'running' : 'stopped';
+    }
+
+    /**
+     * Whether reports go out on their own from this computer, and by what:
+     * the scheduler, or tasks that start the reporting commands themselves.
+     *
+     * 'once' is in between: something started them a moment ago, and it is not
+     * known yet whether it will come back.
+     *
+     * @return array{state: 'running'|'stopped'|'once'|'never', by: 'scheduler'|'tasks', seen: ?Carbon}
+     */
+    public static function reporting(): array
+    {
+        $scheduler = self::regularity('scheduler', self::path(), self::STALE_AFTER_MINUTES);
+        $tasks = self::regularity('tasks', self::tasksPath(), self::TASKS_STALE_AFTER_MINUTES);
+
+        // What runs, else what used to run and stopped, else what was tried once.
+        $says = fn (array $one) => [array_search($one['state'], ['never', 'once', 'stopped', 'running'], true), $one['seen']?->getTimestamp() ?? 0];
+
+        return $says($tasks) > $says($scheduler) ? $tasks : $scheduler;
+    }
+
+    /** @return array{state: 'running'|'stopped'|'once'|'never', by: string, seen: ?Carbon} */
+    private static function regularity(string $by, string $path, int $staleAfter): array
+    {
+        [$last, $regular] = self::marksIn($path);
+
+        $state = match (true) {
+            $last?->gt(now()->subMinutes($staleAfter)) => $regular?->gt(now()->subDays(self::BELIEVED_FOR_DAYS)) ? 'running' : 'once',
+            $regular !== null => 'stopped',
+            // Started by hand some time ago, and by nothing since.
+            default => 'never',
+        };
+
+        return ['state' => $state, 'by' => $by, 'seen' => $state === 'never' ? null : $last];
     }
 
     /**

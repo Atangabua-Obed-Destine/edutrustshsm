@@ -25,7 +25,8 @@ class EdutrustPayDoctorTest extends TestCase
 
     private Branch $branch;
 
-    private ?string $pulseWas = null;
+    /** @var array<string, ?string> what this computer's own marks held */
+    private array $marksWere = [];
 
     protected function setUp(): void
     {
@@ -34,15 +35,16 @@ class EdutrustPayDoctorTest extends TestCase
         $this->travelTo('2026-11-07 10:00:00');
         $this->branch = Branch::firstOrCreate(['code' => 'MAIN'], ['name' => 'ST JEROME', 'is_active' => true]);
 
-        $this->pulseWas = is_file(SchedulerPulse::path()) ? (string) file_get_contents(SchedulerPulse::path()) : null;
-        @unlink(SchedulerPulse::path());
+        foreach ([SchedulerPulse::path(), SchedulerPulse::tasksPath()] as $file) {
+            $this->marksWere[$file] = is_file($file) ? (string) file_get_contents($file) : null;
+            @unlink($file);
+        }
     }
 
     protected function tearDown(): void
     {
-        @unlink(SchedulerPulse::path());
-        if ($this->pulseWas !== null) {
-            file_put_contents(SchedulerPulse::path(), $this->pulseWas);
+        foreach ($this->marksWere as $file => $held) {
+            $held === null ? @unlink($file) : file_put_contents($file, $held);
         }
 
         parent::tearDown();
@@ -78,7 +80,7 @@ class EdutrustPayDoctorTest extends TestCase
     {
         Http::fake([
             '*/api/v1/contract' => Http::response(['contract_version' => ContractVersion::CURRENT]),
-            '*/api/v1/heartbeat' => Http::response(['status' => 'accepted'], $heartbeat),
+            '*/api/v1/heartbeat' => Http::response(['status' => 'ok'], $heartbeat),
         ]);
     }
 
@@ -88,7 +90,7 @@ class EdutrustPayDoctorTest extends TestCase
         $this->beat();
         Http::fake([
             '*/api/v1/contract' => Http::response(['contract_version' => '9.9', 'supported_versions' => [ContractVersion::CURRENT, '9.9']]),
-            '*/api/v1/heartbeat' => Http::response(['status' => 'accepted'], 202),
+            '*/api/v1/heartbeat' => Http::response(['status' => 'ok'], 202),
         ]);
 
         [$code, $out] = $this->doctor('2026-10');
@@ -104,7 +106,7 @@ class EdutrustPayDoctorTest extends TestCase
         $this->beat();
         Http::fake([
             '*/api/v1/contract' => Http::response(['contract_version' => '9.9', 'supported_versions' => ['9.9']]),
-            '*/api/v1/heartbeat' => Http::response(['status' => 'accepted'], 202),
+            '*/api/v1/heartbeat' => Http::response(['status' => 'ok'], 202),
         ]);
         [, $out] = $this->doctor('2026-10');
 
@@ -209,7 +211,7 @@ class EdutrustPayDoctorTest extends TestCase
         [$code, $out] = $this->doctor();
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('REFUSED (401)', $out);
+        $this->assertStringContainsString('The key id or secret is wrong', $out);
         $this->assertStringNotContainsString(self::SECRET, $out);
     }
 

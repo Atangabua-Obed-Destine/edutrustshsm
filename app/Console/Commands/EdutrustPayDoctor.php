@@ -4,18 +4,25 @@ namespace App\Console\Commands;
 
 use App\Models\Branch;
 use App\Models\EdutrustPayOutbox;
+use App\Models\EdutrustPayRun;
 use App\Models\EdutrustPaySetting;
 use App\Services\EdutrustPay\BudgetSheetExporter;
+use App\Services\EdutrustPay\CannotSend;
+use App\Services\EdutrustPay\ConnectionCheck;
 use App\Services\EdutrustPay\DaybookExporter;
+use App\Services\EdutrustPay\OutboxService;
 use App\Services\EdutrustPay\PeriodReportBuilder;
+use App\Services\EdutrustPay\ReportParts;
+use App\Services\EdutrustPay\RunLog;
 use App\Services\EdutrustPay\SchedulerPulse;
 use App\Services\EdutrustPay\SettingsResolver;
 use App\Support\Refusal;
 use App\Support\WindowsInstaller;
 use Carbon\Carbon;
+use EdutrustPay\Contract\BudgetSheet;
 use EdutrustPay\Contract\Canonical;
-use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\ContractVersion;
+use EdutrustPay\Contract\Daybook;
 use EdutrustPay\Contract\Signer;
 use EdutrustPay\Contract\Validator;
 use Illuminate\Console\Command;
@@ -30,12 +37,15 @@ use Illuminate\Support\Facades\Http;
  *
  *   1. The contract itself: the shared package re-signs its published vectors
  *      here, so a serialisation drift reads as one line, not as a key problem.
+ *      And it is the one that came with this update, not an older copy.
  *   2. The settings: switched on, endpoint, reference, key id and secret (the
  *      secret is never printed), and where they came from.
- *   3. What the month's report, daybook and budget sheet would hold, as counts.
+ *   3. What the month's report, daybook and budget sheet would hold, as counts,
+ *      and why a part of the report is left out.
  *   4. The scheduler: nothing goes out on its own without it, and nothing fails
  *      loudly either. The setup line for this computer is printed when it is off.
- *   5. The outbox: what is waiting, what was refused, when each kind last got through.
+ *   5. The last nights: a job that failed, what is waiting in the outbox, what was
+ *      refused, when each kind last got through.
  *   6. The endpoint and the credentials, last, because the network is the one
  *      thing at a school that fixes itself by waiting (skipped with --offline).
  *
@@ -56,9 +66,11 @@ class EdutrustPayDoctor extends Command
 
     private int $problems = 0;
 
-    public function handle(SettingsResolver $resolver, PeriodReportBuilder $builder, Validator $validator): int
+    public function handle(SettingsResolver $resolver, PeriodReportBuilder $builder, Validator $validator, OutboxService $outbox): int
     {
-        $period = (string) ($this->argument('period') ?: Carbon::now()->subMonthNoOverflow()->format('Y-m'));
+        // The same command object may run twice in one process.
+        $this->problems = 0;
+        $period = (string) ($this->argument('period') ?: Carbon::now()->startOfMonth()->subMonth()->format('Y-m'));
 
         if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
             $this->error('The month must be written YYYY-MM, for example 2026-11.');
@@ -70,7 +82,7 @@ class EdutrustPayDoctor extends Command
         $this->newLine();
 
         $this->checkContractVectors();
-        $this->checkCapabilities();
+        $this->checkContractInUse();
 
         $branches = $this->branches();
 
@@ -79,10 +91,18 @@ class EdutrustPayDoctor extends Command
         }
 
         $reporting = [];
+        $someReport = $branches->contains(fn (Branch $b) => $resolver->forBranch((int) $b->id) !== null);
 
         foreach ($branches as $branch) {
             $this->newLine();
             $this->line('<options=bold>'.$branch->name.'</> (branch '.$branch->id.')');
+
+            // A school with several branches may report for some of them only.
+            if ($someReport && ! EdutrustPaySetting::where('branch_id', $branch->id)->exists() && $resolver->forBranch((int) $branch->id) === null) {
+                $this->note('not connected to a console: nothing is sent for it.');
+
+                continue;
+            }
 
             $settings = $this->checkSettings($resolver, (int) $branch->id);
 
@@ -91,7 +111,8 @@ class EdutrustPayDoctor extends Command
                 $reporting[] = $settings;
             }
 
-            $this->checkOutbox((int) $branch->id);
+            $this->checkLastRuns((int) $branch->id);
+            $this->checkOutbox((int) $branch->id, $outbox);
         }
 
         $this->newLine();
@@ -166,19 +187,18 @@ class EdutrustPayDoctor extends Command
             : $this->problem('Contract', 'Serialisation has drifted, every report would be refused as a bad signature: '.implode(', ', $drifted));
     }
 
-    private function checkCapabilities(): void
+    /**
+     * Composer links the contract that comes with this system into vendor. Where
+     * the folder was once copied from another computer it is no link, and an
+     * update leaves the old one in place.
+     */
+    private function checkContractInUse(): void
     {
-        $declared = (array) config('edutrustpay.capabilities', []);
-        $unknown = array_diff($declared, Capability::all());
+        $came = preg_match("/CURRENT = '([\d.]+)'/", (string) @file_get_contents(base_path('packages/reporting-contract/src/ContractVersion.php')), $found) ? $found[1] : null;
 
-        if ($unknown !== []) {
-            $this->problem('Capabilities', 'Not known to the contract: '.implode(', ', $unknown));
-
-            return;
+        if ($came !== null && $came !== ContractVersion::CURRENT) {
+            $this->problem('Contract', "this update came with contract $came, and ".ContractVersion::CURRENT.' is still in use. Delete the folder vendor/edutrustpay and run composer install again.');
         }
-
-        $this->ok('Capabilities', 'sends '.(implode(', ', $declared) ?: 'nothing'));
-        $this->note('does not send: '.(implode(', ', array_diff(Capability::all(), $declared)) ?: 'nothing'));
     }
 
     /**
@@ -272,47 +292,88 @@ class EdutrustPayDoctor extends Command
         }
 
         $this->ok('Report', sprintf(
-            '%s, %s, sends %s (%d bytes)',
+            "%s builds and follows the console's rules: %s, %s. In it:",
+            $period,
             $payload['status'],
-            $parts === [] ? 'no figures yet' : implode(', ', $parts),
-            implode(', ', $payload['capabilities']),
-            strlen(Canonical::encode($payload))
+            $parts === [] ? 'no figures yet' : implode(', ', $parts)
         ));
+
+        $leftOut = $builder->leftOut();
+
+        foreach (ReportParts::ALL as $part) {
+            $this->note(isset($leftOut[$part])
+                ? '- '.ReportParts::label($part).': not sent. '.$leftOut[$part]
+                : '+ '.ReportParts::label($part));
+        }
 
         foreach ($result['warnings'] as $warning) {
             $this->note('the console will note ['.$warning['code'].'] '.$warning['message']);
         }
 
+        $this->checkDaybook($branchId, $period);
+        $this->checkBudgetSheet($branchId, $period);
+    }
+
+    private function checkDaybook(int $branchId, string $period): void
+    {
         try {
             $daybook = app(DaybookExporter::class)->document($branchId, $period);
-            $this->ok('Daybook', count($daybook['lines'] ?? []).' money lines in '.$period);
-        } catch (\Throwable $e) {
-            $this->problem('Daybook', 'Could not be built for '.$period.': '.Refusal::says($e));
+            $errors = Daybook::errors($daybook);
+        } catch (Throwable $e) {
+            $this->problem('Daybook', "$period could not be built: ".Refusal::says($e));
+
+            return;
         }
 
+        $errors === []
+            ? $this->ok('Daybook', $period.': '.count($daybook['lines']).' line(s), '.$daybook['money_in'].' in and '.$daybook['money_out'].' out.')
+            : $this->problem('Daybook', "$period does not follow the console's rules: ".implode('; ', array_slice($errors, 0, 3)));
+    }
+
+    private function checkBudgetSheet(int $branchId, string $period): void
+    {
         try {
             $sheet = app(BudgetSheetExporter::class)->document($branchId, $period);
-            $sheet === null
-                ? $this->note('Budget sheet: no budget covers '.$period.', so none is sent.')
-                : $this->ok('Budget sheet', count($sheet['lines'] ?? []).' budget lines');
-        } catch (\Throwable $e) {
-            $this->problem('Budget sheet', 'Could not be built for '.$period.': '.Refusal::says($e));
+            $errors = $sheet === null ? [] : BudgetSheet::errors($sheet);
+        } catch (CannotSend $e) {
+            $this->caution('Budget sheet', $e->getMessage());
+
+            return;
+        } catch (Throwable $e) {
+            $this->problem('Budget sheet', "$period could not be built: ".Refusal::says($e));
+
+            return;
+        }
+
+        match (true) {
+            $sheet === null => $this->caution('Budget sheet', "no school budget covers $period, so none is sent."),
+            $errors !== [] => $this->problem('Budget sheet', "$period does not follow the console's rules: ".implode('; ', array_slice($errors, 0, 3))),
+            default => $this->ok('Budget sheet', $period.': '.count($sheet['lines']).' line(s) of "'.$sheet['budget']['title'].'".'),
+        };
+    }
+
+    /** A job that failed in the last nights and has not worked since. */
+    private function checkLastRuns(int $branchId): void
+    {
+        foreach (EdutrustPayRun::where('branch_id', $branchId)->where('ok', false)->get() as $run) {
+            $this->problem('Last run', RunLog::JOBS[$run->job].' has not worked since '.($run->failed_since ?? $run->updated_at)->format('d/m/Y H:i').'. '.RunLog::inWords($run));
         }
     }
 
-    private function checkOutbox(int $branchId): void
+    private function checkOutbox(int $branchId, OutboxService $outbox): void
     {
         $mine = fn () => EdutrustPayOutbox::query()->where('branch_id', $branchId);
 
         $waiting = $mine()->where('status', EdutrustPayOutbox::PENDING)->count();
-        $failed = $mine()->where('status', EdutrustPayOutbox::FAILED)->count();
+        // Not those since replaced by a later version that went through.
+        $refused = $outbox->problems($branchId);
         $oldest = $mine()->where('status', EdutrustPayOutbox::PENDING)->min('created_at');
 
-        if ($failed > 0) {
-            $last = $mine()->where('status', EdutrustPayOutbox::FAILED)->latest('updated_at')->first();
+        if ($refused->isNotEmpty()) {
+            $last = $refused->sortByDesc('updated_at')->first();
             $this->problem('Outbox', sprintf(
                 '%d refused and not retried (latest: %s %s, HTTP %s: %s). Fix the cause, then press "Send reports now".',
-                $failed,
+                $refused->count(),
                 $last->kind,
                 $last->period ?? '',
                 $last->last_status_code ?? 'none',
@@ -342,18 +403,21 @@ class EdutrustPayDoctor extends Command
 
     private function checkScheduler(): void
     {
-        $state = SchedulerPulse::state();
-        $seen = SchedulerPulse::lastSeen();
+        ['state' => $state, 'by' => $by, 'seen' => $seen] = SchedulerPulse::reporting();
 
         if ($state === 'running') {
-            $this->ok('Scheduler', 'running, last seen '.$seen->diffForHumans());
+            $this->ok('Scheduler', ($by === 'tasks' ? 'each reporting job is started by its own task' : 'running').', last seen '.$seen->diffForHumans());
 
             return;
         }
 
-        $this->problem('Scheduler', $state === 'never'
-            ? 'has never run on this computer, so nothing is built or sent on its own.'
-            : 'stopped: last seen '.$seen->copy()->setTimezone(config('app.timezone'))->format('Y-m-d H:i').'. Reports wait until it runs again.');
+        [$what, $after] = $by === 'tasks' ? ['the hourly delivery', 'an hour'] : ['the scheduler', 'a minute'];
+
+        $this->problem('Scheduler', match ($state) {
+            'once' => "not known yet: $what was started ".$seen->diffForHumans().", perhaps by hand. If this computer starts it by itself, check again in $after. If not, reports only go when someone sends them.",
+            'stopped' => 'stopped: last seen '.$seen->copy()->setTimezone(config('app.timezone'))->format('Y-m-d H:i').' ('.$seen->diffForHumans().'). Reports wait until it runs again.',
+            default => 'has never run on this computer, so nothing is built or sent on its own.',
+        });
 
         $setup = SchedulerPulse::setup();
 
@@ -402,45 +466,14 @@ class EdutrustPayDoctor extends Command
             $this->caution('Console', 'answered HTTP '.$contract->status().' at '.$endpoint.'/api/v1/contract. Is the address right?');
         }
 
-        $body = json_encode(['note' => 'Check from edutrustpay:doctor.']);
-        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
+        $answer = ConnectionCheck::run($settings, ConnectionCheck::FROM_THE_DOCTOR);
 
-        try {
-            $response = Http::withHeaders([
-                'X-Edutrust-Key-Id' => $settings['key_id'],
-                'X-Edutrust-Timestamp' => $timestamp,
-                'X-Edutrust-Signature' => Signer::signRaw($body, $timestamp, $settings['secret']),
-                'Accept' => 'application/json',
-            ])->withBody($body, 'application/json')
-                ->timeout(self::TIMEOUT)
-                ->connectTimeout(self::TIMEOUT)
-                ->post($endpoint.'/api/v1/heartbeat');
-        } catch (\Throwable $e) {
-            $this->caution('Key', 'could not be checked: the console did not answer.');
-
-            return;
-        }
-
-        if ($response->successful()) {
-            $this->ok('Key', 'accepted by the console; a heartbeat was recorded');
-
-            return;
-        }
-
-        if ($response->status() === 401) {
-            // The console answers an unknown key and a bad signature the same way, on purpose.
-            $this->problem('Key', 'REFUSED (401). The key id or secret is wrong, or was rotated or revoked. Ask the body for new ones and paste them under System Settings, EdutrustPay Reporting. Key id now: '.$settings['key_id']);
-
-            return;
-        }
-
-        if ($response->status() === 403) {
-            $this->problem('Key', 'REFUSED (403). The console knows this key but does not accept reports from it (institution suspended?). Ask the body.');
-
-            return;
-        }
-
-        $this->caution('Key', 'unexpected answer HTTP '.$response->status().': '.mb_substr((string) $response->body(), 0, 160));
+        match (true) {
+            $answer['ok'] => $this->ok('Key', 'accepted by the console. '.$answer['message']),
+            // The outbox exists because the internet here comes and goes.
+            ! $answer['reached'] => $this->caution('Key', 'could not be checked: the console did not answer.'),
+            default => $this->problem('Key', $answer['message']),
+        };
     }
 
     private function ok(string $label, string $message): void
