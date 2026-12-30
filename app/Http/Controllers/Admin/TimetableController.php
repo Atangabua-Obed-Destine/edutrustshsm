@@ -131,10 +131,25 @@ class TimetableController extends Controller implements HasMiddleware
             $sessionId = $current ? $current->id : null;
         }
 
+        // Who Teaches What for this class, subject id => teacher id: choosing a
+        // subject fills in its teacher, and a different one is pointed out.
+        // In a primary class a subject nobody is named for is the class teacher's.
+        $assignedTeachers = [];
+        if ($selectedSection && $sessionId) {
+            $assignedTeachers = TeacherSubjectAssignment::where('academic_session_id', $sessionId)
+                ->where('class_section_id', $selectedSection->id)
+                ->pluck('user_id', 'subject_id')->map(fn ($v) => (int) $v)->all();
+            if ($selectedSection->form?->school_level === 'nursery_primary' && $selectedSection->class_teacher_id) {
+                foreach ($selectedSection->curriculum() as $subject) {
+                    $assignedTeachers[$subject->id] ??= (int) $selectedSection->class_teacher_id;
+                }
+            }
+        }
+
         return view('admin.routines.class-schedule', compact(
             'sessions', 'forms', 'classSections', 'subjects', 'teachers', 'rooms',
             'days', 'activeDay', 'sessionId', 'formId', 'classSectionId',
-            'entries', 'selectedSection', 'filtered'
+            'entries', 'selectedSection', 'filtered', 'assignedTeachers'
         ));
     }
 

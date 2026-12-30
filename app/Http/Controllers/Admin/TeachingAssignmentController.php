@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicSession;
 use App\Models\ClassSection;
 use App\Models\TeacherSubjectAssignment;
+use App\Models\TimetableEntry;
 use App\Models\User;
 use App\Services\TeachingScope;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class TeachingAssignmentController extends Controller implements HasMiddleware
     {
         return [
             static::can('class-section.view', ['index']),
-            static::can('class-section.edit', ['update']),
+            static::can('class-section.edit', ['update', 'fillFromTimetable']),
         ];
     }
 
@@ -61,6 +62,12 @@ class TeachingAssignmentController extends Controller implements HasMiddleware
 
         $gaps = $scope->withGaps($sections, $session)->count();
 
+        // What the class schedule says, so the two can be compared on the page.
+        $timetable = $this->timetableTeachers($session);
+        $canFill = $sections->contains(fn ($s) => $subjectsBySection[$s->id]->contains(
+            fn ($subject) => ! $assigned->get($s->id, collect())->get($subject->id) && $this->fillable($s, $subject->id, $timetable)
+        ));
+
         return view('admin.teaching-assignments.index', [
             'session' => $session,
             'sections' => $sections,
@@ -68,8 +75,97 @@ class TeachingAssignmentController extends Controller implements HasMiddleware
             'assigned' => $assigned,
             'teachers' => $teachers,
             'gaps' => $gaps,
+            'timetable' => $timetable,
+            'canFill' => $canFill,
             'open' => $request->integer('section') ?: null,
         ]);
+    }
+
+    /**
+     * Fills the empty boxes from the class schedule: for each subject nobody
+     * is named for yet, the teacher who has most of its periods. A box that
+     * already names someone is left as it is.
+     */
+    public function fillFromTimetable(TeachingScope $scope)
+    {
+        $session = AcademicSession::current();
+        abort_unless($session, 422, __('No current academic year is set.'));
+
+        $timetable = $this->timetableTeachers($session);
+        $filled = 0;
+
+        $sections = ClassSection::with('form')->where('is_active', true)
+            ->whereHas('form', fn ($q) => $q->forCurrentLevel()->where('is_active', true))
+            ->whereIn('id', array_keys($timetable))->get();
+
+        DB::transaction(function () use ($sections, $session, $timetable, &$filled) {
+            foreach ($sections as $section) {
+                $taken = TeacherSubjectAssignment::where('academic_session_id', $session->id)
+                    ->where('class_section_id', $section->id)->pluck('subject_id')->map(fn ($v) => (int) $v)->flip();
+
+                foreach ($section->curriculum() as $subject) {
+                    if ($taken->has((int) $subject->id) || ! ($userId = $this->fillable($section, (int) $subject->id, $timetable))) {
+                        continue;
+                    }
+                    TeacherSubjectAssignment::create([
+                        'academic_session_id' => $session->id, 'class_section_id' => $section->id,
+                        'subject_id' => (int) $subject->id, 'user_id' => $userId, 'branch_id' => $section->branch_id,
+                    ]);
+                    $filled++;
+                }
+            }
+        });
+
+        $scope->forget();
+
+        return redirect()->route('admin.teaching-assignments.index')->with(
+            $filled ? 'success' : 'warning',
+            $filled
+                ? trans_choice('{1} :count subject filled in from the class schedule.|[2,*] :count subjects filled in from the class schedule.', $filled, ['count' => $filled])
+                : __('The class schedule has no teacher for any subject that is still empty here.')
+        );
+    }
+
+    /**
+     * class section id => subject id => [teacher id => periods a week], most periods first.
+     *
+     * @return array<int, array<int, array<int, int>>>
+     */
+    private function timetableTeachers(?AcademicSession $session): array
+    {
+        if (! $session) {
+            return [];
+        }
+
+        $out = [];
+        foreach (TimetableEntry::where('academic_session_id', $session->id)
+            ->selectRaw('class_section_id, subject_id, teacher_id, COUNT(*) as periods')
+            ->groupBy('class_section_id', 'subject_id', 'teacher_id')->get() as $row) {
+            $out[(int) $row->class_section_id][(int) $row->subject_id][(int) $row->teacher_id] = (int) $row->periods;
+        }
+        foreach ($out as &$subjects) {
+            foreach ($subjects as &$teachers) {
+                arsort($teachers);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The teacher to copy into an empty box, or null. In a primary class an
+     * empty box already means the class teacher, so the class teacher is
+     * never copied in there.
+     */
+    private function fillable(ClassSection $section, int $subjectId, array $timetable): ?int
+    {
+        $userId = array_key_first($timetable[$section->id][$subjectId] ?? []);
+
+        if (! $userId || ($section->form->school_level === 'nursery_primary' && $userId === (int) $section->class_teacher_id)) {
+            return null;
+        }
+
+        return $userId;
     }
 
     public function update(Request $request, ClassSection $classSection, TeachingScope $scope)
