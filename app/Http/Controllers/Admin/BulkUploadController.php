@@ -80,6 +80,12 @@ class BulkUploadController extends Controller implements HasMiddleware
             '', '',
             'Mile 3 Nkwen', 'Little Angels Nursery', 'Nursery 2',
         ];
+        // previous_school and previous_class: where the pupil was before joining this school, as written on their papers.
+        if (\App\Support\LevelContext::current() === 'secondary') {
+            $example[4] = '15/05/2014';
+            $example[20] = 'GS Mile 3 Nkwen';
+            $example[21] = 'Class 6';
+        }
 
         $out = fopen('php://temp', 'w+');
         fwrite($out, "sep=,\n");
