@@ -30,17 +30,23 @@ class TranscriptKind extends Model
 
     public const LANGUAGES = ['en', 'fr'];
 
-    protected $fillable = ['branch_id', 'name', 'exam_name', 'series_label', 'language', 'form_ids', 'footer_note', 'is_active'];
+    protected $fillable = ['branch_id', 'name', 'exam_name', 'series_label', 'language', 'form_ids', 'footer_note', 'layout', 'is_active'];
 
     protected function casts(): array
     {
-        return ['form_ids' => 'array', 'is_active' => 'boolean'];
+        return ['form_ids' => 'array', 'layout' => 'array', 'is_active' => 'boolean'];
     }
 
     /** @return Collection<int, Form> the classes that count, in the school's order */
     public function forms(): Collection
     {
         return Form::whereIn('id', $this->form_ids ?? [])->orderBy('display_order')->get();
+    }
+
+    /** How it is arranged: its own, else as it starts (App\Support\CardLayout). */
+    public function arrangement(): array
+    {
+        return \App\Support\CardLayout::clean('transcript', is_array($this->layout) ? $this->layout : \App\Support\CardLayout::original('transcript'));
     }
 
     public function covers(?int $formId): bool

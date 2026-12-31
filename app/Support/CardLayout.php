@@ -32,6 +32,19 @@ class CardLayout
         'language' => ['screen', 'section'], 'watermark' => ['no', 'yes'],
     ];
 
+    /**
+     * Of a transcript (App\Services\Academic\TranscriptPage): its language is
+     * the transcript's own, the sheet turns by itself when the years would not
+     * fit upright, and the paper is that of its classes' report cards unless
+     * the school picks another.
+     */
+    private static function pageOf(string $card): array
+    {
+        return $card === 'transcript'
+            ? ['size' => self::PAGE['size'], 'space' => self::PAGE['space'], 'turn' => ['auto', 'portrait', 'landscape'], 'watermark' => self::PAGE['watermark'], 'paper' => ['report', ...ReportPaper::colours()]]
+            : self::PAGE;
+    }
+
     // ------------------------------------------------------- which one a class has
 
     /** The card a class is given: a nursery report, the competency card where the school chose it, else the marks card. */
@@ -135,6 +148,7 @@ class CardLayout
     public static function original(string $card): array
     {
         return self::clean($card, match ($card) {
+            'transcript' => self::transcript(),
             'competence' => self::competence(),
             'nursery' => self::nursery(),
             default => self::marks(),
@@ -157,6 +171,9 @@ class CardLayout
      */
     public static function parts(string $card, bool $primary = false): array
     {
+        if ($card === 'transcript') {
+            return self::transcriptParts($primary);
+        }
         $head = $primary || $card === 'nursery';
         $nursery = $card === 'nursery';
         $size = $head ? __('Pupils in the class') : __('Students in the class');
@@ -265,6 +282,75 @@ class CardLayout
         return $common + $results + $end;
     }
 
+    /**
+     * The parts of a transcript: like a card's, with the years side by side
+     * in place of the sequences of one term.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function transcriptParts(bool $primary): array
+    {
+        $side = ['middle' => __('In the middle'), 'left' => __('On the left'), 'right' => __('On the right')];
+        $room = [__('Room to write'), ['30' => __('Small'), '45' => __('Medium'), '65' => __('Large')]];
+        $head = $primary ? __('Head Teacher') : __('The Principal');
+        $parts = [
+            'letterhead' => ['name' => __('School letterhead'), 'wide' => true, 'choices' => [
+                'head' => [__('Print it'), ['print' => __('Yes'), 'space' => __('No, the paper has it already: leave room')]],
+                'room' => [__('Room to leave'), ['40' => '40 mm', '30' => '30 mm', '50' => '50 mm', '60' => '60 mm']],
+            ]],
+            // Its words are the transcript's own title, set where the transcript is.
+            'title' => ['name' => __('Title of the transcript'), 'title' => __('Transcript'), 'items' => ['exam' => __('Prepared for')], 'choices' => ['side' => [__('Where'), $side]]],
+            'student' => ['name' => __("The student's details"), 'needs' => ['name'], 'silent' => ['photo'], 'items' => [
+                'photo' => __('Photo'), 'name' => __('Full Name'), 'matricule' => __('Matricule'), 'birth_date' => __('Date of Birth'), 'birth_place' => __('Place of Birth'),
+                'sex' => __('Gender'), 'nationality' => __('Nationality'), 'admitted' => __('Admitted'), 'series' => __('Stream'), 'years' => __('Years at the school'),
+            ], 'choices' => [
+                'look' => [__('How it is written'), ['above' => __('Small label above'), 'beside' => __('Label, then the answer')]],
+                'columns' => [__('Side by side'), ['3' => '3', '1' => '1', '2' => '2', '4' => '4', '5' => '5', '6' => '6']],
+                'photo_side' => [__('Photo'), ['left' => $side['left'], 'right' => $side['right']]],
+            ]],
+            'subjects' => ['name' => __('The table of marks'), 'always' => true, 'wide' => true, 'needs' => ['subject', 'marks'], 'columns' => true, 'items' => [
+                'number' => __('S/N'),
+                'subject' => __('Subject'),
+                'marks' => __('A column for each year'),
+                'coefficient' => __('Coefficient beside each mark'),
+                'overall' => __('Overall'),
+                'average' => __('Year average'),
+                'rank' => __('Rank'),
+                'absent' => __('Days absent'),
+                'decision' => __('Decision'),
+            ], 'choices' => [
+                'heading' => [__('Over each year'), ['both' => __('The class and the year'), 'class' => __('The class'), 'year' => __('The year')]],
+                'order' => [__('Order of the subjects'), ['name' => __('By name'), 'best' => __('Best mark first')]],
+            ]],
+            'key' => ['name' => __('How to read the marks'), 'title' => __('How to read the marks'), 'text' => ''],
+            'head_remark' => ['name' => $primary ? __("Head Teacher's Remark") : __("Principal's Remark"), 'title' => $primary ? __("Head Teacher's Remark") : __("Principal's Remark"), 'choices' => ['room' => $room]],
+            'signatures' => ['name' => __('Signatures'), 'items' => ['prepared' => __('Prepared by'), 'head' => $head], 'choices' => [
+                'room' => $room,
+            ]],
+            'printed_on' => ['name' => __('The day it is issued'), 'title' => __('Issued on')],
+            'issued' => ['name' => __('Serial number and check code'), 'always' => true],
+        ];
+        foreach (['note', 'note_2'] as $i => $note) {
+            $parts[$note] = ['name' => __('Your own words (:n)', ['n' => $i + 1]), 'text' => '', 'choices' => ['side' => [__('Where'), array_replace(['left' => '', 'middle' => ''], $side)]]];
+        }
+
+        return $parts;
+    }
+
+    private static function transcript(): array
+    {
+        return ['parts' => [
+            self::part('letterhead'),
+            self::part('title', ['exam']),
+            self::part('student', ['name', 'matricule', 'birth_date', 'birth_place', 'sex', 'admitted', 'series'], ['look' => 'beside', 'columns' => '2'], self::box()),
+            self::part('subjects', ['subject', 'marks', 'coefficient', 'overall', 'average', 'rank', 'absent', 'decision']),
+            self::part('key', [], [], ['heading' => false]),
+            self::part('printed_on', [], [], ['width' => 50]),
+            self::part('signatures', ['head'], [], ['width' => 50]),
+            self::part('issued'),
+        ]];
+    }
+
     /** @return array<string, string> what a class teacher writes of a term, beside the remark */
     public static function discipline(): array
     {
@@ -275,8 +361,19 @@ class CardLayout
     }
 
     /** @return array<string, array{0: string, 1: array<string, string>}> what may be chosen for the whole card */
-    public static function page(): array
+    public static function page(?string $card = null): array
     {
+        if ($card === 'transcript') {
+            return [
+                'size' => [__('Size of the writing'), ['small' => __('Small'), 'normal' => __('Medium'), 'large' => __('Large')]],
+                'space' => [__('Space between things'), ['tight' => __('Little'), 'normal' => __('Medium'), 'roomy' => __('Much')]],
+                'turn' => [__('The sheet'), ['auto' => __('On its side when there are many years'), 'portrait' => __('Upright'), 'landscape' => __('On its side')]],
+                'watermark' => [__('Logo behind the writing'), ['no' => __('No'), 'yes' => __('Yes')]],
+                'paper' => [__('Colour of the paper'), ['report' => __('As the report cards of its classes')]
+                    + array_combine(ReportPaper::colours(), array_map(fn ($c) => ReportPaper::label($c), ReportPaper::colours()))],
+            ];
+        }
+
         return [
             'size' => [__('Size of the writing'), ['small' => __('Small'), 'normal' => __('Medium'), 'large' => __('Large')]],
             'space' => [__('Space between things'), ['tight' => __('Little'), 'normal' => __('Medium'), 'roomy' => __('Much')]],
@@ -298,7 +395,7 @@ class CardLayout
     public static function clean(string $card, array $layout): array
     {
         $page = [];
-        foreach (self::PAGE as $what => $may) {
+        foreach (self::pageOf($card) as $what => $may) {
             $page[$what] = self::among($layout['page'][$what] ?? null, $may);
         }
 

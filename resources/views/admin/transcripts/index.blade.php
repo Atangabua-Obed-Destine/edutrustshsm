@@ -39,6 +39,7 @@
                         @include('admin.transcripts._form', ['kind' => $kind])
                         <div class="mt-4 flex items-center gap-3">
                             <button type="submit" class="px-4 py-2 bg-[#1e293b] text-white rounded-lg hover:bg-[#334155] text-sm font-medium">{{ __('Save') }}</button>
+                            <a href="{{ route('admin.transcripts.layout', $kind) }}" class="px-4 py-2 rounded-lg text-sm text-gray-700" style="border:1px solid #d1d5db;">{{ __('Arrange the page and its paper') }}</a>
                         </div>
                     </form>
                     <form method="POST" action="{{ route('admin.transcripts.destroy', $kind) }}" class="mt-3" data-ask="{{ __('Remove this transcript? Copies already printed stay in the register.') }}">

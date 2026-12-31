@@ -81,6 +81,7 @@ class Transcript
                 'absent' => $terms->sum(fn (TermResult $r) => (int) $r->days_absent) ?: null,
                 'terms' => $terms->count(),
                 'stream' => $last->stream?->name,
+                'form_model' => $last->classSection?->form,
             ];
         }
 
@@ -116,6 +117,54 @@ class Transcript
             'out_of' => SchoolSetting::writeMax($school?->max_mark),
             'pass_mark' => SchoolSetting::passMark(),
             'unfinished' => collect($years)->contains('so_far', true),
+        ];
+    }
+
+    /**
+     * A transcript of nobody, over the classes the transcript covers, to show
+     * an arrangement without opening a child's record.
+     */
+    public function sample(TranscriptKind $kind): array
+    {
+        $forms = $kind->forms()->take(7)->values();
+        if ($forms->isEmpty()) {
+            $forms = collect([__('Form 1'), __('Form 2'), __('Form 3')])->map(fn ($n) => (new \App\Models\Form)->forceFill(['name' => $n, 'level' => 'first_cycle']));
+        }
+        $start = (int) (\App\Models\AcademicSession::current()?->start_date?->year ?? now()->year) - $forms->count() + 1;
+        $scale = (float) (SchoolSetting::current()?->max_mark ?? 20) / 20;
+
+        $subjects = $forms->last()->exists
+            ? $forms->last()->subjects()->where('is_active', true)->orderBy('name')->pluck('name')->unique()->take(14)->values()
+            : collect();
+        if ($subjects->count() < 5) {
+            $subjects = collect([__('Biology'), __('Chemistry'), __('English Language'), __('French'), __('Geography'), __('History'), __('Mathematics'), __('Physics')]);
+        }
+        $marks = [14.5, 7.25, 12, 16, 9.5, 11, 13.25, 5.75, 18, 10, 12.5, 15, 8.5, 13];
+        $coefficients = [3, 4, 5, 3, 2, 2, 5, 4, 3, 2, 3, 2, 1, 2];
+
+        $years = $forms->map(fn ($form, $i) => [
+            'session' => ($start + $i).'/'.($start + $i + 1), 'class' => $form->name.' A', 'form' => $form->name,
+            'average' => round((11.2 + $i * 0.6) * $scale, 2), 'so_far' => $i === $forms->count() - 1, 'rank' => $i === $forms->count() - 1 ? null : 7 - $i, 'of' => 42,
+            'decision' => $i === $forms->count() - 1 ? null : __('Promoted'), 'absent' => 3 + $i, 'terms' => 3, 'stream' => null, 'form_model' => $form,
+        ])->values()->all();
+
+        $rows = $subjects->map(function ($name, $n) use ($years, $marks, $coefficients, $scale) {
+            $own = [];
+            foreach (array_keys($years) as $i) {
+                $own[$i] = round(max(0, min(20, $marks[$n % 14] + ($i % 2 ? 1.5 : -0.5) * ($n % 3))) * $scale, 2);
+            }
+
+            return ['name' => $name, 'marks' => $own, 'coefficients' => array_fill_keys(array_keys($years), (float) $coefficients[$n % 14]), 'overall' => round(array_sum($own) / count($own), 2)];
+        })->values()->all();
+
+        $student = (new Student)->forceFill([
+            'first_name' => __('Sample'), 'last_name' => __('Student'), 'student_id' => 'ABC'.substr((string) $start, -2).'0001', 'gender' => 'female',
+            'place_of_birth' => 'Bamenda', 'nationality' => 'Cameroonian', 'date_of_birth' => now()->subYears(17)->startOfYear(), 'admission_date' => ($start).'-09-05',
+        ]);
+
+        return [
+            'kind' => $kind, 'student' => $student, 'series' => null, 'years' => $years, 'subjects' => $rows,
+            'out_of' => SchoolSetting::writeMax(SchoolSetting::current()?->max_mark), 'pass_mark' => SchoolSetting::passMark(), 'unfinished' => true,
         ];
     }
 

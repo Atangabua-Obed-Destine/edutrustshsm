@@ -168,12 +168,11 @@ class TranscriptTest extends TestCase
         // The screen goes on in its own language.
         $this->assertSame('en', app()->getLocale());
 
-        // The page itself, as DomPDF is given it.
-        app()->setLocale('fr');
-        $html = view('admin.documents.transcript', ['pages' => collect([array_merge(app(Transcript::class)->for($this->student, $this->kind), ['issued' => $issued])]), 'kind' => $this->kind, 'school' => SchoolSetting::current()])->render();
+        // The page itself, as DomPDF is given it: in French, with French decimals.
+        $html = app(\App\Services\Academic\TranscriptPage::class)->forPdf([$this->student], $this->kind)['html'];
         $this->assertStringContainsString('Relevé de notes', $html);
-        $this->assertStringContainsString('13.00', $html);
-        $this->assertStringContainsString(__('Year average'), $html);
+        $this->assertStringContainsString('13,00', $html);
+        $this->assertStringContainsString('Moyenne annuelle', $html);
         $this->assertStringContainsString('Ada', $html);
     }
 
@@ -234,5 +233,70 @@ class TranscriptTest extends TestCase
         $this->actingAs($clerk)->get(route('admin.transcripts.student', [$this->student, $this->kind]))->assertForbidden();
         $this->actingAs($clerk)->post(route('admin.transcripts.store'), ['name' => 'X', 'language' => 'en', 'form_ids' => [1]])->assertForbidden();
         $this->assertSame(0, IssuedDocument::count());
+    }
+
+    public function test_the_school_arranges_it_and_its_paper_with_a_sample_beside_it(): void
+    {
+        $this->career();
+        $this->get(route('admin.transcripts.layout', $this->kind))->assertOk()
+            ->assertSee(trim(json_encode(route('admin.transcripts.layout.sample', $this->kind)), '"'), false)->assertSee('As the report cards of its classes');
+
+        // The report cards of Form 2 are printed on pink: so is the transcript, unless it has its own.
+        \App\Models\Setting::put('report_paper.first_cycle', 'pink', 'report-paper');
+        $layout = \App\Support\CardLayout::original('transcript');
+        $sample = $this->postJson(route('admin.transcripts.layout.sample', $this->kind), ['layout' => $layout])->assertOk()->getContent();
+        $this->assertStringContainsString('#f8c4d1', $sample);           // the sheet, on the screen
+        $this->assertStringContainsString('GCE O Level Transcript', $sample);
+        $this->assertStringContainsString('class="page"', $sample);
+
+        // Its own words and colour, the student's details off, the rank row renamed.
+        $layout['page']['paper'] = 'blue';
+        foreach ($layout['parts'] as &$part) {
+            if ($part['part'] === 'student') {
+                $part['on'] = false;
+            }
+            if ($part['part'] === 'title') {
+                $part['title'] = 'ACADEMIC TRANSCRIPT';
+            }
+            if ($part['part'] === 'subjects') {
+                foreach ($part['items'] as &$item) {
+                    if ($item['item'] === 'rank') {
+                        $item['label'] = 'Position in class';
+                    }
+                }
+                unset($item);
+            }
+        }
+        unset($part);
+        $this->put(route('admin.transcripts.layout.update', $this->kind), ['layout' => json_encode($layout)])->assertSessionHas('success');
+        $kept = $this->kind->fresh()->arrangement();
+        $this->assertSame('blue', $kept['page']['paper']);
+
+        $html = app(\App\Services\Academic\TranscriptPage::class)->forPdf([$this->student], $this->kind->fresh())['html'];
+        $this->assertStringContainsString('ACADEMIC TRANSCRIPT', $html);
+        $this->assertStringContainsString('Position in class', $html);
+        $this->assertStringNotContainsString('Date of Birth', $html);
+        $this->assertStringContainsString('#bcdaf1', app(\App\Services\Academic\TranscriptPage::class)->sample($this->kind->fresh(), $kept));
+        // Printed, the paper brings the colour: none in the file.
+        $this->assertStringNotContainsString('#bcdaf1', $html);
+
+        $this->put(route('admin.transcripts.layout.update', $this->kind), ['original' => 1])->assertSessionHas('success');
+        $this->assertNull($this->kind->fresh()->layout);
+    }
+
+    public function test_many_years_turn_the_sheet_by_itself(): void
+    {
+        $this->career();
+        $page = app(\App\Services\Academic\TranscriptPage::class);
+        $this->assertSame('portrait', $page->forPdf([$this->student], $this->kind)['turn']);
+
+        $forms = collect(range(3, 7))->map(fn ($n) => Form::create(['branch_id' => $this->branch->id, 'name' => "Form $n", 'short_name' => "F$n", 'level' => 'first_cycle', 'school_level' => 'secondary', 'education_system' => 'english', 'has_streams' => false, 'display_order' => $n, 'is_active' => true]));
+        $this->kind->update(['form_ids' => [...$this->kind->form_ids, ...$forms->pluck('id')]]);
+        foreach ($forms as $i => $form) {
+            $section = ClassSection::create(['branch_id' => $this->branch->id, 'form_id' => $form->id, 'section' => 'A', 'name' => $form->name.'A', 'max_students' => 40, 'is_active' => true]);
+            $year = AcademicSession::create(['branch_id' => $this->branch->id, 'name' => (2026 + $i).'/'.(2027 + $i), 'start_date' => (2026 + $i).'-09-01', 'end_date' => (2027 + $i).'-07-31', 'status' => 'planned']);
+            $this->marks($this->enrol($year, $section, $this->term1), $this->term1, ['MTH' => 11]);
+        }
+        $this->assertSame('landscape', $page->forPdf([$this->student], $this->kind->fresh())['turn']);
     }
 }

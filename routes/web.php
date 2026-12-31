@@ -719,6 +719,9 @@ Route::middleware('auth')->group(function () {
         Route::post('settings/transcripts', [\App\Http\Controllers\Admin\TranscriptController::class, 'store'])->name('transcripts.store');
         Route::put('settings/transcripts/{transcript}', [\App\Http\Controllers\Admin\TranscriptController::class, 'update'])->name('transcripts.update');
         Route::delete('settings/transcripts/{transcript}', [\App\Http\Controllers\Admin\TranscriptController::class, 'destroy'])->name('transcripts.destroy');
+        Route::get('settings/transcripts/{transcript}/layout', [\App\Http\Controllers\Admin\TranscriptController::class, 'layout'])->name('transcripts.layout');
+        Route::post('settings/transcripts/{transcript}/layout/sample', [\App\Http\Controllers\Admin\TranscriptController::class, 'layoutSample'])->name('transcripts.layout.sample');
+        Route::put('settings/transcripts/{transcript}/layout', [\App\Http\Controllers\Admin\TranscriptController::class, 'layoutUpdate'])->name('transcripts.layout.update');
         Route::get('transcripts/print', [\App\Http\Controllers\Admin\TranscriptController::class, 'print'])->name('transcripts.print');
         Route::get('transcripts/class', [\App\Http\Controllers\Admin\TranscriptController::class, 'classPrint'])->name('transcripts.class');
         Route::get('students/{student}/transcript/{transcript}', [\App\Http\Controllers\Admin\TranscriptController::class, 'student'])->name('transcripts.student');

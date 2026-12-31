@@ -7,11 +7,11 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicSession;
 use App\Models\ClassSection;
 use App\Models\Form;
-use App\Models\IssuedDocument;
-use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\TranscriptKind;
 use App\Services\Academic\Transcript;
+use App\Services\Academic\TranscriptPage;
+use App\Support\CardLayout;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -36,7 +36,7 @@ class TranscriptController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('school-settings.edit', ['store', 'update', 'destroy']),
+            static::can('school-settings.edit', ['store', 'update', 'destroy', 'layout', 'layoutSample', 'layoutUpdate']),
             static::can('report-card.view', ['student', 'classPrint', 'print']),
         ];
     }
@@ -117,35 +117,52 @@ class TranscriptController extends Controller implements HasMiddleware
     /** @param list<Student> $students */
     private function pdf(array $students, TranscriptKind $kind, string $name)
     {
-        // Printed in the transcript's own language, whatever the screen is in.
+        ['html' => $html, 'turn' => $turn] = app(TranscriptPage::class)->forPdf($students, $kind);
+
+        return Pdf::loadHTML($html)->setPaper('a4', $turn)->stream($this->slug($kind->name.'-'.$name).'.pdf');
+    }
+
+    // ------------------------------------------------------------ arranging
+
+    /** Where the school arranges a transcript, as it arranges its report cards, with a sample beside it. */
+    public function layout(TranscriptKind $transcript)
+    {
         $was = app()->getLocale();
-        app()->setLocale($kind->language);
+        app()->setLocale($transcript->language);
+        $printed = CardLayout::parts('transcript');
+        app()->setLocale($was);
 
-        try {
-            $pages = collect($students)->map(function (Student $student) use ($kind) {
-                $page = $this->transcripts->for($student, $kind);
-                $page['issued'] = IssuedDocument::issue(IssuedDocument::TRANSCRIPT, $student, [
-                    __('Document') => $kind->name,
-                    __('Student') => $student->full_name,
-                    __('Matricule') => $student->student_id,
-                    __('Date of birth') => $student->date_of_birth?->format('d/m/Y'),
-                    __('Years') => collect($page['years'])->map(fn ($y) => trim($y['form'].' '.$y['session']))->implode(', '),
-                ]);
+        return view('admin.transcripts.layout', [
+            'kind' => $transcript,
+            'layout' => $transcript->arrangement(),
+            'parts' => CardLayout::parts('transcript'),
+            'printed' => ['title' => ['title' => $transcript->name] + $printed['title']] + $printed,
+            'own' => is_array($transcript->layout),
+        ]);
+    }
 
-                return $page;
-            });
+    /** The transcript as it would be with the arrangement on the screen, not kept yet. */
+    public function layoutSample(Request $request, TranscriptKind $transcript, TranscriptPage $page)
+    {
+        $layout = $request->validate(['layout' => ['required', 'array']])['layout'];
 
-            $wide = $pages->max(fn ($p) => count($p['years'])) > 4;
-            $file = $this->slug($kind->name.'-'.$name);
+        return response($page->sample($transcript, CardLayout::clean('transcript', $layout)));
+    }
 
-            return Pdf::loadView('admin.documents.transcript', [
-                'pages' => $pages,
-                'kind' => $kind,
-                'school' => SchoolSetting::current(),
-            ])->setPaper('a4', $wide ? 'landscape' : 'portrait')->stream($file.'.pdf');
-        } finally {
-            app()->setLocale($was);
+    public function layoutUpdate(Request $request, TranscriptKind $transcript)
+    {
+        $back = redirect()->route('admin.transcripts.layout', $transcript);
+        if ($request->boolean('original')) {
+            $transcript->update(['layout' => null]);
+
+            return $back->with('success', __('The transcript is as it was at the start.'));
         }
+
+        $layout = json_decode((string) $request->validate(['layout' => ['required', 'json', 'max:60000']])['layout'], true);
+        abort_unless(is_array($layout), 422);
+        $transcript->update(['layout' => CardLayout::clean('transcript', $layout)]);
+
+        return $back->with('success', __('Saved. Every copy printed from now on is arranged this way.'));
     }
 
     /** @return array<string, mixed> */
