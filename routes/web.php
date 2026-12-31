@@ -714,6 +714,14 @@ Route::middleware('auth')->group(function () {
         Route::get('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'edit'])->name('report-card-layout.edit');
         Route::post('settings/report-card-layout/sample', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'sample'])->name('report-card-layout.sample');
         Route::put('settings/report-card-layout', [\App\Http\Controllers\Admin\ReportCardLayoutController::class, 'update'])->name('report-card-layout.update');
+        // Transcripts: set up per cycle as the school names them, printed for one student or a class.
+        Route::get('settings/transcripts', [\App\Http\Controllers\Admin\TranscriptController::class, 'index'])->name('transcripts.index');
+        Route::post('settings/transcripts', [\App\Http\Controllers\Admin\TranscriptController::class, 'store'])->name('transcripts.store');
+        Route::put('settings/transcripts/{transcript}', [\App\Http\Controllers\Admin\TranscriptController::class, 'update'])->name('transcripts.update');
+        Route::delete('settings/transcripts/{transcript}', [\App\Http\Controllers\Admin\TranscriptController::class, 'destroy'])->name('transcripts.destroy');
+        Route::get('transcripts/print', [\App\Http\Controllers\Admin\TranscriptController::class, 'print'])->name('transcripts.print');
+        Route::get('transcripts/class', [\App\Http\Controllers\Admin\TranscriptController::class, 'classPrint'])->name('transcripts.class');
+        Route::get('students/{student}/transcript/{transcript}', [\App\Http\Controllers\Admin\TranscriptController::class, 'student'])->name('transcripts.student');
         Route::get('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'index'])->name('activity-settings.index');
         Route::put('settings/activity-bubble', [\App\Http\Controllers\Admin\ActivitySettingController::class, 'update'])->name('activity-settings.update');
         // The school's licence. Always open: config('licence.open').

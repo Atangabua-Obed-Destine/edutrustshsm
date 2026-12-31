@@ -34,6 +34,8 @@ class ScreenDirectory
             'admin.report-cards.index' => ['Report Cards', 'See and print report cards.'],
             'admin.councils.index' => ['Class Councils', 'Class council decisions for each pupil.'],
             'admin.documents.marksheet' => ['Class Marksheet', 'All the marks of a class on one sheet.'],
+            'admin.transcripts.print' => ['Transcripts', 'A transcript of every subject over the years of a cycle, for a whole class.'],
+            'admin.transcripts.index' => ['Set up transcripts', 'Which transcripts the school gives out: their titles, exams and classes.'],
             'admin.analytics.index' => ['Academic Analytics', 'How classes and subjects perform.'],
             'admin.gce.sessions.index' => ['GCE Registration', 'Register candidates for the GCE.'],
             'admin.past-years.index' => ['Past Years', 'Record a school year from before this system.'],

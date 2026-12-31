@@ -32,6 +32,14 @@
         <div class="flex gap-2">
             @can('student.view')
             <a href="{{ route('admin.documents.cumulative-record', $student) }}" target="_blank" class="bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition">{{ __('Cumulative Record') }}</a>
+            @endcan
+            @can('report-card.view')
+            {{-- The transcripts whose classes this student has been in (TranscriptController). --}}
+            @foreach(\App\Models\TranscriptKind::where('is_active', true)->orderBy('name')->get()->filter(fn ($k) => $student->enrollments()->join('class_sections', 'class_sections.id', '=', 'student_enrollments.class_section_id')->whereIn('class_sections.form_id', $k->form_ids ?? [])->exists()) as $transcript)
+            <a href="{{ route('admin.transcripts.student', [$student, $transcript]) }}" target="_blank" class="bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition">{{ $transcript->name }}</a>
+            @endforeach
+            @endcan
+            @can('student.view')
             {{-- Only offered once the student has actually left; the controller
                  refuses it for an active student either way. --}}
             @unless(in_array($student->status, ['active', 'suspended']))

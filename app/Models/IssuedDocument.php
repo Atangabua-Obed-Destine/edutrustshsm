@@ -17,11 +17,13 @@ class IssuedDocument extends Model
 
     public const LEAVING_CERTIFICATE = 'leaving_certificate';
     public const CUMULATIVE_RECORD = 'cumulative_record';
+    public const TRANSCRIPT = 'transcript';
 
     /** Serial prefix per kind of paper. */
     public const PREFIX = [
         self::LEAVING_CERTIFICATE => 'LC',
         self::CUMULATIVE_RECORD => 'CR',
+        self::TRANSCRIPT => 'TR',
     ];
 
     protected $fillable = ['branch_id', 'type', 'student_id', 'serial', 'verify_code', 'details', 'issued_by', 'issued_at'];
@@ -36,6 +38,7 @@ class IssuedDocument extends Model
         return match ($type) {
             self::LEAVING_CERTIFICATE => __('Leaving Certificate'),
             self::CUMULATIVE_RECORD => __('Cumulative Record'),
+            self::TRANSCRIPT => __('Transcript'),
             default => ucfirst(str_replace('_', ' ', $type)),
         };
     }

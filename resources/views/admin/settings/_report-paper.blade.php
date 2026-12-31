@@ -85,6 +85,7 @@
                 <span class="block text-xs text-gray-500">{{ __('Move the parts, take some off, add others, and write the headings in your own words, for a part of the school or for one class. A sample beside it shows the card as you change it.') }}</span>
             </div>
             <a href="{{ route('admin.report-card-layout.edit') }}" class="px-4 py-2 rounded-lg text-sm text-gray-700" style="border:1px solid #d1d5db;">{{ __('Arrange the report card') }}</a>
+            <a href="{{ route('admin.transcripts.index') }}" class="px-4 py-2 rounded-lg text-sm text-gray-700" style="border:1px solid #d1d5db;">{{ __('Transcripts') }}</a>
         </div>
         <p class="text-xs text-gray-500">{{ __('Paper of one colour differs from one packet to another. Print one card first and look at it before you print a whole class.') }}</p>
         <div class="flex justify-end">
