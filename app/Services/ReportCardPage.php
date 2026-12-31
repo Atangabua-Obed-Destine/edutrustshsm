@@ -194,6 +194,11 @@ class ReportCardPage
                 $i['item'] === 'class_teacher' && $part['choices']['name'] === 'yes' ? $data['classSection']->classTeacher?->full_name : null], $part['items'])],
             'next_term' => $facts['next'] ? $words(Carbon::parse($facts['next'])->format('d/m/Y')) : null,
             'printed_on' => $words(now()->format('d/m/Y')),
+            'issued' => match (true) {
+                $data['sample'] => ['issued' => (new \App\Models\IssuedDocument)->forceFill(['serial' => 'RC-'.now()->year.'-0001', 'verify_code' => 'SAMPLE000000', 'issued_at' => now()])],
+                $result->exists => ['issued' => \App\Models\IssuedDocument::forCard($result)],
+                default => null,
+            },
             default => $words($part['text']),
         };
     }

@@ -177,6 +177,10 @@
         <p class="{{ $part['part'] === 'printed_on' ? 'tiny' : '' }}">{{ $part['title'] }} : <b>{{ $says['text'] }}</b></p>
         @break
 
+    @case('issued')
+        @include('admin.documents._issued', ['issued' => $says['issued']])
+        @break
+
     @case('rating_key')
         <div class="key">
             <span class="item"><b class="acquired">{{ __('A') }}</b> {{ __('Acquired') }} — {{ __('does it alone, reliably') }}</span>

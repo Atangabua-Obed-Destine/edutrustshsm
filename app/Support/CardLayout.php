@@ -274,6 +274,8 @@ class CardLayout
             ]],
             'next_term' => ['name' => __('When the next term begins'), 'title' => __('Next term begins on')],
             'printed_on' => ['name' => __('The day it is printed'), 'title' => __('Printed on')],
+            // On by itself on a card the school arranged before it existed.
+            'issued' => ['name' => __('QR code to check the card'), 'fresh' => true],
         ];
         foreach (['note', 'note_2', 'note_3'] as $i => $note) {
             $end[$note] = ['name' => __('Your own words (:n)', ['n' => $i + 1]), 'text' => '', 'choices' => ['side' => [__('Where'), array_replace(['left' => '', 'middle' => ''], $side)]]];
@@ -403,7 +405,7 @@ class CardLayout
         $given = collect(is_array($layout['parts'] ?? null) ? $layout['parts'] : [])
             ->filter(fn ($p) => is_array($p) && is_string($p['part'] ?? null) && isset($all[$p['part']]))->keyBy('part')->all();
         $parts = [];
-        foreach ($given + array_map(fn () => ['on' => false], $all) as $id => $part) {
+        foreach ($given + array_map(fn ($p) => ['on' => ! empty($p['fresh'])], $all) as $id => $part) {
             $parts[] = self::cleanPart((string) $id, $all[$id], $part);
         }
 
@@ -488,6 +490,7 @@ class CardLayout
             self::part('conduct', [], [], self::box(50)),
             self::part('head_remark', [], [], self::box()),
             self::part('signatures', ['class_teacher', 'head']),
+            self::part('issued'),
         ]];
     }
 
@@ -508,6 +511,7 @@ class CardLayout
             self::part('signatures', ['parent', 'class_teacher', 'head'], ['name' => 'yes']),
             self::part('letters', [], [], ['width' => 75]),
             self::part('printed_on', [], [], ['width' => 25]),
+            self::part('issued'),
         ]];
     }
 
@@ -525,6 +529,7 @@ class CardLayout
             self::part('teacher_remark', ['typed', 'name'], [], self::box(50)),
             self::part('head_remark', [], [], self::box(50)),
             self::part('signatures', ['class_teacher', 'head', 'parent']),
+            self::part('issued'),
         ]];
     }
 }

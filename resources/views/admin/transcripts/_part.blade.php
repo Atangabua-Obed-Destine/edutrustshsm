@@ -41,12 +41,6 @@
         @endisset
         @break
 
-    @case('issued')
-        @if($part['says']['issued'])
-            @include('admin.documents._issued', ['issued' => $part['says']['issued']])
-        @endif
-        @break
-
     @case('key')
         @if($part['heading'] && $part['title'] !== null)<h4>{{ $part['title'] }}</h4>@endif
         <p class="tiny words">{{ $part['says']['text'] }}</p>

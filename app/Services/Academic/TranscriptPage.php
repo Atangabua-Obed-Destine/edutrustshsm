@@ -155,7 +155,7 @@ class TranscriptPage
             'head_remark' => ['lines' => []],
             'signatures' => $part['items'] === [] ? null : ['places' => array_map(fn ($i) => [$i['say'], null], $part['items'])],
             'printed_on' => $words(now()->translatedFormat('j F Y')),
-            'issued' => ['issued' => $page['issued'] ?? null],
+            'issued' => isset($page['issued']) ? ['issued' => $page['issued']] : null,
             default => $words($part['text']),
         };
     }

@@ -364,7 +364,7 @@ class ReportCardLayoutTest extends TestCase
         [$card] = $this->cards($this->form('F3'));
         [$other] = $this->cards($this->form('LS'));
         $before = $this->parts($this->shown($card));
-        $this->assertSame(['letterhead', 'title', 'student', 'subjects', 'performance', 'class', 'decision', 'teacher_remark', 'conduct', 'head_remark', 'signatures'], $before);
+        $this->assertSame(['letterhead', 'title', 'student', 'subjects', 'performance', 'class', 'decision', 'teacher_remark', 'conduct', 'head_remark', 'signatures', 'issued'], $before);
         $this->assertSame(['S/N', 'Subject', 'Sequence 1', 'Sequence 2', 'Coeff', 'Total', 'Average', 'Rank', "Teacher's Name", 'Remark'], $this->columns($this->shown($card)));
 
         $this->arrange('first_cycle.english', 'marks', function (&$l) {
@@ -378,7 +378,7 @@ class ReportCardLayoutTest extends TestCase
         })->assertSessionHasNoErrors()->assertRedirect(route('admin.report-card-layout.edit', ['scope' => 'first_cycle.english', 'card' => 'marks']));
 
         $html = $this->shown($card);
-        $this->assertSame(['head_remark', 'letterhead', 'title', 'student', 'subjects', 'performance', 'class', 'teacher_remark', 'conduct', 'signatures', 'note'], $this->parts($html));
+        $this->assertSame(['head_remark', 'letterhead', 'title', 'student', 'subjects', 'performance', 'class', 'teacher_remark', 'conduct', 'signatures', 'issued', 'note'], $this->parts($html));
         $this->assertSame(['Average', 'Subject', 'Mention', 'Letter'], $this->columns($html));
         foreach (['Progress Card &lt;b&gt;', 'Fees for the second term', 'size: A4 landscape', '12.33/20'] as $said) {
             $this->assertStringContainsString($said, $html);
@@ -465,6 +465,45 @@ class ReportCardLayoutTest extends TestCase
         $this->assertStringNotContainsString('Sample', $bulletin);
         // It speaks of the level it is of.
         $this->assertStringContainsString('Pupil Performance', $this->postJson(route('admin.report-card-layout.sample'), ['scope' => 'primary.english', 'card' => 'marks', 'layout' => CardLayout::original('marks')])->getContent());
+    }
+
+    public function test_every_card_carries_a_qr_code_that_checks_it_against_the_school(): void
+    {
+        [$bih, $other] = $this->cards($this->form('F3'));
+        // A layout the school kept before the code existed gets it all the same.
+        $this->arrange('first_cycle.english', 'marks', function (&$l) {
+            $l['parts'] = array_values(array_filter($l['parts'], fn ($p) => $p['part'] !== 'issued'));
+        });
+        $html = $this->shown($bih);
+        $this->assertContains('issued', $this->parts($html));
+        $entry = \App\Models\IssuedDocument::sole();
+        $this->assertSame([\App\Models\IssuedDocument::REPORT_CARD, $bih->id], [$entry->type, $entry->term_result_id]);
+        $this->assertStringStartsWith('RC-', $entry->serial);
+        $this->assertStringContainsString('data-issued="'.$entry->serial.'"', $html);
+        $this->assertStringContainsString($entry->verifyCodeForPrint(), $html);
+
+        // Printed again, on the screen or in the file, it is the same entry.
+        $this->shown($bih);
+        $this->post(route('admin.report-cards.bulk-download'), ['term_result_ids' => [$bih->id, $other->id]])->assertOk();
+        $this->assertSame(2, \App\Models\IssuedDocument::count());
+        $this->assertSame(1, \App\Models\IssuedDocument::where('term_result_id', $bih->id)->count());
+
+        // Anyone who scans it sees what the school holds now.
+        auth()->logout();
+        $this->get($entry->verifyUrl())->assertOk()
+            ->assertSee('Report card')->assertSee('Bih Ngwa0')->assertSee('12.33 / 20')->assertSee('1 / 2')->assertSee('Pass');
+        // Withheld, or no longer published: the paper is the school's, the marks are not told.
+        \App\Models\ResultHold::create(['student_id' => $bih->enrollment->student_id, 'academic_session_id' => $this->year->id, 'term_id' => $this->term->id,
+            'reason' => 'Fees', 'held_by' => $this->admin->id, 'held_at' => now()]);
+        $this->get($entry->verifyUrl())->assertOk()->assertSee('Genuine document')->assertDontSee('12.33')->assertSee('not published at the moment');
+        \App\Models\ResultHold::query()->delete();
+        $bih->update(['is_published' => false]);
+        $this->get($entry->verifyUrl())->assertOk()->assertDontSee('12.33');
+
+        // The school may take it off its cards.
+        $this->actingAs($this->admin);
+        $this->arrange('first_cycle.english', 'marks', fn (&$l) => $this->part($l, 'issued', ['on' => false]));
+        $this->assertNotContains('issued', $this->parts($this->shown($other)));
     }
 
     public function test_the_screen_opens_on_the_level_one_works_in(): void

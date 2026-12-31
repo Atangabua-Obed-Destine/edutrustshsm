@@ -6,9 +6,7 @@
         </td>
         <td style="vertical-align:middle; font-size:9px; color:#374151; line-height:1.5;">
             <strong>{{ __('Serial No.') }} {{ $issued->serial }}</strong> &middot; {{ __('Issued :date', ['date' => $issued->issued_at->format('d/m/Y')]) }}<br>
-            {{ __('Scan the code, or open :url and type', ['url' => route('document.verify')]) }}
-            <strong style="font-family: DejaVu Sans Mono, monospace; letter-spacing:1px;">{{ $issued->verifyCodeForPrint() }}</strong>
-            {{ __('to check this document with the school.') }}
+            {{ __('Scan the code, or open :url and type', ['url' => route('document.verify')]) }}&nbsp;<strong style="font-family: DejaVu Sans Mono, monospace; letter-spacing:1px;">{{ $issued->verifyCodeForPrint() }}</strong>&nbsp;{{ __('to check this document with the school.') }}
         </td>
     </tr>
 </table>

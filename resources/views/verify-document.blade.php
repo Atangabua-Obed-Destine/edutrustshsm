@@ -43,7 +43,13 @@
                 @foreach($document->details ?? [] as $label => $value)
                 <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
                 @endforeach
+                @foreach(($results['rows'] ?? []) as $label => $value)
+                <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
+                @endforeach
             </dl>
+            @if($results && ! $results['shown'])
+                <p class="status warn" style="margin-top: 14px;">{{ __('The results on this card are not published at the moment. Ask the school.') }}</p>
+            @endif
             <p class="hint" style="margin-top: 14px;">{{ __('Check that these details match the paper. If they do not, the paper has been altered.') }}</p>
         @else
             @if($asked)
