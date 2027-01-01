@@ -164,7 +164,7 @@
         <section>
             <div class="et-section-head">
                 <h2 class="et-section-title">{{ __('My subjects') }}{{ $term ? ' · '.$term->name : '' }}</h2>
-                @can('marks-entry.view')<a href="{{ route('admin.marks.index') }}" class="et-link">{{ __('Marks Entry') }} &rarr;</a>@endcan
+                @canany(['marks-entry.view', 'marks-entry.duty'])<a href="{{ route('admin.marks.index') }}" class="et-link">{{ __('Marks Entry') }} &rarr;</a>@endcanany
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 @foreach($cards as $card)

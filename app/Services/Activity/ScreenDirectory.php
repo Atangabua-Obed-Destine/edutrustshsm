@@ -26,6 +26,7 @@ class ScreenDirectory
             'admin.promotion.index' => ['Promotion', 'Move pupils to the next class at the end of the year.'],
             'admin.issued-documents.index' => ['Certificates issued', 'Certificates and records the school has issued.'],
             'admin.teaching-assignments.index' => ['Who Teaches What', 'Which teacher teaches which subject in each class, and class teachers.'],
+            'admin.staff-duties.index' => ['Staff Duties', 'Who types the marks of classes they do not teach, from the paper mark sheets.'],
             // Marks and results
             'admin.marks.index' => ['Marks Entry', 'Enter marks of a class and send them in.'],
             'admin.nursery.index' => ['Nursery Assessment', 'Assess nursery children by competence.'],

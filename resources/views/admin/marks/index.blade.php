@@ -276,6 +276,18 @@
                 && auth()->user()->can('results-control.correct');
         @endphp
 
+        {{-- The office types this subject from the paper sheets (Staff Duties), and who typed what. --}}
+        @if($typedByOffice && ! $mayType)
+        <div class="mx-6 mt-4 rounded-lg px-4 py-2.5 text-sm bg-sky-50 border border-sky-200 text-sky-900" data-typed-by-office>
+            {{ __(':name types the marks of this subject from the paper mark sheets. Hand yours to them; you can read the sheet here.', ['name' => $typedByOffice->full_name]) }}
+        </div>
+        @endif
+        @if($submission && $submission->typed_by && (int) $submission->typed_by !== (int) $submission->teacher_id && $submission->typist)
+        <div class="mx-6 mt-4 rounded-lg px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 text-slate-700" data-typed-by>
+            {{ __('Typed in by :typist for :teacher.', ['typist' => $submission->typist->full_name, 'teacher' => $submission->teacher?->full_name ?? '—']) }}
+        </div>
+        @endif
+
         {{-- When entry closes for this sequence this year (Exam Sequences screen). --}}
         @if($deadline)
         <div class="mx-6 mt-4 rounded-lg px-4 py-2.5 text-sm {{ $deadline->isClosed() ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-slate-50 border border-slate-200 text-slate-700' }}" data-deadline>
@@ -299,7 +311,7 @@
             <input type="hidden" name="subject_id" value="{{ $subject->id }}">
             <input type="hidden" name="sequence_id" value="{{ $sequence->id }}">
 
-            @if($asksCompetence && in_array($submission->status, ['draft', 'returned'], true))
+            @if($mayType && $asksCompetence && in_array($submission->status, ['draft', 'returned'], true))
             <div class="px-6 py-4">
                 @include('admin.marks._competence')
             </div>
@@ -326,7 +338,7 @@
                         @foreach($enrollments as $i => $enrollment)
                         @php
                             $mark = $existingMarks[$enrollment->id] ?? null;
-                            $isLocked = $submission && ! in_array($submission->status, ['draft', 'returned'], true);
+                            $isLocked = ! $mayType || ($submission && ! in_array($submission->status, ['draft', 'returned'], true));
                             // Shown as typed: 12, 9.5, 9.75 (stored with two decimals).
                             $score = $mark && !$mark->is_absent && $mark->score !== null ? rtrim(rtrim((string) $mark->score, '0'), '.') : '';
                             $absent = $mark && $mark->is_absent;
@@ -435,7 +447,7 @@
             @endif
 
             {{-- Action Buttons --}}
-            @if(!$submission || in_array($submission->status, ['draft', 'returned']))
+            @if($mayType && (!$submission || in_array($submission->status, ['draft', 'returned'])))
             <div class="px-6 py-4 border-t border-gray-200 flex flex-wrap items-center gap-3">
                 <button type="submit"
                         class="inline-flex items-center px-5 py-2 text-white rounded-lg text-sm font-medium transition"
@@ -451,7 +463,7 @@
         </form>
 
         {{-- What was assessed is no mark: a sheet sent in without it need not come back. --}}
-        @if($asksCompetence && ! in_array($submission->status, ['draft', 'returned'], true) && auth()->user()->can('marks-entry.enter')
+        @if($asksCompetence && ! in_array($submission->status, ['draft', 'returned'], true) && $mayType
             && ($submission->status !== 'published' || auth()->user()->can('results-control.correct')))
         <form method="POST" action="{{ route('admin.marks.competence', $submission) }}" class="px-6 py-4 border-t border-gray-200">
             @csrf
@@ -526,7 +538,7 @@
 
         {{-- A returned sheet is corrected and sent back the same way; without
              'returned' here the teacher could fix it but never resubmit it. --}}
-        @if($submission && in_array($submission->status, ['draft', 'returned'], true) && $submission->marks_entered > 0)
+        @if($mayType && $submission && in_array($submission->status, ['draft', 'returned'], true) && $submission->marks_entered > 0)
         @php $__resubmit = $submission->status === 'returned'; @endphp
         <div class="px-6 pb-4 flex flex-wrap items-center gap-3">
             @php $__confirm1 = [
@@ -656,7 +668,7 @@
                         <td class="px-4 py-3 font-medium">{{ $sub->classSection->name ?? '-' }}</td>
                         <td class="px-4 py-3">{{ $sub->subject->name ?? '-' }}</td>
                         <td class="px-4 py-3">{{ $sub->sequence->name ?? '-' }}</td>
-                        <td class="px-4 py-3">{{ $sub->teacher ? trim(($sub->teacher->first_name ?? '') . ' ' . ($sub->teacher->last_name ?? '')) : '-' }}</td>
+                        <td class="px-4 py-3">{{ $sub->teacher ? trim(($sub->teacher->first_name ?? '') . ' ' . ($sub->teacher->last_name ?? '')) : '-' }}@if($sub->typist && (int) $sub->typed_by !== (int) $sub->teacher_id)<span class="block text-xs text-gray-400">{{ __('typed by :name', ['name' => $sub->typist->full_name]) }}</span>@endif</td>
                         <td class="px-4 py-3 text-center">{{ $sub->marks_entered ?? 0 }} / {{ $sub->total_students ?? 0 }}</td>
                         <td class="px-4 py-3 text-center">{{ $sub->class_average !== null ? number_format($sub->class_average, 2) : '—' }}</td>
                         <td class="px-4 py-3 text-center">{{ $sub->pass_rate !== null ? number_format($sub->pass_rate, 1) . '%' : '—' }}</td>

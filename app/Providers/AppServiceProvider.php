@@ -33,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
         // request; one instance means one count.
         $this->app->scoped(\App\Services\OutOfScopeService::class);
         $this->app->scoped(\App\Services\TeachingScope::class);
+        $this->app->scoped(\App\Services\MarkDuties::class);
         // What happened in this request that a family is to hear about.
         $this->app->scoped(\App\Services\WhatsApp\News::class);
         $this->app->scoped(\App\Services\Licence::class);

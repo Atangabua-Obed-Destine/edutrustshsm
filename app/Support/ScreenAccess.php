@@ -36,6 +36,10 @@ class ScreenAccess
         }
 
         $own = $user->ownRolePermissions();
+        // A duty opens the mark sheets to whoever holds it, whatever their role.
+        if ($user->hasPermission(\App\Services\MarkDuties::ABILITY)) {
+            $own[] = \App\Services\MarkDuties::ABILITY;
+        }
         if (! $route || $own === [] || $roles === ['super_admin']) {
             return false;
         }

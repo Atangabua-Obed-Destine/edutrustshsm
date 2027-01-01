@@ -119,6 +119,7 @@
                         <a href="{{ route('admin.sequence-enrollments.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.sequence-enrollments.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Enrol Sequences') }}</a>
                         <a href="{{ route('admin.class-sections.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.class-sections.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Class Sections') }}</a>
                         <a href="{{ route('admin.teaching-assignments.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.teaching-assignments.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Who Teaches What') }}</a>
+                        <a href="{{ route('admin.staff-duties.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.staff-duties.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Staff Duties') }}</a>
                         <a href="{{ route('admin.rooms.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.rooms.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Classrooms') }}</a>
                         <a href="{{ route('admin.batches.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.batches.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Batches') }}</a>
                     </div>

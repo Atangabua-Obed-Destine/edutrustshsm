@@ -374,6 +374,11 @@ class User extends Authenticatable
             return true;
         }
 
+        if ($permission === \App\Services\MarkDuties::ABILITY) {
+            // Typing marks for classes one does not teach: given on the Staff Duties screen, not by a role.
+            return app(\App\Services\MarkDuties::class)->holds($this);
+        }
+
         return in_array($permission, $this->permissionNames(), true);
     }
 

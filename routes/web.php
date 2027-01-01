@@ -441,6 +441,10 @@ Route::middleware('auth')->group(function () {
         Route::get('teaching-assignments', [\App\Http\Controllers\Admin\TeachingAssignmentController::class, 'index'])->name('teaching-assignments.index');
         Route::post('teaching-assignments/fill-from-timetable', [\App\Http\Controllers\Admin\TeachingAssignmentController::class, 'fillFromTimetable'])->name('teaching-assignments.fill-from-timetable');
         Route::put('teaching-assignments/{classSection}',[\App\Http\Controllers\Admin\TeachingAssignmentController::class, 'update'])->name('teaching-assignments.update');
+        // Who types the marks of classes they do not teach (the office, from the paper sheets).
+        Route::get('staff-duties', [\App\Http\Controllers\Admin\StaffDutyController::class, 'index'])->name('staff-duties.index');
+        Route::post('staff-duties', [\App\Http\Controllers\Admin\StaffDutyController::class, 'store'])->name('staff-duties.store');
+        Route::delete('staff-duties/{staffDuty}', [\App\Http\Controllers\Admin\StaffDutyController::class, 'destroy'])->name('staff-duties.destroy');
 
         // Batches
         Route::resource('batches', BatchController::class)->except(['show']);

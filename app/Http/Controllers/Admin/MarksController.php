@@ -17,6 +17,7 @@ use App\Models\StudentEnrollment;
 use App\Models\Subject;
 use App\Models\Term;
 use App\Models\SchoolSetting;
+use App\Services\MarkDuties;
 use App\Services\MarksWorkflowService;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -34,8 +35,9 @@ class MarksController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('marks-entry.view', ['index', 'subjectsByForm', 'termsByForm', 'sequencesByFormTerm', 'sectionsByForm']),
-            static::can('marks-entry.enter', ['save', 'submit', 'competence']),
+            // A staff duty opens the sheets it reaches to someone whose role does not (MarkDuties).
+            static::can('marks-entry.view|'.MarkDuties::ABILITY, ['index', 'subjectsByForm', 'termsByForm', 'sequencesByFormTerm', 'sectionsByForm']),
+            static::can('marks-entry.enter|'.MarkDuties::ABILITY, ['save', 'submit', 'competence']),
             static::can('marks-entry.edit', ['approve', 'returnMarks']),
             static::can('results-control.correct', ['correct']),
         ];
@@ -48,7 +50,7 @@ class MarksController extends Controller implements HasMiddleware
     {
         $sessions = AcademicSession::orderByDesc('start_date')->get();
         // A nursery class has no marks to enter; it is assessed by competence.
-        $scope = app(\App\Services\TeachingScope::class);
+        $scope = app(MarkDuties::class);
         $user = auth()->user();
         $forms = $scope->scopeForms(Form::active()->forCurrentLevel()->where('level', '!=', 'nursery'), $user)->ordered()->get();
         $nurseryClasses = $scope->scopeForms(Form::active()->forCurrentLevel()->where('level', 'nursery'), $user)->count();
@@ -83,7 +85,7 @@ class MarksController extends Controller implements HasMiddleware
                 ->whereHas('forms', fn ($q) => $q->where('forms.id', $formId))
                 ->when($scope->restricted($user), fn ($q) => $q->whereIn('id', $classSectionId
                     ? ($scope->subjectIdsIn($user, (int) $classSectionId) ?: [0])
-                    : (collect($scope->sectionIds($user))->flatMap(fn ($id) => $scope->subjectIdsIn($user, $id))->unique()->all() ?: [0])))
+                    : ($scope->subjectIdsAnywhere($user) ?: [0])))
                 ->orderBy('name')->get();
 
             // Terms that have sequences enrolled for this form (via form_sequence)
@@ -114,7 +116,7 @@ class MarksController extends Controller implements HasMiddleware
         $filtered = false;
         $coefficient = null;
 
-        if ($classSectionId && $subjectId && ! $scope->canMark($user, (int) $classSectionId, (int) $subjectId)) {
+        if ($classSectionId && $subjectId && ! $scope->mayOpen($user, (int) $classSectionId, (int) $subjectId)) {
             abort(403, __('This subject in this class is not assigned to you.'));
         }
 
@@ -164,7 +166,7 @@ class MarksController extends Controller implements HasMiddleware
                         'sequence_id' => $sequenceId,
                     ],
                     [
-                        'teacher_id' => auth()->id(),
+                        'teacher_id' => $this->sheetTeacher((int) $classSectionId, (int) $subjectId),
                         'status' => 'draft',
                         'total_students' => $enrollments->count(),
                         'marks_entered' => 0,
@@ -184,6 +186,7 @@ class MarksController extends Controller implements HasMiddleware
         $recentSubmissions = MarksSubmission::with(['classSection.form', 'subject', 'sequence', 'teacher'])
             ->forSession($sessionId ? (int) $sessionId : null)
             ->when($scope->restricted($user), fn ($q) => $q->whereIn('class_section_id', $scope->sectionIds($user) ?: [0]))
+            ->with('typist')
             ->orderByDesc('updated_at')
             ->limit(15)
             ->get();
@@ -222,7 +225,11 @@ class MarksController extends Controller implements HasMiddleware
         $asksCompetence = $submission && $classSection && \App\Services\CompetenceCard::asks($classSection->form);
         $competencesBefore = $asksCompetence ? app(\App\Services\CompetenceCard::class)->before($classSection, (int) $subjectId) : collect();
 
-        return view('admin.marks.index', compact('asksCompetence', 'competencesBefore', 'maxMark', 'passMark', 'deadline', 'corrections',
+        // Where the office types this sheet alone, its teacher reads it only.
+        $typedByOffice = $classSectionId && $subjectId ? $scope->lockedBy((int) $classSectionId, (int) $subjectId) : null;
+        $mayType = ! $classSectionId || ! $subjectId || $scope->mayType($user, (int) $classSectionId, (int) $subjectId);
+
+        return view('admin.marks.index', compact('typedByOffice', 'mayType', 'asksCompetence', 'competencesBefore', 'maxMark', 'passMark', 'deadline', 'corrections',
             'sessions', 'forms', 'sessionId', 'educationSystem', 'formId',
             'classSectionId', 'subjectId', 'termId', 'sequenceId',
             'classSections', 'subjects', 'terms', 'sequences',
@@ -237,14 +244,14 @@ class MarksController extends Controller implements HasMiddleware
      */
     public function subjectsByForm(Form $form)
     {
-        $scope = app(\App\Services\TeachingScope::class);
+        $scope = app(MarkDuties::class);
         $user = auth()->user();
         $sectionId = request()->integer('class_section_id');
         $subjects = Subject::where('is_active', true)
             ->whereHas('forms', fn ($q) => $q->where('forms.id', $form->id))
             ->when($scope->restricted($user), fn ($q) => $q->whereIn('id', $sectionId
                 ? ($scope->subjectIdsIn($user, $sectionId) ?: [0])
-                : (collect($scope->sectionIds($user))->flatMap(fn ($id) => $scope->subjectIdsIn($user, $id))->unique()->all() ?: [0])))
+                : ($scope->subjectIdsAnywhere($user) ?: [0])))
             ->orderBy('name')
             ->get(['id', 'name', 'code']);
 
@@ -285,7 +292,7 @@ class MarksController extends Controller implements HasMiddleware
         // to be filled in (round 4, section 5, 1).
         $section = request()->integer('class_section_id');
         $subject = request()->integer('subject_id');
-        $sheets = $section && $subject && app(\App\Services\TeachingScope::class)->canMark(auth()->user(), $section, $subject)
+        $sheets = $section && $subject && app(MarkDuties::class)->mayOpen(auth()->user(), $section, $subject)
             ? MarksSubmission::forSession(request()->integer('academic_session_id') ?: null)->where('class_section_id', $section)->where('subject_id', $subject)->get()->keyBy('sequence_id')
             : null;
 
@@ -304,7 +311,7 @@ class MarksController extends Controller implements HasMiddleware
      */
     public function sectionsByForm(Form $form)
     {
-        $sections = app(\App\Services\TeachingScope::class)->scopeSections(ClassSection::where('form_id', $form->id), auth()->user())
+        $sections = app(MarkDuties::class)->scopeSections(ClassSection::where('form_id', $form->id), auth()->user())
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -338,9 +345,7 @@ class MarksController extends Controller implements HasMiddleware
             'competence' => ['nullable', 'string', 'max:300'],
         ]);
 
-        if (! app(\App\Services\TeachingScope::class)->canMark(auth()->user(), (int) $validated['class_section_id'], (int) $validated['subject_id'])) {
-            abort(403, __('This subject in this class is not assigned to you.'));
-        }
+        $this->mayTypeOr403((int) $validated['class_section_id'], (int) $validated['subject_id']);
 
         // Every pupil in the batch must belong to the class being marked.
         $rows = StudentEnrollment::whereIn('id', collect($validated['marks'])->pluck('enrollment_id'))
@@ -512,7 +517,7 @@ class MarksController extends Controller implements HasMiddleware
                     'sequence_id' => $validated['sequence_id'],
                 ],
                 [
-                    'teacher_id' => auth()->id(),
+                    'teacher_id' => $this->sheetTeacher((int) $validated['class_section_id'], (int) $validated['subject_id']),
                     'status' => 'draft',
                     'total_students' => $rows->count(),
                     'marks_entered' => 0,
@@ -533,6 +538,7 @@ class MarksController extends Controller implements HasMiddleware
                     $submission->competence = $validated['competence'];
                 }
                 $submission->update([
+                    'typed_by' => auth()->id(),
                     'total_students' => max($rows->count(), $marksEntered),
                     'marks_entered' => $marksEntered,
                     'class_average' => count($scores) > 0 ? round(array_sum($scores) / count($scores), 2) : null,
@@ -576,7 +582,7 @@ class MarksController extends Controller implements HasMiddleware
      */
     public function competence(Request $request, MarksSubmission $submission)
     {
-        abort_unless(app(\App\Services\TeachingScope::class)->canMark(auth()->user(), (int) $submission->class_section_id, (int) $submission->subject_id), 403);
+        $this->mayTypeOr403((int) $submission->class_section_id, (int) $submission->subject_id);
         abort_if($submission->status === 'published' && ! auth()->user()->can('results-control.correct'), 403, __('These results are published. Ask the principal to change what was assessed.'));
 
         $submission->update($request->validate(['competence' => ['nullable', 'string', 'max:300']]));
@@ -589,7 +595,7 @@ class MarksController extends Controller implements HasMiddleware
      */
     public function submit(Request $request, MarksSubmission $submission, MarksWorkflowService $workflow)
     {
-        abort_unless(app(\App\Services\TeachingScope::class)->canMark(auth()->user(), (int) $submission->class_section_id, (int) $submission->subject_id), 403);
+        $this->mayTypeOr403((int) $submission->class_section_id, (int) $submission->subject_id);
 
         if ($closed = $this->entryClosed((int) $submission->sequence_id, $submission->academic_session_id)) {
             return back()->with('error', $closed);
@@ -687,6 +693,23 @@ class MarksController extends Controller implements HasMiddleware
      * they can. Past the deadline, only someone who holds the deadline
      * permission (the principal, the deputy) still enters or submits.
      */
+    /** Only who may type on a sheet saves, sends or words it: not its teacher where the office types it alone. */
+    private function mayTypeOr403(int $sectionId, int $subjectId): void
+    {
+        $duties = app(MarkDuties::class);
+        $user = auth()->user();
+        abort_unless($duties->mayOpen($user, $sectionId, $subjectId), 403, __('This subject in this class is not assigned to you.'));
+        if (! $duties->mayType($user, $sectionId, $subjectId)) {
+            abort(403, __(':name types the marks of this subject from the paper mark sheets. Hand yours to them.', ['name' => $duties->lockedBy($sectionId, $subjectId)?->full_name]));
+        }
+    }
+
+    /** The teacher of a new sheet: whoever teaches the subject, when someone else opens it first. */
+    private function sheetTeacher(int $sectionId, int $subjectId): int
+    {
+        return app(MarkDuties::class)->teacherOf($sectionId, $subjectId) ?? (int) auth()->id();
+    }
+
     private function entryClosed(int $sequenceId, ?int $sessionId = null): ?string
     {
         $deadline = MarksEntryDeadline::for($sessionId ?? AcademicSession::current()?->id, $sequenceId);
