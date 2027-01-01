@@ -39,6 +39,9 @@ class ScreenDirectory
             'admin.transcripts.index' => ['Set up transcripts', 'Which transcripts the school gives out: their titles, exams and classes.'],
             'admin.analytics.index' => ['Academic Analytics', 'How classes and subjects perform.'],
             'admin.gce.sessions.index' => ['GCE Registration', 'Register candidates for the GCE.'],
+            'admin.gce.follow-up' => ['GCE follow-up', 'What is still to do in each GCE series: fees, entries not sent, papers, certificates, Board money.'],
+            'admin.gce.external.index' => ['GCE outside candidates', 'People from outside who register for the GCE at this centre.'],
+            'admin.gce.settings' => ['GCE settings', 'Whether the school is an approved GCE centre, and the accounts GCE money is kept on.'],
             'admin.past-years.index' => ['Past Years', 'Record a school year from before this system.'],
             // Registers and timetables
             'admin.attendance.index' => ['Mark Attendance', 'Take the daily register of a class.'],

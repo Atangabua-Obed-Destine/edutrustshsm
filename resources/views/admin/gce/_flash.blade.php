@@ -13,3 +13,9 @@
     </ul>
 </div>
 @endif
+
+@if(session('warning'))
+<div class="bg-amber-50 border border-amber-200 rounded-xl p-4">
+    <p class="text-sm text-amber-800 font-medium">{{ session('warning') }}</p>
+</div>
+@endif

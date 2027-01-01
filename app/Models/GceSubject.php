@@ -14,11 +14,11 @@ class GceSubject extends Model
 {
     use BelongsToBranch;
 
-    protected $fillable = ['branch_id', 'code', 'name', 'level', 'subject_id', 'is_active'];
+    protected $fillable = ['branch_id', 'code', 'name', 'level', 'subject_id', 'is_active', 'is_compulsory', 'allows_eleventh', 'has_practical'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_compulsory' => 'boolean', 'allows_eleventh' => 'boolean', 'has_practical' => 'boolean'];
     }
 
     public function subject() { return $this->belongsTo(Subject::class); }

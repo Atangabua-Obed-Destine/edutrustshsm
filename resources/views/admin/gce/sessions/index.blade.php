@@ -7,9 +7,13 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-gray-800">{{ __('GCE Exam Series') }}</h1>
-            <p class="text-sm text-gray-500 mt-1">{{ __('Ordinary and Advanced Level registration with the GCE Board') }}</p>
+            <p class="text-sm text-gray-500 mt-1">{{ __('Ordinary and Advanced Level registration with the GCE Board') }}
+                · @if(\App\Support\GceCentre::enabled()) <span class="text-emerald-700">{{ __('Approved centre :number', ['number' => \App\Support\GceCentre::number()]) }}</span> @else {{ __('Pupils entered through another centre') }} @endif</p>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+            @can('gce-centre.setting')
+            <a href="{{ route('admin.gce.settings') }}" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Settings') }}</a>
+            @endcan
             <a href="{{ route('admin.gce.subjects.index') }}" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Board Subjects') }}</a>
             @can('gce-registration.create')
             <a href="{{ route('admin.gce.sessions.create') }}" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg px-4 py-2">{{ __('New Series') }}</a>

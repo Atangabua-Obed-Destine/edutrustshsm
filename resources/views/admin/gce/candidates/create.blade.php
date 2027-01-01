@@ -10,6 +10,7 @@
         <p class="text-sm text-gray-500 mt-1">
             {{ $session->name }} · {{ $session->level_label }} ·
             {{ __('between :min and :max subjects', ['min' => $session->min_subjects, 'max' => $session->max_subjects]) }}
+            @if($session->closes_on) · {{ __('closes :date', ['date' => format_date($session->closes_on)]) }} @endif
         </p>
     </div>
 
@@ -22,6 +23,7 @@
                 <a href="{{ route('admin.gce.subjects.index', ['level' => $session->level]) }}" class="font-medium underline">{{ __('Add board subjects') }}</a>
             </p>
         </div>
+    @elseif(! auth()->user()->can('gce-registration.create'))
     @elseif($eligible->isEmpty())
         <div class="bg-white rounded-xl border border-gray-100 p-10 text-center text-sm text-gray-400">
             @if($session->forms->isEmpty())
@@ -47,6 +49,7 @@
         <form method="POST" action="{{ route('admin.gce.candidates.store', $session) }}"
               class="bg-white rounded-xl border border-gray-100 p-6 space-y-6">
             @csrf
+            <h2 class="text-base font-semibold text-gray-800">{{ __('A pupil of the school') }}</h2>
 
             <div>
                 <label class="block text-sm font-semibold text-gray-700 mb-2">{{ __('Student') }}</label>
@@ -64,24 +67,8 @@
                 </p>
             </div>
 
-            <div class="border-t border-gray-100 pt-5">
-                <label class="block text-sm font-semibold text-gray-700 mb-1">{{ __('Subjects') }}</label>
-                <p class="text-xs text-gray-500 mb-3">
-                    {{ __('The Board rejects an entry outside the subject limits, so the count is checked before it is saved.') }}
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-                    @foreach($gceSubjects as $gceSubject)
-                    <label class="flex items-center gap-2 border border-gray-100 rounded-lg px-3 py-2 cursor-pointer hover:bg-gray-50">
-                        <input type="checkbox" name="gce_subject_ids[]" value="{{ $gceSubject->id }}"
-                               @checked(in_array($gceSubject->id, old('gce_subject_ids', [])))
-                               class="rounded text-indigo-600">
-                        <span class="text-sm text-gray-700">
-                            <span class="font-mono text-xs text-gray-400">{{ $gceSubject->code }}</span>
-                            {{ $gceSubject->name }}
-                        </span>
-                    </label>
-                    @endforeach
-                </div>
+            <div class="border-t border-gray-100 pt-5 space-y-5">
+                @include('admin.gce._subjects', ['chosen' => old('form') === 'external' ? [] : old('gce_subject_ids', []), 'candidate' => null])
             </div>
 
             <div class="flex justify-end gap-2 border-t border-gray-100 pt-5">
@@ -89,6 +76,43 @@
                 <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg px-5 py-2">{{ __('Enter Candidate') }}</button>
             </div>
         </form>
+    @endif
+
+    @if(\App\Support\GceCentre::enabled() && $gceSubjects->isNotEmpty())
+    @can('gce-external.enter')
+    <form method="POST" action="{{ route('admin.gce.external.enter', $session) }}" id="external" class="bg-white rounded-xl border border-gray-100 p-6 space-y-6" data-external-entry>
+        @csrf
+        <input type="hidden" name="form" value="external">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="text-base font-semibold text-gray-800">{{ __('An outside candidate') }}</h2>
+                <p class="text-xs text-gray-500 mt-1">{{ __('Somebody who is not a pupil of the school and registers at this centre. Add them first, with their papers and earlier results.') }}</p>
+            </div>
+            <a href="{{ route('admin.gce.external.create') }}" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Add an outside candidate') }}</a>
+        </div>
+        @if($externals->isEmpty())
+            <p class="text-sm text-gray-400">{{ __('No outside candidate on file who is not already entered for this series.') }}</p>
+        @else
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">{{ __('Outside candidate') }}</label>
+                <select name="gce_external_candidate_id" required class="w-full md:w-2/3 rounded-lg border-gray-200 text-sm">
+                    <option value="">{{ __('Select...') }}</option>
+                    @foreach($externals as $person)
+                        <option value="{{ $person->id }}" @selected(old('gce_external_candidate_id', request('external')) == $person->id)>
+                            {{ $person->full_name }} — {{ format_date($person->date_of_birth) }}@if($person->id_card_number) · {{ $person->id_card_number }}@endif
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="border-t border-gray-100 pt-5 space-y-5">
+                @include('admin.gce._subjects', ['chosen' => old('form') === 'external' ? old('gce_subject_ids', []) : [], 'candidate' => null])
+            </div>
+            <div class="flex justify-end border-t border-gray-100 pt-5">
+                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg px-5 py-2">{{ __('Enter Candidate') }}</button>
+            </div>
+        @endif
+    </form>
+    @endcan
     @endif
 
 </div>

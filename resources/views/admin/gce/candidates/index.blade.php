@@ -15,6 +15,9 @@
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
+            @canany(['gce-money.collect', 'gce-money.manage'])
+            <a href="{{ route('admin.gce.board.index', $session) }}" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Board money') }}</a>
+            @endcanany
             @can('gce-registration.export')
             <a href="{{ route('admin.gce.candidates.export', $session) }}" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Board CSV') }}</a>
             <a href="{{ route('admin.gce.candidates.entry-list', $session) }}" target="_blank" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Entry List') }}</a>
@@ -27,13 +30,21 @@
 
     @include('admin.gce._flash')
 
-    @unless($session->isOpen())
+    @if($session->status === 'open' && $session->pastClosing())
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4">
+        <p class="text-sm text-amber-800">{{ __('The closing date of this series (:date) has passed, so entries cannot be changed.', ['date' => format_date($session->closes_on)]) }}</p>
+    </div>
+    @elseif(! $session->isOpen())
     <div class="bg-amber-50 border border-amber-200 rounded-xl p-4">
         <p class="text-sm text-amber-800">
             {{ __('This series is :status, so entries cannot be added or changed.', ['status' => __(ucfirst($session->status))]) }}
         </p>
     </div>
-    @endunless
+    @elseif(($days = $session->closingSoon()) !== null)
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4" data-closing-soon>
+        <p class="text-sm text-amber-800 font-medium">{{ trans_choice('{0} Entries close today.|{1} Entries close tomorrow (:date).|[2,*] Entries close in :count days (:date).', $days, ['count' => $days, 'date' => format_date($session->closes_on)]) }}</p>
+    </div>
+    @endif
 
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
         @foreach([
@@ -50,12 +61,21 @@
         @endforeach
     </div>
 
+    <div class="flex flex-wrap gap-2 text-sm">
+        @foreach(['' => [__('Everyone'), $totals['candidates']], 'unpaid' => [__('Not fully paid'), $counts['unpaid']], 'unsent' => [__('Not sent to the Board'), $counts['unsent']], 'documents' => [__('Papers missing'), $counts['documents']], 'external' => [__('Outside candidates'), $counts['external']]] as $key => [$label, $n])
+            @continue($key === 'documents' && $counts['external'] === 0)
+            @continue($key === 'external' && $counts['external'] === 0)
+            <a href="{{ route('admin.gce.candidates.index', [$session] + ($key ? ['show' => $key] : [])) }}"
+               class="rounded-full px-3 py-1 {{ $show === $key ? 'bg-indigo-600 text-white' : 'border border-gray-200 text-gray-700 hover:bg-gray-50' }}">{{ $label }} <span class="opacity-70">{{ $n }}</span></a>
+        @endforeach
+    </div>
+
     <div class="bg-white rounded-xl border border-gray-100 overflow-x-auto">
         <table class="w-full text-sm">
             <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                 <tr>
                     <th class="px-4 py-3 text-left">{{ __('Candidate No.') }}</th>
-                    <th class="px-4 py-3 text-left">{{ __('Student') }}</th>
+                    <th class="px-4 py-3 text-left">{{ __('Candidate') }}</th>
                     <th class="px-4 py-3 text-left">{{ __('Subjects') }}</th>
                     <th class="px-4 py-3 text-right">{{ __('Fee') }}</th>
                     <th class="px-4 py-3 text-right">{{ __('Paid') }}</th>
@@ -68,8 +88,12 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 font-mono text-gray-900">{{ $candidate->candidate_number ?? '—' }}</td>
                     <td class="px-4 py-3">
-                        <div class="font-medium text-gray-900 whitespace-nowrap">{{ $candidate->student?->full_name }}</div>
-                        <div class="text-xs text-gray-400">{{ $candidate->student?->student_id }}</div>
+                        <div class="font-medium text-gray-900 whitespace-nowrap">{{ $candidate->person_name }}</div>
+                        @if($candidate->isExternal())
+                            <div class="text-xs text-violet-600">{{ __('Outside candidate') }}@if($candidate->external?->missingDocuments()) · <span class="text-amber-600">{{ __('papers missing') }}</span>@endif</div>
+                        @else
+                            <div class="text-xs text-gray-400">{{ $candidate->student?->student_id }}</div>
+                        @endif
                     </td>
                     <td class="px-4 py-3">
                         <div class="text-xs text-gray-600">{{ $candidate->subjects->pluck('code')->join(', ') }}</div>
@@ -88,16 +112,16 @@
                             @can('gce-registration.export')
                             <a href="{{ route('admin.gce.candidates.slip', $candidate) }}" target="_blank" class="text-gray-500 hover:text-gray-700">{{ __('Slip') }}</a>
                             @endcan
-                            @can('gce-registration.edit')
-                            <a href="{{ route('admin.gce.candidates.edit', $candidate) }}" class="text-indigo-600 hover:text-indigo-700 font-medium">{{ __('Edit') }}</a>
-                            @endcan
+                            @canany(['gce-registration.edit', 'gce-money.collect', 'gce-money.manage'])
+                            <a href="{{ route('admin.gce.candidates.edit', $candidate) }}" class="text-indigo-600 hover:text-indigo-700 font-medium">{{ __('Open') }}</a>
+                            @endcanany
                         </div>
                     </td>
                 </tr>
                 @empty
                 <tr>
                     <td colspan="7" class="px-4 py-12 text-center text-sm text-gray-400">
-                        {{ __('No candidates entered for this series yet.') }}
+                        {{ $show ? __('Nobody in this list.') : __('No candidates entered for this series yet.') }}
                     </td>
                 </tr>
                 @endforelse

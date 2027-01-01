@@ -209,11 +209,19 @@
                         @can('report-card.view')
                         <a href="{{ route('admin.transcripts.print') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.transcripts.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('Transcripts') }}</a>
                         @endcan
-                        @can('gce-registration.view')
                         @if(\App\Support\LevelContext::runsSecondary())
-                        <a href="{{ route('admin.gce.sessions.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.gce.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('GCE Registration') }}</a>
-                        @endif
+                        @can('gce-registration.view')
+                        <a href="{{ route('admin.gce.sessions.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.gce.sessions.*', 'admin.gce.candidates.*', 'admin.gce.subjects.*', 'admin.gce.settings*', 'admin.gce.board.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('GCE Registration') }}</a>
                         @endcan
+                        @canany(['gce-registration.view', 'gce-money.collect', 'gce-money.manage'])
+                        <a href="{{ route('admin.gce.follow-up') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.gce.follow-up', 'admin.gce.payments.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('GCE follow-up') }}</a>
+                        @endcanany
+                        @canany(['gce-external.view', 'gce-external.enter'])
+                        @if(\App\Support\GceCentre::readable())
+                        <a href="{{ route('admin.gce.external.index') }}" class="block px-3 py-2 rounded text-sm {{ request()->routeIs('admin.gce.external.*') ? 'text-white bg-white/10' : 'text-gray-400 hover:text-white' }}">{{ __('GCE outside candidates') }}</a>
+                        @endif
+                        @endcanany
+                        @endif
                     </div>
                 </div>
 

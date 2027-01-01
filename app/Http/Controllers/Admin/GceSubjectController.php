@@ -77,6 +77,11 @@ class GceSubjectController extends Controller implements HasMiddleware
         ]);
 
         $validated['is_active'] = $request->boolean('is_active', true);
+        // Compulsory is an O Level rule; the 11th subject likewise.
+        $oLevel = $validated['level'] === 'o_level';
+        $validated['is_compulsory'] = $oLevel && $request->boolean('is_compulsory');
+        $validated['allows_eleventh'] = $oLevel && $request->boolean('allows_eleventh');
+        $validated['has_practical'] = $request->boolean('has_practical');
 
         return $validated;
     }

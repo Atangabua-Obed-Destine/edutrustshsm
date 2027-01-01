@@ -40,19 +40,26 @@
     </tr>
     <tr>
         <td class="label">{{ __('Name') }}</td>
-        <td colspan="3"><strong>{{ $candidate->student?->full_name }}</strong></td>
+        <td colspan="3"><strong>{{ $candidate->person_name }}</strong></td>
     </tr>
     <tr>
+        @if($candidate->isExternal())
+        <td class="label">{{ __('ID card') }}</td>
+        <td>{{ $candidate->external?->id_card_number ?: '—' }}</td>
+        <td class="label">{{ __('Candidate') }}</td>
+        <td>{{ __('Outside candidate') }}</td>
+        @else
         <td class="label">{{ __('Student ID') }}</td>
         <td>{{ $candidate->student?->student_id }}</td>
         <td class="label">{{ __('Class') }}</td>
         <td>{{ $candidate->enrollment?->classSection?->name ?? '—' }}</td>
+        @endif
     </tr>
     <tr>
         <td class="label">{{ __('Date of Birth') }}</td>
-        <td>{{ $candidate->student?->date_of_birth?->translatedFormat('j F Y') ?? '—' }}</td>
+        <td>{{ $candidate->person()?->date_of_birth?->translatedFormat('j F Y') ?? '—' }}</td>
         <td class="label">{{ __('Gender') }}</td>
-        <td>{{ $candidate->student?->gender ? __(ucfirst($candidate->student->gender)) : '—' }}</td>
+        <td>{{ $candidate->person()?->gender ? __(ucfirst($candidate->person()->gender)) : '—' }}</td>
     </tr>
 </table>
 

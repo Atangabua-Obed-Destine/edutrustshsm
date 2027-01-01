@@ -76,6 +76,7 @@ class DaybookService
             ->merge($this->supplierRows($from, $to))
             ->merge($this->loanRows($from, $to))
             ->merge($this->assetSaleRows($from, $to))
+            ->merge($this->gceRows($from, $to))
             ->merge($this->accountRows($from, $to))
             ->sortBy([['date', 'asc'], ['source', 'asc'], ['source_id', 'asc']])
             ->values();
@@ -978,6 +979,49 @@ class DaybookService
                 __(':kind to :name', ['kind' => __(StaffLoan::KINDS[$l->kind] ?? 'Loan'), 'name' => trim($l->first_name.' '.$l->last_name)]),
                 account: $l->payment_account_id,
             ))->all();
+    }
+
+    /**
+     * GCE money: entry fees taken and given back, and the Board's money paid
+     * over. Amounts carried over from before were never posted and are not in
+     * the book.
+     */
+    private function gceRows(string $from, string $to): array
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('gce_payments')) {
+            return [];
+        }
+        $taken = DB::table('gce_payments as p')
+            ->join('gce_candidates as c', 'c.id', '=', 'p.gce_candidate_id')
+            ->whereNull('p.reversed_at')->where('p.carried_over', false)
+            ->whereDate('p.payment_date', '>=', $from)->whereDate('p.payment_date', '<=', $to)
+            ->select('p.id', 'p.kind', 'p.receipt_number', 'p.payment_date', 'p.amount', 'p.board_part', 'p.service_part', 'p.payment_method', 'p.payment_account_id', 'c.candidate_number')
+            ->get()
+            ->map(function ($p) {
+                $in = $p->kind === 'payment';
+                $line = $this->line(
+                    'gce', (int) $p->id, $p->payment_date, $in ? self::IN : self::OUT, (float) $p->amount,
+                    $in ? __('GCE entry fees') : __('GCE refunds'), $p->receipt_number,
+                    __('GCE entry :number', ['number' => $p->candidate_number]), null, $p->payment_method, $p->payment_account_id,
+                );
+                $line['split'] = array_filter([
+                    __('GCE Board money') => (float) $p->board_part,
+                    __('GCE service charge') => (float) $p->service_part,
+                ], fn ($v) => $v > 0);
+
+                return $line;
+            });
+        $paidOver = DB::table('gce_board_payments as b')
+            ->whereNull('b.reversed_at')
+            ->whereDate('b.payment_date', '>=', $from)->whereDate('b.payment_date', '<=', $to)
+            ->select('b.id', 'b.number', 'b.payment_date', 'b.amount', 'b.payee', 'b.payment_method', 'b.payment_account_id')
+            ->get()
+            ->map(fn ($b) => $this->line(
+                'gce-board', (int) $b->id, $b->payment_date, self::OUT, (float) $b->amount, __('GCE money paid to the Board'), $b->number,
+                __('GCE money paid to :payee', ['payee' => $b->payee]), $b->payee, $b->payment_method, $b->payment_account_id,
+            ));
+
+        return $taken->merge($paidOver)->all();
     }
 
     /** What was received for furniture or equipment sold. */

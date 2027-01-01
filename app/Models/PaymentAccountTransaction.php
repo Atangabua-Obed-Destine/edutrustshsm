@@ -41,6 +41,8 @@ class PaymentAccountTransaction extends Model
     public const REF_STAFF_LOAN = 'staff_loan';
     public const REF_SUPPLIER_PAYMENT = 'supplier_payment';
     public const REF_ASSET_DISPOSAL = 'asset_disposal';
+    public const REF_GCE_PAYMENT = 'gce_payment';
+    public const REF_GCE_BOARD = 'gce_board_payment';
 
     /** The first line of an account opened with money already in it. */
     public const OPENING_TITLE = 'Opening Balance';
@@ -52,7 +54,7 @@ class PaymentAccountTransaction extends Model
     public const LINKED_REFS = [
         self::REF_INCOME, self::REF_EXPENSE, self::REF_FEE_PAYMENT, self::REF_TRANSFER,
         self::REF_PAYROLL, self::REF_CREDIT_REFUND, self::REF_TAX_REMITTANCE, self::REF_STAFF_LOAN,
-        self::REF_SUPPLIER_PAYMENT, self::REF_ASSET_DISPOSAL,
+        self::REF_SUPPLIER_PAYMENT, self::REF_ASSET_DISPOSAL, self::REF_GCE_PAYMENT, self::REF_GCE_BOARD,
     ];
 
     public function isLinked(): bool
@@ -135,6 +137,8 @@ class PaymentAccountTransaction extends Model
             self::REF_TAX_REMITTANCE => TaxRemittance::find($this->reference_id),
             self::REF_SUPPLIER_PAYMENT => SupplierPayment::find($this->reference_id),
             self::REF_ASSET_DISPOSAL => FixedAsset::find($this->reference_id),
+            self::REF_GCE_PAYMENT => GcePayment::find($this->reference_id),
+            self::REF_GCE_BOARD => GceBoardPayment::find($this->reference_id),
             default => null,
         };
     }

@@ -52,6 +52,7 @@ class PrivateFiles
         'pta-minutes' => [PtaMeeting::class, 'pta.view', ['minutes_path']],
         'staff-note' => [StaffNote::class, 'staff.view', ['attachment']],
         'announcement' => [Announcement::class, 'announcement.view', ['attachment']],
+        'gce-external' => [\App\Models\GceExternalCandidate::class, 'gce-external.view', ['photo']],
     ];
 
     /** The prefixes the securing command moves off the public disk. */
@@ -67,6 +68,7 @@ class PrivateFiles
         'pta-minutes',
         'staff-notes',
         'announcements',
+        'gce-external',
     ];
 
     /** @return array{0: class-string<Model>, 1: string, 2: array<int, string>}|null */

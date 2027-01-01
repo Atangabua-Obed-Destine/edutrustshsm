@@ -23,6 +23,14 @@
         @endforeach
     </div>
 
+    <div class="bg-blue-50 border border-blue-100 rounded-xl p-4 text-sm text-blue-900">
+        @if($level === 'o_level')
+            {{ __('Tick the rules of each subject as the Board gives them: at O Level, English Language, French and Mathematics are compulsory; Religious Studies allows an 11th subject; the sciences have a practical. Check the list with the Board: the system does not guess.') }}
+        @else
+            {{ __('Tick the subjects that have a practical, as the Board gives them.') }}
+        @endif
+    </div>
+
     @can('gce-registration.create')
     <form method="POST" action="{{ route('admin.gce.subjects.store') }}" class="bg-white rounded-xl border border-gray-100 p-5">
         @csrf
@@ -59,6 +67,7 @@
                     <th class="px-4 py-3 text-left">{{ __('Code') }}</th>
                     <th class="px-4 py-3 text-left">{{ __('Subject') }}</th>
                     <th class="px-4 py-3 text-left">{{ __('School Subject') }}</th>
+                    <th class="px-4 py-3 text-left">{{ __('Rules') }}</th>
                     <th class="px-4 py-3 text-center">{{ __('Active') }}</th>
                     <th class="px-4 py-3 text-right">{{ __('Actions') }}</th>
                 </tr>
@@ -69,6 +78,25 @@
                     <td class="px-4 py-3 font-mono text-gray-900">{{ $gceSubject->code }}</td>
                     <td class="px-4 py-3 text-gray-700">{{ $gceSubject->name }}</td>
                     <td class="px-4 py-3 text-gray-500 text-xs">{{ $gceSubject->subject?->name ?? __('Not mapped') }}</td>
+                    <td class="px-4 py-3">
+                        @can('gce-registration.edit')
+                        <form method="POST" action="{{ route('admin.gce.subjects.update', $gceSubject) }}" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600" data-subject-rules>
+                            @csrf @method('PUT')
+                            <input type="hidden" name="code" value="{{ $gceSubject->code }}">
+                            <input type="hidden" name="name" value="{{ $gceSubject->name }}">
+                            <input type="hidden" name="level" value="{{ $gceSubject->level }}">
+                            <input type="hidden" name="subject_id" value="{{ $gceSubject->subject_id }}">
+                            <input type="hidden" name="is_active" value="{{ $gceSubject->is_active ? 1 : 0 }}">
+                            @if($level === 'o_level')
+                            <label class="flex items-center gap-1"><input type="checkbox" name="is_compulsory" value="1" @checked($gceSubject->is_compulsory) class="rounded text-indigo-600" onchange="this.form.requestSubmit()"> {{ __('Compulsory') }}</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" name="allows_eleventh" value="1" @checked($gceSubject->allows_eleventh) class="rounded text-indigo-600" onchange="this.form.requestSubmit()"> {{ __('Allows an 11th subject') }}</label>
+                            @endif
+                            <label class="flex items-center gap-1"><input type="checkbox" name="has_practical" value="1" @checked($gceSubject->has_practical) class="rounded text-indigo-600" onchange="this.form.requestSubmit()"> {{ __('Practical') }}</label>
+                        </form>
+                        @else
+                            <span class="text-xs text-gray-500">{{ collect(['is_compulsory' => __('Compulsory'), 'allows_eleventh' => __('Allows an 11th subject'), 'has_practical' => __('Practical')])->filter(fn ($w, $f) => $gceSubject->{$f})->implode(' · ') ?: '—' }}</span>
+                        @endcan
+                    </td>
                     <td class="px-4 py-3 text-center">
                         <span class="text-xs font-medium px-2 py-0.5 rounded-full {{ $gceSubject->is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500' }}">
                             {{ $gceSubject->is_active ? __('Yes') : __('No') }}
@@ -81,9 +109,12 @@
                                 @csrf @method('PUT')
                                 <input type="hidden" name="code" value="{{ $gceSubject->code }}">
                                 <input type="hidden" name="name" value="{{ $gceSubject->name }}">
-                                <input type="hidden" name="level" value="{{ say_code($gceSubject->level) }}">
+                                <input type="hidden" name="level" value="{{ $gceSubject->level }}">
                                 <input type="hidden" name="subject_id" value="{{ $gceSubject->subject_id }}">
                                 <input type="hidden" name="is_active" value="{{ $gceSubject->is_active ? 0 : 1 }}">
+                                @foreach(['is_compulsory', 'allows_eleventh', 'has_practical'] as $flag)
+                                    <input type="hidden" name="{{ $flag }}" value="{{ $gceSubject->{$flag} ? 1 : 0 }}">
+                                @endforeach
                                 <button type="submit" class="text-gray-500 hover:text-gray-700">
                                     {{ $gceSubject->is_active ? __('Deactivate') : __('Activate') }}
                                 </button>
@@ -101,7 +132,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" class="px-4 py-12 text-center text-sm text-gray-400">
+                    <td colspan="6" class="px-4 py-12 text-center text-sm text-gray-400">
                         {{ __('No board subjects for this level yet. Candidates cannot be entered until there are.') }}
                     </td>
                 </tr>

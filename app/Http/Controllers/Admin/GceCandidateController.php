@@ -36,28 +36,48 @@ class GceCandidateController extends Controller implements HasMiddleware
     protected static function extraMiddleware(): array
     {
         return [
-            static::can('gce-registration.edit', ['setStatus', 'recordPayment']),
+            static::can('gce-registration.edit', ['setStatus', 'collection']),
             static::can('gce-registration.export', ['exportCsv', 'entrySlip', 'entryList']),
+            static::can('gce-registration.view|gce-registration.edit|gce-money.collect|gce-money.manage', ['followUp']),
+            // Whoever takes GCE money opens the entry to take it.
+            static::can('gce-registration.view|gce-registration.create|gce-registration.edit|gce-registration.delete|gce-money.collect|gce-money.manage', ['index']),
+            static::can('gce-registration.edit|gce-money.collect|gce-money.manage', ['edit']),
+            static::can('gce-registration.create|gce-external.enter', ['create']),
         ];
     }
 
     public function index(Request $request, GceRegistrationSession $session)
     {
-        $candidates = $session->candidates()
-            ->with(['student:id,student_id,first_name,other_names,last_name', 'subjects:id,code,name'])
-            ->when($request->input('status'), fn ($q, $status) => $q->where('status', $status))
+        $all = $session->candidates()
+            ->with(['student:id,student_id,first_name,other_names,last_name', 'external', 'subjects:id,code,name'])
             ->get()
             ->sortBy('candidate_number')
+            ->values();
+
+        $show = (string) $request->input('show');
+        $candidates = $all
+            ->when($request->input('status'), fn ($c, $status) => $c->where('status', $status))
+            ->when($show === 'unpaid', fn ($c) => $c->reject(fn ($x) => $x->isPaid() || $x->status === 'withdrawn'))
+            ->when($show === 'unsent', fn ($c) => $c->where('status', 'draft'))
+            ->when($show === 'documents', fn ($c) => $c->filter(fn ($x) => $x->isExternal() && $x->external?->missingDocuments()))
+            ->when($show === 'external', fn ($c) => $c->filter->isExternal())
             ->values();
 
         return view('admin.gce.candidates.index', [
             'session' => $session->load('forms'),
             'candidates' => $candidates,
+            'show' => $show,
             'totals' => [
-                'candidates' => $candidates->count(),
-                'entries' => $candidates->sum(fn ($c) => $c->subjects->count()),
-                'fees' => $candidates->sum(fn ($c) => (float) $c->fee_amount),
-                'paid' => $candidates->sum(fn ($c) => (float) $c->amount_paid),
+                'candidates' => $all->count(),
+                'entries' => $all->sum(fn ($c) => $c->subjects->count()),
+                'fees' => $all->sum(fn ($c) => (float) $c->fee_amount),
+                'paid' => $all->sum(fn ($c) => (float) $c->amount_paid),
+            ],
+            'counts' => [
+                'unpaid' => $all->reject(fn ($x) => $x->isPaid() || $x->status === 'withdrawn')->count(),
+                'unsent' => $all->where('status', 'draft')->count(),
+                'documents' => $all->filter(fn ($x) => $x->isExternal() && $x->external?->missingDocuments())->count(),
+                'external' => $all->filter->isExternal()->count(),
             ],
             // Who is still missing is the question that matters while a series
             // is open, so it sits on the same screen as who is entered.
@@ -75,6 +95,10 @@ class GceCandidateController extends Controller implements HasMiddleware
             'gceSubjects' => GceSubject::active()->forLevel($session->level)->orderBy('code')->get(),
             'classSections' => ClassSection::whereIn('form_id', $session->forms->pluck('id'))
                 ->where('is_active', true)->orderBy('name')->get(),
+            'externals' => \App\Support\GceCentre::enabled()
+                ? \App\Models\GceExternalCandidate::whereNotIn('id', $session->candidates()->whereNotNull('gce_external_candidate_id')->pluck('gce_external_candidate_id'))
+                    ->orderBy('last_name')->orderBy('first_name')->get()
+                : collect(),
         ]);
     }
 
@@ -85,6 +109,8 @@ class GceCandidateController extends Controller implements HasMiddleware
             'student_enrollment_id' => ['nullable', 'exists:student_enrollments,id'],
             'gce_subject_ids' => ['required', 'array', 'min:1'],
             'gce_subject_ids.*' => ['required', 'exists:gce_subjects,id'],
+            'override_reason' => ['nullable', 'string', 'max:1000'],
+            'o_level_equivalent' => ['nullable', 'string', 'max:1000'],
         ]);
 
         try {
@@ -94,7 +120,8 @@ class GceCandidateController extends Controller implements HasMiddleware
                 $validated['gce_subject_ids'],
                 isset($validated['student_enrollment_id'])
                     ? StudentEnrollment::find($validated['student_enrollment_id'])
-                    : null
+                    : null,
+                $validated
             );
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', \App\Support\Refusal::says($e));
@@ -102,19 +129,23 @@ class GceCandidateController extends Controller implements HasMiddleware
 
         return redirect()->route('admin.gce.candidates.index', $session)
             ->with('success', __('Entered :name as candidate :number.', [
-                'name' => $candidate->student->full_name,
+                'name' => $candidate->person_name,
                 'number' => $candidate->candidate_number,
             ]));
     }
 
     public function edit(GceCandidate $candidate)
     {
-        $candidate->load(['student', 'subjects', 'registrationSession']);
+        $candidate->load(['student', 'external', 'subjects', 'registrationSession', 'feeLines', 'payments.takenBy', 'payments.reversedBy']);
+        $money = app(\App\Services\GceMoney::class);
 
         return view('admin.gce.candidates.edit', [
             'candidate' => $candidate,
             'session' => $candidate->registrationSession,
             'gceSubjects' => GceSubject::active()->forLevel($candidate->registrationSession->level)->orderBy('code')->get(),
+            'paid' => $money->paidOn($candidate),
+            'postedPaid' => $money->paidOn($candidate, posted: true),
+            'boxes' => \App\Models\PaymentAccount::active()->orderBy('title')->get(),
         ]);
     }
 
@@ -123,10 +154,12 @@ class GceCandidateController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'gce_subject_ids' => ['required', 'array', 'min:1'],
             'gce_subject_ids.*' => ['required', 'exists:gce_subjects,id'],
+            'override_reason' => ['nullable', 'string', 'max:1000'],
+            'o_level_equivalent' => ['nullable', 'string', 'max:1000'],
         ]);
 
         try {
-            $this->registration->updateSubjects($candidate, $validated['gce_subject_ids']);
+            $this->registration->updateSubjects($candidate, $validated['gce_subject_ids'], $validated);
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', \App\Support\Refusal::says($e));
         }
@@ -139,10 +172,11 @@ class GceCandidateController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'status' => ['required', 'in:draft,submitted,confirmed,withdrawn'],
+            'reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
         try {
-            $this->registration->setStatus($candidate, $validated['status']);
+            $this->registration->setStatus($candidate, $validated['status'], $validated['reason'] ?? null);
         } catch (RuntimeException $e) {
             return back()->with('error', \App\Support\Refusal::says($e));
         }
@@ -150,17 +184,39 @@ class GceCandidateController extends Controller implements HasMiddleware
         return back()->with('success', __('Entry is now :status.', ['status' => __(ucfirst($validated['status']))]));
     }
 
-    public function recordPayment(Request $request, GceCandidate $candidate)
+    /** The result slip and certificate: received from the Board, and who collected them, when, with what ID. */
+    public function collection(Request $request, GceCandidate $candidate)
     {
         $validated = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0'],
+            'slip_received_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'certificate_received_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'collected_by' => ['nullable', 'string', 'max:150', 'required_with:collected_on'],
+            'collected_on' => ['nullable', 'date', 'before_or_equal:today', 'required_with:collected_by'],
+            'collected_id_shown' => ['nullable', 'string', 'max:100', 'required_with:collected_by'],
         ]);
 
-        // Set rather than incremented, so correcting a mistyped figure does not
-        // require a compensating negative entry.
-        $candidate->update(['amount_paid' => $validated['amount']]);
+        $handedNow = filled($validated['collected_by'] ?? null) && $candidate->collected_by === null;
+        $candidate->update($validated + ['handed_over_by' => $handedNow ? auth()->id() : $candidate->handed_over_by]);
 
-        return back()->with('success', __('Entry fee updated.'));
+        return back()->with('success', __('Saved.'));
+    }
+
+    /** Every open series: what is still to do. */
+    public function followUp()
+    {
+        $series = GceRegistrationSession::whereIn('status', ['open', 'closed', 'submitted'])
+            ->with(['candidates.external', 'candidates.student'])
+            ->orderByDesc('exam_year')->orderBy('level')->get()
+            ->map(fn ($s) => [
+                'session' => $s,
+                'unpaid' => $s->candidates->reject(fn ($c) => $c->isPaid() || $c->status === 'withdrawn')->count(),
+                'unsent' => $s->candidates->where('status', 'draft')->count(),
+                'documents' => $s->candidates->filter(fn ($c) => $c->isExternal() && $c->external?->missingDocuments())->count(),
+                'uncollected' => $s->candidates->filter(fn ($c) => $c->certificate_received_on && ! $c->collected_by)->count(),
+                'held' => app(\App\Services\GceMoney::class)->held($s),
+            ]);
+
+        return view('admin.gce.follow-up', ['series' => $series]);
     }
 
     public function destroy(GceCandidate $candidate)
@@ -169,6 +225,11 @@ class GceCandidateController extends Controller implements HasMiddleware
 
         if (in_array($candidate->status, ['confirmed', 'submitted'], true)) {
             return back()->with('error', __('This entry has gone to the Board. Withdraw it rather than deleting it.'));
+        }
+
+        // Money taken stays with its entry: its receipts and ledger entries name it.
+        if ($candidate->payments()->exists()) {
+            return back()->with('error', __('Money has been recorded for this entry, so it cannot be removed. Withdraw it instead.'));
         }
 
         $candidate->delete();
@@ -183,7 +244,7 @@ class GceCandidateController extends Controller implements HasMiddleware
     public function exportCsv(GceRegistrationSession $session): StreamedResponse
     {
         $candidates = $session->candidates()
-            ->with(['student', 'subjects', 'enrollment.classSection'])
+            ->with(['student', 'external', 'subjects', 'enrollment.classSection'])
             ->get()
             ->sortBy('candidate_number');
 
@@ -195,28 +256,13 @@ class GceCandidateController extends Controller implements HasMiddleware
             // Excel reads UTF-8 as Latin-1 without this, mangling accented names.
             fwrite($out, "\xEF\xBB\xBF");
 
-            SchoolCsv::put($out, [
-                __('Centre Number'), __('Candidate Number'), __('Student ID'),
-                __('Surname'), __('Other Names'), __('Date of Birth'), __('Gender'),
-                __('Class'), __('Subject Count'), __('Subject Codes'), __('Status'),
-            ]);
+            // The columns come from config/gce.php, so they can follow the
+            // Board's own template once the school has a copy of it.
+            $columns = config('gce.export_columns');
+            SchoolCsv::put($out, array_map(fn ($c) => __($c), array_keys($columns)));
 
             foreach ($candidates as $candidate) {
-                SchoolCsv::put($out, [
-                    $session->centre_number,
-                    $candidate->candidate_number,
-                    $candidate->student?->student_id,
-                    $candidate->student?->last_name,
-                    trim(($candidate->student?->first_name ?? '').' '.($candidate->student?->other_names ?? '')),
-                    $candidate->student?->date_of_birth?->format('Y-m-d'),
-                    $candidate->student?->gender,
-                    $candidate->enrollment?->classSection?->name,
-                    $candidate->subjects->count(),
-                    // One cell of codes: the Board's template is one row per
-                    // candidate, not one row per subject.
-                    $candidate->subjects->pluck('code')->join(' '),
-                    $candidate->status,
-                ]);
+                SchoolCsv::put($out, array_map(fn ($field) => $this->cell($candidate, $session, $field), array_values($columns)));
             }
 
             fclose($out);
@@ -226,7 +272,7 @@ class GceCandidateController extends Controller implements HasMiddleware
     /** The slip a candidate signs and keeps. */
     public function entrySlip(GceCandidate $candidate)
     {
-        $candidate->load(['student', 'subjects', 'registrationSession', 'enrollment.classSection']);
+        $candidate->load(['student', 'external', 'subjects', 'registrationSession', 'enrollment.classSection', 'feeLines']);
 
         return Pdf::loadView('admin.gce.entry-slip', [
             'candidate' => $candidate,
@@ -239,7 +285,7 @@ class GceCandidateController extends Controller implements HasMiddleware
     public function entryList(GceRegistrationSession $session)
     {
         $candidates = $session->candidates()
-            ->with(['student', 'subjects', 'enrollment.classSection'])
+            ->with(['student', 'external', 'subjects', 'enrollment.classSection'])
             ->get()
             ->sortBy('candidate_number');
 
@@ -248,5 +294,33 @@ class GceCandidateController extends Controller implements HasMiddleware
             'candidates' => $candidates,
             'school' => SchoolSetting::current(),
         ])->setPaper('a4', 'landscape')->stream('gce-entry-list-'.$session->exam_year.'.pdf');
+    }
+
+    /** One cell of the CSV, by the field named in config/gce.php. */
+    private function cell(GceCandidate $candidate, GceRegistrationSession $session, string $field): mixed
+    {
+        $person = $candidate->person();
+        $external = $candidate->isExternal();
+
+        return match ($field) {
+            'centre_number' => $session->centre_number ?: \App\Support\GceCentre::number(),
+            'candidate_number' => $candidate->candidate_number,
+            'matricule' => $external ? null : $person?->student_id,
+            'kind' => $external ? __('External') : __('School'),
+            'surname' => $person?->last_name,
+            'other_names' => trim(($person?->first_name ?? '').' '.($person?->other_names ?? '')),
+            'date_of_birth' => $person?->date_of_birth?->format('Y-m-d'),
+            'place_of_birth' => $person?->place_of_birth,
+            'gender' => $person?->gender,
+            'id_card_number' => $external ? $person?->id_card_number : null,
+            'class' => $candidate->enrollment?->classSection?->name,
+            'subject_count' => $candidate->subjects->count(),
+            // One cell of codes: one row per candidate, not one per subject.
+            'subject_codes' => $candidate->subjects->pluck('code')->join(' '),
+            'fee' => (float) $candidate->fee_amount,
+            'paid' => (float) $candidate->amount_paid,
+            'status' => $candidate->status,
+            default => null,
+        };
     }
 }

@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\CheckRole::class,
             'permission' => \App\Http\Middleware\CheckPermission::class,
             'school-level' => \App\Http\Middleware\RequiresSchoolLevel::class,
+            'gce-centre' => \App\Http\Middleware\RequiresGceCentre::class,
         ]);
         $middleware->encryptCookies(except: [\App\Http\Middleware\SetLocale::COOKIE, \App\Http\Middleware\TellsFileIsReady::COOKIE]);
         $middleware->web(prepend: [

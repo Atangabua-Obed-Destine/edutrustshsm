@@ -559,6 +559,10 @@ class SchoolModesTest extends TestCase
         if (LevelContext::runsSecondary() && LevelContext::runsNurseryPrimary()) {
             $leave[] = 'admin.students.out-of-scope'; // no level is outside this school
         }
+        if (! \App\Support\GceCentre::readable()) {
+            // Outside GCE candidates: only at an approved centre, which this school is not.
+            array_push($leave, 'admin.gce.external.index', 'admin.gce.external.create', 'admin.gce.external.show', 'admin.gce.external.edit');
+        }
         if ($level !== 'secondary') {
             array_push($leave, 'admin.streams.index', 'admin.streams.create', 'admin.streams.edit', 'admin.subject-add-drop.index', 'admin.subject-add-drop.load');
         }

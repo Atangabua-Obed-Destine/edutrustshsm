@@ -25,6 +25,7 @@ final class RecordsBehind
         'refund' => 'student_credit_refunds', 'remittance' => 'tax_remittances', 'supplier' => 'supplier_payments',
         'loan' => 'staff_loans', 'asset' => 'fixed_assets', 'account' => 'payment_account_transactions',
         'opening' => 'payment_account_transactions',
+        'gce' => 'gce_payments', 'gce-board' => 'gce_board_payments',
     ];
 
     /** Where money that moved is recorded => the day it moved. */

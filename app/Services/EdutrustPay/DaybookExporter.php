@@ -37,6 +37,10 @@ class DaybookExporter
         // into or taken out of an account by hand is read by AccountMoney.
         'loan' => 'other',
         'asset' => 'other',
+        // GCE money is mostly held for the Board; the service charge is a
+        // small part of the same receipt.
+        'gce' => 'other',
+        'gce-board' => 'other',
         'account' => 'other',
         'opening' => 'other',
     ];
@@ -203,6 +207,8 @@ class DaybookExporter
             'remittance' => $owned('tax_remittances', 'remittance'),
             'loan' => $owned('staff_loans', 'loan'),
             'asset' => $owned('fixed_assets', 'asset'),
+            'gce' => $owned('gce_payments', 'gce'),
+            'gce-board' => $owned('gce_board_payments', 'gce-board'),
             'account' => $owned('payment_account_transactions', 'account'),
             'opening' => $owned('payment_account_transactions', 'opening'),
             // A supplier's payment belongs to the school whose cash box paid it.

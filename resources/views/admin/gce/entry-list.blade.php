@@ -49,8 +49,8 @@
         <tr>
             <td class="num">{{ $loop->iteration }}</td>
             <td class="code">{{ $candidate->candidate_number ?? '—' }}</td>
-            <td>{{ $candidate->student?->student_id }}</td>
-            <td>{{ $candidate->student?->full_name }}</td>
+            <td>{{ $candidate->isExternal() ? __('External') : $candidate->student?->student_id }}</td>
+            <td>{{ $candidate->person_name }}</td>
             <td>{{ $candidate->enrollment?->classSection?->name ?? '—' }}</td>
             <td class="num">{{ $candidate->subjects->count() }}</td>
             <td class="code">{{ $candidate->subjects->pluck('code')->join(' ') }}</td>

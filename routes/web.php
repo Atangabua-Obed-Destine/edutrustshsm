@@ -27,6 +27,9 @@ use App\Http\Controllers\Admin\ReportCardController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\ConfigurationHealthController;
 use App\Http\Controllers\Admin\GceCandidateController;
+use App\Http\Controllers\Admin\GceCentreController;
+use App\Http\Controllers\Admin\GceExternalCandidateController;
+use App\Http\Controllers\Admin\GceMoneyController;
 use App\Http\Controllers\Admin\GceSessionController;
 use App\Http\Controllers\Admin\GceSubjectController;
 use App\Http\Controllers\Admin\PrivateFileController;
@@ -672,10 +675,44 @@ Route::middleware('auth')->group(function () {
         Route::get('gce/candidates/{candidate}/edit', [GceCandidateController::class, 'edit'])->name('gce.candidates.edit');
         Route::put('gce/candidates/{candidate}', [GceCandidateController::class, 'update'])->name('gce.candidates.update');
         Route::post('gce/candidates/{candidate}/status', [GceCandidateController::class, 'setStatus'])->name('gce.candidates.status');
-        Route::post('gce/candidates/{candidate}/payment', [GceCandidateController::class, 'recordPayment'])->name('gce.candidates.payment');
-        });
+        Route::put('gce/candidates/{candidate}/collection', [GceCandidateController::class, 'collection'])->name('gce.candidates.collection');
         Route::delete('gce/candidates/{candidate}', [GceCandidateController::class, 'destroy'])->name('gce.candidates.destroy');
         Route::get('gce/candidates/{candidate}/slip', [GceCandidateController::class, 'entrySlip'])->name('gce.candidates.slip');
+        Route::get('gce/follow-up', [GceCandidateController::class, 'followUp'])->name('gce.follow-up');
+
+        // Whether the school is an approved centre, and the accounts GCE money is kept on.
+        Route::get('gce/settings', [GceCentreController::class, 'edit'])->name('gce.settings');
+        Route::put('gce/settings', [GceCentreController::class, 'update'])->name('gce.settings.update');
+
+        // GCE money: each payment with its receipt, refunds, reversals, and
+        // the Board's money paid over. Reviewed before posting (config/review.php).
+        Route::post('gce/candidates/{candidate}/payments', [GceMoneyController::class, 'store'])->name('gce.payments.store');
+        Route::post('gce/candidates/{candidate}/refund', [GceMoneyController::class, 'refund'])->name('gce.payments.refund');
+        Route::post('gce/payments/{gcePayment}/reverse', [GceMoneyController::class, 'reverse'])->name('gce.payments.reverse');
+        Route::post('gce/payments/{gcePayment}/settle', [GceMoneyController::class, 'settle'])->name('gce.payments.settle');
+        Route::get('gce/payments/{gcePayment}/receipt', [GceMoneyController::class, 'receipt'])->name('gce.payments.receipt');
+        Route::get('gce/carried-over', [GceMoneyController::class, 'carriedOver'])->name('gce.payments.carried-over');
+        Route::get('gce/sessions/{session}/board', [GceMoneyController::class, 'board'])->name('gce.board.index');
+        Route::post('gce/sessions/{session}/board', [GceMoneyController::class, 'payBoard'])->name('gce.board.store');
+        Route::post('gce/board-payments/{boardPayment}/reverse', [GceMoneyController::class, 'reverseBoard'])->name('gce.board.reverse');
+
+        // Outside candidates, at a school that is an approved centre. Their
+        // records stay readable after the switch is turned off.
+        Route::middleware('gce-centre:read')->group(function () {
+            Route::get('gce/external', [GceExternalCandidateController::class, 'index'])->name('gce.external.index');
+            Route::get('gce/external/{external}', [GceExternalCandidateController::class, 'show'])->whereNumber('external')->name('gce.external.show');
+        });
+        Route::middleware('gce-centre:enter')->group(function () {
+            Route::get('gce/external/create', [GceExternalCandidateController::class, 'create'])->name('gce.external.create');
+            Route::post('gce/external', [GceExternalCandidateController::class, 'store'])->name('gce.external.store');
+            Route::get('gce/external/{external}/edit', [GceExternalCandidateController::class, 'edit'])->name('gce.external.edit');
+            Route::put('gce/external/{external}', [GceExternalCandidateController::class, 'update'])->name('gce.external.update');
+            Route::delete('gce/external/{external}', [GceExternalCandidateController::class, 'destroy'])->name('gce.external.destroy');
+            Route::post('gce/external/{external}/results', [GceExternalCandidateController::class, 'addResult'])->name('gce.external.results.store');
+            Route::delete('gce/external/{external}/results/{result}', [GceExternalCandidateController::class, 'removeResult'])->name('gce.external.results.destroy');
+            Route::post('gce/sessions/{session}/external-entry', [GceExternalCandidateController::class, 'enter'])->name('gce.external.enter');
+        });
+        });
 
         // Printed paperwork: acceptance letters, leaving certificates,
         // cumulative records and the class marksheet.

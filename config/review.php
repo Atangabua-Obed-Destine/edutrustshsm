@@ -55,6 +55,13 @@ return [
         'admin.student-credits.apply' => 'Use a pupil\'s credit on a fee',
         'admin.student-credits.refunds.process' => 'Pay a credit refund',
 
+        // GCE money (2027-01-01)
+        'admin.gce.payments.store' => 'Take a GCE payment',
+        'admin.gce.payments.refund' => 'Give GCE money back',
+        'admin.gce.payments.reverse' => 'Reverse a GCE payment or refund',
+        'admin.gce.board.store' => 'Pay the Board\'s money over',
+        'admin.gce.board.reverse' => 'Reverse a payment to the Board',
+
         // The year end
         'admin.fiscal-years.close' => 'Close the fiscal year',
         'admin.fiscal-years.reopen' => 'Reopen the fiscal year',

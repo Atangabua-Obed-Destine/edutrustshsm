@@ -24,6 +24,16 @@ class RolesAndPermissionsSeeder extends Seeder
         'fee-discount.approve', 'fee-discount.delete',
     ];
 
+    /** Rights of the GCE centre, given to no role by default. */
+    public const GCE_CENTRE = [
+        'gce-external.view' => 'See outside candidates',
+        'gce-external.enter' => 'Enter outside candidates',
+        'gce-money.collect' => 'Take GCE payments',
+        'gce-money.manage' => 'Refunds, reversals and paying the Board',
+        'gce-rules.override' => 'Enter a candidate the rules would refuse',
+        'gce-centre.setting' => 'GCE centre settings',
+    ];
+
     /**
      * Rights whose bare verb reads wrongly on the Roles screen: in French
      * "Mark" is a school mark and "Report" a report card. Kept in step with
@@ -200,6 +210,14 @@ class RolesAndPermissionsSeeder extends Seeder
                     ]
                 );
             }
+        }
+
+        // GCE centre rights (2027-01-01): outside candidates' personal data,
+        // GCE money and overriding the Board's rules. Given to no role: the
+        // school decides who holds them. Kept in step with migration
+        // 2027_01_01_200000.
+        foreach (self::GCE_CENTRE as $name => $shown) {
+            Permission::firstOrCreate(['name' => $name], ['display_name' => $shown, 'group_name' => 'GCE Centre']);
         }
 
         // ── Create system roles ──

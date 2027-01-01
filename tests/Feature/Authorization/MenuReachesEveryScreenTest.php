@@ -21,7 +21,9 @@ class MenuReachesEveryScreenTest extends TestCase
     use RefreshDatabase;
 
     /** Rights that belong to a screen of another right, or to the super admin alone. */
-    private const NO_SCREEN = ['branch.view', 'department.view', 'budget-allocation.view'];
+    private const NO_SCREEN = ['branch.view', 'department.view', 'budget-allocation.view',
+        // Outside GCE candidates have a screen only at an approved centre (GceCentre).
+        'gce-external.view'];
 
     private User $clerk;
     private Role $role;
