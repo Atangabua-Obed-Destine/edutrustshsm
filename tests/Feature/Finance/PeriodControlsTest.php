@@ -37,6 +37,8 @@ class PeriodControlsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Late in a year, with its first months over: on 1 January nothing could close yet.
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-16 10:00'));
 
         $this->branch = Branch::firstOrCreate(['code' => 'MAIN'], ['name' => 'Main', 'is_active' => true]);
         $this->admin = User::create([

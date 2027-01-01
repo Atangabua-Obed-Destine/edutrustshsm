@@ -63,6 +63,8 @@ class AccountingEndToEndTest extends TestCase
         $admin->branches()->attach($this->branch->id, ['is_default' => true]);
         $this->actingAs($admin);
 
+        // The year the books below are kept in: run in another, the day's entries fall outside it.
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 10:00'));
         FiscalYear::create(['branch_id' => $this->branch->id, 'name' => 'FY2026', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'is_active' => true])->generatePeriods();
 
         foreach ([
