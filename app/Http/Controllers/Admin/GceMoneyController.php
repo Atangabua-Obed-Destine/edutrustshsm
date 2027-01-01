@@ -84,7 +84,14 @@ class GceMoneyController extends Controller implements HasMiddleware
             return back()->with('error', Refusal::says($e));
         }
 
-        return back()->with('success', __(':receipt reversed.', ['receipt' => $payment->receipt_number]));
+        $candidate = $payment->candidate()->first();
+        $back = back()->with('success', __(':receipt reversed.', ['receipt' => $payment->receipt_number]));
+        // A confirmed entry the reversal leaves unpaid stays confirmed: say so, so someone follows it up.
+        if ($candidate && $candidate->status === 'confirmed' && ! $candidate->isPaid()) {
+            $back->with('warning', __('This entry is confirmed but now owes :amount. Collect it, or change the entry.', ['amount' => format_amount(max(0, $candidate->balance))]));
+        }
+
+        return $back;
     }
 
     public function settle(Request $request, GcePayment $gcePayment)

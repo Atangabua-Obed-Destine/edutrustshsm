@@ -24,7 +24,7 @@
             </label>
             <div x-show="centre" x-cloak>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Centre number') }}</label>
-                <input type="text" name="centre_number" maxlength="20" value="{{ old('centre_number', $centreNumber) }}" class="w-full sm:w-64 rounded-lg border-gray-200 text-sm">
+                <input type="text" name="centre_number" maxlength="20" value="{{ old('centre_number', $centreNumber) }}" class="border w-full sm:w-64 rounded-lg border-gray-200 text-sm">
                 <p class="text-[11px] text-gray-400 mt-1">{{ __('As the Board gave it.') }}</p>
             </div>
             @if($enabled && $unfinished > 0)
@@ -43,7 +43,7 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('The Board\'s money is held on') }}</label>
-                <select name="board_account_id" class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="board_account_id" class="border w-full rounded-lg border-gray-200 text-sm">
                     <option value="">—</option>
                     @foreach($liabilities as $account)
                         <option value="{{ $account->id }}" @selected(old('board_account_id', $boardAccountId) == $account->id)>{{ $account->account_code }} — {{ $account->account_name }}</option>
@@ -52,7 +52,7 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('The school\'s service charge is income on') }}</label>
-                <select name="service_account_id" class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="service_account_id" class="border w-full rounded-lg border-gray-200 text-sm">
                     <option value="">—</option>
                     @foreach($incomes as $account)
                         <option value="{{ $account->id }}" @selected(old('service_account_id', $serviceAccountId) == $account->id)>{{ $account->account_code }} — {{ $account->account_name }}</option>

@@ -1007,7 +1007,7 @@ class DaybookService
                 $line['split'] = array_filter([
                     __('GCE Board money') => (float) $p->board_part,
                     __('GCE service charge') => (float) $p->service_part,
-                ], fn ($v) => $v > 0);
+                ], fn ($v) => abs($v) > 0.005);   // a part may be below zero: Board money no longer owed, moved to the service charge
 
                 return $line;
             });

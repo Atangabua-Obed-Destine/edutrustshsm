@@ -36,7 +36,7 @@
         <form method="GET" class="bg-white rounded-xl border border-gray-100 p-5">
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Filter by Class') }}</label>
             <div class="flex gap-2">
-                <select name="class_section_id" class="rounded-lg border-gray-200 text-sm">
+                <select name="class_section_id" class="border rounded-lg border-gray-200 text-sm">
                     <option value="">{{ __('All classes') }}</option>
                     @foreach($classSections as $option)
                         <option value="{{ $option->id }}" @selected(request('class_section_id') == $option->id)>{{ $option->name }}</option>
@@ -51,9 +51,9 @@
             @csrf
             <h2 class="text-base font-semibold text-gray-800">{{ __('A pupil of the school') }}</h2>
 
-            <div>
+            <div x-data="{ pupil: @js((string) old('student_id', '')) }">
                 <label class="block text-sm font-semibold text-gray-700 mb-2">{{ __('Student') }}</label>
-                <select name="student_id" required class="w-full md:w-2/3 rounded-lg border-gray-200 text-sm">
+                <select name="student_id" required x-model="pupil" class="border w-full md:w-2/3 rounded-lg border-gray-200 text-sm">
                     <option value="">{{ __('Select a student...') }}</option>
                     @foreach($eligible as $enrollment)
                         <option value="{{ $enrollment->student_id }}" @selected(old('student_id') == $enrollment->student_id)>
@@ -65,6 +65,11 @@
                 <p class="text-[11px] text-gray-400 mt-1">
                     {{ trans_choice(':count student not yet entered|:count students not yet entered', $eligible->count(), ['count' => $eligible->count()]) }}
                 </p>
+                @if($session->level === 'a_level')
+                {{-- O Level passes count towards the A Level rule; they are kept on the pupil. --}}
+                <a x-show="pupil" x-cloak :href="@js(route('admin.gce.prior-results.index', '__ID__')).replace('__ID__', pupil)" target="_blank"
+                   class="inline-block text-xs text-indigo-600 hover:underline mt-1">{{ __('Earlier GCE results of this pupil') }}</a>
+                @endif
             </div>
 
             <div class="border-t border-gray-100 pt-5 space-y-5">
@@ -95,7 +100,7 @@
         @else
             <div>
                 <label class="block text-sm font-semibold text-gray-700 mb-2">{{ __('Outside candidate') }}</label>
-                <select name="gce_external_candidate_id" required class="w-full md:w-2/3 rounded-lg border-gray-200 text-sm">
+                <select name="gce_external_candidate_id" required class="border w-full md:w-2/3 rounded-lg border-gray-200 text-sm">
                     <option value="">{{ __('Select...') }}</option>
                     @foreach($externals as $person)
                         <option value="{{ $person->id }}" @selected(old('gce_external_candidate_id', request('external')) == $person->id)>

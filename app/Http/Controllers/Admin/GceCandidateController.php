@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AuthorizesModule;
 use App\Models\ClassSection;
 use App\Models\GceCandidate;
+use App\Models\GcePriorResult;
 use App\Models\GceRegistrationSession;
 use App\Models\GceSubject;
 use App\Models\SchoolSetting;
@@ -15,6 +16,7 @@ use App\Services\GceRegistrationService;
 use App\Support\SchoolCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use RuntimeException;
@@ -30,6 +32,8 @@ class GceCandidateController extends Controller implements HasMiddleware
 
     protected static string $access = 'gce-registration';
 
+    private ?bool $seesOutsidersMemo = null;
+
     public function __construct(private GceRegistrationService $registration) {}
 
     /** @return array<int, Middleware> */
@@ -43,6 +47,7 @@ class GceCandidateController extends Controller implements HasMiddleware
             static::can('gce-registration.view|gce-registration.create|gce-registration.edit|gce-registration.delete|gce-money.collect|gce-money.manage', ['index']),
             static::can('gce-registration.edit|gce-money.collect|gce-money.manage', ['edit']),
             static::can('gce-registration.create|gce-external.enter', ['create']),
+            static::can('gce-registration.create|gce-registration.edit', ['priorResults', 'addPriorResult', 'removePriorResult']),
         ];
     }
 
@@ -146,11 +151,14 @@ class GceCandidateController extends Controller implements HasMiddleware
             'paid' => $money->paidOn($candidate),
             'postedPaid' => $money->paidOn($candidate, posted: true),
             'boxes' => \App\Models\PaymentAccount::active()->orderBy('title')->get(),
+            // An outside entry is changed only by someone who may enter outside candidates.
+            'mayChange' => ! $candidate->isExternal() || auth()->user()->can('gce-external.enter'),
         ]);
     }
 
     public function update(Request $request, GceCandidate $candidate)
     {
+        $this->outsideNeedsRight($candidate);
         $validated = $request->validate([
             'gce_subject_ids' => ['required', 'array', 'min:1'],
             'gce_subject_ids.*' => ['required', 'exists:gce_subjects,id'],
@@ -170,6 +178,7 @@ class GceCandidateController extends Controller implements HasMiddleware
 
     public function setStatus(Request $request, GceCandidate $candidate)
     {
+        $this->outsideNeedsRight($candidate);
         $validated = $request->validate([
             'status' => ['required', 'in:draft,submitted,confirmed,withdrawn'],
             'reason' => ['nullable', 'string', 'max:1000'],
@@ -211,6 +220,7 @@ class GceCandidateController extends Controller implements HasMiddleware
                 'session' => $s,
                 'unpaid' => $s->candidates->reject(fn ($c) => $c->isPaid() || $c->status === 'withdrawn')->count(),
                 'unsent' => $s->candidates->where('status', 'draft')->count(),
+                'owingConfirmed' => $s->candidates->filter(fn ($c) => $c->status === 'confirmed' && ! $c->isPaid())->count(),
                 'documents' => $s->candidates->filter(fn ($c) => $c->isExternal() && $c->external?->missingDocuments())->count(),
                 'uncollected' => $s->candidates->filter(fn ($c) => $c->certificate_received_on && ! $c->collected_by)->count(),
                 'held' => app(\App\Services\GceMoney::class)->held($s),
@@ -221,6 +231,7 @@ class GceCandidateController extends Controller implements HasMiddleware
 
     public function destroy(GceCandidate $candidate)
     {
+        $this->outsideNeedsRight($candidate);
         $sessionId = $candidate->gce_registration_session_id;
 
         if (in_array($candidate->status, ['confirmed', 'submitted'], true)) {
@@ -272,6 +283,7 @@ class GceCandidateController extends Controller implements HasMiddleware
     /** The slip a candidate signs and keeps. */
     public function entrySlip(GceCandidate $candidate)
     {
+        abort_if($candidate->isExternal() && ! $this->seesOutsiders(), 403);
         $candidate->load(['student', 'external', 'subjects', 'registrationSession', 'enrollment.classSection', 'feeLines']);
 
         return Pdf::loadView('admin.gce.entry-slip', [
@@ -301,6 +313,11 @@ class GceCandidateController extends Controller implements HasMiddleware
     {
         $person = $candidate->person();
         $external = $candidate->isExternal();
+        // An outside person's ID card and birth details only for who may see outside candidates.
+        $private = $external && ! ($this->seesOutsidersMemo ??= $this->seesOutsiders());
+        if ($private && in_array($field, ['date_of_birth', 'place_of_birth', 'id_card_number'], true)) {
+            return null;
+        }
 
         return match ($field) {
             'centre_number' => $session->centre_number ?: \App\Support\GceCentre::number(),
@@ -323,4 +340,50 @@ class GceCandidateController extends Controller implements HasMiddleware
             default => null,
         };
     }
+
+    /** An outside candidate's entry is changed only by who may enter outside candidates. */
+    private function outsideNeedsRight(GceCandidate $candidate, string $right = 'gce-external.enter'): void
+    {
+        abort_if($candidate->isExternal() && ! auth()->user()->can($right), 403);
+    }
+
+    /** Whether outside candidates' ID card and birth details may be shown to this person. */
+    private function seesOutsiders(): bool
+    {
+        $user = auth()->user();
+
+        return $user->can('gce-external.view') || $user->can('gce-external.enter');
+    }
+
+    /** A pupil's earlier GCE results, so A Level entries can count the O Level passes. */
+    public function priorResults(Student $student)
+    {
+        return view('admin.gce.prior-results', [
+            'student' => $student,
+            'results' => GcePriorResult::where('student_id', $student->id)->orderBy('exam_year')->orderBy('subject')->get(),
+            'boardSubjects' => GceSubject::active()->orderBy('name')->get(['name', 'level']),
+        ]);
+    }
+
+    public function addPriorResult(Request $request, Student $student)
+    {
+        $data = $request->validate([
+            'exam_year' => ['required', 'integer', 'min:1970', 'max:'.now()->year],
+            'level' => ['required', Rule::in(['o_level', 'a_level'])],
+            'subject' => ['required', 'string', 'max:150'],
+            'grade' => ['required', 'string', 'max:5'],
+        ]);
+        GcePriorResult::create(['student_id' => $student->id, 'subject' => trim($data['subject']), 'grade' => strtoupper(trim($data['grade']))] + $data);
+
+        return back()->with('success', __('Result added.'));
+    }
+
+    public function removePriorResult(Student $student, GcePriorResult $result)
+    {
+        abort_unless((int) $result->student_id === (int) $student->id, 404);
+        $result->delete();
+
+        return back()->with('success', __('Removed.'));
+    }
+
 }

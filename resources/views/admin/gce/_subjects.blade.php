@@ -30,7 +30,11 @@
 <div class="border-t border-gray-100 pt-5">
     <label class="block text-sm font-semibold text-gray-700 mb-1">{{ __('Equivalent to O Level passes') }}</label>
     <p class="text-xs text-gray-500 mb-2">{{ __('A Level needs :n O Level passes. Record them as earlier results, or describe here an equivalent the school accepts.', ['n' => $session->o_passes_for_a_level]) }}</p>
-    <textarea name="o_level_equivalent" rows="2" class="w-full rounded-lg border-gray-200 text-sm">{{ old('o_level_equivalent', $candidate->o_level_equivalent ?? '') }}</textarea>
+    @can('gce-rules.override')
+        <textarea name="o_level_equivalent" rows="2" class="border w-full rounded-lg border-gray-200 text-sm">{{ old('o_level_equivalent', $candidate->o_level_equivalent ?? '') }}</textarea>
+    @else
+        <p class="text-sm text-gray-700">{{ ($candidate->o_level_equivalent ?? null) ?: __('Only a manager who may override the rules accepts an equivalent.') }}</p>
+    @endcan
 </div>
 @endif
 
@@ -38,6 +42,6 @@
 <details class="border-t border-gray-100 pt-5" @if(old('override_reason', $candidate->override_reason ?? null)) open @endif>
     <summary class="text-sm font-semibold text-gray-700 cursor-pointer">{{ __('Enter even though the rules refuse it') }}</summary>
     <p class="text-xs text-gray-500 my-2">{{ __('Only when the Board has agreed. The reason is kept on the entry, with your name.') }}</p>
-    <textarea name="override_reason" rows="2" class="w-full rounded-lg border-gray-200 text-sm" placeholder="{{ __('Why this entry is allowed') }}">{{ old('override_reason', $candidate->override_reason ?? '') }}</textarea>
+    <textarea name="override_reason" rows="2" class="border w-full rounded-lg border-gray-200 text-sm" placeholder="{{ __('Why this entry is allowed') }}">{{ old('override_reason', $candidate->override_reason ?? '') }}</textarea>
 </details>
 @endcan

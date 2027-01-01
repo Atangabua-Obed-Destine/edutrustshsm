@@ -50,45 +50,11 @@
         <div class="bg-white rounded-xl border border-gray-100 p-5 space-y-3">
             <h2 class="text-sm font-semibold text-gray-700">{{ __('Earlier GCE results') }}</h2>
             <p class="text-xs text-gray-500">{{ __('Passes count for single-subject entries, compulsory subjects already passed, and A Level.') }}</p>
-            <table class="w-full text-sm">
-                @forelse($person->priorResults as $result)
-                <tr class="border-b border-gray-50">
-                    <td class="py-1">{{ $result->exam_year }}</td>
-                    <td class="py-1">{{ $result->level === 'a_level' ? __('A Level') : __('O Level') }}</td>
-                    <td class="py-1">{{ $result->subject }}</td>
-                    <td class="py-1 font-semibold {{ $result->isPass() ? 'text-emerald-700' : 'text-gray-400' }}">{{ $result->grade }}</td>
-                    <td class="py-1 text-right">
-                        @if(\App\Support\GceCentre::enabled())
-                        @can('gce-external.enter')
-                        <form method="POST" action="{{ route('admin.gce.external.results.destroy', [$person, $result]) }}" data-ask="{{ __('Remove this result?') }}">
-                            @csrf @method('DELETE')
-                            <button type="submit" class="text-xs text-red-500">{{ __('Remove') }}</button>
-                        </form>
-                        @endcan
-                        @endif
-                    </td>
-                </tr>
-                @empty
-                <tr><td class="py-2 text-gray-400">{{ __('None recorded.') }}</td></tr>
-                @endforelse
-            </table>
-            @if(\App\Support\GceCentre::enabled())
-            @can('gce-external.enter')
-            <form method="POST" action="{{ route('admin.gce.external.results.store', $person) }}" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                @csrf
-                <input type="number" name="exam_year" required min="1970" max="{{ now()->year }}" placeholder="{{ __('Year') }}" class="rounded-lg border-gray-200 text-sm">
-                <select name="level" class="rounded-lg border-gray-200 text-sm">
-                    <option value="o_level">{{ __('O Level') }}</option>
-                    <option value="a_level">{{ __('A Level') }}</option>
-                </select>
-                <input type="text" name="subject" required maxlength="150" placeholder="{{ __('Subject') }}" class="rounded-lg border-gray-200 text-sm sm:col-span-2">
-                <div class="flex gap-1">
-                    <input type="text" name="grade" required maxlength="5" placeholder="{{ __('Grade') }}" class="w-16 rounded-lg border-gray-200 text-sm">
-                    <button type="submit" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-3">+</button>
-                </div>
-            </form>
-            @endcan
-            @endif
+            @include('admin.gce._prior-results', [
+                'results' => $person->priorResults,
+                'storeUrl' => \App\Support\GceCentre::enabled() && auth()->user()->can('gce-external.enter') ? route('admin.gce.external.results.store', $person) : null,
+                'removeUrl' => fn ($r) => route('admin.gce.external.results.destroy', [$person, $r]),
+            ])
         </div>
     </div>
 

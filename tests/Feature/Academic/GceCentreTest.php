@@ -781,4 +781,159 @@ class GceCentreTest extends TestCase
                 ->where('permissions.name', $right)->where('roles.name', '!=', 'super_admin')->count(), $right);
         }
     }
+
+    // ── Review of 2027-01-01 ───────────────────────────────────────
+
+    private function refundOf(GceCandidate $candidate, float $board, float $service): GcePayment
+    {
+        return $this->money()->refund($candidate->fresh(), ['board_part' => $board, 'service_part' => $service, 'reason' => 'Subject dropped',
+            'payment_date' => '2026-11-20', 'payment_method' => 'Cash', 'payment_account_id' => $this->cash->id], $this->admin);
+    }
+
+    public function test_an_entry_still_sitting_gets_back_only_what_each_part_was_overpaid(): void
+    {
+        $this->centreOn();
+        $seven = [...$this->sound(), $this->s['History']->id];
+        $candidate = $this->registration()->register($this->series, $this->outsider(), $seven);
+        $payment = $this->take($candidate, (float) $candidate->fee_amount);
+
+        // History dropped: the Board is owed 1 000 less, the service charge is unchanged.
+        $this->registration()->updateSubjects($candidate->fresh(), $this->sound());
+        try {
+            $this->refundOf($candidate, 0, 1000);
+            $this->fail('Gave back service charge the entry still owes');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('Give each back from its own part', $e->getMessage());
+        }
+        $this->refundOf($candidate, 1000, 0);
+        $this->assertSame(-20000.0, $this->balanceOf('4718'));
+        $this->assertSame(-5000.0, $this->balanceOf('7068'));
+
+        // The payment cannot be reversed past the refund taken from it.
+        try {
+            $this->money()->reverse($payment->fresh(), 'Mistake', $this->admin);
+            $this->fail('Reversed below nothing paid');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('Reverse that refund first', $e->getMessage());
+        }
+    }
+
+    public function test_board_money_no_longer_owed_moves_to_the_service_charge(): void
+    {
+        $this->centreOn();
+        $seven = [...$this->sound(), $this->s['History']->id];
+        $candidate = $this->registration()->register($this->series, $this->outsider(), $seven);
+        $this->take($candidate, 21000); // all of it the Board's
+        $this->registration()->updateSubjects($candidate->fresh(), $this->sound());
+
+        $second = $this->take($candidate->fresh(), 4000);
+        $this->assertSame(-1000.0, (float) $second->board_part);
+        $this->assertSame(5000.0, (float) $second->service_part);
+        $this->assertSame(-20000.0, $this->balanceOf('4718'));
+        $this->assertSame(-5000.0, $this->balanceOf('7068'));
+        $this->assertSame(25000.0, $this->balanceOf('571'));
+        $this->assertTrue($candidate->fresh()->isPaid());
+        $this->assertSame(20000.0, $this->money()->held($this->series));
+    }
+
+    public function test_outside_entries_stay_closed_to_staff_without_the_outside_rights(): void
+    {
+        $this->centreOn();
+        $outside = $this->registration()->register($this->series, $this->outsider(), $this->sound());
+        $own = $this->registration()->register($this->series, $this->pupil(), $this->sound());
+        $clerk = $this->clerkWith(['gce-registration.view', 'gce-registration.edit', 'gce-registration.export', 'gce-registration.delete']);
+        $this->actingAs($clerk);
+
+        $this->put(route('admin.gce.candidates.update', $outside), ['gce_subject_ids' => $this->sound()])->assertForbidden();
+        $this->post(route('admin.gce.candidates.status', $outside), ['status' => 'submitted'])->assertForbidden();
+        $this->delete(route('admin.gce.candidates.destroy', $outside))->assertForbidden();
+        $this->get(route('admin.gce.candidates.slip', $outside))->assertForbidden();
+        $this->get(route('admin.gce.candidates.slip', $own))->assertOk();
+        $this->get(route('admin.gce.candidates.edit', $outside))->assertOk()->assertDontSee('Save Subjects')->assertDontSee('Remove Entry');
+
+        $csv = $this->get(route('admin.gce.candidates.export', $this->series))->streamedContent();
+        $this->assertStringNotContainsString('111222333', $csv);
+        $this->assertStringNotContainsString('2004-05-01', $csv);
+        $this->assertStringContainsString('Nkem', $csv);
+    }
+
+    public function test_with_the_switch_off_an_outside_entry_can_only_be_withdrawn(): void
+    {
+        $this->centreOn();
+        $candidate = $this->registration()->register($this->series, $this->outsider(), $this->sound());
+        GceCentre::put(['centre' => false]);
+
+        try {
+            $this->registration()->updateSubjects($candidate->fresh(), [...$this->sound(), $this->s['History']->id]);
+            $this->fail('Changed an outside entry with the switch off');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('can only be withdrawn', $e->getMessage());
+        }
+        try {
+            $this->registration()->setStatus($candidate->fresh(), 'submitted');
+            $this->fail('Sent an outside entry with the switch off');
+        } catch (RuntimeException) {
+        }
+        $this->registration()->setStatus($candidate->fresh(), 'withdrawn', 'The centre closed');
+        $this->assertSame('withdrawn', $candidate->fresh()->status);
+    }
+
+    public function test_an_id_card_typed_another_way_is_the_same_person(): void
+    {
+        $this->outsider('Paul', '111222333');
+        $this->assertNotNull(GceExternalCandidate::sameAs('111 222-333', null, null, null));
+        $this->assertNotNull(GceExternalCandidate::sameAs('111.222/333', null, null, null));
+        $this->assertSame('AB12', GceExternalCandidate::cleanIdCard(' ab-1.2 '));
+    }
+
+    public function test_earlier_passes_count_by_board_code_and_an_equivalent_needs_the_override(): void
+    {
+        $this->centreOn();
+        $aLevel = GceRegistrationSession::create([
+            'branch_id' => $this->branch->id, 'academic_session_id' => $this->year->id,
+            'name' => 'June 2027 A-Level', 'level' => 'a_level', 'exam_year' => 2027, 'status' => 'open',
+        ] + GceRegistrationSession::BOARD_DEFAULTS['a_level']);
+        $aLevel->forms()->sync([$this->formFive->id]);
+        $maths = GceSubject::create(['branch_id' => $this->branch->id, 'code' => '0770', 'name' => 'Pure Mathematics', 'level' => 'a_level', 'is_active' => true]);
+
+        $clerk = $this->clerkWith(['gce-registration.create', 'gce-registration.edit']);
+        $this->actingAs($clerk);
+
+        // A clerk's equivalent is not taken: only a manager accepts one.
+        try {
+            $this->registration()->register($aLevel, $this->pupil('Ann', 'MAIN0001'), [$maths->id], null, ['o_level_equivalent' => 'A diploma']);
+            $this->fail('A clerk accepted an equivalent');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('4 O Level passes', $e->getMessage());
+        }
+
+        // Passes recorded on the pupil's own page, some by the Board's code.
+        $ben = $this->pupil('Ben', 'MAIN0002');
+        foreach (['0530' => 'A', 'French' => 'B', '0570' => 'C', 'Biology' => 'A'] as $subject => $grade) {
+            $this->post(route('admin.gce.prior-results.store', $ben), ['exam_year' => 2025, 'level' => 'o_level', 'subject' => $subject, 'grade' => $grade])
+                ->assertSessionHas('success');
+        }
+        $this->get(route('admin.gce.prior-results.index', $ben))->assertOk()->assertSee('Biology');
+        $candidate = $this->registration()->register($aLevel, $ben, [$maths->id]);
+        $this->assertNull($candidate->override_reason);
+
+        // A result is removed only from its own pupil.
+        $result = GcePriorResult::where('student_id', $ben->id)->firstOrFail();
+        $other = $this->pupil('Cy', 'MAIN0003');
+        $this->delete(route('admin.gce.prior-results.destroy', [$other, $result]))->assertNotFound();
+        $this->delete(route('admin.gce.prior-results.destroy', [$ben, $result]))->assertSessionHas('success');
+    }
+
+    public function test_reversing_a_confirmed_entrys_payment_warns_that_it_now_owes(): void
+    {
+        $this->centreOn();
+        $candidate = $this->registration()->register($this->series, $this->outsider(), $this->sound());
+        $payment = $this->take($candidate, (float) $candidate->fee_amount);
+        $this->registration()->setStatus($candidate->fresh(), 'confirmed');
+
+        $this->post(route('admin.gce.payments.reverse', $payment), ['reason' => 'Cheque bounced', 'reviewed' => 1])
+            ->assertSessionHas('warning');
+        $this->get(route('admin.gce.follow-up'))->assertOk()->assertSee('One confirmed entry still owes money');
+    }
+
 }

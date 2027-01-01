@@ -19,7 +19,7 @@
         <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Academic Year') }}</label>
-                <select name="academic_session_id" class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="academic_session_id" class="border w-full rounded-lg border-gray-200 text-sm">
                     @foreach($sessions as $option)
                         <option value="{{ $option->id }}" @selected($session?->id === $option->id)>{{ $option->name }}</option>
                     @endforeach
@@ -27,7 +27,7 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Class') }}</label>
-                <select name="form_id" onchange="this.form.submit()" class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="form_id" onchange="this.form.submit()" class="border w-full rounded-lg border-gray-200 text-sm">
                     <option value="">{{ __('Select...') }}</option>
                     @foreach($forms as $form)
                         <option value="{{ $form->id }}" @selected(request('form_id') == $form->id)>{{ $form->name }}</option>
@@ -36,7 +36,7 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Section') }}</label>
-                <select name="class_section_id" class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="class_section_id" class="border w-full rounded-lg border-gray-200 text-sm">
                     <option value="">{{ __('Select...') }}</option>
                     @foreach($classSections as $option)
                         <option value="{{ $option->id }}" @selected($section?->id === $option->id)>{{ $option->name }}</option>
@@ -45,7 +45,7 @@
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Term') }}</label>
-                <select name="term_id" class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="term_id" class="border w-full rounded-lg border-gray-200 text-sm">
                     <option value="">{{ __('Select...') }}</option>
                     @foreach($terms as $option)
                         <option value="{{ $option->id }}" @selected($term?->id === $option->id)>{{ $option->name }}</option>

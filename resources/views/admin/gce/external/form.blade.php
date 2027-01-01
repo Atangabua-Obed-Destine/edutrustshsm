@@ -26,31 +26,31 @@
             @foreach(['last_name' => __('Surname'), 'first_name' => __('First name'), 'other_names' => __('Other names')] as $field => $label)
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ $label }}</label>
-                <input type="text" name="{{ $field }}" maxlength="100" value="{{ old($field, $person->{$field}) }}" @required($field !== 'other_names') class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="text" name="{{ $field }}" maxlength="100" value="{{ old($field, $person->{$field}) }}" @required($field !== 'other_names') class="border w-full rounded-lg border-gray-200 text-sm">
             </div>
             @endforeach
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Gender') }}</label>
-                <select name="gender" required class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="gender" required class="border w-full rounded-lg border-gray-200 text-sm">
                     <option value="female" @selected(old('gender', $person->gender) === 'female')>{{ __('Female') }}</option>
                     <option value="male" @selected(old('gender', $person->gender) === 'male')>{{ __('Male') }}</option>
                 </select>
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Date of Birth') }}</label>
-                <input type="date" name="date_of_birth" required max="{{ now()->subDay()->toDateString() }}" value="{{ old('date_of_birth', $person->date_of_birth?->format('Y-m-d')) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="date" name="date_of_birth" required max="{{ now()->subDay()->toDateString() }}" value="{{ old('date_of_birth', $person->date_of_birth?->format('Y-m-d')) }}" class="border w-full rounded-lg border-gray-200 text-sm">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Place of Birth') }}</label>
-                <input type="text" name="place_of_birth" maxlength="120" value="{{ old('place_of_birth', $person->place_of_birth) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="text" name="place_of_birth" maxlength="120" value="{{ old('place_of_birth', $person->place_of_birth) }}" class="border w-full rounded-lg border-gray-200 text-sm">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('ID card number') }}</label>
-                <input type="text" name="id_card_number" maxlength="40" value="{{ old('id_card_number', $person->id_card_number) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="text" name="id_card_number" maxlength="40" value="{{ old('id_card_number', $person->id_card_number) }}" class="border w-full rounded-lg border-gray-200 text-sm">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Phone') }}</label>
-                <input type="tel" name="phone" maxlength="30" value="{{ old('phone', $person->phone) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="tel" name="phone" maxlength="30" value="{{ old('phone', $person->phone) }}" class="border w-full rounded-lg border-gray-200 text-sm">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Photo') }}</label>
@@ -72,7 +72,7 @@
 
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Notes') }}</label>
-            <textarea name="notes" rows="2" maxlength="2000" class="w-full rounded-lg border-gray-200 text-sm">{{ old('notes', $person->notes) }}</textarea>
+            <textarea name="notes" rows="2" maxlength="2000" class="border w-full rounded-lg border-gray-200 text-sm">{{ old('notes', $person->notes) }}</textarea>
         </div>
 
         @if(session('same_person'))

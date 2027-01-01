@@ -9614,5 +9614,16 @@
     "GCE Centre": "Centre GCE",
     "What is still to do in each GCE series: fees, entries not sent, papers, certificates, Board money.": "Ce qu'il reste à faire pour chaque session GCE : frais, inscriptions non envoyées, pièces, certificats, argent de l'Office.",
     "People from outside who register for the GCE at this centre.": "Les personnes extérieures qui s'inscrivent au GCE dans ce centre.",
-    "Whether the school is an approved GCE centre, and the accounts GCE money is kept on.": "Si l'école est un centre GCE agréé, et les comptes où l'argent GCE est tenu."
+    "Whether the school is an approved GCE centre, and the accounts GCE money is kept on.": "Si l'école est un centre GCE agréé, et les comptes où l'argent GCE est tenu.",
+    "Earlier GCE results of this pupil": "Résultats GCE antérieurs de cet élève",
+    "Left to pay when printed": "Reste à payer à l'impression",
+    "Money was given back from this entry (:receipt). Reverse that refund first.": "De l'argent a été rendu sur cette inscription (:receipt). Annulez d'abord ce remboursement.",
+    "No longer owed to the Board: moved to the service charge": "N'est plus dû au Board : transféré aux frais de service",
+    "O Level passes recorded here count towards the A Level rule. Use the Board's subject name, as in the list.": "Les réussites en O Level enregistrées ici comptent pour la règle de l'A Level. Utilisez le nom de matière du Board, comme dans la liste.",
+    "Of what was paid beyond what the entry owes, :board is the Board's money and :service the service charge. Give each back from its own part.": "Sur ce qui a été payé au-delà de ce que doit l'inscription, :board est l'argent du Board et :service les frais de service. Rendez chacun sur sa propre part.",
+    "Only a manager who may override the rules accepts an equivalent.": "Seul un responsable autorisé à passer outre les règles accepte une équivalence.",
+    "Reversing this would leave the entry below nothing paid.": "Annuler ceci laisserait l'inscription en dessous de zéro payé.",
+    "The school is not an approved GCE centre at the moment, so an outside candidate's entry can only be withdrawn.": "L'école n'est pas un centre GCE agréé pour le moment ; l'inscription d'un candidat externe ne peut donc qu'être retirée.",
+    "This entry is confirmed but now owes :amount. Collect it, or change the entry.": "Cette inscription est confirmée mais doit maintenant :amount. Encaissez-le ou modifiez l'inscription.",
+    "{1} One confirmed entry still owes money|[2,*] :count confirmed entries still owe money": "{1} Une inscription confirmée doit encore de l'argent|[2,*] :count inscriptions confirmées doivent encore de l'argent"
 }

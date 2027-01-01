@@ -109,9 +109,9 @@
                     </td>
                     <td class="px-4 py-3">
                         <div class="flex items-center justify-end gap-3 text-sm">
-                            @can('gce-registration.export')
+                            @if(auth()->user()->can('gce-registration.export') && (! $candidate->isExternal() || auth()->user()->canAny(['gce-external.view', 'gce-external.enter'])))
                             <a href="{{ route('admin.gce.candidates.slip', $candidate) }}" target="_blank" class="text-gray-500 hover:text-gray-700">{{ __('Slip') }}</a>
-                            @endcan
+                            @endif
                             @canany(['gce-registration.edit', 'gce-money.collect', 'gce-money.manage'])
                             <a href="{{ route('admin.gce.candidates.edit', $candidate) }}" class="text-indigo-600 hover:text-indigo-700 font-medium">{{ __('Open') }}</a>
                             @endcanany

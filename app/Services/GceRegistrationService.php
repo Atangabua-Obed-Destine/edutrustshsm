@@ -93,7 +93,7 @@ class GceRegistrationService
             }
 
             $subjects = $this->subjectsOf($session, $gceSubjectIds);
-            $override = $this->judge($session, $subjects, $this->passesOf($person), $options);
+            $override = $this->judge($session, $subjects, $this->passesOf($person), $this->equivalent($options), $options['override_reason'] ?? null);
 
             $candidate = GceCandidate::create([
                 'branch_id' => $session->branch_id,
@@ -106,7 +106,7 @@ class GceRegistrationService
                 'amount_paid' => 0,
                 'status' => 'draft',
                 'registered_by' => auth()->id(),
-                'o_level_equivalent' => trim((string) ($options['o_level_equivalent'] ?? '')) ?: null,
+                'o_level_equivalent' => $this->equivalent($options),
                 'override_reason' => $override,
                 'override_by' => $override ? auth()->id() : null,
             ]);
@@ -132,6 +132,7 @@ class GceRegistrationService
             $session = $candidate->registrationSession;
 
             $this->assertOpen($session);
+            $this->assertCentreFor($candidate);
 
             if (in_array($candidate->status, ['confirmed', 'withdrawn'], true)) {
                 throw new RuntimeException(__('A :status entry can no longer be changed.', [
@@ -140,12 +141,15 @@ class GceRegistrationService
             }
 
             $subjects = $this->subjectsOf($session, $gceSubjectIds);
-            $options += ['o_level_equivalent' => $candidate->o_level_equivalent];
-            $override = $this->judge($session, $subjects, $this->passesOf($candidate->person()), $options);
+            // An equivalent already accepted stays unless a manager changes it.
+            $may = auth()->user()?->hasPermission('gce-rules.override');
+            $equivalent = $may ? $this->equivalent($options) : $candidate->o_level_equivalent;
+            $passes = $this->passesOf($candidate->person());
+            $override = $this->judge($session, $subjects, $passes, $equivalent, $options['override_reason'] ?? null);
 
             $candidate->subjects()->sync($subjects->pluck('id'));
             $candidate->update([
-                'o_level_equivalent' => trim((string) ($options['o_level_equivalent'] ?? '')) ?: null,
+                'o_level_equivalent' => $equivalent,
                 'override_reason' => $override,
                 'override_by' => $override ? auth()->id() : null,
             ]);
@@ -169,6 +173,12 @@ class GceRegistrationService
         // while the school still owes the entry fee.
         if ($status === 'confirmed' && ! $candidate->isPaid()) {
             throw new RuntimeException(__('The entry fee is not fully paid, so this entry cannot be confirmed.'));
+        }
+
+        // With the centre off, an outside entry can still be withdrawn, and
+        // nothing else: it cannot be brought back to life.
+        if ($status !== 'withdrawn') {
+            $this->assertCentreFor($candidate);
         }
 
         if ($status === 'withdrawn' && trim((string) $reason) === '') {
@@ -260,19 +270,27 @@ class GceRegistrationService
         return $problems;
     }
 
-    /** @return Collection<int, string> distinct O Level subjects passed before, lower case */
+    /**
+     * Distinct O Level subjects passed before, lower case. A Board code
+     * counts as its subject's name, so "0530" and "English Language" are one
+     * pass, not two.
+     *
+     * @return Collection<int, string>
+     */
     public function passesOf(Student|GceExternalCandidate|null $person): Collection
     {
         if (! $person) {
             return collect();
         }
+        $names = GceSubject::forLevel('o_level')->get(['code', 'name'])
+            ->mapWithKeys(fn ($s) => [mb_strtolower(trim($s->code)) => mb_strtolower(trim($s->name))]);
 
         return GcePriorResult::query()
             ->where($person instanceof GceExternalCandidate ? 'gce_external_candidate_id' : 'student_id', $person->id)
             ->where('level', 'o_level')
             ->get()
             ->filter->isPass()
-            ->map(fn ($r) => mb_strtolower(trim($r->subject)))
+            ->map(fn ($r) => $names[mb_strtolower(trim($r->subject))] ?? mb_strtolower(trim($r->subject)))
             ->unique()
             ->values();
     }
@@ -282,19 +300,30 @@ class GceRegistrationService
      *
      * @return string|null the override reason kept on the entry
      */
-    private function judge(GceRegistrationSession $session, Collection $subjects, Collection $passes, array $options): ?string
+    private function judge(GceRegistrationSession $session, Collection $subjects, Collection $passes, ?string $equivalent, ?string $overrideReason): ?string
     {
-        $problems = $this->problems($session, $subjects, $passes, $options['o_level_equivalent'] ?? null);
+        $problems = $this->problems($session, $subjects, $passes, $equivalent);
         if ($problems === []) {
             return null;
         }
 
-        $reason = trim((string) ($options['override_reason'] ?? ''));
+        $reason = trim((string) $overrideReason);
         if ($reason !== '' && auth()->user()?->hasPermission('gce-rules.override')) {
             return $reason;
         }
 
         throw new RuntimeException(implode(' ', $problems));
+    }
+
+    /**
+     * An equivalent to O Level passes counts only when written by a manager
+     * who may override the rules: otherwise any word would open A Level.
+     */
+    private function equivalent(array $options): ?string
+    {
+        $text = trim((string) ($options['o_level_equivalent'] ?? ''));
+
+        return $text !== '' && auth()->user()?->hasPermission('gce-rules.override') ? $text : null;
     }
 
     /** @return Collection<int, GceSubject> */
@@ -344,6 +373,13 @@ class GceRegistrationService
         }
 
         $candidate->update(['fee_amount' => round($total, 2)]);
+    }
+
+    private function assertCentreFor(GceCandidate $candidate): void
+    {
+        if ($candidate->isExternal() && ! GceCentre::enabled()) {
+            throw new RuntimeException(__('The school is not an approved GCE centre at the moment, so an outside candidate\'s entry can only be withdrawn.'));
+        }
     }
 
     private function assertOpen(GceRegistrationSession $session): void

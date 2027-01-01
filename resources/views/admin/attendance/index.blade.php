@@ -145,7 +145,7 @@
                                 <input type="text" name="attendance[{{ $enrollment->id }}][reason]"
                                        value="{{ $existing?->reason }}"
                                        placeholder="{{ __('Optional note...') }}"
-                                       class="w-full text-sm rounded-md border-gray-200 focus:ring-1 focus:ring-slate-400 focus:border-slate-400 placeholder-gray-300">
+                                       class="border w-full text-sm rounded-md border-gray-200 focus:ring-1 focus:ring-slate-400 focus:border-slate-400 placeholder-gray-300">
                             </td>
                         </tr>
                         @endforeach

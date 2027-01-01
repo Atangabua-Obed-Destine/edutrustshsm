@@ -35,6 +35,14 @@ class GceExternalCandidate extends Model
         return ['date_of_birth' => 'date', 'documents' => 'array'];
     }
 
+    /** An ID card number as it is kept and compared: no spaces, dots or dashes, capitals. */
+    public static function cleanIdCard(?string $number): ?string
+    {
+        $clean = strtoupper((string) preg_replace('/[\s.\-\/]+/u', '', (string) $number));
+
+        return $clean === '' ? null : $clean;
+    }
+
     public function entries() { return $this->hasMany(GceCandidate::class); }
     public function priorResults() { return $this->hasMany(GcePriorResult::class)->orderBy('exam_year')->orderBy('subject'); }
 
@@ -57,7 +65,7 @@ class GceExternalCandidate extends Model
      */
     public static function sameAs(?string $idCard, ?string $lastName, ?string $firstName, ?string $born, ?int $except = null): ?self
     {
-        $idCard = trim((string) $idCard);
+        $idCard = (string) self::cleanIdCard($idCard);
 
         return static::query()
             ->when($except, fn ($q) => $q->whereKeyNot($except))

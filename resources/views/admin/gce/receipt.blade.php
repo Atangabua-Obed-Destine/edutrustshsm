@@ -45,7 +45,7 @@
     @if($payment->kind === 'refund')
     <tr><td>{{ __('Reason') }}</td><td>{{ $payment->note }}</td></tr>
     @else
-    <tr><td>{{ __('Left to pay today') }}</td><td>{{ format_amount(max(0, $candidate->balance)) }} {{ $currency }}</td></tr>
+    <tr><td>{{ __('Left to pay when printed') }}</td><td>{{ format_amount(max(0, $candidate->balance)) }} {{ $currency }}</td></tr>
     @endif
 </table>
 

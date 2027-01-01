@@ -33,10 +33,10 @@
         <h2 class="text-sm font-semibold text-gray-700">{{ __('Pay the Board\'s money over') }}</h2>
         <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Paid to') }}</label>
-            <input type="text" name="payee" required maxlength="150" value="{{ old('payee', $payee) }}" class="w-full rounded-lg border-gray-200 text-sm">
+            <input type="text" name="payee" required maxlength="150" value="{{ old('payee', $payee) }}" class="border w-full rounded-lg border-gray-200 text-sm">
         </div>
         @include('admin.gce._money-fields', ['amount' => $held])
-        <input type="text" name="note" maxlength="500" value="{{ old('note') }}" placeholder="{{ __('Note (optional)') }}" class="w-full rounded-lg border-gray-200 text-sm">
+        <input type="text" name="note" maxlength="500" value="{{ old('note') }}" placeholder="{{ __('Note (optional)') }}" class="border w-full rounded-lg border-gray-200 text-sm">
         <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg px-5 py-2">{{ __('Pay over') }}</button>
     </form>
     @endif
@@ -68,7 +68,7 @@
                             <form method="POST" action="{{ route('admin.gce.board.reverse', $row) }}" class="flex gap-1 justify-end"
                                   data-review="{{ __('I have checked the entry that reverses this.') }}">
                                 @csrf
-                                <input type="text" name="reason" required maxlength="500" placeholder="{{ __('Reason') }}" class="w-32 rounded-lg border-gray-200 text-xs">
+                                <input type="text" name="reason" required maxlength="500" placeholder="{{ __('Reason') }}" class="border w-32 rounded-lg border-gray-200 text-xs">
                                 <button type="submit" class="text-xs text-red-600 hover:text-red-700">{{ __('Reverse') }}</button>
                             </form>
                             @endcan

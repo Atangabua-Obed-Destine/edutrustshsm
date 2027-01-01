@@ -69,8 +69,7 @@ class GceMoney
 
         return DB::transaction(function () use ($candidate, $data, $by, $amount, $date) {
             // Two people taking money for one candidate: the second counts the first.
-            $candidate = GceCandidate::whereKey($candidate->id)->lockForUpdate()->firstOrFail();
-            $candidate->load('feeLines');
+            [$candidate, $session] = $this->lockEntry($candidate->id);
 
             if ($candidate->status === 'withdrawn') {
                 throw new RuntimeException(__('This entry is withdrawn, so no money can be taken for it.'));
@@ -84,8 +83,17 @@ class GceMoney
                     : __('This entry is already fully paid.'));
             }
 
-            $boardLeft = max(0.0, round($candidate->boardDue() - $paid['board'], 2));
-            $board = min($amount, $boardLeft);
+            $boardLeft = round($candidate->boardDue() - $paid['board'], 2);
+            if ($boardLeft >= 0) {
+                $board = min($amount, $boardLeft);
+            } else {
+                // Subjects were dropped after the Board's part was paid: what
+                // is no longer the Board's moves to the service charge with
+                // this payment, as far as it went through the books and is
+                // still held (never below zero).
+                $posted = $this->paidOn($candidate, posted: true)['board'];
+                $board = -max(0.0, min(-$boardLeft, $posted, $this->held($session)));
+            }
             $service = round($amount - $board, 2);
 
             [$box, $cash] = $this->box($data, $data['payment_method'] ?? null);
@@ -110,7 +118,9 @@ class GceMoney
             $words = __('GCE entry :number - :name', ['number' => $candidate->candidate_number, 'name' => $candidate->person_name]);
             $entry = $this->postEntry($date, __('GCE payment').' '.$payment->receipt_number.' - '.$words, 'gce_payment', $payment->id, [
                 [$cash->id, $amount, 0, $words],
-                [$accounts['board']->id, 0, $board, __('Held for the GCE Board')],
+                $board >= 0
+                    ? [$accounts['board']->id, 0, $board, __('Held for the GCE Board')]
+                    : [$accounts['board']->id, -$board, 0, __('No longer owed to the Board: moved to the service charge')],
                 [$accounts['service']?->id, 0, $service, __('School service charge')],
             ], $by->id, false);
             $payment->forceFill(['journal_entry_id' => $entry->id])->save();
@@ -154,9 +164,9 @@ class GceMoney
         $date = $this->dateOf($data['payment_date'] ?? null);
 
         return DB::transaction(function () use ($candidate, $data, $by, $board, $service, $amount, $reason, $date) {
-            $candidate = GceCandidate::whereKey($candidate->id)->lockForUpdate()->firstOrFail();
-            $candidate->load('feeLines');
-            $session = GceRegistrationSession::whereKey($candidate->gce_registration_session_id)->lockForUpdate()->firstOrFail();
+            // Both locks before anything is read: a payment to the Board at
+            // the same moment must see this refund, or this refund the payment.
+            [$candidate, $session] = $this->lockEntry($candidate->id);
 
             $paid = $this->paidOn($candidate, posted: true);
             $owed = $candidate->status === 'withdrawn' ? 0.0 : (float) $candidate->fee_amount;
@@ -165,6 +175,19 @@ class GceMoney
                 throw new RuntimeException($over > 0
                     ? __('Only :over has been paid beyond what this entry owes.', ['over' => format_amount($over)])
                     : __('Nothing has been paid beyond what this entry owes.'));
+            }
+            // An entry still standing gives back only what each part was paid
+            // beyond what it owes, so no Board money is left held that the
+            // Board is not owed, and no service charge goes missing.
+            if ($candidate->status !== 'withdrawn') {
+                $all = $this->paidOn($candidate);
+                $boardOver = max(0.0, round($all['board'] - $candidate->boardDue(), 2));
+                $serviceOver = max(0.0, round($all['service'] - $candidate->serviceDue(), 2));
+                if ($board - $boardOver > self::CENT || $service - $serviceOver > self::CENT) {
+                    throw new RuntimeException(__('Of what was paid beyond what the entry owes, :board is the Board\'s money and :service the service charge. Give each back from its own part.', [
+                        'board' => format_amount($boardOver), 'service' => format_amount($serviceOver),
+                    ]));
+                }
             }
             if ($board - $paid['board'] > self::CENT || $service - $paid['service'] > self::CENT) {
                 throw new RuntimeException(__('More is given back than was taken and posted (Board :board, service charge :service).', [
@@ -239,10 +262,21 @@ class GceMoney
             if ($payment->isReversed()) {
                 throw new RuntimeException(__('That has already been reversed.'));
             }
-            $candidate = GceCandidate::whereKey($payment->gce_candidate_id)->lockForUpdate()->firstOrFail();
-            $session = GceRegistrationSession::whereKey($candidate->gce_registration_session_id)->lockForUpdate()->firstOrFail();
+            [$candidate, $session] = $this->lockEntry($payment->gce_candidate_id);
 
             if (! $payment->carried_over) {
+                // What is left on the entry, without this one, never below
+                // zero in either part: a refund made from this payment is
+                // reversed first.
+                $left = $this->paidOn($candidate, posted: true);
+                $sign = $payment->kind === 'refund' ? -1 : 1;
+                if (round($left['board'] - $sign * (float) $payment->board_part, 2) < -self::CENT
+                    || round($left['service'] - $sign * (float) $payment->service_part, 2) < -self::CENT) {
+                    $refund = GcePayment::where('gce_candidate_id', $candidate->id)->where('kind', 'refund')->whereNull('reversed_at')->value('receipt_number');
+                    throw new RuntimeException($refund
+                        ? __('Money was given back from this entry (:receipt). Reverse that refund first.', ['receipt' => $refund])
+                        : __('Reversing this would leave the entry below nothing paid.'));
+                }
                 // A payment taken back takes its Board part out of what is held.
                 if ($payment->kind === 'payment' && (float) $payment->board_part - $this->held($session) > self::CENT) {
                     throw new RuntimeException(__('The Board has already been paid this money (:held still held for the series). Recover it from the Board before reversing this payment.', [
@@ -366,6 +400,23 @@ class GceMoney
             return;
         }
         $payment->forceFill(['settled_at' => now(), 'settled_by' => $by->id])->save();
+    }
+
+    /**
+     * Lock an entry, then its series, before anything is read plainly. On
+     * MariaDB the first plain read of a transaction fixes what it sees, so a
+     * read before the series lock would miss a payment to the Board made at
+     * the same moment. Always entry then series, as in reverse().
+     *
+     * @return array{0: GceCandidate, 1: GceRegistrationSession}
+     */
+    private function lockEntry(int $id): array
+    {
+        $candidate = GceCandidate::whereKey($id)->lockForUpdate()->firstOrFail();
+        $session = GceRegistrationSession::whereKey($candidate->gce_registration_session_id)->lockForUpdate()->firstOrFail();
+        $candidate->load('feeLines');
+
+        return [$candidate, $session];
     }
 
     /** The Board's money still held for a series: taken, less given back, less paid over. Posted money only. */

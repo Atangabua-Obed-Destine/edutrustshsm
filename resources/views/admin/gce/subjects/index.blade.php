@@ -38,15 +38,15 @@
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Board Code') }}</label>
-                <input type="text" name="code" required placeholder="0530" class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="text" name="code" required placeholder="0530" class="border w-full rounded-lg border-gray-200 text-sm">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Subject Name') }}</label>
-                <input type="text" name="name" required placeholder="{{ __('Mathematics') }}" class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="text" name="name" required placeholder="{{ __('Mathematics') }}" class="border w-full rounded-lg border-gray-200 text-sm">
             </div>
             <div>
                 <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Maps to School Subject') }}</label>
-                <select name="subject_id" class="w-full rounded-lg border-gray-200 text-sm">
+                <select name="subject_id" class="border w-full rounded-lg border-gray-200 text-sm">
                     <option value="">{{ __('Not mapped') }}</option>
                     @foreach($subjects as $subject)
                         <option value="{{ $subject->id }}">{{ $subject->name }}</option>

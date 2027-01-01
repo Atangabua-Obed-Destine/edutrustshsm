@@ -35,6 +35,9 @@
                 @if($row['documents'])
                 <li><a class="hover:underline text-amber-700" href="{{ route('admin.gce.candidates.index', [$s, 'show' => 'documents']) }}">{{ trans_choice('{1} One outside candidate with papers missing|[2,*] :count outside candidates with papers missing', $row['documents'], ['count' => $row['documents']]) }}</a></li>
                 @endif
+                @if($row['owingConfirmed'])
+                <li><a class="hover:underline text-red-700" href="{{ route('admin.gce.candidates.index', [$s, 'status' => 'confirmed', 'show' => 'unpaid']) }}">{{ trans_choice('{1} One confirmed entry still owes money|[2,*] :count confirmed entries still owe money', $row['owingConfirmed'], ['count' => $row['owingConfirmed']]) }}</a></li>
+                @endif
                 @if($row['uncollected'])
                 <li class="text-amber-700">{{ trans_choice('{1} One certificate not collected|[2,*] :count certificates not collected', $row['uncollected'], ['count' => $row['uncollected']]) }}</li>
                 @endif

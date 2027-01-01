@@ -679,6 +679,9 @@ Route::middleware('auth')->group(function () {
         Route::delete('gce/candidates/{candidate}', [GceCandidateController::class, 'destroy'])->name('gce.candidates.destroy');
         Route::get('gce/candidates/{candidate}/slip', [GceCandidateController::class, 'entrySlip'])->name('gce.candidates.slip');
         Route::get('gce/follow-up', [GceCandidateController::class, 'followUp'])->name('gce.follow-up');
+        Route::get('gce/students/{student}/results', [GceCandidateController::class, 'priorResults'])->name('gce.prior-results.index');
+        Route::post('gce/students/{student}/results', [GceCandidateController::class, 'addPriorResult'])->name('gce.prior-results.store');
+        Route::delete('gce/students/{student}/results/{result}', [GceCandidateController::class, 'removePriorResult'])->name('gce.prior-results.destroy');
 
         // Whether the school is an approved centre, and the accounts GCE money is kept on.
         Route::get('gce/settings', [GceCentreController::class, 'edit'])->name('gce.settings');

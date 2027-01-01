@@ -18,6 +18,9 @@
                     @endcanany
                 @else
                     {{ $candidate->student?->student_id }}
+                    @canany(['gce-registration.create', 'gce-registration.edit'])
+                        · <a href="{{ route('admin.gce.prior-results.index', $candidate->student_id) }}" class="text-indigo-600 hover:underline">{{ __('Earlier GCE results') }}</a>
+                    @endcanany
                 @endif
             </p>
         </div>
@@ -48,7 +51,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         <div class="lg:col-span-2 space-y-6">
-            @can('gce-registration.edit')
+            @if(auth()->user()->can('gce-registration.edit') && $mayChange)
             <form method="POST" action="{{ route('admin.gce.candidates.update', $candidate) }}"
                   class="bg-white rounded-xl border border-gray-100 p-6 space-y-5">
                 @csrf @method('PUT')
@@ -62,7 +65,7 @@
                 <h2 class="text-sm font-semibold text-gray-700 mb-2">{{ __('Subjects') }}</h2>
                 <p class="text-sm text-gray-700">{{ $candidate->subjects->map(fn ($s) => $s->code.' '.$s->name)->implode(', ') }}</p>
             </div>
-            @endcan
+            @endif
 
             {{-- Payments --}}
             <div class="bg-white rounded-xl border border-gray-100 overflow-x-auto" data-gce-payments>
@@ -103,7 +106,7 @@
                                     <form method="POST" action="{{ route('admin.gce.payments.reverse', $payment) }}" class="flex gap-1 justify-end"
                                           data-review="{{ __('I have checked the entry that reverses this.') }}">
                                         @csrf
-                                        <input type="text" name="reason" required maxlength="500" placeholder="{{ __('Reason') }}" class="w-32 rounded-lg border-gray-200 text-xs">
+                                        <input type="text" name="reason" required maxlength="500" placeholder="{{ __('Reason') }}" class="border w-32 rounded-lg border-gray-200 text-xs">
                                         <button type="submit" class="text-xs text-red-600 hover:text-red-700">{{ __('Reverse') }}</button>
                                     </form>
                                     @endcan
@@ -127,23 +130,23 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Result slip received on') }}</label>
-                        <input type="date" name="slip_received_on" value="{{ old('slip_received_on', $candidate->slip_received_on?->format('Y-m-d')) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                        <input type="date" name="slip_received_on" value="{{ old('slip_received_on', $candidate->slip_received_on?->format('Y-m-d')) }}" class="border w-full rounded-lg border-gray-200 text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Certificate received on') }}</label>
-                        <input type="date" name="certificate_received_on" value="{{ old('certificate_received_on', $candidate->certificate_received_on?->format('Y-m-d')) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                        <input type="date" name="certificate_received_on" value="{{ old('certificate_received_on', $candidate->certificate_received_on?->format('Y-m-d')) }}" class="border w-full rounded-lg border-gray-200 text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Collected by') }}</label>
-                        <input type="text" name="collected_by" value="{{ old('collected_by', $candidate->collected_by) }}" maxlength="150" class="w-full rounded-lg border-gray-200 text-sm">
+                        <input type="text" name="collected_by" value="{{ old('collected_by', $candidate->collected_by) }}" maxlength="150" class="border w-full rounded-lg border-gray-200 text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Collected on') }}</label>
-                        <input type="date" name="collected_on" value="{{ old('collected_on', $candidate->collected_on?->format('Y-m-d')) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                        <input type="date" name="collected_on" value="{{ old('collected_on', $candidate->collected_on?->format('Y-m-d')) }}" class="border w-full rounded-lg border-gray-200 text-sm">
                     </div>
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('ID shown') }}</label>
-                        <input type="text" name="collected_id_shown" value="{{ old('collected_id_shown', $candidate->collected_id_shown) }}" maxlength="100" placeholder="{{ __('e.g. ID card 123456789') }}" class="w-full rounded-lg border-gray-200 text-sm">
+                        <input type="text" name="collected_id_shown" value="{{ old('collected_id_shown', $candidate->collected_id_shown) }}" maxlength="100" placeholder="{{ __('e.g. ID card 123456789') }}" class="border w-full rounded-lg border-gray-200 text-sm">
                     </div>
                 </div>
                 @can('gce-registration.edit')
@@ -183,7 +186,7 @@
                 @csrf
                 <h2 class="text-sm font-semibold text-gray-700">{{ __('Take a payment') }}</h2>
                 @include('admin.gce._money-fields', ['amount' => $candidate->balance])
-                <input type="text" name="note" maxlength="500" value="{{ old('note') }}" placeholder="{{ __('Note (optional)') }}" class="w-full rounded-lg border-gray-200 text-sm">
+                <input type="text" name="note" maxlength="500" value="{{ old('note') }}" placeholder="{{ __('Note (optional)') }}" class="border w-full rounded-lg border-gray-200 text-sm">
                 <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg px-4 py-2">{{ __('Take payment') }}</button>
             </form>
             @endif
@@ -200,44 +203,44 @@
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Board\'s money') }}</label>
-                        <input type="number" step="1" min="0" name="board_part" value="{{ old('board_part', min($over, $postedPaid['board'])) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                        <input type="number" step="1" min="0" name="board_part" value="{{ old('board_part', min($over, $postedPaid['board'])) }}" class="border w-full rounded-lg border-gray-200 text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-500 mb-1">{{ __('Service charge') }}</label>
-                        <input type="number" step="1" min="0" name="service_part" value="{{ old('service_part', max(0, $over - min($over, $postedPaid['board']))) }}" class="w-full rounded-lg border-gray-200 text-sm">
+                        <input type="number" step="1" min="0" name="service_part" value="{{ old('service_part', max(0, $over - min($over, $postedPaid['board']))) }}" class="border w-full rounded-lg border-gray-200 text-sm">
                     </div>
                 </div>
                 @include('admin.gce._money-fields', ['amount' => null])
-                <textarea name="reason" required rows="2" maxlength="500" placeholder="{{ __('Why the money is given back') }}" class="w-full rounded-lg border-gray-200 text-sm">{{ old('reason') }}</textarea>
+                <textarea name="reason" required rows="2" maxlength="500" placeholder="{{ __('Why the money is given back') }}" class="border w-full rounded-lg border-gray-200 text-sm">{{ old('reason') }}</textarea>
                 <button type="submit" class="w-full text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50 rounded-lg px-4 py-2">{{ __('Give money back') }}</button>
             </form>
             @endif
             @endcan
 
-            @can('gce-registration.edit')
+            @if(auth()->user()->can('gce-registration.edit') && $mayChange)
             <div class="bg-white rounded-xl border border-gray-100 p-5 space-y-3" x-data="{ status: @js(old('status', $candidate->status)) }">
                 <h2 class="text-sm font-semibold text-gray-700">{{ __('Entry Status') }}</h2>
                 <p class="text-xs text-gray-500">{{ __('An entry cannot be confirmed while its fee is unpaid.') }}</p>
                 <form method="POST" action="{{ route('admin.gce.candidates.status', $candidate) }}" class="space-y-2">
                     @csrf
                     <div class="flex gap-2">
-                        <select name="status" x-model="status" class="w-full rounded-lg border-gray-200 text-sm">
+                        <select name="status" x-model="status" class="border w-full rounded-lg border-gray-200 text-sm">
                             @foreach(['draft', 'submitted', 'confirmed', 'withdrawn'] as $option)
                                 <option value="{{ $option }}">{{ __(ucfirst($option)) }}</option>
                             @endforeach
                         </select>
                         <button type="submit" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-3 py-2">{{ __('Apply') }}</button>
                     </div>
-                    <textarea name="reason" x-show="status === 'withdrawn'" x-cloak rows="2" maxlength="1000" placeholder="{{ __('Why the entry is withdrawn') }}" class="w-full rounded-lg border-gray-200 text-sm">{{ old('reason') }}</textarea>
+                    <textarea name="reason" x-show="status === 'withdrawn'" x-cloak rows="2" maxlength="1000" placeholder="{{ __('Why the entry is withdrawn') }}" class="border w-full rounded-lg border-gray-200 text-sm">{{ old('reason') }}</textarea>
                 </form>
                 @if($candidate->sent_to_board_at)
                     <p class="text-[11px] text-gray-400">{{ __('Sent to the Board on :date', ['date' => format_date($candidate->sent_to_board_at)]) }}</p>
                 @endif
             </div>
-            @endcan
+            @endif
 
             @can('gce-registration.delete')
-            @if($candidate->payments->isEmpty())
+            @if($candidate->payments->isEmpty() && $mayChange)
             <form method="POST" action="{{ route('admin.gce.candidates.destroy', $candidate) }}"
                   data-ask="{{ __('Remove this entry?') }}">
                 @csrf @method('DELETE')

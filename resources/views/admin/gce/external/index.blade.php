@@ -20,7 +20,7 @@
     @include('admin.gce._flash')
 
     <form method="GET" class="flex gap-2">
-        <input type="search" name="q" value="{{ $term }}" placeholder="{{ __('Name, ID card or phone') }}" class="w-full sm:w-80 rounded-lg border-gray-200 text-sm">
+        <input type="search" name="q" value="{{ $term }}" placeholder="{{ __('Name, ID card or phone') }}" class="border w-full sm:w-80 rounded-lg border-gray-200 text-sm">
         <button type="submit" class="text-sm font-medium border border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Search') }}</button>
     </form>
 

@@ -55,6 +55,7 @@ class GceExternalCandidateController extends Controller implements HasMiddleware
 
         return view('admin.gce.external.show', [
             'person' => $external,
+            'boardSubjects' => \App\Models\GceSubject::active()->orderBy('name')->get(['name', 'level']),
             'series' => GceRegistrationSession::where('status', 'open')
                 ->whereNotIn('id', $external->entries->pluck('gce_registration_session_id'))
                 ->orderByDesc('exam_year')->orderBy('level')->get(),
@@ -127,7 +128,7 @@ class GceExternalCandidateController extends Controller implements HasMiddleware
             'subject' => ['required', 'string', 'max:150'],
             'grade' => ['required', 'string', 'max:5'],
         ]);
-        $external->priorResults()->create($data + ['grade' => strtoupper(trim($data['grade']))]);
+        $external->priorResults()->create(['grade' => strtoupper(trim($data['grade'])), 'subject' => trim($data['subject'])] + $data);
 
         return back()->with('success', __('Result added.'));
     }
@@ -181,7 +182,7 @@ class GceExternalCandidateController extends Controller implements HasMiddleware
             'photo_file' => ['nullable', 'image', 'max:2048'],
         ]);
         unset($data['photo_file']);
-        $data['id_card_number'] = trim((string) ($data['id_card_number'] ?? '')) ?: null;
+        $data['id_card_number'] = GceExternalCandidate::cleanIdCard($data['id_card_number'] ?? null);
         $data['documents'] = array_fill_keys($data['documents'] ?? [], true);
 
         return $data;
