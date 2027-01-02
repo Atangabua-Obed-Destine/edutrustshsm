@@ -89,7 +89,12 @@
                         @forelse($candidate->payments as $payment)
                         <tr class="{{ $payment->isReversed() ? 'text-gray-400' : '' }}">
                             <td class="px-4 py-2 font-mono text-xs">
+                                @if((float) $payment->amount == 0)
+                                    <span class="{{ $payment->isReversed() ? 'line-through' : '' }}">{{ $payment->receipt_number }}</span>
+                                    <span class="ml-1 text-[10px] uppercase text-indigo-600">{{ __('Moved to the service charge') }}</span>
+                                @else
                                 <a href="{{ route('admin.gce.payments.receipt', $payment) }}" target="_blank" class="hover:underline {{ $payment->isReversed() ? 'line-through' : '' }}">{{ $payment->receipt_number }}</a>
+                                @endif
                                 @if($payment->kind === 'refund')<span class="ml-1 text-[10px] uppercase text-red-600">{{ __('Refund') }}</span>@endif
                                 @if($payment->carried_over)<span class="ml-1 text-[10px] uppercase text-amber-600">{{ __('Carried over, not posted') }}</span>@endif
                             </td>
@@ -118,6 +123,19 @@
                         @endforelse
                     </tbody>
                 </table>
+                @if($movable > 0)
+                <div class="px-5 py-4 border-t border-gray-100 bg-indigo-50/50 space-y-2" data-gce-move>
+                    <p class="text-xs text-indigo-800">{{ __(':amount of the Board\'s money on this entry is no longer owed to the Board, and the service charge is short by at least as much. No further payment will carry it across.', ['amount' => format_amount($movable)]) }}</p>
+                    @can('gce-money.manage')
+                    <form method="POST" action="{{ route('admin.gce.payments.move', $candidate) }}" class="flex flex-wrap gap-2"
+                          data-review="{{ __('I have checked the entry that moves this money: the Board\'s money down, the service charge up, no cash.') }}">
+                        @csrf
+                        <input type="text" name="reason" required maxlength="500" placeholder="{{ __('Reason') }}" class="border flex-1 rounded-lg border-gray-200 text-sm">
+                        <button type="submit" class="text-sm font-medium border border-indigo-200 text-indigo-700 hover:bg-indigo-50 rounded-lg px-4 py-2">{{ __('Move to the service charge') }}</button>
+                    </form>
+                    @endcan
+                </div>
+                @endif
             </div>
 
             {{-- Result slip and certificate --}}

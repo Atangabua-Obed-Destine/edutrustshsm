@@ -249,6 +249,73 @@ class GceMoney
         });
     }
 
+    /**
+     * What of an entry's Board money is no longer the Board's and is owed to
+     * the service charge instead: the smallest of the Board excess, the
+     * service shortfall, what went through the books and what is still held.
+     */
+    public function movable(GceCandidate $candidate, ?GceRegistrationSession $session = null): float
+    {
+        $candidate->loadMissing('feeLines');
+        $all = $this->paidOn($candidate);
+        $boardOver = round($all['board'] - $candidate->boardDue(), 2);
+        $serviceShort = round($candidate->serviceDue() - $all['service'], 2);
+        if ($boardOver <= self::CENT || $serviceShort <= self::CENT) {
+            return 0.0;
+        }
+        $posted = $this->paidOn($candidate, posted: true)['board'];
+        $held = $this->held($session ?? $candidate->registrationSession);
+
+        return round(max(0.0, min($boardOver, $serviceShort, $posted, $held)), 2);
+    }
+
+    /**
+     * Move Board money the entry no longer owes the Board to the service
+     * charge it still owes, when no further payment will come to carry it
+     * (the entry is paid up). No cash moves: debit the Board's money, credit
+     * the service charge. Kept as a payment of nothing, so it is reversed
+     * like any other.
+     */
+    public function moveToService(GceCandidate $candidate, ?string $reason, User $by): GcePayment
+    {
+        $reason = trim((string) $reason);
+        if ($reason === '') {
+            throw new RuntimeException(__('Say why the money is moved.'));
+        }
+        $date = $this->dateOf(now()->toDateString());
+
+        return DB::transaction(function () use ($candidate, $reason, $by, $date) {
+            [$candidate, $session] = $this->lockEntry($candidate->id);
+            $amount = $this->movable($candidate, $session);
+            if ($amount <= self::CENT) {
+                throw new RuntimeException(__('Nothing of the Board\'s money on this entry is owed to the service charge.'));
+            }
+            $accounts = $this->accounts(true);
+
+            $move = GcePayment::create([
+                'branch_id' => $candidate->branch_id,
+                'gce_candidate_id' => $candidate->id,
+                'kind' => 'payment',
+                'receipt_number' => $this->nextNumber('GCEM-', 'receipt:GCEM'),
+                'amount' => 0,
+                'board_part' => -$amount,
+                'service_part' => $amount,
+                'payment_date' => $date,
+                'note' => $reason,
+                'taken_by' => $by->id,
+            ]);
+
+            $words = __('GCE entry :number - :name', ['number' => $candidate->candidate_number, 'name' => $candidate->person_name]);
+            $entry = $this->postEntry($date, $move->receipt_number.' '.__('Moved to the service charge').' - '.$words, 'gce_payment', $move->id, [
+                [$accounts['board']->id, $amount, 0, __('No longer owed to the Board: moved to the service charge')],
+                [$accounts['service']->id, 0, $amount, __('School service charge')],
+            ], $by->id, false);
+            $move->forceFill(['journal_entry_id' => $entry->id])->save();
+
+            return $move;
+        });
+    }
+
     /** Take back a payment or a refund, with a reason. Its entry is reversed today; it is never changed. */
     public function reverse(GcePayment $payment, ?string $reason, User $by): GcePayment
     {
@@ -273,9 +340,14 @@ class GceMoney
                 if (round($left['board'] - $sign * (float) $payment->board_part, 2) < -self::CENT
                     || round($left['service'] - $sign * (float) $payment->service_part, 2) < -self::CENT) {
                     $refund = GcePayment::where('gce_candidate_id', $candidate->id)->where('kind', 'refund')->whereNull('reversed_at')->value('receipt_number');
-                    throw new RuntimeException($refund
-                        ? __('Money was given back from this entry (:receipt). Reverse that refund first.', ['receipt' => $refund])
-                        : __('Reversing this would leave the entry below nothing paid.'));
+                    // Otherwise a later payment leans on this one: one that moved its Board money to the service charge.
+                    $later = GcePayment::where('gce_candidate_id', $candidate->id)->whereKeyNot($payment->id)->where('kind', 'payment')
+                        ->whereNull('reversed_at')->where('carried_over', false)->where('board_part', '<', 0)->latest('id')->value('receipt_number');
+                    throw new RuntimeException(match (true) {
+                        (bool) $refund => __('Money was given back from this entry (:receipt). Reverse that refund first.', ['receipt' => $refund]),
+                        (bool) $later => __('A later payment (:receipt) moved part of this to the service charge. Reverse that one first.', ['receipt' => $later]),
+                        default => __('Reversing this would leave the entry below nothing paid.'),
+                    });
                 }
                 // A payment taken back takes its Board part out of what is held.
                 if ($payment->kind === 'payment' && (float) $payment->board_part - $this->held($session) > self::CENT) {

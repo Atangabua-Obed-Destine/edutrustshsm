@@ -150,6 +150,7 @@ class GceCandidateController extends Controller implements HasMiddleware
             'gceSubjects' => GceSubject::active()->forLevel($candidate->registrationSession->level)->orderBy('code')->get(),
             'paid' => $money->paidOn($candidate),
             'postedPaid' => $money->paidOn($candidate, posted: true),
+            'movable' => $money->movable($candidate),
             'boxes' => \App\Models\PaymentAccount::active()->orderBy('title')->get(),
             // An outside entry is changed only by someone who may enter outside candidates.
             'mayChange' => ! $candidate->isExternal() || auth()->user()->can('gce-external.enter'),

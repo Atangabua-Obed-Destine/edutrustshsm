@@ -994,6 +994,7 @@ class DaybookService
         $taken = DB::table('gce_payments as p')
             ->join('gce_candidates as c', 'c.id', '=', 'p.gce_candidate_id')
             ->whereNull('p.reversed_at')->where('p.carried_over', false)
+            ->where('p.amount', '>', 0)   // a move to the service charge: no cash
             ->whereDate('p.payment_date', '>=', $from)->whereDate('p.payment_date', '<=', $to)
             ->select('p.id', 'p.kind', 'p.receipt_number', 'p.payment_date', 'p.amount', 'p.board_part', 'p.service_part', 'p.payment_method', 'p.payment_account_id', 'c.candidate_number')
             ->get()

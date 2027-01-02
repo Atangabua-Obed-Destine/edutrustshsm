@@ -58,6 +58,7 @@ return [
         // GCE money (2027-01-01)
         'admin.gce.payments.store' => 'Take a GCE payment',
         'admin.gce.payments.refund' => 'Give GCE money back',
+        'admin.gce.payments.move' => 'Move GCE Board money to the service charge',
         'admin.gce.payments.reverse' => 'Reverse a GCE payment or refund',
         'admin.gce.board.store' => 'Pay the Board\'s money over',
         'admin.gce.board.reverse' => 'Reverse a payment to the Board',

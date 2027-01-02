@@ -31,7 +31,7 @@ class GceMoneyController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('permission:gce-money.collect', only: ['store']),
-            new Middleware('permission:gce-money.manage', only: ['refund', 'reverse', 'settle', 'carriedOver', 'payBoard', 'reverseBoard']),
+            new Middleware('permission:gce-money.manage', only: ['refund', 'moveToService', 'reverse', 'settle', 'carriedOver', 'payBoard', 'reverseBoard']),
             new Middleware('permission:gce-money.collect|gce-money.manage|gce-registration.view', only: ['receipt', 'board']),
         ];
     }
@@ -70,6 +70,22 @@ class GceMoneyController extends Controller implements HasMiddleware
 
         return back()->with('success', __('Refund :receipt recorded: :amount.', [
             'receipt' => $refund->receipt_number, 'amount' => format_amount($refund->amount),
+        ]));
+    }
+
+    /** Board money the entry no longer owes the Board, moved to the service charge it still owes. */
+    public function moveToService(Request $request, GceCandidate $candidate)
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
+
+        try {
+            $move = $this->money->moveToService($candidate, $data['reason'], $request->user());
+        } catch (RuntimeException $e) {
+            return back()->with('error', Refusal::says($e));
+        }
+
+        return back()->with('success', __(':amount moved to the service charge (:receipt).', [
+            'amount' => format_amount($move->service_part), 'receipt' => $move->receipt_number,
         ]));
     }
 
@@ -136,6 +152,10 @@ class GceMoneyController extends Controller implements HasMiddleware
             'givenBack' => round($payments->where('kind', 'refund')->sum('board_part'), 2),
             'carried' => round($payments->where('carried_over', true)->sum('board_part'), 2),
             'held' => $this->money->held($session),
+            // Entries holding Board money the Board is no longer owed, that their service charge is short of.
+            'toMove' => $session->candidates()->with(['feeLines', 'student', 'external'])->get()
+                ->map(fn ($c) => ['candidate' => $c, 'amount' => $this->money->movable($c, $session)])
+                ->filter(fn ($row) => $row['amount'] > 0)->values(),
             'paidOver' => $session->boardPayments()->with('createdBy')->orderByDesc('payment_date')->orderByDesc('id')->get(),
             'payee' => $this->money->payeeFor($session),
             'boxes' => PaymentAccount::active()->orderBy('title')->get(),

@@ -834,6 +834,53 @@ class GceCentreTest extends TestCase
         $this->assertSame(25000.0, $this->balanceOf('571'));
         $this->assertTrue($candidate->fresh()->isPaid());
         $this->assertSame(20000.0, $this->money()->held($this->series));
+        // The first payment leans on the second now: the message names it.
+        try {
+            $this->money()->reverse(GcePayment::where('receipt_number', '!=', $second->receipt_number)->firstOrFail(), 'Mistake', $this->admin);
+            $this->fail('Reversed a payment a later one leans on');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString($second->receipt_number, $e->getMessage());
+        }
+    }
+
+    public function test_board_money_on_a_paid_up_entry_is_moved_by_hand(): void
+    {
+        $this->centreOn();
+        $seven = [...$this->sound(), $this->s['History']->id];
+        $candidate = $this->registration()->register($this->series, $this->outsider(), $seven);
+        $this->take($candidate, 25000); // Board 21 000, service 4 000 of 5 000
+        $this->registration()->updateSubjects($candidate->fresh(), $this->sound());
+        $candidate = $candidate->fresh();
+
+        // Paid up: no payment can carry the 1 000 across, and nothing was overpaid.
+        $this->assertTrue($candidate->isPaid());
+        $this->assertSame(1000.0, $this->money()->movable($candidate));
+        $this->get(route('admin.gce.board.index', $this->series))->assertOk()->assertSee($candidate->candidate_number);
+
+        $this->post(route('admin.gce.payments.move', $candidate), ['reason' => 'History dropped'])->assertSessionHasErrors('reviewed');
+        $this->post(route('admin.gce.payments.move', $candidate), ['reason' => 'History dropped', 'reviewed' => 1])->assertSessionHas('success');
+        $move = GcePayment::where('receipt_number', 'like', 'GCEM-%')->firstOrFail();
+        $this->assertSame(-20000.0, $this->balanceOf('4718'));
+        $this->assertSame(-5000.0, $this->balanceOf('7068'));
+        $this->assertSame(25000.0, $this->balanceOf('571'));
+        $this->assertSame(25000.0, (float) $this->cash->fresh()->current_balance, 'no cash moved');
+        $this->assertSame(20000.0, $this->money()->held($this->series));
+        $this->assertSame(0.0, $this->money()->movable($candidate->fresh()));
+        $rows = collect(app(DaybookService::class)->rows('2026-11-01', '2026-11-30'));
+        $this->assertTrue($rows->isNotEmpty());
+        $this->assertFalse($rows->contains(fn ($r) => ($r['ref'] ?? null) === $move->receipt_number), 'not a cash-book line');
+
+        try {
+            $this->money()->moveToService($candidate->fresh(), 'Again', $this->admin);
+            $this->fail('Moved twice');
+        } catch (RuntimeException) {
+        }
+
+        // Reversible like any other.
+        $this->money()->reverse($move, 'Moved by mistake', $this->admin);
+        $this->assertSame(-21000.0, $this->balanceOf('4718'));
+        $this->assertSame(-4000.0, $this->balanceOf('7068'));
+        $this->assertSame(1000.0, $this->money()->movable($candidate->fresh()));
     }
 
     public function test_outside_entries_stay_closed_to_staff_without_the_outside_rights(): void

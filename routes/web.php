@@ -691,6 +691,7 @@ Route::middleware('auth')->group(function () {
         // the Board's money paid over. Reviewed before posting (config/review.php).
         Route::post('gce/candidates/{candidate}/payments', [GceMoneyController::class, 'store'])->name('gce.payments.store');
         Route::post('gce/candidates/{candidate}/refund', [GceMoneyController::class, 'refund'])->name('gce.payments.refund');
+        Route::post('gce/candidates/{candidate}/move-to-service', [GceMoneyController::class, 'moveToService'])->name('gce.payments.move');
         Route::post('gce/payments/{gcePayment}/reverse', [GceMoneyController::class, 'reverse'])->name('gce.payments.reverse');
         Route::post('gce/payments/{gcePayment}/settle', [GceMoneyController::class, 'settle'])->name('gce.payments.settle');
         Route::get('gce/payments/{gcePayment}/receipt', [GceMoneyController::class, 'receipt'])->name('gce.payments.receipt');

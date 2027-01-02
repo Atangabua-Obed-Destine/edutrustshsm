@@ -20,6 +20,16 @@
         </div>
         @endforeach
     </div>
+    @if($toMove->isNotEmpty())
+    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-4 text-sm text-indigo-800 space-y-1" data-gce-to-move>
+        <p class="font-medium">{{ __('Board money no longer owed to the Board, to move to the service charge') }}</p>
+        <ul class="list-disc list-inside text-xs">
+            @foreach($toMove as $row)
+            <li><a href="{{ route('admin.gce.candidates.edit', $row['candidate']) }}" class="underline">{{ $row['candidate']->candidate_number }} {{ $row['candidate']->person_name }}</a>: {{ format_amount($row['amount']) }}</li>
+            @endforeach
+        </ul>
+    </div>
+    @endif
     @if($carried > 0)
     <p class="text-xs text-amber-700">{{ __(':amount typed as paid before payments were recorded one by one is not counted: it was never posted.', ['amount' => format_amount($carried)]) }}
         @can('gce-money.manage') <a href="{{ route('admin.gce.payments.carried-over') }}" class="underline">{{ __('See the list') }}</a>@endcan</p>

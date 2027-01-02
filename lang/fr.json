@@ -9625,5 +9625,15 @@
     "Reversing this would leave the entry below nothing paid.": "Annuler ceci laisserait l'inscription en dessous de zéro payé.",
     "The school is not an approved GCE centre at the moment, so an outside candidate's entry can only be withdrawn.": "L'école n'est pas un centre GCE agréé pour le moment ; l'inscription d'un candidat externe ne peut donc qu'être retirée.",
     "This entry is confirmed but now owes :amount. Collect it, or change the entry.": "Cette inscription est confirmée mais doit maintenant :amount. Encaissez-le ou modifiez l'inscription.",
-    "{1} One confirmed entry still owes money|[2,*] :count confirmed entries still owe money": "{1} Une inscription confirmée doit encore de l'argent|[2,*] :count inscriptions confirmées doivent encore de l'argent"
+    "{1} One confirmed entry still owes money|[2,*] :count confirmed entries still owe money": "{1} Une inscription confirmée doit encore de l'argent|[2,*] :count inscriptions confirmées doivent encore de l'argent",
+    "Board money no longer owed to the Board, to move to the service charge": "Argent du Board qui n'est plus dû au Board, à transférer aux frais de service",
+    "Moved to the service charge": "Transféré aux frais de service",
+    ":amount of the Board's money on this entry is no longer owed to the Board, and the service charge is short by at least as much. No further payment will carry it across.": ":amount de l'argent du Board sur cette inscription n'est plus dû au Board, et il manque au moins autant aux frais de service. Aucun autre paiement ne le transférera.",
+    "I have checked the entry that moves this money: the Board's money down, the service charge up, no cash.": "J'ai vérifié l'écriture qui transfère cet argent : l'argent du Board diminue, les frais de service augmentent, sans mouvement de caisse.",
+    "Move to the service charge": "Transférer aux frais de service",
+    ":amount moved to the service charge (:receipt).": ":amount transféré aux frais de service (:receipt).",
+    "Say why the money is moved.": "Indiquez pourquoi l'argent est transféré.",
+    "Nothing of the Board's money on this entry is owed to the service charge.": "Rien de l'argent du Board sur cette inscription n'est dû aux frais de service.",
+    "A later payment (:receipt) moved part of this to the service charge. Reverse that one first.": "Un paiement ultérieur (:receipt) a transféré une partie de ceci aux frais de service. Annulez-le d'abord.",
+    "Move GCE Board money to the service charge": "Transférer l'argent du Board GCE aux frais de service"
 }
