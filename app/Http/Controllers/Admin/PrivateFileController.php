@@ -47,6 +47,12 @@ class PrivateFileController extends Controller
             }
         }
 
+        // Lost on this computer (a new disk, a new computer): the cloud keeps
+        // a copy of every upload, and this one is kept here again.
+        if (app(\App\Services\Backup\CloudCopy::class)->fetch('local', $path)) {
+            return Storage::disk('local')->response($path);
+        }
+
         abort(404);
     }
 }

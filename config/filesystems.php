@@ -60,6 +60,24 @@ return [
             'report' => false,
         ],
 
+        // The school's own area in the cloud (Cloudflare R2): the database
+        // backups and a copy of every uploaded file. See config/backup.php.
+        'cloud' => [
+            'driver' => 's3',
+            'key' => env('CLOUD_BACKUP_KEY'),
+            'secret' => env('CLOUD_BACKUP_SECRET'),
+            'region' => 'auto',
+            'bucket' => env('CLOUD_BACKUP_BUCKET'),
+            'endpoint' => env('CLOUD_BACKUP_ENDPOINT') ?: (env('CLOUD_BACKUP_ACCOUNT') ? 'https://'.env('CLOUD_BACKUP_ACCOUNT').'.r2.cloudflarestorage.com' : null),
+            'use_path_style_endpoint' => true,
+            // R2 takes the checksums of the newer AWS library only in part.
+            'request_checksum_calculation' => 'when_required',
+            'response_checksum_validation' => 'when_required',
+            'http' => ['connect_timeout' => 15, 'timeout' => 300],
+            'throw' => true,
+            'report' => false,
+        ],
+
     ],
 
     /*

@@ -27,6 +27,13 @@ Schedule::command('edutrust:backup --if-due')
     ->withoutOverlapping(120)
     ->onOneServer();
 
+// The school's area in the cloud: what waits for the internet goes up, and
+// every uploaded file goes up once. Nothing happens where it is not set up.
+Schedule::command('edutrust:cloud')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping(60)
+    ->onOneServer();
+
 // What the system does by itself to the school's books and families stops with
 // its licence (App\Services\Licence); backups and reports go on.
 

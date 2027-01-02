@@ -371,6 +371,8 @@ Route::middleware('auth')->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::post('/', 'store')->name('store');
                 Route::put('/', 'update')->name('update');
+                Route::post('cloud/send', 'cloudSend')->name('cloud-send');
+                Route::post('cloud/check', 'cloudCheck')->name('cloud-check');
                 Route::post('{name}/test', 'test')->name('test');
                 Route::post('{name}/set-aside', 'setAside')->name('set-aside');
                 Route::get('{name}/download', 'download')->name('download');

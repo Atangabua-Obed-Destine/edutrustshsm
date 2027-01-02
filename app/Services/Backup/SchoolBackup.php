@@ -58,16 +58,42 @@ class SchoolBackup
         return $this->choice('backup.copy_to') ?: null;
     }
 
-    /** From what hour of the day the day's backup is made. */
+    /** From what hour of the day the day's (first) backup is made. */
     public function hour(): int
     {
-        return (int) ($this->choice('backup.hour') ?? 16);
+        return $this->hours()[0];
     }
 
-    public function choose(?string $copyTo, int $hour): void
+    /**
+     * The hours of the day from which a backup is made: one or two
+     * (2027-01-02: twice a day, midday and the end of the day by default).
+     *
+     * @return list<int>
+     */
+    public function hours(): array
     {
+        $said = $this->choice('backup.hours');
+        // Chosen before there were two: that hour, and the other default one.
+        $one = $this->choice('backup.hour');
+        $hours = match (true) {
+            $said !== null => array_map('intval', array_filter(explode(',', $said), 'is_numeric')),
+            $one === null => [13, 17],
+            (int) $one < 15 => [(int) $one, 17],
+            default => [13, (int) $one],
+        };
+        $hours = array_values(array_unique(array_filter($hours, fn ($h) => $h >= 0 && $h <= 23)));
+        sort($hours);
+
+        return $hours ?: [13];
+    }
+
+    /** @param  int|list<int>  $hours */
+    public function choose(?string $copyTo, int|array $hours): void
+    {
+        $hours = array_values(array_unique(array_map('intval', (array) $hours)));
+        sort($hours);
         // For the whole installation: the nightly run belongs to no branch.
-        foreach (['backup.copy_to' => $copyTo, 'backup.hour' => (string) $hour] as $key => $value) {
+        foreach (['backup.copy_to' => $copyTo, 'backup.hour' => (string) $hours[0], 'backup.hours' => implode(',', $hours)] as $key => $value) {
             Setting::query()->updateOrCreate(
                 ['branch_id' => null, 'key' => $key],
                 ['group' => 'backup', 'type' => 'string', 'value' => $value],
@@ -152,16 +178,19 @@ class SchoolBackup
 
     // ------------------------------------------------------------- making
 
-    /** Whether the day's backup is still to be made. */
+    /** Whether a backup is still to be made: none since the last hour chosen went by. */
     public function due(): bool
     {
         $last = $this->last();
         if ($last === null || $last['at']->lt(now()->subDay())) {
             return true;
         }
-        $from = now()->startOfDay()->addHours($this->hour());
+        $passed = collect($this->hours())
+            ->map(fn ($h) => now()->startOfDay()->addHours($h))
+            ->filter(fn ($at) => now()->gte($at))
+            ->last() ?? now()->subDay()->startOfDay()->addHours(max($this->hours()));
 
-        return now()->gte($from) && $last['at']->lt($from);
+        return $last['at']->lt($passed);
     }
 
     /**
@@ -252,6 +281,30 @@ class SchoolBackup
                 throw new BackupFailed(__('The backup file could not be written.'));
             }
             $this->remember(['files_not_read' => $unread]);
+
+            // For the cloud, the database alone: the files go up one by one.
+            // A fault here leaves the backup made; the next one tries again.
+            $cloud = app(CloudCopy::class);
+            if ($cloud->configured()) {
+                rescue(function () use ($work, $sql, $school, $at, $before, $after, $name, $cloud) {
+                    $small = new ZipArchive;
+                    $small->open($slim = $work.DIRECTORY_SEPARATOR.$name, ZipArchive::CREATE | ZipArchive::EXCL);
+                    $small->addFile($sql, 'database.sql');
+                    $small->addFromString('about.json', json_encode([
+                        'school' => $school,
+                        'made_at' => $at->toIso8601String(),
+                        'address' => config('app.url'),
+                        'rows' => collect($before)->map(fn ($n, $table) => [$n, $after[$table] ?? $n])->all(),
+                        'database_size' => filesize($sql),
+                        'files' => 0,
+                        'files_in_cloud' => true,
+                    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                    $small->addFromString('READ ME.txt', $this->readMe($school, $at)."\r\nThe uploaded files are not in this one: they are in the cloud, under files/. The restore command brings them back.\r\n");
+                    $small->close();
+                    $this->complete($slim, filesize($sql), 3);
+                    $cloud->keep($slim);
+                }, report: false);
+            }
         } finally {
             File::deleteDirectory($work);
         }
@@ -497,8 +550,10 @@ class SchoolBackup
         $recent = now()->subDays((int) config('backup.keep_days', 7));
         $monthly = now()->startOfMonth()->subMonths((int) config('backup.keep_months', 6));
 
+        // Twice a day: both of the last two days, then the last of each day.
         return $mine->take(self::NEVER_FEWER_THAN)
-            ->concat($mine->filter(fn ($b) => $b['at']->gte($recent)))
+            ->concat($mine->filter(fn ($b) => $b['at']->gte(now()->subDays(2))))
+            ->concat($mine->filter(fn ($b) => $b['at']->gte($recent))->unique(fn ($b) => $b['at']->format('Y-m-d')))
             ->concat($mine->filter(fn ($b) => $b['at']->gte($monthly))->unique(fn ($b) => $b['at']->format('Y-m')))
             ->pluck('name')->unique()->values();
     }
@@ -837,6 +892,25 @@ class SchoolBackup
         }
         if ($differs = $known['tested']['differs'] ?? []) {
             return $say('warn', __('A backup that was tried held other figures than were counted'), implode(' ', array_slice($differs, 0, 3)).' '.__('It can happen when people are at work while it is made. Try a newer one.'));
+        }
+        $cloud = app(CloudCopy::class);
+        if ($cloud->configured()) {
+            $up = $cloud->state();
+            $sent = isset($up['backup_at']) ? Carbon::parse($up['backup_at']) : null;
+            if ($sent === null || $sent->lt($last['at']->copy()->subHours(1))) {
+                // Red after two days without the cloud; until then the internet may just be away.
+                $since = $sent ?? $this->all()->last()['at'] ?? $last['at'];
+                $old = $since->lt(now()->subDays(2));
+
+                return $say($old ? 'error' : 'warn', __('The last backup has not reached the cloud yet'),
+                    ($up['error'] ?? null) ?: __('It goes up by itself within a quarter of an hour when the internet is on.'));
+            }
+            if ($up['error'] ?? null) {
+                return $say('warn', __('Sending to the cloud stopped'), $up['error']);
+            }
+        }
+        if ($this->copyFolder() === null && $cloud->configured()) {
+            return $say('ok', __('Last backup: :when', ['when' => $when]), __('With a copy in the cloud.'));
         }
         if ($this->copyFolder() === null) {
             return $say('warn', __('Backups are only on this computer'), __('If its disk breaks or it is stolen, they are lost with it. Choose a second folder: a USB disk, a second disk, or a folder that is sent to the internet.'));

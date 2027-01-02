@@ -19,6 +19,11 @@ param(
     [string]$Repo = 'https://github.com/Atangabua-Obed-Destine/edutrustshsm.git',
     [int]$WebPort = 80,
     [int]$DbPort = 3306,
+    # The school's area in the cloud (Cloudflare R2): asked for when not given and not in the settings yet.
+    [string]$CloudAccount = '',
+    [string]$CloudBucket = '',
+    [string]$CloudKey = '',
+    [string]$CloudSecret = '',
     [switch]$Rehearse   # tries everything without services, in another folder and on other ports
 )
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
@@ -406,6 +411,24 @@ if ($Hostname) {
     Push-Location $app; & "$php\php.exe" artisan config:clear --quiet; Pop-Location
 }
 
+# The school's area in the cloud: the backups and every uploaded file go up to it. Kept in the settings only.
+if (-not $Rehearse) {
+    Say 'The cloud (backups off the computer)'
+    if (-not $CloudBucket -and -not (EnvOf $envFile 'CLOUD_BACKUP_BUCKET')) {
+        $CloudBucket = (Read-Host "The name of this school's area in the cloud, for example edutrust-st-johns (Enter = later)").Trim()
+        if ($CloudBucket) {
+            if (-not $CloudAccount) { $CloudAccount = (Read-Host 'The account ID (Cloudflare, R2 page)').Trim() }
+            if (-not $CloudKey) { $CloudKey = (Read-Host 'The Access Key ID of this school').Trim() }
+            if (-not $CloudSecret) { $CloudSecret = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR((Read-Host 'The Secret Access Key of this school' -AsSecureString))).Trim() }
+        }
+    }
+    foreach ($x in @(@('CLOUD_BACKUP_ACCOUNT', $CloudAccount), @('CLOUD_BACKUP_BUCKET', $CloudBucket), @('CLOUD_BACKUP_KEY', $CloudKey), @('CLOUD_BACKUP_SECRET', $CloudSecret))) {
+        if ($x[1]) { Set-EnvKey $envFile $x[0] $x[1] }
+    }
+    Push-Location $app; & "$php\php.exe" artisan config:clear --quiet; Pop-Location
+    if (-not (EnvOf $envFile 'CLOUD_BACKUP_BUCKET')) { Write-Host '   Not set up: the backups stay on this computer. Later: run this again with -CloudBucket, -CloudAccount, -CloudKey and -CloudSecret.' -ForegroundColor Yellow }
+}
+
 Say 'Check'
 Start-Sleep 3
 $script:bad = 0
@@ -442,6 +465,11 @@ if ($school) {
     Push-Location $app
     & "$php\php.exe" artisan edutrust:backup --no-ansi | Out-Host
     Check 'a backup was made' ($LASTEXITCODE -eq 0)
+    if (EnvOf $envFile 'CLOUD_BACKUP_BUCKET') {
+        & "$php\php.exe" artisan edutrust:cloud --check --no-ansi | Out-Host
+        Check 'the cloud takes this school''s backups' ($LASTEXITCODE -eq 0)
+        & "$php\php.exe" artisan edutrust:cloud --seconds=60 --no-ansi | Out-Host
+    }
     Write-Host "`n   EduTrustPay:" -ForegroundColor Cyan
     & "$php\php.exe" artisan edutrustpay:doctor --no-ansi | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host '   Not reporting yet: see "Connect the school to EduTrustPay" in the guide (README, section 2).' -ForegroundColor Yellow }

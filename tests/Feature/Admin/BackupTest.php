@@ -96,22 +96,39 @@ class BackupTest extends TestCase
         $this->assertSame([], glob($this->root.'/here/work-*'), 'nothing is left lying about');
     }
 
-    public function test_the_hourly_run_makes_one_backup_a_day_whenever_the_computer_is_on(): void
+    public function test_the_hourly_run_makes_two_backups_a_day_whenever_the_computer_is_on(): void
     {
         $run = fn (string $at) => [$this->travelTo($at), $this->artisan('edutrust:backup', ['--if-due' => true])->assertSuccessful()->run()];
+        $this->assertSame([13, 17], $this->backups()->hours(), 'midday and the end of the day, unless chosen');
 
         $run('2026-10-05 08:00:00');
-        $this->assertCount(1, $this->backups()->all(), 'the first one does not wait for the afternoon');
+        $this->assertCount(1, $this->backups()->all(), 'the first one does not wait for midday');
         $run('2026-10-05 09:00:00');
         $this->assertCount(1, $this->backups()->all());
-        $run('2026-10-05 16:00:00');
+        $run('2026-10-05 13:00:00');
+        $run('2026-10-05 14:00:00');
+        $this->assertCount(2, $this->backups()->all(), 'the one of midday');
         $run('2026-10-05 17:00:00');
-        $this->assertCount(2, $this->backups()->all(), 'the one of the day');
+        $run('2026-10-05 18:00:00');
+        $this->assertCount(3, $this->backups()->all(), 'the one of the end of the day');
         // Off since the evening, on again two days later in the morning.
         $run('2026-10-07 07:00:00');
-        $this->assertCount(3, $this->backups()->all());
+        $this->assertCount(4, $this->backups()->all());
         $run('2026-10-07 08:00:00');
-        $this->assertCount(3, $this->backups()->all());
+        $this->assertCount(4, $this->backups()->all());
+    }
+
+    public function test_one_hour_chosen_before_keeps_its_place_beside_the_other(): void
+    {
+        Setting::query()->updateOrCreate(['branch_id' => null, 'key' => 'backup.hour'], ['group' => 'backup', 'type' => 'string', 'value' => '16']);
+        Setting::forget();
+        $this->assertSame([13, 16], $this->backups()->hours());
+
+        $this->put(route('admin.backups.update'), ['copy_to' => '', 'hour' => 12, 'hour2' => 12])->assertSessionHasErrors('hour2');
+        $this->put(route('admin.backups.update'), ['copy_to' => '', 'hour' => 18, 'hour2' => 11])->assertSessionHasNoErrors();
+        $this->assertSame([11, 18], $this->backups()->hours());
+        $this->put(route('admin.backups.update'), ['copy_to' => '', 'hour' => 15])->assertSessionHasNoErrors();
+        $this->assertSame([15], $this->backups()->hours(), 'once a day, when the school says so');
     }
 
     public function test_the_second_folder_catches_up_when_the_disk_is_back(): void

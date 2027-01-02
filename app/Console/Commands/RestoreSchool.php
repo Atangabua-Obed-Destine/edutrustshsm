@@ -274,6 +274,22 @@ class RestoreSchool extends Command
     {
         $this->noteInTrail($about);
 
+        // A backup from the cloud holds the database only: its files are in
+        // the cloud, and come back now.
+        if ($about['files_in_cloud'] ?? false) {
+            $cloud = app(\App\Services\Backup\CloudCopy::class);
+            if ($cloud->configured()) {
+                $this->line('Bringing the uploaded files back from the cloud...');
+                $done = rescue(fn () => $cloud->bringBack(), ['back' => 0, 'failed' => -1]);
+                $this->line("{$done['back']} files brought back.");
+                if ($done['failed'] !== 0) {
+                    $this->warn('Not all files came back. Run: php artisan edutrust:cloud --bring-back');
+                }
+            } else {
+                $this->warn('This backup holds the database only; its files are in the cloud. Set up the cloud key in .env, then run: php artisan edutrust:cloud --bring-back');
+            }
+        }
+
         $receipts = app(PaymentRecorder::class);
         $last = $receipts->lastReceiptNumber();
         $this->line('');

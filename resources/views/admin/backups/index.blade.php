@@ -44,16 +44,63 @@
         </div>
         <div>
             <label for="hour" class="block text-sm font-medium text-gray-700 mb-1">{{ __('Made every day from') }}</label>
-            <select id="hour" name="hour" class="w-28 px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                @foreach (range(0, 23) as $h)
-                    <option value="{{ $h }}" @selected((int) old('hour', $hour) === $h)>{{ sprintf('%02d:00', $h) }}</option>
-                @endforeach
-            </select>
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="hour" name="hour" class="w-28 px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    @foreach (range(0, 23) as $h)
+                        <option value="{{ $h }}" @selected((int) old('hour', $hours[0]) === $h)>{{ sprintf('%02d:00', $h) }}</option>
+                    @endforeach
+                </select>
+                <label for="hour2" class="text-sm text-gray-600">{{ __('and again from') }}</label>
+                <select id="hour2" name="hour2" class="w-32 px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    <option value="">{{ __('once a day') }}</option>
+                    @foreach (range(0, 23) as $h)
+                        <option value="{{ $h }}" @selected((string) old('hour2', $hours[1] ?? '') === (string) $h)>{{ sprintf('%02d:00', $h) }}</option>
+                    @endforeach
+                </select>
+            </div>
             @error('hour') <p class="text-red-600 text-sm mt-1" role="alert">{{ $message }}</p> @enderror
-            <p class="text-xs text-gray-500 mt-1">{{ __('Choose an hour when the computer is still on. If it was off, the backup is made when it is next switched on.') }}</p>
+            @error('hour2') <p class="text-red-600 text-sm mt-1" role="alert">{{ $message }}</p> @enderror
+            <p class="text-xs text-gray-500 mt-1">{{ __('Choose hours when the computer is still on. If it was off, the backup is made when it is next switched on.') }}</p>
         </div>
         <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-medium">{{ __('Save') }}</button>
     </form>
+
+    {{-- The cloud --}}
+    <div class="bg-white rounded-xl border border-gray-200 p-5 space-y-3" data-cloud>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="font-semibold text-gray-800">{{ __('The cloud') }}</h2>
+                <p class="text-sm text-gray-500 mt-0.5">{{ __('The database goes up after every backup, and every uploaded file goes up once, soon after it is saved. Nothing in the cloud can be removed for 30 days.') }}</p>
+            </div>
+            @if ($cloud['configured'])
+            <div class="flex gap-2 shrink-0">
+                <form method="POST" action="{{ route('admin.backups.cloud-check') }}">
+                    @csrf
+                    <button type="submit" class="text-sm font-medium border border-gray-300 hover:bg-gray-50 rounded-lg px-4 py-2">{{ __('Check') }}</button>
+                </form>
+                <form method="POST" action="{{ route('admin.backups.cloud-send') }}">
+                    @csrf
+                    <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium rounded-lg px-4 py-2">{{ __('Send now') }}</button>
+                </form>
+            </div>
+            @endif
+        </div>
+        @if ($cloud['configured'])
+        <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <div><dt class="text-xs text-gray-500">{{ __('Area') }}</dt><dd class="font-mono text-gray-800">{{ $cloud['area'] }}</dd></div>
+            <div><dt class="text-xs text-gray-500">{{ __('Last database sent') }}</dt><dd class="text-gray-800">{{ isset($cloud['state']['backup_at']) ? \Carbon\Carbon::parse($cloud['state']['backup_at'])->format('d/m/Y H:i') : __('not yet') }}</dd></div>
+            <div><dt class="text-xs text-gray-500">{{ __('Files') }}</dt><dd class="text-gray-800">{{ __(':sent in the cloud', ['sent' => number_format($cloud['files'], 0, '.', ' ')]) }}@if (($cloud['state']['files_left'] ?? 0) > 0), {{ __(':left still to go', ['left' => number_format($cloud['state']['files_left'], 0, '.', ' ')]) }}@endif</dd></div>
+        </dl>
+        @if ($cloud['waiting'] > 0)
+            <p class="text-sm text-amber-700">{{ trans_choice('{1} One backup is waiting here for the internet.|[2,*] :count backups are waiting here for the internet.', $cloud['waiting'], ['count' => $cloud['waiting']]) }}</p>
+        @endif
+        @if ($cloud['state']['error'] ?? null)
+            <p class="text-sm text-red-700" role="alert">{{ $cloud['state']['error'] }}</p>
+        @endif
+        @else
+        <p class="text-sm text-amber-700">{{ __('Not set up on this computer. Whoever installs EduTrust puts the key of this school\'s area in the settings file (.env); the installer asks for it.') }}</p>
+        @endif
+    </div>
 
     @if ($scheduler !== 'running')
     <div class="bg-white rounded-xl border border-amber-200 p-5">

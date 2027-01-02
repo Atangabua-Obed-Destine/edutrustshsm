@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Services\Backup\BackupFailed;
+use App\Services\Backup\CloudCopy;
 use App\Services\Backup\SchoolBackup;
 use App\Services\EdutrustPay\SchedulerPulse;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ use Illuminate\Http\Request;
  */
 class BackupController extends Controller
 {
-    public function __construct(private SchoolBackup $backup) {}
+    public function __construct(private SchoolBackup $backup, private CloudCopy $cloud) {}
 
     public function index()
     {
@@ -25,7 +26,14 @@ class BackupController extends Controller
             'known' => $this->backup->remembered(),
             'folder' => $this->backup->folder(),
             'copyFolder' => $this->backup->copyFolder(),
-            'hour' => $this->backup->hour(),
+            'hours' => $this->backup->hours(),
+            'cloud' => [
+                'configured' => $this->cloud->configured(),
+                'area' => $this->cloud->area(),
+                'state' => $this->cloud->state(),
+                'waiting' => $this->cloud->waiting()->count(),
+                'files' => \Illuminate\Support\Facades\Schema::hasTable('cloud_file_copies') ? \Illuminate\Support\Facades\DB::table('cloud_file_copies')->count() : 0,
+            ],
             'room' => $this->backup->room(),
             'scheduler' => SchedulerPulse::state(),
             'schedulerSetup' => SchedulerPulse::setup(),
@@ -55,6 +63,7 @@ class BackupController extends Controller
         $data = $request->validate([
             'copy_to' => ['nullable', 'string', 'max:500'],
             'hour' => ['required', 'integer', 'between:0,23'],
+            'hour2' => ['nullable', 'integer', 'between:0,23', 'different:hour'],
         ]);
         $to = rtrim(trim((string) ($data['copy_to'] ?? '')), " \t");
         // "E:\" is a place, "E:" is not; anything longer needs no last bar.
@@ -63,7 +72,7 @@ class BackupController extends Controller
         if ($to !== '' && ($why = $this->backup->refuses($to))) {
             return back()->withInput()->withErrors(['copy_to' => $why]);
         }
-        $this->backup->choose($to ?: null, (int) $data['hour']);
+        $this->backup->choose($to ?: null, array_filter([(int) $data['hour'], isset($data['hour2']) ? (int) $data['hour2'] : null], fn ($h) => $h !== null));
 
         // Straight away: the person is here, and the disk is plugged in.
         if ($to !== '' && ($why = $this->backup->copy())) {
@@ -71,6 +80,26 @@ class BackupController extends Controller
         }
 
         return back()->with('success', __('Saved.'));
+    }
+
+    /** Send what waits for the cloud, now, while somebody watches. */
+    public function cloudSend()
+    {
+        $done = $this->cloud->send(120);
+        if ($done['error']) {
+            return back()->with('error', $done['error']);
+        }
+
+        return back()->with('success', __('Sent to the cloud: :backups backups and :files files.', $done)
+            .($done['left'] ? ' '.__(':left files still to go: they go on by themselves.', $done) : ''));
+    }
+
+    /** Put a small file in the cloud and read it back. */
+    public function cloudCheck()
+    {
+        $why = $this->cloud->check();
+
+        return $why ? back()->with('error', $why) : back()->with('success', __('The cloud answers: a file was put in and read back.'));
     }
 
     /** Read a backup back into a database of its own and count what came. */

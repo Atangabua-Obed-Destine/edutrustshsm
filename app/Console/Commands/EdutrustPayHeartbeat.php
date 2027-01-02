@@ -55,6 +55,8 @@ class EdutrustPayHeartbeat extends Command
                 'pending_reports' => $pending,
                 'failed_reports' => $failed,
                 'client_version' => \EdutrustPay\Contract\ContractVersion::CURRENT,
+                // How the school's backups stand, for the list of all schools.
+                'backup' => rescue(fn () => app(\App\Services\Backup\CloudCopy::class)->report(), null, false),
                 'period' => null,
                 'sequence' => 1,
             ], 'heartbeat');
